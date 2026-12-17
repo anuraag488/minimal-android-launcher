@@ -141,6 +141,7 @@ internal class DrawerRectHolder {
 }
 
 private class DrawerTilePositionHolder {
+    var coords: LayoutCoordinates? = null
     var rootPosition: Offset = Offset.Zero
     var lastBounds: Rect? = null
 }
@@ -1788,6 +1789,7 @@ internal fun DraggableDrawerTile(
             .then(if (tileHeight != null) Modifier.height(tileHeight) else Modifier)
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
+                posHolder.coords = coords
                 posHolder.rootPosition = coords.positionInRoot()
                 val bounds = coords.boundsInRoot()
                 if (bounds != posHolder.lastBounds) {
@@ -1808,16 +1810,32 @@ internal fun DraggableDrawerTile(
             .clickable(onClick = onClick)
             .pointerInput(boundsKey) {
                 var movedDistance = 0f
+                var lastRootPos = Offset.Zero
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        latestStart(latestPayload, posHolder.rootPosition + localOffset)
+                        val startRoot = posHolder.coords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(localOffset)
+                            ?: (posHolder.rootPosition + localOffset)
+                        lastRootPos = startRoot
+                        latestStart(latestPayload, startRoot)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        movedDistance += dragAmount.getDistance()
-                        latestDelta(dragAmount)
+                        val curRoot = posHolder.coords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(change.position)
+                        val rootDelta = if (curRoot != null) {
+                            val d = curRoot - lastRootPos
+                            lastRootPos = curRoot
+                            d
+                        } else {
+                            dragAmount
+                        }
+                        movedDistance += rootDelta.getDistance()
+                        latestDelta(rootDelta)
                     },
                     onDragEnd = {
                         latestEnd(movedDistance < dragSlopPx)

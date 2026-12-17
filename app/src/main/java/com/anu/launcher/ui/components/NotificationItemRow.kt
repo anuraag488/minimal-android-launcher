@@ -1,5 +1,8 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -427,13 +430,17 @@ private fun SwipeableNotificationRowContent(
                 .then(
                     if (allowSwipe) {
                         Modifier.pointerInput(notification.key, effectiveLeftAction, effectiveRightAction) {
+                            var dragX = 0f
                             detectHorizontalDragGestures(
+                                onDragStart = {
+                                    dragX = offsetX.value
+                                },
                                 onHorizontalDrag = { change, dragAmount ->
-                                    val candidate = offsetX.value + dragAmount
                                     val minX = if (latestLeftAction != NotificationSwipeAction.OFF) -rowWidthPx else 0f
                                     val maxX = if (latestRightAction != NotificationSwipeAction.OFF) rowWidthPx else 0f
-                                    val clamped = candidate.coerceIn(minX, maxX)
-                                    if (clamped != offsetX.value || abs(offsetX.value) > 1f) {
+                                    val clamped = (dragX + dragAmount).coerceIn(minX, maxX)
+                                    if (clamped != dragX || abs(dragX) > 1f) {
+                                        dragX = clamped
                                         change.consume()
                                         scope.launch {
                                             offsetX.snapTo(clamped)
@@ -441,15 +448,17 @@ private fun SwipeableNotificationRowContent(
                                     }
                                 },
                                 onDragEnd = {
+                                    val endX = dragX
+                                    dragX = 0f
                                     val threshold = (rowWidthPx * 0.32f).coerceAtLeast(90f)
                                     val triggeredAction = when {
-                                        offsetX.value >= threshold -> latestRightAction
-                                        offsetX.value <= -threshold -> latestLeftAction
+                                        endX >= threshold -> latestRightAction
+                                        endX <= -threshold -> latestLeftAction
                                         else -> NotificationSwipeAction.OFF
                                     }
                                     if (triggeredAction != NotificationSwipeAction.OFF) {
                                         scope.launch {
-                                            val target = if (offsetX.value > 0f) rowWidthPx else -rowWidthPx
+                                            val target = if (endX > 0f) rowWidthPx else -rowWidthPx
                                             offsetX.animateTo(target, swipeDismissSpec)
                                             when (triggeredAction) {
                                                 NotificationSwipeAction.DISMISS -> latestOnDismiss()
@@ -466,6 +475,7 @@ private fun SwipeableNotificationRowContent(
                                     }
                                 },
                                 onDragCancel = {
+                                    dragX = 0f
                                     scope.launch { offsetX.animateTo(0f, swipeRecoilSpec) }
                                 }
                             )
@@ -1214,6 +1224,13 @@ private fun NotificationInlineDirectReply(
         Spacer(modifier = Modifier.height(6.dp))
     }
 
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(replyAction) {
+        runCatching { focusRequester.requestFocus() }
+        keyboardController?.show()
+    }
+
     val submitReply = {
         val trimmed = replyDraft.trim()
         if (trimmed.isNotEmpty()) {
@@ -1229,7 +1246,9 @@ private fun NotificationInlineDirectReply(
         OutlinedTextField(
             value = replyDraft,
             onValueChange = onReplyDraftChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary),
             shape = replyInputShape,

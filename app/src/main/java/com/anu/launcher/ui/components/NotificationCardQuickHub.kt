@@ -275,18 +275,29 @@ internal fun resolveQuickHubItems(
             }
 
             NotificationCardContainerSource.MOST_USED -> {
-                val hasExclusions = excludedKeys.isNotEmpty()
-                val limit = when {
-                    useSourceSplit -> (maxOf(container.maxItems, 24) + excludedKeys.size + 12).coerceAtMost(60)
-                    hasExclusions && container.maxItems > 0 -> (container.maxItems + excludedKeys.size + 8).coerceAtMost(48)
-                    hasExclusions -> 40
+                val excludedAppKeys = if (excludedKeys.isEmpty()) {
+                    emptySet()
+                } else {
+                    excludedKeys.mapNotNullTo(HashSet()) { tok ->
+                        tok.takeIf { it.startsWith("app:") }?.removePrefix("app:")
+                    }
+                }
+                val eligibleAppKeys = if (excludedAppKeys.isEmpty()) {
+                    appsByKey.keys
+                } else {
+                    appsByKey.keys - excludedAppKeys
+                }
+                val nonAppExclusions = (excludedKeys.size - excludedAppKeys.size).coerceAtLeast(0)
+                val baseLimit = when {
+                    useSourceSplit -> maxOf(container.maxItems, 24) + 12
                     container.sources.size == 1 && container.maxItems > 0 -> container.maxItems
-                    container.maxItems > 0 -> (container.maxItems + 12).coerceAtMost(30)
+                    container.maxItems > 0 -> container.maxItems + 12
                     else -> 24
                 }
+                val limit = (baseLimit + nonAppExclusions).coerceAtMost(80)
                 val entries = state.topMostUsedEntries(
                     limit = limit,
-                    availableAppKeys = appsByKey.keys,
+                    availableAppKeys = eligibleAppKeys,
                     includeApps = container.includeApps,
                     includeShortcuts = container.includeShortcuts,
                     includeContacts = container.includeContacts
@@ -1429,7 +1440,8 @@ internal fun NotificationCardFloatingSearchCluster(
                                         }
                                     }
                                     FloatingSearchGestureAction.OPEN_AZ_PAD -> {
-                                        startAzPadMode()
+                                        showExtraButtons = false
+                                        latestBridge.onOpenDrawer()
                                     }
                                     FloatingSearchGestureAction.LOCK_SCREEN -> {
                                         showExtraButtons = false

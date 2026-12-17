@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import androidx.activity.compose.BackHandler
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -142,6 +143,11 @@ internal fun SmartHubCanvasCard(
     val selectedIcon = selectedIconId?.let { iid -> hubWidget.canvasIcons.firstOrNull { it.id == iid } }
 
     var activeDrag by remember(hubWidget.id, isCanvasEditing) { mutableStateOf<CanvasDragState?>(null) }
+
+    BackHandler(enabled = isCanvasEditing) {
+        activeDrag = null
+        onSetEditingSlotToken(null)
+    }
 
     LaunchedEffect(isLauncherStarted, hubWidget.autoCollapse, hubWidget.showHeader) {
         if (!isLauncherStarted && hubWidget.autoCollapse && hubWidget.showHeader) {
@@ -729,11 +735,11 @@ internal fun SmartHubCanvasCard(
                                                     } else {
                                                         acc + dragAmount
                                                     }
-                                                    val dColRaw = (acc.x / subCellWidthPx).roundToInt()
-                                                    val dRowRaw = (acc.y / subCellHeightPx).roundToInt()
-                                                    val snappedCol = (((startRect.col + dColRaw).toFloat() / snapStep).roundToInt() * snapStep)
+                                                    val rawCol = startRect.col + (acc.x / subCellWidthPx)
+                                                    val rawRow = startRect.row + (acc.y / subCellHeightPx)
+                                                    val snappedCol = ((rawCol / snapStep).roundToInt() * snapStep)
                                                         .coerceIn(0, (subCols - startRect.colSpan).coerceAtLeast(0))
-                                                    val snappedRow = (((startRect.row + dRowRaw).toFloat() / snapStep).roundToInt() * snapStep)
+                                                    val snappedRow = ((rawRow / snapStep).roundToInt() * snapStep)
                                                         .coerceIn(0, (subRows - startRect.rowSpan).coerceAtLeast(0))
                                                     val cand = GridRect(snappedCol, snappedRow, startRect.colSpan, startRect.rowSpan)
                                                     val hwNow = latestHubWidget
@@ -887,11 +893,11 @@ internal fun SmartHubCanvasCard(
                                                             } else {
                                                                 acc + dragAmount
                                                             }
-                                                            val dColRaw = (acc.x / subCellWidthPx).roundToInt()
-                                                            val dRowRaw = (acc.y / subCellHeightPx).roundToInt()
-                                                            val snappedCol = (((startRect.col + dColRaw).toFloat() / snapStep).roundToInt() * snapStep)
+                                                            val rawCol = startRect.col + (acc.x / subCellWidthPx)
+                                                            val rawRow = startRect.row + (acc.y / subCellHeightPx)
+                                                            val snappedCol = ((rawCol / snapStep).roundToInt() * snapStep)
                                                                 .coerceIn(0, (subCols - startRect.colSpan).coerceAtLeast(0))
-                                                            val snappedRow = (((startRect.row + dRowRaw).toFloat() / snapStep).roundToInt() * snapStep)
+                                                            val snappedRow = ((rawRow / snapStep).roundToInt() * snapStep)
                                                                 .coerceIn(0, (subRows - startRect.rowSpan).coerceAtLeast(0))
                                                             val cand = GridRect(snappedCol, snappedRow, startRect.colSpan, startRect.rowSpan)
                                                             val hwNow = latestHubWidget

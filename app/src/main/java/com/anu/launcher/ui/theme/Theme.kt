@@ -1449,9 +1449,10 @@ fun MinimalLauncherTheme(
         }
     }
 
-    var widgetBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
-    var previousBlurBackdrop by remember { mutableStateOf<WallpaperBlurBackdrop?>(null) }
     val blurCrossfade = remember { Animatable(1f) }
+    val blurRenderState = remember {
+        WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
+    }
     var widgetBlurStatus by remember {
         mutableStateOf(if (widgetBlurEnabled) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
     }
@@ -1466,14 +1467,14 @@ fun MinimalLauncherTheme(
         configuration.screenHeightDp
     ) {
         if (!widgetBlurEnabled) {
-            previousBlurBackdrop = null
-            widgetBlurBackdrop = null
+            blurRenderState.previous = null
+            blurRenderState.current = null
             blurCrossfade.snapTo(1f)
             WallpaperBlurRepository.invalidateCache()
             widgetBlurStatus = WallpaperBlurStatus.DISABLED
             return@LaunchedEffect
         }
-        if (widgetBlurBackdrop != null) {
+        if (blurRenderState.current != null) {
             delay(80L)
         }
         val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(
@@ -1485,36 +1486,28 @@ fun MinimalLauncherTheme(
             wallpaperVersionKey = wallpaperTick
         )
         widgetBlurStatus = status
-        val oldBackdrop = widgetBlurBackdrop
-        if (loaded != null && oldBackdrop === loaded && previousBlurBackdrop == null) {
+        val oldBackdrop = blurRenderState.current
+        if (loaded != null && oldBackdrop === loaded && blurRenderState.previous == null) {
             return@LaunchedEffect
         }
         if (loaded == null) {
-            previousBlurBackdrop = null
-            widgetBlurBackdrop = null
+            blurRenderState.previous = null
+            blurRenderState.current = null
             blurCrossfade.snapTo(1f)
         } else if (oldBackdrop != null && oldBackdrop !== loaded) {
-            previousBlurBackdrop = oldBackdrop
-            widgetBlurBackdrop = loaded
+            blurRenderState.previous = oldBackdrop
+            blurRenderState.current = loaded
             blurCrossfade.snapTo(0f)
             blurCrossfade.animateTo(
                 targetValue = 1f,
                 animationSpec = activeMotionScheme.slowEffectsSpec()
             )
-            previousBlurBackdrop = null
+            blurRenderState.previous = null
         } else {
-            previousBlurBackdrop = null
-            widgetBlurBackdrop = loaded
+            blurRenderState.previous = null
+            blurRenderState.current = loaded
             blurCrossfade.snapTo(1f)
         }
-    }
-
-    val blurRenderState = remember(widgetBlurBackdrop, previousBlurBackdrop) {
-        WallpaperBlurRenderState(
-            current = widgetBlurBackdrop,
-            previous = previousBlurBackdrop,
-            progressProvider = { blurCrossfade.value }
-        )
     }
 
     val safeCornerRadiusDp = cornerRadiusDp.coerceIn(

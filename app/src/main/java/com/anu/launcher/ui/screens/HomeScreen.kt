@@ -268,9 +268,9 @@ fun HomeScreen(
                     }
                 }
             }
-            .pointerInput(resizingWidgetId, isDragActive, isDoubleTapEnabled) {
+            .pointerInput(resizingWidgetId, isDragActive, isEditingSmartHubCanvas, isDoubleTapEnabled) {
                 detectTapGestures(
-                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive) {
+                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive && !isEditingSmartHubCanvas) {
                         { latestOnDoubleTap() }
                     } else {
                         null
@@ -285,13 +285,13 @@ fun HomeScreen(
                     onLongPress = {
                         if (resizingWidgetId != null) {
                             latestOnFinishResize()
-                        } else if (!isDragActive) {
+                        } else if (!isDragActive && !isEditingSmartHubCanvas) {
                             latestOnLongPressEmpty()
                         }
                     }
                 )
             }
-            .pointerInput(isDragActive, resizingWidgetId, isSwipeUpEnabled, isSwipeDownEnabled, density) {
+            .pointerInput(isDragActive, resizingWidgetId, isEditingSmartHubCanvas, isSwipeUpEnabled, isSwipeDownEnabled, density) {
                 if (!isSwipeUpEnabled && !isSwipeDownEnabled) return@pointerInput
                 val swipeThresholdPx = with(density) { 48.dp.toPx() }
                 var accumulatedUp = 0f
@@ -304,7 +304,7 @@ fun HomeScreen(
                         triggeredInGesture = false
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (triggeredInGesture || isDragActive || resizingWidgetId != null) {
+                        if (triggeredInGesture || isDragActive || resizingWidgetId != null || isEditingSmartHubCanvas) {
                             return@detectVerticalDragGestures
                         }
                         if (dragAmount < 0f && isSwipeUpEnabled) {
@@ -413,11 +413,12 @@ fun HomeScreen(
                         isSwipeDownEnabled,
                         isDragActive,
                         resizingWidgetId,
+                        isEditingSmartHubCanvas,
                         pageSwipeThresholdPx
                     ) {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null) {
+                                if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null || isEditingSmartHubCanvas) {
                                     pageBoundaryTracker.invalidate()
                                     return Offset.Zero
                                 }
@@ -436,7 +437,7 @@ fun HomeScreen(
                                 available: Offset,
                                 source: NestedScrollSource
                             ): Offset {
-                                if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null) {
+                                if (source != NestedScrollSource.UserInput || isDragActive || resizingWidgetId != null || isEditingSmartHubCanvas) {
                                     pageBoundaryTracker.invalidate()
                                     return Offset.Zero
                                 }
@@ -474,7 +475,7 @@ fun HomeScreen(
                             }
 
                             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                                if (consumed.y == 0f && !isDragActive && resizingWidgetId == null) {
+                                if (consumed.y == 0f && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas) {
                                     val flingThresholdPx = pageSwipeThresholdPx * 11f
                                     val triggerDown = pageBoundaryTracker.canTriggerDown() &&
                                         isSwipeDownEnabled &&

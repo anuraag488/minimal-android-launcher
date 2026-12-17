@@ -86,7 +86,10 @@ internal fun LazyGridScope.drawerHiddenItemsSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.dialogSurface)
-                        .clickable(onClick = { onSelectFilterMode(DrawerFilterMode.ALL) })
+                        .clickable(onClick = {
+                            onSelectAzLetter(null)
+                            onSelectFilterMode(DrawerFilterMode.ALL)
+                        })
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -275,7 +278,10 @@ internal fun LazyGridScope.drawerFilteredFoldersSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.dialogSurface)
-                        .clickable { onSelectFilterMode(DrawerFilterMode.ALL) }
+                        .clickable {
+                            onSelectAzLetter(null)
+                            onSelectFilterMode(DrawerFilterMode.ALL)
+                        }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -410,7 +416,10 @@ internal fun LazyGridScope.drawerFilteredAddedSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.dialogSurface)
-                        .clickable { onSelectFilterMode(DrawerFilterMode.ALL) }
+                        .clickable {
+                            onSelectAzLetter(null)
+                            onSelectFilterMode(DrawerFilterMode.ALL)
+                        }
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }

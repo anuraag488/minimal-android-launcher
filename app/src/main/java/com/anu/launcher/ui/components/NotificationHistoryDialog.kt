@@ -617,6 +617,11 @@ fun AllNotificationsSheetDialog(
         }
     }
     var menuNotification by remember { mutableStateOf<ActiveNotificationItem?>(null) }
+    LaunchedEffect(notifications) {
+        if (notifications.isNotEmpty()) {
+            NotificationUiRuntimeStore.markNotificationsSeen(notifications)
+        }
+    }
 
     val safeRadius = cornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
@@ -781,7 +786,10 @@ fun AllNotificationsSheetDialog(
                                 showCloseButton = showCloseButton,
                                 closeButtonOnLeft = closeButtonOnLeft,
                                 cardCornerRadius = cardRadius,
-                                onOpen = { onOpenNotification(notif) },
+                                onOpen = {
+                                    NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
+                                    onOpenNotification(notif)
+                                },
                                 onTriggerAction = { action -> onTriggerAction(notif, action) },
                                 onSendDirectReply = { action, replyText, fromChoice ->
                                     onSendDirectReply(notif, action, replyText, fromChoice)

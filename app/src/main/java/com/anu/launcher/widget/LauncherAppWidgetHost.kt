@@ -52,6 +52,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 
     var onWidgetLongPress: (() -> Unit)? = null
+    var shouldSuppressLongPress: (() -> Boolean)? = null
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
@@ -60,6 +61,10 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private var hasPerformedLongPress = false
 
     private val longPressRunnable = Runnable {
+        if (shouldSuppressLongPress?.invoke() == true) {
+            hasPerformedLongPress = false
+            return@Runnable
+        }
         hasPerformedLongPress = true
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         onWidgetLongPress?.invoke()
@@ -79,7 +84,9 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                 downX = ev.x
                 downY = ev.y
                 removeCallbacks(longPressRunnable)
-                postDelayed(longPressRunnable, longPressTimeoutMs)
+                if (shouldSuppressLongPress?.invoke() != true) {
+                    postDelayed(longPressRunnable, longPressTimeoutMs)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 val dist = hypot((ev.x - downX).toDouble(), (ev.y - downY).toDouble())

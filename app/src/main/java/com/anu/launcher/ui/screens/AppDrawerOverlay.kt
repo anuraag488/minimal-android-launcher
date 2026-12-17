@@ -285,6 +285,7 @@ fun AppDrawerOverlay(
 
     val clearSearchFocus: () -> Unit = {
         chrome.isPendingSystemKeyboardFocus = false
+        chrome.activeKeyboardModeOverride = null
         keyboardController?.hide()
         focusManager.clearFocus()
         chrome.isBuiltInKeyboardVisible = false

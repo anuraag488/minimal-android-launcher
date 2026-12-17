@@ -137,8 +137,11 @@ internal fun AppWidgetHostContent(
         }
     }
 
+    val isLongPressSuppressed: () -> Boolean = {
+        touchGuard.movedBeyondSlop || touchGuard.startedWhileSuppressed || latestSuppressLongPress()
+    }
     val guardedLongPress: () -> Unit = {
-        if (!touchGuard.movedBeyondSlop && !touchGuard.startedWhileSuppressed && !latestSuppressLongPress()) {
+        if (!isLongPressSuppressed()) {
             latestOnLongPress()
         }
     }
@@ -186,6 +189,7 @@ internal fun AppWidgetHostContent(
                     enableWidgetNestedScroll(this)
                     if (this is LauncherAppWidgetHostView) {
                         onWidgetLongPress = guardedLongPress
+                        shouldSuppressLongPress = isLongPressSuppressed
                     }
                 }
             },
@@ -196,6 +200,7 @@ internal fun AppWidgetHostContent(
                     enableWidgetNestedScroll(hostView)
                     if (hostView is LauncherAppWidgetHostView) {
                         hostView.onWidgetLongPress = guardedLongPress
+                        hostView.shouldSuppressLongPress = isLongPressSuppressed
                     }
                     appliedState.resetFor(hostView)
                 }
@@ -210,6 +215,7 @@ internal fun AppWidgetHostContent(
             onRelease = { hostView ->
                 if (hostView is LauncherAppWidgetHostView) {
                     hostView.onWidgetLongPress = null
+                    hostView.shouldSuppressLongPress = null
                 }
                 appliedState.resetFor(null)
             }

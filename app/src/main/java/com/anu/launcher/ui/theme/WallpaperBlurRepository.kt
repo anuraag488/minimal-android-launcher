@@ -1,5 +1,8 @@
 package com.anu.launcher.ui.theme
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Stable
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.WallpaperManager
@@ -60,12 +63,15 @@ data class WallpaperBlurBackdrop(
     val grainEnabled: Boolean = true
 )
 
-@Immutable
-data class WallpaperBlurRenderState(
-    val current: WallpaperBlurBackdrop? = null,
-    val previous: WallpaperBlurBackdrop? = null,
+@Stable
+class WallpaperBlurRenderState(
+    initialCurrent: WallpaperBlurBackdrop? = null,
+    initialPrevious: WallpaperBlurBackdrop? = null,
     val progressProvider: () -> Float = { 1f }
-)
+) {
+    var current by mutableStateOf(initialCurrent)
+    var previous by mutableStateOf(initialPrevious)
+}
 
 enum class WallpaperBlurStatus {
     DISABLED,

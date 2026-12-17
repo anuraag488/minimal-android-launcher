@@ -185,25 +185,39 @@ object NotificationSnoozeStore {
     private const val PREFS_NAME = "notification_snooze_queue_store"
     private const val KEY_ENTRIES_JSON = "entries_json"
 
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     @Volatile
     private var loadedFromPrefs = false
     val entries = mutableStateListOf<SnoozedNotificationEntry>()
 
-    private fun parseEntriesFromPrefs(appCtx: Context): List<SnoozedNotificationEntry> {
+    private fun runOnMain(block: () -> Unit) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
+
+    private fun parseEntriesFromPrefs(appCtx: Context): Pair<List<SnoozedNotificationEntry>, Boolean> {
         val raw = runCatching {
             appCtx
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_ENTRIES_JSON, null)
-        }.getOrNull() ?: return emptyList()
+        }.getOrNull() ?: return emptyList<SnoozedNotificationEntry>() to false
         val now = System.currentTimeMillis()
         return runCatching {
             val arr = JSONArray(raw)
-            buildList {
+            var prunedExpired = false
+            val valid = buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val key = obj.optString("key")
                     val wakeAt = obj.optLong("wakeAtMillis", 0L)
-                    if (key.isBlank() || wakeAt <= now) continue
+                    if (key.isBlank() || wakeAt <= now) {
+                        prunedExpired = true
+                        continue
+                    }
                     add(
                         SnoozedNotificationEntry(
                             key = key,
@@ -218,31 +232,38 @@ object NotificationSnoozeStore {
                     )
                 }
             }
-        }.getOrDefault(emptyList())
+            valid to prunedExpired
+        }.getOrDefault(emptyList<SnoozedNotificationEntry>() to false)
     }
 
     suspend fun ensureLoadedAsync(context: Context) {
         if (loadedFromPrefs) return
         val appCtx = context.applicationContext
-        val parsed = withContext(Dispatchers.IO) {
+        val (parsed, prunedExpired) = withContext(Dispatchers.IO) {
             parseEntriesFromPrefs(appCtx)
         }
-        if (loadedFromPrefs) return
-        loadedFromPrefs = true
-        if (parsed.isNotEmpty()) {
-            val existingKeys = entries.mapTo(HashSet()) { it.key }
-            parsed.forEach { entry ->
-                if (entry.key !in existingKeys) {
-                    entries.add(entry)
+        withContext(Dispatchers.Main.immediate) {
+            if (loadedFromPrefs) return@withContext
+            loadedFromPrefs = true
+            if (parsed.isNotEmpty()) {
+                val existingKeys = entries.mapTo(HashSet()) { it.key }
+                parsed.forEach { entry ->
+                    if (entry.key !in existingKeys) {
+                        entries.add(entry)
+                    }
                 }
+            }
+            if (prunedExpired) {
+                persist(appCtx)
             }
         }
     }
 
     fun ensureLoaded(context: Context) {
         if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
         loadedFromPrefs = true
-        val parsed = parseEntriesFromPrefs(context.applicationContext)
+        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
         if (parsed.isNotEmpty()) {
             val existingKeys = entries.mapTo(HashSet()) { it.key }
             parsed.forEach { entry ->
@@ -250,6 +271,9 @@ object NotificationSnoozeStore {
                     entries.add(entry)
                 }
             }
+        }
+        if (prunedExpired) {
+            persist(appCtx)
         }
     }
 
@@ -299,30 +323,34 @@ object NotificationSnoozeStore {
         durationMinutes: Int,
         context: Context? = null
     ) {
-        if (context != null) ensureLoaded(context)
+        val appCtx = context?.applicationContext
         val now = System.currentTimeMillis()
         val wakeAt = now + durationMinutes.toLong().coerceAtLeast(1L) * 60_000L
-        entries.removeAll { it.key == key }
-        entries.add(
-            0,
-            SnoozedNotificationEntry(
-                key = key,
-                packageName = packageName,
-                appName = appName.ifBlank { packageName },
-                title = title.trim(),
-                text = text.trim(),
-                snoozedAtMillis = now,
-                wakeAtMillis = wakeAt,
-                durationMinutes = durationMinutes
-            )
+        val entry = SnoozedNotificationEntry(
+            key = key,
+            packageName = packageName,
+            appName = appName.ifBlank { packageName },
+            title = title.trim(),
+            text = text.trim(),
+            snoozedAtMillis = now,
+            wakeAtMillis = wakeAt,
+            durationMinutes = durationMinutes
         )
-        persist(context)
+        runOnMain {
+            if (appCtx != null) ensureLoaded(appCtx)
+            entries.removeAll { it.key == key }
+            entries.add(0, entry)
+            persist(appCtx)
+        }
     }
 
     fun removeByKey(key: String, context: Context? = null) {
-        if (context != null) ensureLoaded(context)
-        if (entries.removeAll { it.key == key }) {
-            persist(context)
+        val appCtx = context?.applicationContext
+        runOnMain {
+            if (appCtx != null) ensureLoaded(appCtx)
+            if (entries.removeAll { it.key == key }) {
+                persist(appCtx)
+            }
         }
     }
 
@@ -331,10 +359,14 @@ object NotificationSnoozeStore {
         nowMillis: Long = System.currentTimeMillis(),
         context: Context? = null
     ) {
-        if (context != null) ensureLoaded(context)
-        if (entries.isEmpty()) return
-        if (entries.removeAll { it.wakeAtMillis <= nowMillis || it.key in activeKeys }) {
-            persist(context)
+        val appCtx = context?.applicationContext
+        val activeCopy = if (activeKeys.isEmpty()) emptySet() else HashSet(activeKeys)
+        runOnMain {
+            if (appCtx != null) ensureLoaded(appCtx)
+            if (entries.isEmpty()) return@runOnMain
+            if (entries.removeAll { it.wakeAtMillis <= nowMillis || it.key in activeCopy }) {
+                persist(appCtx)
+            }
         }
     }
 }
