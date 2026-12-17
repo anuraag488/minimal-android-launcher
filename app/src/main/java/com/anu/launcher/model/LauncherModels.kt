@@ -1862,7 +1862,7 @@ object AppSearchMatcher {
         else -> null
     }
 
-    private val T9_WHITESPACE_REGEX = Regex("\s+")
+    private val T9_WHITESPACE_REGEX = Regex("\\s+")
 
     fun isT9DigitQuery(query: String): Boolean {
         val q = query.trim()
