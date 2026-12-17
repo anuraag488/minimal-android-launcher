@@ -780,7 +780,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                         appsByKey = quickHub.appsByKey,
                         shortcutIcons = quickHub.shortcutIcons,
                         cachedContactPhotos = quickHub.cachedContactPhotos,
-                        notifications = quickHub.notifications,
+                        notifications = emptyList(),
                         isResizing = isResizingHub,
                         enableBoundarySwipes = false,
                         onFallbackLaunchApp = quickHub.onLaunchApp,
