@@ -65,7 +65,6 @@ import kotlinx.coroutines.launch
 internal fun AnchoredOverlayBox(
     anchorRect: Rect?,
     isPointerStillDown: Boolean = false,
-    centerOnTouch: Boolean = false,
     touchPosition: Offset? = null,
     isHiddenForDrag: Boolean = false,
     maxPopupWidth: Dp = 312.dp,
@@ -81,7 +80,6 @@ internal fun AnchoredOverlayBox(
     val bottomInsetPx = maxOf(navBottomPx, imeBottomPx)
     val sideMarginPx = with(density) { 14.dp.roundToPx() }
     val verticalMarginPx = with(density) { 12.dp.roundToPx() }
-    val anchorGapPx = with(density) { 10.dp.roundToPx() }
     val maxPopupWidthPx = with(density) { maxPopupWidth.roundToPx() }
 
     val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -157,63 +155,28 @@ internal fun AnchoredOverlayBox(
             val pivotX: Float
             val pivotY: Float
 
-            if (centerOnTouch) {
-                val targetCenter = touchPosition ?: anchorRect?.center
-                if (targetCenter != null) {
-                    // Center popup directly on the touch position; only shift inward when near screen edges
-                    val desiredX = (targetCenter.x - popW / 2f).roundToInt()
-                    val desiredY = (targetCenter.y - popH / 2f).roundToInt()
-                    placeX = desiredX.coerceIn(minX, maxX)
-                    placeY = desiredY.coerceIn(minY, maxY)
-                    pivotX = ((targetCenter.x - placeX) / popW.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
-                    pivotY = ((targetCenter.y - placeY) / popH.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
-                } else {
-                    placeX = ((containerW - popW) / 2).coerceIn(minX, maxX)
-                    placeY = ((safeTop + safeBottom - popH) / 2).coerceIn(minY, maxY)
-                    pivotX = 0.5f
-                    pivotY = 0.5f
-                }
-            } else if (anchorRect != null) {
-                val desiredX = (anchorRect.center.x - popW / 2f).roundToInt()
+            val targetCenter = touchPosition ?: anchorRect?.center
+            if (targetCenter != null) {
+                // Center popup directly on the touch position; only shift inward when near screen edges
+                val desiredX = (targetCenter.x - popW / 2f).roundToInt()
+                val desiredY = (targetCenter.y - popH / 2f).roundToInt()
                 placeX = desiredX.coerceIn(minX, maxX)
-
-                val aboveSpace = anchorRect.top - safeTop - anchorGapPx
-                val belowSpace = safeBottom - anchorRect.bottom - anchorGapPx
-
-                // Icon long-press menus: prefer above the icon so the user's thumb doesn't cover items
-                val placeAbove = when {
-                    aboveSpace >= popH -> true
-                    belowSpace >= popH -> false
-                    else -> aboveSpace >= belowSpace
-                }
-
-                val rawY = if (placeAbove) {
-                    (anchorRect.top - anchorGapPx - popH).roundToInt()
-                } else {
-                    (anchorRect.bottom + anchorGapPx).roundToInt()
-                }
-                placeY = rawY.coerceIn(minY, maxY)
-
-                pivotX = ((anchorRect.center.x - placeX) / popW.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
-                pivotY = if (placeAbove) 0.92f else 0.08f
+                placeY = desiredY.coerceIn(minY, maxY)
+                pivotX = ((targetCenter.x - placeX) / popW.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
+                pivotY = ((targetCenter.y - placeY) / popH.coerceAtLeast(1)).coerceIn(0.10f, 0.90f)
             } else {
-                // Fallback when no anchor is known: thumb-friendly lower-center sheet
                 placeX = ((containerW - popW) / 2).coerceIn(minX, maxX)
-                placeY = maxY
+                placeY = ((safeTop + safeBottom - popH) / 2).coerceIn(minY, maxY)
                 pivotX = 0.5f
-                pivotY = 1.0f
+                pivotY = 0.5f
             }
 
             layout(containerW, containerH) {
                 placeable.placeWithLayer(placeX, placeY) {
-                    val sAnim = scaleProgress.value
-                    val aAnim = alphaProgress.value.coerceIn(0f, 1f)
-                    val scale = if (centerOnTouch) 0.90f + 0.10f * sAnim else 0.92f + 0.08f * sAnim
-                    val slideOffset = if (centerOnTouch) 0f else ((1f - sAnim) * (if (pivotY > 0.5f) 14f else -14f))
+                    val scale = 0.90f + 0.10f * scaleProgress.value
                     scaleX = scale
                     scaleY = scale
-                    alpha = aAnim
-                    translationY = slideOffset
+                    alpha = alphaProgress.value.coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(pivotX, pivotY)
                 }
             }

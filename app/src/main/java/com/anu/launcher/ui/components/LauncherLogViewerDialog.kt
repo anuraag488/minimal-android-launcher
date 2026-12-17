@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,21 +51,23 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherLogEntry
 import com.anu.launcher.data.LauncherLogLevel
+import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 fun LauncherLogViewerDialog(
     verboseLoggingEnabled: Boolean,
     onExportDebugLogs: () -> Unit,
-    onClearLogs: () -> Unit,
     onShowToast: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var refreshNonce by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var entries by remember { mutableStateOf<List<LauncherLogEntry>>(emptyList()) }
@@ -212,11 +215,23 @@ fun LauncherLogViewerDialog(
                             iconSize = 17.dp,
                             buttonSize = 32.dp,
                             onConfirm = {
-                                onClearLogs()
-                                expandedIds.clear()
-                                selectedLevel = null
-                                selectedTag = null
-                                refreshNonce++
+                                coroutineScope.launch {
+                                    val (crashCleared, logsCleared) = withContext(Dispatchers.IO) {
+                                        DebugLogExporter.clearSavedCrashAndErrorLogs(context)
+                                    }
+                                    expandedIds.clear()
+                                    selectedLevel = null
+                                    selectedTag = null
+                                    entries = emptyList()
+                                    refreshNonce++
+                                    val msg = when {
+                                        crashCleared && logsCleared -> "Saved crash & launcher logs cleared"
+                                        crashCleared -> "Saved crash log cleared"
+                                        logsCleared -> "Saved launcher logs cleared"
+                                        else -> "No saved logs to clear"
+                                    }
+                                    onShowToast(msg)
+                                }
                             }
                         )
                     }

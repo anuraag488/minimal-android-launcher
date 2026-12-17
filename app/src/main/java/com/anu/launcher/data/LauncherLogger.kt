@@ -199,16 +199,13 @@ object LauncherLogger {
         return readRollingPairLocked(debugLogFile(context), debugLogPrevFile(context), "debug log")
     }
 
-    fun clearErrorLog(context: Context): Boolean {
+    fun clearAllLogs(context: Context): Boolean {
         init(context)
+        clearRecentEvents()
         flush(250L)
-        return deletePairLocked(errorLogFile(context), errorLogPrevFile(context))
-    }
-
-    fun clearDebugLog(context: Context): Boolean {
-        init(context)
-        flush(250L)
-        return deletePairLocked(debugLogFile(context), debugLogPrevFile(context))
+        val errDeleted = deletePairLocked(errorLogFile(context), errorLogPrevFile(context))
+        val dbgDeleted = deletePairLocked(debugLogFile(context), debugLogPrevFile(context))
+        return errDeleted || dbgDeleted
     }
 
     fun readStructuredEntries(
@@ -226,11 +223,20 @@ object LauncherLogger {
             level: LauncherLogLevel,
             tag: String,
             message: String,
-            details: String
+            details: String,
+            isMemoryFallback: Boolean = false
         ) {
             val cleanMsg = message.trim()
             val cleanDetails = details.trimEnd()
             val dedupKey = "$timestamp|$pid|${level.code}|$tag|$cleanMsg"
+            if (isMemoryFallback) {
+                if (dedupKey in dedup) return
+                if (cleanMsg.endsWith("]") && cleanMsg.contains(" [")) {
+                    val baseMsg = cleanMsg.substringBeforeLast(" [").trim()
+                    val baseKey = "$timestamp|$pid|${level.code}|$tag|$baseMsg"
+                    if (baseKey in dedup) return
+                }
+            }
             val existing = dedup[dedupKey]
             if (existing == null || (existing.details.isBlank() && cleanDetails.isNotBlank())) {
                 val entrySeq = existing?.sequence ?: seq++
@@ -273,7 +279,7 @@ object LauncherLogger {
             }
         }
 
-        fun parseRawBlock(raw: String) {
+        fun parseRawBlock(raw: String, isMemoryFallback: Boolean = false) {
             if (raw.isBlank()) return
             var curTs = ""
             var curPid = ""
@@ -284,7 +290,7 @@ object LauncherLogger {
 
             fun flushCurrent() {
                 val lvl = curLevel ?: return
-                addEntry(curTs, curPid, lvl, curTag, curMsg, detailBuf.toString())
+                addEntry(curTs, curPid, lvl, curTag, curMsg, detailBuf.toString(), isMemoryFallback = isMemoryFallback)
                 curLevel = null
                 detailBuf.setLength(0)
             }
@@ -308,7 +314,7 @@ object LauncherLogger {
 
         parseRawBlock(readRollingPairLocked(errorLogFile(context), errorLogPrevFile(context), "error log"))
         parseRawBlock(readRollingPairLocked(debugLogFile(context), debugLogPrevFile(context), "debug log"))
-        parseRawBlock(readRecentEvents())
+        parseRawBlock(readRecentEvents(), isMemoryFallback = true)
 
         return dedup.values
             .sortedWith(

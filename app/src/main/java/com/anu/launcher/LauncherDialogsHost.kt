@@ -516,13 +516,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
         } else {
             val palette = LocalLauncherPalette.current
             var removePageContents by remember(targetPageIdx) { mutableStateOf(false) }
-            val widgetCount = page.items.count {
-                it is HomeItem.Widget ||
-                    it is HomeItem.NotificationCard ||
-                    it is HomeItem.WeatherCalendarWidget ||
-                    it is HomeItem.NotificationsWidget ||
-                    it is HomeItem.AppDrawerWidget
-            }
+            val widgetCount = page.items.count { it is HomeItem.Resizable }
             val iconCount = (page.items.size - widgetCount).coerceAtLeast(0)
             val contentSummary = buildList {
                 if (widgetCount > 0) add("$widgetCount widget${if (widgetCount == 1) "" else "s"}")
@@ -588,7 +582,6 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onOpenReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
                 onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
                 onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
-                onOpenNotificationCardContainers = { ui.openNotificationContainers(null) },
                 onOpenSmartHubSectionsForCard = { cardId -> ui.openNotificationContainers(cardId) },
                 onCustomizeSmartHubCard = { cardId -> ui.configuringNotificationCardId = cardId },
                 onOpenNotificationsContainerSettings = { ui.openNotificationsSectionSettings(null) },
@@ -957,7 +950,6 @@ private fun LauncherNotificationDialogsHost(
         LauncherLogViewerDialog(
             verboseLoggingEnabled = launcherState.settings.enableDebugLogging,
             onExportDebugLogs = callbacks.onExportDebugLogs,
-            onClearLogs = callbacks.onClearCrashLog,
             onShowToast = callbacks.onShowToast,
             onDismiss = { ui.isLogViewerOpen = false }
         )
@@ -1006,24 +998,16 @@ private fun LauncherNotificationDialogsHost(
         hubWidgetIds: List<String>? = hub.enabledHubWidgetIdsOverride,
         sectionOrder: List<String>? = hub.sectionOrderOverride
     ) {
-        stateHolder.updateNotificationCardOverrides(
-            itemId = hub.id,
-            showNotificationsOverride = showNotif,
-            showWeatherCalendarOverride = showWc,
-            pinWeatherCalendarOverride = hub.pinWeatherCalendarOverride,
-            searchPositionOverride = hub.searchPositionOverride,
-            enabledContainerIdsOverride = containerIds,
-            enabledHubWidgetIdsOverride = hubWidgetIds,
-            pinNotificationsOverride = hub.pinNotificationsOverride,
-            showCardHeaderOverride = hub.showCardHeaderOverride,
-            hideCardBackgroundOverride = hub.hideCardBackgroundOverride,
-            sectionOrderOverride = sectionOrder,
-            notificationIncludePackagesOverride = hub.notificationIncludePackagesOverride,
-            notificationExcludePackagesOverride = hub.notificationExcludePackagesOverride,
-            showAppDrawerOverride = showAppDrawer,
-            groupNotificationsOverride = hub.groupNotificationsOverride,
-            maxVisibleCountOverride = hub.maxVisibleCountOverride
-        )
+        stateHolder.updateNotificationCard(hub.id) { card ->
+            card.copy(
+                showNotificationsOverride = showNotif,
+                showWeatherCalendarOverride = showWc,
+                showAppDrawerOverride = showAppDrawer,
+                enabledContainerIdsOverride = containerIds,
+                enabledHubWidgetIdsOverride = hubWidgetIds,
+                sectionOrderOverride = sectionOrder
+            )
+        }
     }
 
     if (ui.isNotificationContainersOpen) {
@@ -1417,24 +1401,9 @@ private fun LauncherNotificationDialogsHost(
             pinAtTopOverride = sectionTargetHub?.pinWeatherCalendarOverride,
             onPinAtTopChange = if (sectionTargetHub != null) {
                 { pinned ->
-                    stateHolder.updateNotificationCardOverrides(
-                        itemId = sectionTargetHub.id,
-                        showNotificationsOverride = sectionTargetHub.showNotificationsOverride,
-                        showWeatherCalendarOverride = sectionTargetHub.showWeatherCalendarOverride,
-                        pinWeatherCalendarOverride = pinned,
-                        searchPositionOverride = sectionTargetHub.searchPositionOverride,
-                        enabledContainerIdsOverride = sectionTargetHub.enabledContainerIdsOverride,
-                        enabledHubWidgetIdsOverride = sectionTargetHub.enabledHubWidgetIdsOverride,
-                        pinNotificationsOverride = sectionTargetHub.pinNotificationsOverride,
-                        showCardHeaderOverride = sectionTargetHub.showCardHeaderOverride,
-                        hideCardBackgroundOverride = sectionTargetHub.hideCardBackgroundOverride,
-                        sectionOrderOverride = sectionTargetHub.sectionOrderOverride,
-                        notificationIncludePackagesOverride = sectionTargetHub.notificationIncludePackagesOverride,
-                        notificationExcludePackagesOverride = sectionTargetHub.notificationExcludePackagesOverride,
-                        showAppDrawerOverride = sectionTargetHub.showAppDrawerOverride,
-                        groupNotificationsOverride = sectionTargetHub.groupNotificationsOverride,
-                        maxVisibleCountOverride = sectionTargetHub.maxVisibleCountOverride
-                    )
+                    stateHolder.updateNotificationCard(sectionTargetHub.id) { card ->
+                        card.copy(pinWeatherCalendarOverride = pinned)
+                    }
                 }
             } else {
                 null
@@ -1462,24 +1431,16 @@ private fun LauncherNotificationDialogsHost(
             scopedHubCard = sectionTargetHub,
             onUpdateScopedHubNotifications = if (sectionTargetHub != null) {
                 { pinNotif, showHeader, groupByApp, maxVisible, includePkgs, excludePkgs ->
-                    stateHolder.updateNotificationCardOverrides(
-                        itemId = sectionTargetHub.id,
-                        showNotificationsOverride = sectionTargetHub.showNotificationsOverride,
-                        showWeatherCalendarOverride = sectionTargetHub.showWeatherCalendarOverride,
-                        pinWeatherCalendarOverride = sectionTargetHub.pinWeatherCalendarOverride,
-                        searchPositionOverride = sectionTargetHub.searchPositionOverride,
-                        enabledContainerIdsOverride = sectionTargetHub.enabledContainerIdsOverride,
-                        enabledHubWidgetIdsOverride = sectionTargetHub.enabledHubWidgetIdsOverride,
-                        pinNotificationsOverride = pinNotif,
-                        showCardHeaderOverride = showHeader,
-                        hideCardBackgroundOverride = sectionTargetHub.hideCardBackgroundOverride,
-                        sectionOrderOverride = sectionTargetHub.sectionOrderOverride,
-                        notificationIncludePackagesOverride = includePkgs,
-                        notificationExcludePackagesOverride = excludePkgs,
-                        showAppDrawerOverride = sectionTargetHub.showAppDrawerOverride,
-                        groupNotificationsOverride = groupByApp,
-                        maxVisibleCountOverride = maxVisible
-                    )
+                    stateHolder.updateNotificationCard(sectionTargetHub.id) { card ->
+                        card.copy(
+                            pinNotificationsOverride = pinNotif,
+                            showCardHeaderOverride = showHeader,
+                            groupNotificationsOverride = groupByApp,
+                            maxVisibleCountOverride = maxVisible,
+                            notificationIncludePackagesOverride = includePkgs,
+                            notificationExcludePackagesOverride = excludePkgs
+                        )
+                    }
                 }
             } else {
                 null
@@ -1598,24 +1559,25 @@ private fun LauncherNotificationDialogsHost(
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.openNotificationContainers(card.id) },
                 onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv, groupNotifOv, maxVisOv ->
-                    stateHolder.updateNotificationCardOverrides(
-                        itemId = card.id,
-                        showNotificationsOverride = showNotifOv,
-                        showWeatherCalendarOverride = showWcOv,
-                        pinWeatherCalendarOverride = pinWcOv,
-                        searchPositionOverride = searchPosOv,
-                        enabledContainerIdsOverride = containerIdsOv,
-                        enabledHubWidgetIdsOverride = hubWidgetIdsOv,
-                        pinNotificationsOverride = pinNotifOv,
-                        showCardHeaderOverride = showHeaderOv,
-                        hideCardBackgroundOverride = hideBgOv,
-                        sectionOrderOverride = sectionOrderOv,
-                        notificationIncludePackagesOverride = includePkgsOv,
-                        notificationExcludePackagesOverride = excludePkgsOv,
-                        showAppDrawerOverride = showAppDrawerOv,
-                        groupNotificationsOverride = groupNotifOv,
-                        maxVisibleCountOverride = maxVisOv
-                    )
+                    stateHolder.updateNotificationCard(card.id) { currentCard ->
+                        currentCard.copy(
+                            showNotificationsOverride = showNotifOv,
+                            showWeatherCalendarOverride = showWcOv,
+                            pinWeatherCalendarOverride = pinWcOv,
+                            searchPositionOverride = searchPosOv,
+                            enabledContainerIdsOverride = containerIdsOv,
+                            enabledHubWidgetIdsOverride = hubWidgetIdsOv,
+                            pinNotificationsOverride = pinNotifOv,
+                            showCardHeaderOverride = showHeaderOv,
+                            hideCardBackgroundOverride = hideBgOv,
+                            sectionOrderOverride = sectionOrderOv,
+                            notificationIncludePackagesOverride = includePkgsOv,
+                            notificationExcludePackagesOverride = excludePkgsOv,
+                            showAppDrawerOverride = showAppDrawerOv,
+                            groupNotificationsOverride = groupNotifOv,
+                            maxVisibleCountOverride = maxVisOv
+                        )
+                    }
                     ui.configuringNotificationCardId = null
                     callbacks.onShowToast("Updated Smart Hub configuration")
                 }

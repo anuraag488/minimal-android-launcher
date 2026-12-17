@@ -539,7 +539,6 @@ internal fun prepareRestoredState(
         folders = finalFolders,
         pages = finalPages,
         drawerShortcutIds = restoredRaw.drawerShortcutIds.filterNot { it in droppedShortcutIds },
-        pinnedDrawerShortcutIds = restoredRaw.pinnedDrawerShortcutIds.filterNot { it in droppedShortcutIds },
         pinnedDrawerItemOrder = restoredRaw.pinnedDrawerItemOrder.filterNot { it in droppedPinTokens },
         recentSearchItems = restoredRaw.recentSearchItems.filterNot {
             it is RecentSearchItem.Shortcut && it.shortcutId in droppedShortcutIds
@@ -547,10 +546,24 @@ internal fun prepareRestoredState(
         appUsageStats = if (droppedUsageKeys.isEmpty()) restoredRaw.appUsageStats else restoredRaw.appUsageStats - droppedUsageKeys,
         smartHubWidgets = cleanedSmartHubWidgets,
         pinnedShortcuts = cleanedPinnedShortcuts,
-        settings = restoredRaw.settings.copy(
-            weatherApiKey = restoredRaw.settings.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
-            openWeatherApiKey = restoredRaw.settings.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey }
-        ),
+        settings = restoredRaw.settings.let { rs ->
+            val dtDropped = rs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT &&
+                (rs.doubleTapHomeTarget.isBlank() || rs.doubleTapHomeTarget !in cleanedPinnedShortcuts)
+            val suDropped = rs.swipeUpHomeAction == HomeGestureAction.LAUNCH_SHORTCUT &&
+                (rs.swipeUpHomeTarget.isBlank() || rs.swipeUpHomeTarget !in cleanedPinnedShortcuts)
+            val sdDropped = rs.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT &&
+                (rs.swipeDownHomeTarget.isBlank() || rs.swipeDownHomeTarget !in cleanedPinnedShortcuts)
+            rs.copy(
+                weatherApiKey = rs.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
+                openWeatherApiKey = rs.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey },
+                doubleTapHomeAction = if (dtDropped) HomeGestureAction.NONE else rs.doubleTapHomeAction,
+                doubleTapHomeTarget = if (dtDropped) "" else rs.doubleTapHomeTarget,
+                swipeUpHomeAction = if (suDropped) HomeGestureAction.NONE else rs.swipeUpHomeAction,
+                swipeUpHomeTarget = if (suDropped) "" else rs.swipeUpHomeTarget,
+                swipeDownHomeAction = if (sdDropped) HomeGestureAction.NONE else rs.swipeDownHomeAction,
+                swipeDownHomeTarget = if (sdDropped) "" else rs.swipeDownHomeTarget
+            )
+        },
         primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (finalPages.size - 1).coerceAtLeast(0))
     )
     val cleanedState = pruneOrphanPinnedShortcuts(
@@ -654,11 +667,6 @@ internal fun reconcileInstalledAppsState(
     }
 
     var pinnedChanged = false
-    val updatedPinnedApps = current.pinnedDrawerAppKeys.map { storedKey ->
-        val mapped = remapAppKey(storedKey)
-        if (mapped != storedKey) pinnedChanged = true
-        mapped
-    }.distinct()
     val updatedPinnedOrder = current.pinnedDrawerItemOrder.map { token ->
         val storedAppKey = DrawerPinnedItemKeys.appKeyFrom(token) ?: return@map token
         val mapped = remapAppKey(storedAppKey)
@@ -775,6 +783,35 @@ internal fun reconcileInstalledAppsState(
         }
     }
 
+    val curSettings = current.settings
+    val nextDoubleTapTarget = if (
+        curSettings.doubleTapHomeAction == HomeGestureAction.LAUNCH_APP &&
+        curSettings.doubleTapHomeTarget.isNotBlank()
+    ) {
+        remapAppKey(curSettings.doubleTapHomeTarget)
+    } else {
+        curSettings.doubleTapHomeTarget
+    }
+    val nextSwipeUpTarget = if (
+        curSettings.swipeUpHomeAction == HomeGestureAction.LAUNCH_APP &&
+        curSettings.swipeUpHomeTarget.isNotBlank()
+    ) {
+        remapAppKey(curSettings.swipeUpHomeTarget)
+    } else {
+        curSettings.swipeUpHomeTarget
+    }
+    val nextSwipeDownTarget = if (
+        curSettings.swipeDownHomeAction == HomeGestureAction.LAUNCH_APP &&
+        curSettings.swipeDownHomeTarget.isNotBlank()
+    ) {
+        remapAppKey(curSettings.swipeDownHomeTarget)
+    } else {
+        curSettings.swipeDownHomeTarget
+    }
+    val gesturesChanged = nextDoubleTapTarget != curSettings.doubleTapHomeTarget ||
+        nextSwipeUpTarget != curSettings.swipeUpHomeTarget ||
+        nextSwipeDownTarget != curSettings.swipeDownHomeTarget
+
     val labelsChanged = nextRemembered != current.rememberedAppLabels
     if (
         !pagesChanged &&
@@ -785,16 +822,25 @@ internal fun reconcileInstalledAppsState(
         !containersChanged &&
         !hubWidgetsChanged &&
         !recentChanged &&
-        !usageChanged
+        !usageChanged &&
+        !gesturesChanged
     ) {
         return null
     }
 
     return current.copy(
+        settings = if (gesturesChanged) {
+            curSettings.copy(
+                doubleTapHomeTarget = nextDoubleTapTarget,
+                swipeUpHomeTarget = nextSwipeUpTarget,
+                swipeDownHomeTarget = nextSwipeDownTarget
+            )
+        } else {
+            curSettings
+        },
         pages = if (pagesChanged) updatedPages else current.pages,
         folders = if (foldersChanged) updatedFolders else current.folders,
         rememberedAppLabels = nextRemembered,
-        pinnedDrawerAppKeys = if (pinnedChanged) updatedPinnedApps else current.pinnedDrawerAppKeys,
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
         notificationCardContainers = if (containersChanged) updatedContainers else current.notificationCardContainers,

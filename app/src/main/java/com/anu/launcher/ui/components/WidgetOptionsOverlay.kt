@@ -75,7 +75,6 @@ fun WidgetOptionsOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = false,
-        centerOnTouch = true,
         touchPosition = touchPosition,
         maxPopupWidth = 288.dp,
         maxPopupHeightFraction = 0.96f,

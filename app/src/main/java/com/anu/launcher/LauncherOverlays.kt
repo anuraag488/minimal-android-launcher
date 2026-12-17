@@ -93,11 +93,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas
     val isHomeItemDrag = drag.payload is DragPayload.HomeApp ||
         drag.payload is DragPayload.HomeFolder ||
-        drag.payload is DragPayload.HomeWidget ||
-        drag.payload is DragPayload.HomeNotificationCard ||
-        drag.payload is DragPayload.HomeWeatherCalendarWidget ||
-        drag.payload is DragPayload.HomeNotificationsWidget ||
-        drag.payload is DragPayload.HomeAppDrawerWidget ||
+        drag.payload is DragPayload.HomeResizable ||
         drag.payload is DragPayload.HomePinnedShortcut ||
         drag.payload is DragPayload.HomeContact
 
@@ -1444,24 +1440,15 @@ private fun LauncherInWindowOverlaysPart3(
                         containerIds: List<String>? = item.enabledContainerIdsOverride,
                         hubWidgetIds: List<String>? = item.enabledHubWidgetIdsOverride
                     ) {
-                        stateHolder.updateNotificationCardOverrides(
-                            itemId = item.id,
-                            showNotificationsOverride = showNotif,
-                            showWeatherCalendarOverride = showWc,
-                            pinWeatherCalendarOverride = item.pinWeatherCalendarOverride,
-                            searchPositionOverride = item.searchPositionOverride,
-                            enabledContainerIdsOverride = containerIds,
-                            enabledHubWidgetIdsOverride = hubWidgetIds,
-                            pinNotificationsOverride = item.pinNotificationsOverride,
-                            showCardHeaderOverride = item.showCardHeaderOverride,
-                            hideCardBackgroundOverride = item.hideCardBackgroundOverride,
-                            sectionOrderOverride = item.sectionOrderOverride,
-                            notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                            notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
-                            showAppDrawerOverride = showAppDrawer,
-                            groupNotificationsOverride = item.groupNotificationsOverride,
-                            maxVisibleCountOverride = item.maxVisibleCountOverride
-                        )
+                        stateHolder.updateNotificationCard(item.id) { card ->
+                            card.copy(
+                                showNotificationsOverride = showNotif,
+                                showWeatherCalendarOverride = showWc,
+                                showAppDrawerOverride = showAppDrawer,
+                                enabledContainerIdsOverride = containerIds,
+                                enabledHubWidgetIdsOverride = hubWidgetIds
+                            )
+                        }
                     }
                     val onRemoveContainerAction: (() -> Unit)? = when {
                         pressedQuickContainer != null -> {

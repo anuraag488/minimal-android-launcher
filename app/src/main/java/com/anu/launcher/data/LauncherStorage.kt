@@ -110,6 +110,13 @@ class LauncherStorage(context: Context) {
                 root.has("settings") ||
                 root.optString("backupFormat") == BACKUP_FORMAT
             require(hasRecognizedKey) { "File is not a valid Minimal Launcher backup" }
+            val backupVersion = root.optInt("backupVersion", 0)
+            if (backupVersion > BACKUP_VERSION) {
+                LauncherLogger.w(
+                    TAG,
+                    "Restoring backup from newer format v$backupVersion (supported v$BACKUP_VERSION); unknown fields will be ignored"
+                )
+            }
         }
 
         val settings = parseLauncherSettingsJson(root.optJSONObject("settings"))
@@ -312,32 +319,28 @@ class LauncherStorage(context: Context) {
             }
         }.distinct()
 
-        val pinnedDrawerAppKeys = buildList {
-            val arr = root.optJSONArray("pinnedDrawerAppKeys") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val key = arr.optString(i)
-                if (key.isNotBlank()) add(key)
-            }
-        }.distinct()
-
-        val pinnedDrawerShortcutIds = buildList {
-            val arr = root.optJSONArray("pinnedDrawerShortcutIds") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val sid = arr.optString(i)
-                if (sid in shortcutsMap) add(sid)
-            }
-        }.distinct()
-
-        val pinnedAppSet = pinnedDrawerAppKeys.toSet()
-        val pinnedScSet = pinnedDrawerShortcutIds.toSet()
         val pinnedDrawerItemOrder = buildList {
             val arr = root.optJSONArray("pinnedDrawerItemOrder") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val token = arr.optString(i)
                 val ak = DrawerPinnedItemKeys.appKeyFrom(token)
                 val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                if ((ak != null && ak in pinnedAppSet) || (sid != null && sid in pinnedScSet)) {
+                if (ak != null || (sid != null && sid in shortcutsMap)) {
                     add(token)
+                }
+            }
+            val legacyApps = root.optJSONArray("pinnedDrawerAppKeys")
+            if (legacyApps != null) {
+                for (i in 0 until legacyApps.length()) {
+                    val key = legacyApps.optString(i)
+                    if (key.isNotBlank()) add(DrawerPinnedItemKeys.forApp(key))
+                }
+            }
+            val legacyShortcuts = root.optJSONArray("pinnedDrawerShortcutIds")
+            if (legacyShortcuts != null) {
+                for (i in 0 until legacyShortcuts.length()) {
+                    val sid = legacyShortcuts.optString(i)
+                    if (sid in shortcutsMap) add(DrawerPinnedItemKeys.forShortcut(sid))
                 }
             }
         }.distinct()
@@ -429,8 +432,6 @@ class LauncherStorage(context: Context) {
             drawerFolderIds = drawerFolderIds,
             drawerShortcutIds = drawerShortcutIds,
             drawerContactLookupKeys = drawerContactLookupKeys,
-            pinnedDrawerAppKeys = pinnedDrawerAppKeys,
-            pinnedDrawerShortcutIds = pinnedDrawerShortcutIds,
             pinnedDrawerItemOrder = pinnedDrawerItemOrder,
             hiddenDrawerItemKeys = hiddenDrawerItemKeys,
             pages = pages,
@@ -509,12 +510,6 @@ class LauncherStorage(context: Context) {
         root.put("drawerFolderIds", JSONArray(state.drawerFolderIds))
         root.put("drawerShortcutIds", JSONArray(state.drawerShortcutIds))
         root.put("drawerContactLookupKeys", JSONArray(state.drawerContactLookupKeys))
-        if (state.pinnedDrawerAppKeys.isNotEmpty()) {
-            root.put("pinnedDrawerAppKeys", JSONArray(state.pinnedDrawerAppKeys))
-        }
-        if (state.pinnedDrawerShortcutIds.isNotEmpty()) {
-            root.put("pinnedDrawerShortcutIds", JSONArray(state.pinnedDrawerShortcutIds))
-        }
         val orderedPinnedTokens = state.orderedPinnedDrawerItemTokens()
         if (orderedPinnedTokens.isNotEmpty()) {
             root.put("pinnedDrawerItemOrder", JSONArray(orderedPinnedTokens))

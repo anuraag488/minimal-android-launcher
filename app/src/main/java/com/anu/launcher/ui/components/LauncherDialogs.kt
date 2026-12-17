@@ -146,7 +146,6 @@ fun AppLongPressMenuOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
-        centerOnTouch = true,
         touchPosition = touchPosition,
         maxPopupWidth = 304.dp,
         maxPopupHeightFraction = 0.96f,
@@ -1331,7 +1330,6 @@ fun PinnedShortcutOptionsOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
-        centerOnTouch = true,
         touchPosition = touchPosition,
         maxPopupWidth = 290.dp,
         maxPopupHeightFraction = 0.96f,
@@ -1605,7 +1603,6 @@ fun ContactOptionsOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
-        centerOnTouch = true,
         touchPosition = touchPosition,
         maxPopupWidth = 296.dp,
         maxPopupHeightFraction = 0.96f,

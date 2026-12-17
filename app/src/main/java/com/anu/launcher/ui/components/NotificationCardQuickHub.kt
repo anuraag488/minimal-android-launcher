@@ -120,7 +120,7 @@ class NotificationCardQuickHubBridge(
     val appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
-    val notifications: List<ActiveNotificationItem> = emptyList(),
+    private val notificationsProvider: () -> List<ActiveNotificationItem> = { emptyList() },
     val notifiedAppKeys: List<String> = emptyList(),
     val searchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val containers: List<NotificationCardItemContainer> = emptyList(),
@@ -169,7 +169,10 @@ class NotificationCardQuickHubBridge(
     val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
     val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },
     val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> }
-)
+) {
+    val notifications: List<ActiveNotificationItem>
+        get() = notificationsProvider()
+}
 
 val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }
 
@@ -738,7 +741,7 @@ internal fun NotificationCardQuickContainerCard(
         container,
         bridge.launcherState,
         bridge.allApps,
-        bridge.notifications
+        bridge.notifiedAppKeys
     ) {
         resolveQuickHubItems(container, bridge)
     }

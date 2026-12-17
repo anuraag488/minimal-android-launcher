@@ -467,18 +467,117 @@ internal fun LauncherStateHolder.addItemsToHomePageImpl(
     contactLookupKeys: List<String>,
     folderIds: List<String>
 ): Int {
+    val distinctFolders = folderIds.distinct()
+    val distinctApps = appKeys.distinct()
+    val distinctShortcuts = shortcutIds.distinct()
+    val distinctContacts = contactLookupKeys.distinct()
+    if (distinctFolders.isEmpty() && distinctApps.isEmpty() && distinctShortcuts.isEmpty() && distinctContacts.isEmpty()) {
+        return 0
+    }
     var addedCount = 0
-    folderIds.distinct().forEach { fid ->
-        if (linkFolderToHome(fid, pageIndex)) addedCount++
-    }
-    appKeys.distinct().forEach { key ->
-        if (addAppToHome(key, pageIndex)) addedCount++
-    }
-    shortcutIds.distinct().forEach { sid ->
-        if (pinDrawerShortcutToHome(sid, pageIndex)) addedCount++
-    }
-    contactLookupKeys.distinct().forEach { lk ->
-        if (pinCachedContactToHome(lk, pageIndex)) addedCount++
+    val iconSpan = HomeGridConfig.SUBGRID_SCALE
+    update { current ->
+        var next = current
+        distinctFolders.forEach { fid ->
+            if ((fid in next.folders || SmartFolders.isSmartFolder(fid)) && !next.isFolderOnHome(fid)) {
+                next = placeItemWithOverflowPage(
+                    current = next,
+                    targetPageIndex = pageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = null
+                ) { rect ->
+                    HomeItem.FolderRef(
+                        id = UUID.randomUUID().toString(),
+                        folderId = fid,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+                addedCount++
+            }
+        }
+        distinctApps.forEach { key ->
+            val targetIdx = safePageIndex(next, pageIndex)
+            val alreadyOnPage = next.pages[targetIdx].items.any {
+                it is HomeItem.AppShortcut && it.appKey == key
+            }
+            if (!alreadyOnPage) {
+                next = placeItemWithOverflowPage(
+                    current = next,
+                    targetPageIndex = pageIndex,
+                    colSpan = iconSpan,
+                    rowSpan = iconSpan,
+                    preferred = null
+                ) { rect ->
+                    HomeItem.AppShortcut(
+                        id = UUID.randomUUID().toString(),
+                        appKey = key,
+                        col = rect.col,
+                        row = rect.row
+                    )
+                }
+                addedCount++
+            }
+        }
+        distinctShortcuts.forEach { sid ->
+            if (sid in next.pinnedShortcuts) {
+                val targetIdx = safePageIndex(next, pageIndex)
+                val alreadyOnPage = next.pages[targetIdx].items.any {
+                    it is HomeItem.PinnedShortcutRef && it.shortcutId == sid
+                }
+                if (!alreadyOnPage) {
+                    next = placeItemWithOverflowPage(
+                        current = next,
+                        targetPageIndex = pageIndex,
+                        colSpan = iconSpan,
+                        rowSpan = iconSpan,
+                        preferred = null
+                    ) { rect ->
+                        HomeItem.PinnedShortcutRef(
+                            id = UUID.randomUUID().toString(),
+                            shortcutId = sid,
+                            col = rect.col,
+                            row = rect.row
+                        )
+                    }
+                    addedCount++
+                }
+            }
+        }
+        distinctContacts.forEach { lk ->
+            val contact = next.cachedContacts[lk]
+            if (contact != null) {
+                val canonicalKey = findExistingContactLookupKey(next, contact) ?: lk
+                val targetIdx = safePageIndex(next, pageIndex)
+                val alreadyOnPage = next.pages[targetIdx].items.any {
+                    it is HomeItem.ContactRef && it.lookupKey == canonicalKey
+                }
+                if (!alreadyOnPage) {
+                    val nextDrawer = if (canonicalKey in next.drawerContactLookupKeys) {
+                        next.drawerContactLookupKeys
+                    } else {
+                        next.drawerContactLookupKeys + canonicalKey
+                    }
+                    next = placeItemWithOverflowPage(
+                        current = next.copy(drawerContactLookupKeys = nextDrawer),
+                        targetPageIndex = pageIndex,
+                        colSpan = iconSpan,
+                        rowSpan = iconSpan,
+                        preferred = null
+                    ) { rect ->
+                        HomeItem.ContactRef(
+                            id = UUID.randomUUID().toString(),
+                            lookupKey = canonicalKey,
+                            col = rect.col,
+                            row = rect.row
+                        )
+                    }
+                    addedCount++
+                }
+            }
+        }
+        next
     }
     return addedCount
 }
@@ -1059,7 +1158,7 @@ internal fun LauncherStateHolder.moveHomeWidgetToFolderImpl(widgetItemId: String
     val folderWidget = FolderWidget(
         id = UUID.randomUUID().toString(),
         appWidgetId = widget.appWidgetId,
-        heightDp = widget.heightDp.coerceIn(110, 420),
+        heightDp = (widget.rowSpan * 48).coerceIn(110, 420),
         providerComponent = widget.providerComponent,
         removePadding = widget.removePadding
     )
@@ -1108,7 +1207,6 @@ internal fun LauncherStateHolder.moveFolderWidgetToHomeImpl(
                 row = rect.row,
                 colSpan = rect.colSpan,
                 rowSpan = rect.rowSpan,
-                heightDp = fw.heightDp,
                 providerComponent = fw.providerComponent,
                 removePadding = fw.removePadding
             )

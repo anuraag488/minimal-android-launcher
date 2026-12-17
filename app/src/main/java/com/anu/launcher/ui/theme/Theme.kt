@@ -1468,6 +1468,7 @@ fun MinimalLauncherTheme(
             previousBlurBackdrop = null
             widgetBlurBackdrop = null
             blurCrossfade.snapTo(1f)
+            WallpaperBlurRepository.invalidateCache()
             widgetBlurStatus = WallpaperBlurStatus.DISABLED
             return@LaunchedEffect
         }

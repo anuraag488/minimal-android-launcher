@@ -53,12 +53,25 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
@@ -1745,4 +1758,116 @@ internal fun NotificationSwipeActionRow(
         onSelect = onSelect,
         unselectedSurface = palette.cardSurfaceElevated
     )
+}
+
+@Composable
+internal fun <T : Any> ReorderableHandleColumn(
+    items: List<T>,
+    keyOf: (T) -> Any,
+    onReorder: (List<T>) -> Unit,
+    modifier: Modifier = Modifier,
+    rowSpacing: Dp = 6.dp,
+    handleHitWidth: Dp = 48.dp,
+    rowContent: @Composable (index: Int, item: T, isDragging: Boolean, rowModifier: Modifier) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val rowGapPx = with(density) { rowSpacing.toPx() }
+    val handleHitWidthPx = with(density) { handleHitWidth.toPx() }
+    var localOrder by remember { mutableStateOf(items) }
+    var draggingItem by remember { mutableStateOf<T?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var rowHeightPx by remember { mutableIntStateOf(0) }
+    val latestItems by rememberUpdatedState(items)
+    val latestOnReorder by rememberUpdatedState(onReorder)
+
+    LaunchedEffect(items) {
+        if (draggingItem == null) {
+            localOrder = items
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(rowGapPx, handleHitWidthPx, layoutDirection) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val fromStartX = if (layoutDirection == LayoutDirection.Rtl) {
+                        size.width - down.position.x
+                    } else {
+                        down.position.x
+                    }
+                    if (fromStartX > handleHitWidthPx || localOrder.size < 2) {
+                        return@awaitEachGesture
+                    }
+                    val stepPx = (rowHeightPx + rowGapPx).coerceAtLeast(44f)
+                    val startIdx = (down.position.y / stepPx).toInt().coerceIn(0, localOrder.lastIndex)
+                    val targetItem = localOrder[startIdx]
+                    down.consume()
+
+                    var curIdx = startIdx
+                    val startY = down.position.y
+                    draggingItem = targetItem
+                    dragOffsetY = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            val totalDeltaY = change.position.y - startY
+                            var visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                            while (visualY > stepPx * 0.5f && curIdx < localOrder.lastIndex) {
+                                val mutable = localOrder.toMutableList()
+                                mutable.add(curIdx + 1, mutable.removeAt(curIdx))
+                                localOrder = mutable
+                                curIdx++
+                                visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            while (visualY < -stepPx * 0.5f && curIdx > 0) {
+                                val mutable = localOrder.toMutableList()
+                                mutable.add(curIdx - 1, mutable.removeAt(curIdx))
+                                localOrder = mutable
+                                curIdx--
+                                visualY = totalDeltaY - (curIdx - startIdx) * stepPx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            val minVisual = -(curIdx * stepPx) - stepPx * 0.2f
+                            val maxVisual = ((localOrder.lastIndex - curIdx) * stepPx) + stepPx * 0.2f
+                            dragOffsetY = visualY.coerceIn(minVisual, maxVisual)
+                        }
+                    } finally {
+                        draggingItem = null
+                        dragOffsetY = 0f
+                        if (localOrder != latestItems) {
+                            latestOnReorder(localOrder)
+                        }
+                    }
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(rowSpacing)
+    ) {
+        localOrder.forEachIndexed { idx, item ->
+            key(keyOf(item)) {
+                val isDragging = draggingItem == item
+                val rowMod = Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragging) 2f else 0f)
+                    .graphicsLayer {
+                        translationY = if (isDragging) dragOffsetY else 0f
+                        scaleX = if (isDragging) 1.02f else 1f
+                        scaleY = if (isDragging) 1.02f else 1f
+                    }
+                    .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
+                rowContent(idx, item, isDragging, rowMod)
+            }
+        }
+    }
 }

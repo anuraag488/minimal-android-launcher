@@ -845,7 +845,6 @@ class MainActivity : ComponentActivity() {
             is WidgetDestination.HomePageTarget -> {
                 stateHolder.addWidgetToHome(
                     appWidgetId = widgetId,
-                    heightDp = heightDp,
                     colSpanFullCells = colSpan,
                     rowSpanFullCells = rowSpan,
                     pageIndex = destination.pageIndex,
@@ -1148,14 +1147,19 @@ class MainActivity : ComponentActivity() {
 
 
     private fun clearSavedCrashLog() {
-        val (crashCleared, logsCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(this)
-        val msg = when {
-            crashCleared && logsCleared -> "Saved crash & launcher logs cleared"
-            crashCleared -> "Saved crash log cleared"
-            logsCleared -> "Saved launcher logs cleared"
-            else -> "No saved logs to clear"
-        }
-        showToast(msg)
+        val appCtx = applicationContext
+        Thread({
+            val (crashCleared, logsCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(appCtx)
+            val msg = when {
+                crashCleared && logsCleared -> "Saved crash & launcher logs cleared"
+                crashCleared -> "Saved crash log cleared"
+                logsCleared -> "Saved launcher logs cleared"
+                else -> "No saved logs to clear"
+            }
+            runOnUiThread {
+                showToast(msg)
+            }
+        }, "LauncherClearLogs").start()
     }
 
     private fun openCalendarEvent(event: UpcomingCalendarEvent) {

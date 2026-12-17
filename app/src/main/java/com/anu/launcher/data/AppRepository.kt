@@ -40,7 +40,8 @@ private data class AppIconStyleKey(
     val iconShape: IconShapeOption,
     val reshapeLegacyIcons: Boolean,
     val normalizeIconSizes: Boolean,
-    val iconSizePx: Int
+    val iconSizePx: Int,
+    val systemIconMask: String
 )
 
 private data class CachedRenderedAppIcon(
@@ -75,6 +76,12 @@ object AppRepository {
     fun invalidateShortcutSearchCache() {
         cachedShortcutIndex = null
     }
+
+    private fun readSystemIconMaskSignature(): String = runCatching {
+        val sysRes = android.content.res.Resources.getSystem()
+        val resId = sysRes.getIdentifier("config_icon_mask", "string", "android")
+        if (resId != 0) sysRes.getString(resId) else ""
+    }.getOrDefault("")
 
     private fun readPackageStamp(pm: PackageManager, packageName: String): Triple<Long, Long, Long> {
         return runCatching {
@@ -113,13 +120,14 @@ object AppRepository {
         }
 
         val selfPackage = context.packageName
-        // Render at crisp 96dp so scaling icons up to 180% stays sharp
-        val iconSizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 320)
+        // Render up to 192px so scaled icons remain sharp while cutting bitmap RAM by ~64%
+        val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
-            iconSizePx = iconSizePx
+            iconSizePx = iconSizePx,
+            systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
         )
         invalidateShortcutSearchCache()
         synchronized(iconCacheLock) {
@@ -373,7 +381,7 @@ object AppRepository {
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val hasHostPerm = launcherApps != null && runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
         val densityDpi = context.resources.displayMetrics.densityDpi
-        val iconSizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 320)
+        val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
         val userHandle = Process.myUserHandle()
 
         // Batch-fetch live ShortcutInfo per package for launcher shortcuts

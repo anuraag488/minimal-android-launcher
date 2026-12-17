@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -133,7 +134,7 @@ fun HomeScreen(
     hoverTarget: HoverTarget?,
     isDropTargetActive: Boolean,
     isDragActive: Boolean,
-    dragPositionY: Float? = null,
+    getDragPositionY: () -> Float? = { null },
     onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     onRegisterPageScrollY: (pageIndex: Int, scrollY: Float) -> Unit = { _, _ -> },
     onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
@@ -189,7 +190,7 @@ fun HomeScreen(
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
     val latestOnOpenPagesOverview by rememberUpdatedState(onOpenPagesOverview)
-    val latestDragPosY by rememberUpdatedState(dragPositionY)
+    val latestGetDragPosY by rememberUpdatedState(getDragPositionY)
     val pinchHaptic = LocalHapticFeedback.current
     var lastPagerScrollEndMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(pagerState.isScrollInProgress) {
@@ -386,7 +387,7 @@ fun HomeScreen(
                             return@LaunchedEffect
                         }
                         while (true) {
-                            val y = latestDragPosY
+                            val y = latestGetDragPosY()
                             val vp = viewportHolder.rect
                             if (y != null && vp != null) {
                                 when {
@@ -531,11 +532,13 @@ fun HomeScreen(
                                 pageScrollState.scrollTo(0)
                             }
                         }
-                        LaunchedEffect(pageIndex, effectiveVerticalScroll, pageScrollState.value) {
-                            onRegisterPageScrollY(
-                                pageIndex,
-                                if (effectiveVerticalScroll) pageScrollState.value.toFloat() else 0f
-                            )
+                        LaunchedEffect(pageIndex, effectiveVerticalScroll, pageScrollState) {
+                            if (!effectiveVerticalScroll) {
+                                onRegisterPageScrollY(pageIndex, 0f)
+                            } else {
+                                snapshotFlow { pageScrollState.value.toFloat() }
+                                    .collect { scrollY -> onRegisterPageScrollY(pageIndex, scrollY) }
+                            }
                         }
                         DisposableEffect(pageIndex) {
                             onDispose { onRegisterPageScrollY(pageIndex, 0f) }

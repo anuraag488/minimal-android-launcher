@@ -224,7 +224,6 @@ fun BuiltInNotificationCard(
         quickHub.containers,
         quickHub.launcherState,
         quickHub.allApps,
-        quickHub.notifications,
         quickHub.notifiedAppKeys
     ) {
         resolveAllQuickHubContainers(activeQuickContainers, quickHub)

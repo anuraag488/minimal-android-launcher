@@ -390,7 +390,6 @@ fun FolderOpenOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = heldFolderTileKey != null,
-        centerOnTouch = true,
         touchPosition = touchPosition,
         isHiddenForDrag = isDraggingOutOfFolder,
         maxPopupWidth = 396.dp,

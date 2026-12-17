@@ -314,11 +314,17 @@ private sealed interface SingleParseOutcome {
     ) : SingleParseOutcome
 }
 
+private sealed interface PendingNotifDelta {
+    data class Posted(val sbn: StatusBarNotification) : PendingNotifDelta
+    data object Removed : PendingNotifDelta
+}
+
 class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val cacheLock = Any()
     private val appLabelCache = LruCache<String, String>(MAX_CACHED_ICONS)
     private val iconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_ICONS)
+    private val actionResIconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_RESOURCE_ICONS)
     private val iconColorCache = LruCache<String, CachedBox<Int?>>(MAX_CACHED_ICONS)
     private val packageResourcesCache = LruCache<String, CachedBox<Resources?>>(MAX_CACHED_PACKAGE_RESOURCES)
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
@@ -335,8 +341,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal var isHydrationInProgress: Boolean = false
     internal val isHydrated: Boolean get() = initialSyncDone
     // Coalesced per-key dirty queues populated by onNotificationPosted / onNotificationRemoved / MediaController
-    private val pendingPostedByKey = ConcurrentHashMap<String, StatusBarNotification>()
-    private val pendingRemovedKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+    private val pendingDeltas = ConcurrentHashMap<String, PendingNotifDelta>()
     private val pendingMediaKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val mainHandler = Handler(Looper.getMainLooper())
     private var syncThread: HandlerThread? = null
@@ -424,6 +429,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) {
             appLabelCache.evictAll()
             iconCache.evictAll()
+            actionResIconCache.evictAll()
             iconColorCache.evictAll()
             packageResourcesCache.evictAll()
         }
@@ -450,6 +456,17 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val loaded = loader()
         synchronized(cacheLock) {
             iconCache.put(packageName, CachedBox(loaded))
+        }
+        return loaded
+    }
+
+    private fun getCachedResourceIcon(cacheKey: String, loader: () -> ImageBitmap?): ImageBitmap? {
+        synchronized(cacheLock) {
+            actionResIconCache.get(cacheKey)?.let { return it.value }
+        }
+        val loaded = loader()
+        synchronized(cacheLock) {
+            actionResIconCache.put(cacheKey, CachedBox(loaded))
         }
         return loaded
     }
@@ -500,8 +517,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePackageName }
                 if (resPkg.isBlank()) return null
                 val cacheKey = "res:$resPkg:$resId:$sizePx"
-                return getCachedAppIcon(cacheKey) {
-                    val res = getCachedPackageResources(resPkg) ?: return@getCachedAppIcon null
+                return getCachedResourceIcon(cacheKey) {
+                    val res = getCachedPackageResources(resPkg) ?: return@getCachedResourceIcon null
                     runCatching {
                         res.getDrawable(resId, null)?.toImageBitmap(sizePx)
                     }.getOrNull()
@@ -533,8 +550,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun clearIncrementalState() {
-        pendingPostedByKey.clear()
-        pendingRemovedKeys.clear()
+        pendingDeltas.clear()
         pendingMediaKeys.clear()
         ensureSyncHandler()?.post {
             rawActiveByKey.clear()
@@ -609,8 +625,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
         val key = sbn.key
         pendingCancelKeys.remove(key)
-        pendingRemovedKeys.remove(key)
-        pendingPostedByKey[key] = sbn
+        pendingDeltas[key] = PendingNotifDelta.Posted(sbn)
         scheduleIncrementalFlush(35L)
     }
 
@@ -621,9 +636,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
         val key = sbn.key
         pendingCancelKeys.remove(key)
-        pendingPostedByKey.remove(key)
         pendingMediaKeys.remove(key)
-        pendingRemovedKeys.add(key)
+        pendingDeltas[key] = PendingNotifDelta.Removed
         mediaSessions.remove(key)?.let { handle ->
             runCatching { handle.controller.unregisterCallback(handle.callback) }
         }
@@ -654,8 +668,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         mainHandler.removeCallbacksAndMessages(null)
         syncPending = false
         incrementalFlushPending = false
-        pendingPostedByKey.clear()
-        pendingRemovedKeys.clear()
+        pendingDeltas.clear()
         pendingMediaKeys.clear()
         initialSyncDone = false
         isHydrationInProgress = false
@@ -1371,17 +1384,16 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pruneExpiredPendingCancels()
 
         val drainedPosted = LinkedHashMap<String, StatusBarNotification>()
-        pendingPostedByKey.keys.toList().forEach { key ->
-            pendingPostedByKey.remove(key)?.let { sbn ->
-                if (!pendingCancelKeys.containsKey(key)) {
-                    drainedPosted[key] = sbn
-                }
-            }
-        }
         val drainedRemoved = LinkedHashSet<String>()
-        pendingRemovedKeys.toList().forEach { key ->
-            if (pendingRemovedKeys.remove(key)) {
-                drainedRemoved.add(key)
+        pendingDeltas.keys.toList().forEach { key ->
+            when (val delta = pendingDeltas.remove(key)) {
+                is PendingNotifDelta.Posted -> {
+                    if (!pendingCancelKeys.containsKey(key)) {
+                        drainedPosted[key] = delta.sbn
+                    }
+                }
+                PendingNotifDelta.Removed -> drainedRemoved.add(key)
+                null -> Unit
             }
         }
         val drainedMedia = LinkedHashSet<String>()
@@ -1568,8 +1580,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pruneExpiredPendingCancels()
         // Clear any queued incremental deltas before taking a full snapshot so deltas arriving
         // concurrently during this sync remain queued for a follow-up incremental flush.
-        pendingPostedByKey.clear()
-        pendingRemovedKeys.clear()
+        pendingDeltas.clear()
         pendingMediaKeys.clear()
 
         var fetchFailed = false
@@ -1580,6 +1591,13 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
             .getOrDefault(emptyList())
             .filterNot { pendingCancelKeys.containsKey(it.key) }
+
+        if (fetchFailed) {
+            if (!isServiceDestroyed) {
+                scheduleSync(500L)
+            }
+            return
+        }
 
         rawActiveByKey.clear()
         parsedByKey.clear()
@@ -2223,6 +2241,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         private const val PENDING_CANCEL_TTL_MS = 3_000L
         private const val MIN_SYNC_INTERVAL_MS = 120L
         private const val MAX_CACHED_ICONS = 96
+        private const val MAX_CACHED_RESOURCE_ICONS = 96
         private const val MAX_CACHED_PACKAGE_RESOURCES = 24
     }
 }

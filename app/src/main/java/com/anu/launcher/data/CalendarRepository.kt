@@ -29,6 +29,7 @@ data class UpcomingCalendarEvent(
 
 object CalendarRepository {
 
+    private const val TAG = "CalendarRepository"
     private const val LOOKAHEAD_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
     private const val ALL_DAY_LOOKBACK_MS = 24L * 60L * 60L * 1000L
 
@@ -178,6 +179,8 @@ object CalendarRepository {
                     )
                 }
             }
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to query upcoming calendar events", err)
         }
 
         // Normalize sort key so today's all-day events sort cleanly alongside local timed events

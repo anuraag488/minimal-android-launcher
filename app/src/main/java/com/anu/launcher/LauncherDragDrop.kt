@@ -24,8 +24,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.floor
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
-
 internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPayload = when (payload) {
     is DragPayload.HomeApp -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeFolder -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
@@ -367,17 +365,15 @@ internal fun handleLauncherDragEnd(
             }
         }
 
-        is DragPayload.HomeWidget,
-        is DragPayload.HomeNotificationCard,
-        is DragPayload.HomeWeatherCalendarWidget,
-        is DragPayload.HomeNotificationsWidget,
-        is DragPayload.HomeAppDrawerWidget -> {
-            val (itemId, sourcePageIndex, removedToast, clearNotifRuntime) = when (payload) {
-                is DragPayload.HomeWidget -> Quad(payload.itemId, payload.sourcePageIndex, "Widget removed", false)
-                is DragPayload.HomeNotificationCard -> Quad(payload.itemId, payload.sourcePageIndex, "Notification widget removed", true)
-                is DragPayload.HomeWeatherCalendarWidget -> Quad(payload.itemId, payload.sourcePageIndex, "Weather & Calendar widget removed", false)
-                is DragPayload.HomeNotificationsWidget -> Quad(payload.itemId, payload.sourcePageIndex, "Notifications widget removed", true)
-                is DragPayload.HomeAppDrawerWidget -> Quad(payload.itemId, payload.sourcePageIndex, "App Drawer widget removed", false)
+        is DragPayload.HomeResizable -> {
+            val itemId = payload.itemId
+            val sourcePageIndex = payload.sourcePageIndex
+            val (removedToast, clearNotifRuntime) = when (payload) {
+                is DragPayload.HomeWidget -> "Widget removed" to false
+                is DragPayload.HomeNotificationCard -> "Notification widget removed" to true
+                is DragPayload.HomeWeatherCalendarWidget -> "Weather & Calendar widget removed" to false
+                is DragPayload.HomeNotificationsWidget -> "Notifications widget removed" to true
+                is DragPayload.HomeAppDrawerWidget -> "App Drawer widget removed" to false
             }
             when (finalHover) {
                 HoverTarget.TopRemoveZone -> {
@@ -1035,11 +1031,7 @@ internal fun computeHoverTarget(
                 }
             }
             is DragPayload.HomeFolder,
-            is DragPayload.HomeWidget,
-            is DragPayload.HomeNotificationCard,
-            is DragPayload.HomeWeatherCalendarWidget,
-            is DragPayload.HomeNotificationsWidget,
-            is DragPayload.HomeAppDrawerWidget,
+            is DragPayload.HomeResizable,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> {
                 return HoverTarget.TopRemoveZone
@@ -1051,24 +1043,14 @@ internal fun computeHoverTarget(
     val excludedItemId = when (p) {
         is DragPayload.HomeApp -> p.itemId
         is DragPayload.HomeFolder -> p.itemId
-        is DragPayload.HomeWidget -> p.itemId
-        is DragPayload.HomeNotificationCard -> p.itemId
-        is DragPayload.HomeWeatherCalendarWidget -> p.itemId
-        is DragPayload.HomeNotificationsWidget -> p.itemId
-        is DragPayload.HomeAppDrawerWidget -> p.itemId
+        is DragPayload.HomeResizable -> p.itemId
         is DragPayload.HomePinnedShortcut -> p.itemId
         is DragPayload.HomeContact -> p.itemId
         else -> null
     }
 
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
-    if (
-        p !is DragPayload.DrawerFolder &&
-        p !is DragPayload.HomeNotificationCard &&
-        p !is DragPayload.HomeWeatherCalendarWidget &&
-        p !is DragPayload.HomeNotificationsWidget &&
-        p !is DragPayload.HomeAppDrawerWidget
-    ) {
+    if (p !is DragPayload.DrawerFolder && (p !is DragPayload.HomeResizable || p is DragPayload.HomeWidget)) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
@@ -1101,11 +1083,7 @@ internal fun computeHoverTarget(
                             return HoverTarget.HomeFolder(item.id, item.folderId)
                         }
                     }
-                    is HomeItem.Widget,
-                    is HomeItem.NotificationCard,
-                    is HomeItem.WeatherCalendarWidget,
-                    is HomeItem.NotificationsWidget,
-                    is HomeItem.AppDrawerWidget,
+                    is HomeItem.Resizable,
                     is HomeItem.PinnedShortcutRef,
                     is HomeItem.ContactRef -> Unit
                 }
@@ -1127,11 +1105,7 @@ internal fun computeHoverTarget(
         val maxPageSubRows = state.pageCanvasSubRows(page, includeEditBuffer = true)
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
-            is DragPayload.HomeWidget -> pl.colSpan to pl.rowSpan
-            is DragPayload.HomeNotificationCard -> pl.colSpan to pl.rowSpan
-            is DragPayload.HomeWeatherCalendarWidget -> pl.colSpan to pl.rowSpan
-            is DragPayload.HomeNotificationsWidget -> pl.colSpan to pl.rowSpan
-            is DragPayload.HomeAppDrawerWidget -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeResizable -> pl.colSpan to pl.rowSpan
             else -> iconSpan to iconSpan
         }
         val subCellW = gridBounds.width / subCols
@@ -1142,12 +1116,7 @@ internal fun computeHoverTarget(
         val rawSubCol = floor((clampedX - gridBounds.left) / subCellW).toInt()
         val rawSubRow = floor((clampedY - gridBounds.top + effectiveScrollY) / subCellH).toInt()
 
-        val useSubSnap = state.settings.subGridPositioning ||
-            drag.payload is DragPayload.HomeWidget ||
-            drag.payload is DragPayload.HomeNotificationCard ||
-            drag.payload is DragPayload.HomeWeatherCalendarWidget ||
-            drag.payload is DragPayload.HomeNotificationsWidget ||
-            drag.payload is DragPayload.HomeAppDrawerWidget
+        val useSubSnap = state.settings.subGridPositioning || drag.payload is DragPayload.HomeResizable
 
         val snappedCol = if (useSubSnap) {
             rawSubCol - (colSpan / 2)

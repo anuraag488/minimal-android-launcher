@@ -311,7 +311,6 @@ internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String
                 pages = nextPages,
                 folders = nextFolders,
                 drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
-                pinnedDrawerShortcutIds = current.pinnedDrawerShortcutIds.filterNot { it == shortcutId },
                 pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
                 hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
                 appUsageStats = current.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
@@ -380,11 +379,6 @@ internal fun LauncherStateHolder.dropPinnedShortcutIntoFolderImpl(
             current.drawerShortcutIds
         }
         val scToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
-        val nextPinnedDrawer = if (removeFromDrawer) {
-            current.pinnedDrawerShortcutIds.filterNot { it == shortcutId }
-        } else {
-            current.pinnedDrawerShortcutIds
-        }
         val nextPinnedOrder = if (removeFromDrawer) {
             current.pinnedDrawerItemOrder.filterNot { it == scToken }
         } else {
@@ -393,7 +387,6 @@ internal fun LauncherStateHolder.dropPinnedShortcutIntoFolderImpl(
         current.copy(
             folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds)),
             drawerShortcutIds = nextDrawer,
-            pinnedDrawerShortcutIds = nextPinnedDrawer,
             pinnedDrawerItemOrder = nextPinnedOrder,
             pages = nextPages
         )
@@ -920,7 +913,6 @@ internal fun LauncherStateHolder.removeHomeItemImpl(itemId: String) {
 
 internal fun LauncherStateHolder.addWidgetToHomeImpl(
     appWidgetId: Int,
-    heightDp: Int,
     colSpanFullCells: Int,
     rowSpanFullCells: Int,
     pageIndex: Int,
@@ -943,7 +935,6 @@ internal fun LauncherStateHolder.addWidgetToHomeImpl(
                 row = rect.row,
                 colSpan = rect.colSpan,
                 rowSpan = rect.rowSpan,
-                heightDp = heightDp.coerceIn(100, 480),
                 providerComponent = providerComponent
             )
         }
@@ -1186,8 +1177,7 @@ internal fun LauncherStateHolder.resizeWidgetRectImpl(itemId: String, targetRect
                                 col = candidate.col,
                                 row = candidate.row,
                                 colSpan = candidate.colSpan,
-                                rowSpan = candidate.rowSpan,
-                                heightDp = (candidate.rowSpan * 48).coerceIn(90, 560)
+                                rowSpan = candidate.rowSpan
                             )
                             item is HomeItem.NotificationCard -> item.copy(
                                 col = candidate.col,

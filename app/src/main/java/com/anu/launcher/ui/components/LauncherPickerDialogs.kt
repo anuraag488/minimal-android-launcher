@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import com.anu.launcher.data.ContactsRepository
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -1275,6 +1278,23 @@ fun ContactPickerDialog(
                                     items = filtered,
                                     key = { it.lookupKey }
                                 ) { contact ->
+                                    val rowContext = LocalContext.current
+                                    var rowPhoto by remember(contact.lookupKey, contact.photoUri, iconShape) {
+                                        mutableStateOf(
+                                            contact.photo ?: contact.photoUri?.let { uri ->
+                                                ContactsRepository.getCachedPickerPhoto(rowContext, uri, iconShape)
+                                            }
+                                        )
+                                    }
+                                    LaunchedEffect(contact.lookupKey, contact.photoUri, iconShape) {
+                                        if (rowPhoto == null && !contact.photoUri.isNullOrBlank()) {
+                                            rowPhoto = ContactsRepository.loadSingleContactPhoto(
+                                                context = rowContext,
+                                                photoUri = contact.photoUri,
+                                                iconShape = iconShape
+                                            )
+                                        }
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1286,7 +1306,7 @@ fun ContactPickerDialog(
                                     ) {
                                         ContactAvatarIcon(
                                             displayName = contact.displayName,
-                                            photo = contact.photo,
+                                            photo = rowPhoto,
                                             size = 38.dp,
                                             iconShape = iconShape,
                                             showBadge = false

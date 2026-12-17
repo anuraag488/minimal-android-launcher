@@ -109,9 +109,11 @@ internal fun placeItemWithOverflowPage(
     }
 
     // 2. Scan all other existing pages for empty cells before creating a new page
+    val probeItem = builder(GridRect(0, 0, safeCSpan, 1))
     val fallbackPageOrder = ((idxSafe + 1) until current.pages.size) + (0 until idxSafe)
     for (pageIdx in fallbackPageOrder) {
         val candidatePage = current.pages[pageIdx]
+        if (pageContainsDuplicateOf(candidatePage, probeItem)) continue
         val candidateSubRows = current.pageMaxSubRows(candidatePage)
         val candidateRSpan = rowSpan.coerceIn(1, candidateSubRows)
         val slot = findFreeCellInList(candidatePage.items, subCols, candidateSubRows, safeCSpan, candidateRSpan, preferred = null)

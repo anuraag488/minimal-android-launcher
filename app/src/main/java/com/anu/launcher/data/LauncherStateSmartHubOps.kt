@@ -1,0 +1,793 @@
+package com.anu.launcher.data
+
+import com.anu.launcher.model.GridRect
+import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.SmartHubCanvasConfig
+import com.anu.launcher.model.SmartHubCanvasIconItem
+import com.anu.launcher.model.SmartHubSectionKeys
+import com.anu.launcher.model.SmartHubWidget
+import com.anu.launcher.model.SmartHubWidgetSlot
+import java.util.UUID
+import kotlin.math.roundToInt
+
+private fun findFirstFreeCanvasRect(
+    occupied: List<GridRect>,
+    subCols: Int,
+    subRows: Int,
+    colSpan: Int,
+    rowSpan: Int,
+    step: Int = SmartHubCanvasConfig.SUBGRID_SCALE
+): GridRect? {
+    if (colSpan > subCols || rowSpan > subRows) return null
+    val safeStep = step.coerceAtLeast(1)
+    var r = 0
+    while (r <= subRows - rowSpan) {
+        var c = 0
+        while (c <= subCols - colSpan) {
+            val cand = GridRect(c, r, colSpan, rowSpan)
+            if (occupied.none { it.overlaps(cand) }) return cand
+            c += safeStep
+        }
+        r += safeStep
+    }
+    if (safeStep > 1) {
+        for (rf in 0..(subRows - rowSpan)) {
+            for (cf in 0..(subCols - colSpan)) {
+                val cand = GridRect(cf, rf, colSpan, rowSpan)
+                if (occupied.none { it.overlaps(cand) }) return cand
+            }
+        }
+    }
+    return null
+}
+
+internal fun LauncherStateHolder.createSmartHubCanvasImpl(
+    title: String,
+    gridColumns: Int,
+    gridRows: Int,
+    dynamicCanvasHeight: Boolean,
+    enabled: Boolean
+): SmartHubWidget {
+    val cleanTitle = title.trim().ifEmpty { "Canvas" }
+    val hw = SmartHubWidget(
+        id = UUID.randomUUID().toString(),
+        title = cleanTitle,
+        enabled = enabled,
+        slots = emptyList(),
+        dynamicCanvasHeight = dynamicCanvasHeight,
+        gridColumns = gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS),
+        gridRows = gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS),
+        canvasIcons = emptyList()
+    )
+    update { current ->
+        val nextWidgets = current.smartHubWidgets + hw
+        val nextOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
+            SmartHubSectionKeys.sanitizeOrder(
+                rawOrder = current.settings.smartHubSectionOrder,
+                containerIds = current.notificationCardContainers.map { it.id },
+                widgetIds = nextWidgets.map { it.id }
+            )
+        } else {
+            current.settings.smartHubSectionOrder
+        }
+        current.copy(
+            smartHubWidgets = nextWidgets,
+            settings = current.settings.copy(smartHubSectionOrder = nextOrder)
+        )
+    }
+    return hw
+}
+
+internal fun LauncherStateHolder.addWidgetSlotToSmartHubContainerImpl(
+    containerId: String,
+    label: String,
+    appWidgetId: Int,
+    heightDp: Int,
+    providerComponent: String?
+): Boolean {
+    if (state.smartHubWidgets.none { it.id == containerId }) return false
+    val cleanLabel = label.trim().ifEmpty { "Widget" }
+    val clampedHeight = heightDp.coerceIn(70, 600)
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id != containerId) {
+                    hw
+                } else {
+                    val subCols = hw.subColumns
+                    val occupied = hw.slots.map { it.gridRect() } + hw.canvasIcons.map { it.gridRect() }
+                    val desiredColSpan = minOf(subCols, SmartHubCanvasConfig.SUBGRID_SCALE * 2)
+                    val desiredRowSpan = ((clampedHeight.toFloat() / SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP) * SmartHubCanvasConfig.SUBGRID_SCALE)
+                        .roundToInt()
+                        .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, minOf(SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE, SmartHubCanvasConfig.SUBGRID_SCALE * 3))
+                    var nextGridRows = hw.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    var placedRect = findFirstFreeCanvasRect(
+                        occupied = occupied,
+                        subCols = subCols,
+                        subRows = nextGridRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                        colSpan = desiredColSpan,
+                        rowSpan = desiredRowSpan
+                    )
+                    while (placedRect == null && nextGridRows < SmartHubCanvasConfig.MAX_ROWS) {
+                        nextGridRows++
+                        placedRect = findFirstFreeCanvasRect(
+                            occupied = occupied,
+                            subCols = subCols,
+                            subRows = nextGridRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                            colSpan = desiredColSpan,
+                            rowSpan = desiredRowSpan
+                        )
+                    }
+                    if (placedRect == null) {
+                        placedRect = findFirstFreeCanvasRect(
+                            occupied = occupied,
+                            subCols = subCols,
+                            subRows = nextGridRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                            colSpan = SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN,
+                            rowSpan = SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN
+                        ) ?: GridRect(0, 0, SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN)
+                    }
+                    val added = SmartHubWidgetSlot(
+                        id = UUID.randomUUID().toString(),
+                        label = cleanLabel,
+                        appWidgetId = appWidgetId,
+                        providerComponent = providerComponent,
+                        col = placedRect.col,
+                        row = placedRect.row,
+                        colSpan = placedRect.colSpan,
+                        rowSpan = placedRect.rowSpan
+                    )
+                    hw.copy(
+                        gridRows = nextGridRows,
+                        slots = hw.slots + added
+                    )
+                }
+            }
+        )
+    }
+    return true
+}
+
+internal fun LauncherStateHolder.addDirectWidgetToSmartHubImpl(
+    label: String,
+    appWidgetId: Int,
+    heightDp: Int,
+    providerComponent: String?,
+    targetHubCardId: String?
+): SmartHubWidget? {
+    if (targetHubCardId != null) {
+        val hubExists = state.pages.any { page ->
+            page.items.any { it is HomeItem.NotificationCard && it.id == targetHubCardId }
+        }
+        if (!hubExists) return null
+    }
+    val cleanLabel = label.trim().ifEmpty { "Widget" }
+    val clampedHeight = heightDp.coerceIn(70, 600)
+    val gridCols = SmartHubCanvasConfig.DEFAULT_COLUMNS
+    val subCols = gridCols * SmartHubCanvasConfig.SUBGRID_SCALE
+    val maxSubRows = SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+    val desiredRowSpan = ((clampedHeight.toFloat() / SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP) * SmartHubCanvasConfig.SUBGRID_SCALE)
+        .roundToInt()
+        .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxSubRows)
+    val gridRows = ((desiredRowSpan + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+        .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+
+    val slot = SmartHubWidgetSlot(
+        id = UUID.randomUUID().toString(),
+        label = cleanLabel,
+        appWidgetId = appWidgetId,
+        providerComponent = providerComponent,
+        col = 0,
+        row = 0,
+        colSpan = subCols,
+        rowSpan = desiredRowSpan
+    )
+    val hw = SmartHubWidget(
+        id = UUID.randomUUID().toString(),
+        title = cleanLabel,
+        slots = listOf(slot),
+        removePadding = true,
+        enabled = targetHubCardId == null,
+        showHeader = true,
+        dynamicCanvasHeight = true,
+        gridColumns = gridCols,
+        gridRows = gridRows,
+        canvasIcons = emptyList()
+    )
+    var committed = false
+    update { current ->
+        if (targetHubCardId != null) {
+            val targetExists = current.pages.any { page ->
+                page.items.any { it is HomeItem.NotificationCard && it.id == targetHubCardId }
+            }
+            if (!targetExists) return@update current
+        }
+        committed = true
+        val nextWidgets = current.smartHubWidgets + hw
+        val nextGlobalOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
+            SmartHubSectionKeys.sanitizeOrder(
+                rawOrder = current.settings.smartHubSectionOrder,
+                containerIds = current.notificationCardContainers.map { it.id },
+                widgetIds = nextWidgets.map { it.id }
+            )
+        } else {
+            current.settings.smartHubSectionOrder
+        }
+        val nextPages = if (targetHubCardId != null) {
+            val baseGlobalEnabledIds = current.smartHubWidgets.filter { it.enabled }.map { it.id }
+            current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.NotificationCard && item.id == targetHubCardId) {
+                            val baseIds = item.enabledHubWidgetIdsOverride ?: baseGlobalEnabledIds
+                            val nextIds = (baseIds + hw.id).distinct()
+                            val nextCardOrder = item.sectionOrderOverride?.let { ord ->
+                                (ord + SmartHubSectionKeys.forWidget(hw.id)).distinct()
+                            }
+                            item.copy(
+                                enabledHubWidgetIdsOverride = nextIds,
+                                sectionOrderOverride = nextCardOrder
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+        } else {
+            current.pages
+        }
+        current.copy(
+            pages = nextPages,
+            smartHubWidgets = nextWidgets,
+            settings = current.settings.copy(smartHubSectionOrder = nextGlobalOrder)
+        )
+    }
+    return if (committed) hw else null
+}
+
+internal fun LauncherStateHolder.addIconsToSmartHubCanvasImpl(
+    containerId: String,
+    appKeys: Collection<String>,
+    shortcutIds: Collection<String>,
+    contactLookupKeys: Collection<String>,
+    folderIds: Collection<String>
+): Int {
+    val tokens = buildList {
+        appKeys.forEach { if (it.isNotBlank()) add("app:$it") }
+        shortcutIds.forEach { if (it.isNotBlank()) add("shortcut:$it") }
+        contactLookupKeys.forEach { if (it.isNotBlank()) add("contact:$it") }
+        folderIds.forEach { if (it.isNotBlank()) add("folder:$it") }
+    }.distinct()
+    if (tokens.isEmpty()) return 0
+    var addedCount = 0
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id != containerId) {
+                    hw
+                } else {
+                    val existingTokens = hw.canvasIcons.mapTo(HashSet()) { it.token }
+                    val occupied = (hw.slots.map { it.gridRect() } + hw.canvasIcons.map { it.gridRect() }).toMutableList()
+                    val subCols = hw.subColumns
+                    var nextGridRows = hw.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    val iconSpan = SmartHubCanvasConfig.SUBGRID_SCALE
+                    val addedIcons = mutableListOf<SmartHubCanvasIconItem>()
+                    tokens.forEach { tok ->
+                        if (tok in existingTokens) return@forEach
+                        var rect = findFirstFreeCanvasRect(
+                            occupied = occupied,
+                            subCols = subCols,
+                            subRows = nextGridRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                            colSpan = iconSpan,
+                            rowSpan = iconSpan
+                        )
+                        while (rect == null && nextGridRows < SmartHubCanvasConfig.MAX_ROWS) {
+                            nextGridRows++
+                            rect = findFirstFreeCanvasRect(
+                                occupied = occupied,
+                                subCols = subCols,
+                                subRows = nextGridRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                                colSpan = iconSpan,
+                                rowSpan = iconSpan
+                            )
+                        }
+                        if (rect != null) {
+                            occupied.add(rect)
+                            existingTokens.add(tok)
+                            addedIcons.add(
+                                SmartHubCanvasIconItem(
+                                    id = UUID.randomUUID().toString(),
+                                    token = tok,
+                                    col = rect.col,
+                                    row = rect.row,
+                                    colSpan = rect.colSpan,
+                                    rowSpan = rect.rowSpan
+                                )
+                            )
+                            addedCount++
+                        }
+                    }
+                    if (addedIcons.isEmpty()) hw else hw.copy(
+                        gridRows = nextGridRows,
+                        canvasIcons = hw.canvasIcons + addedIcons
+                    )
+                }
+            }
+        )
+    }
+    return addedCount
+}
+
+internal fun LauncherStateHolder.setSmartHubCanvasDynamicHeightImpl(containerId: String, dynamicHeight: Boolean) {
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id != containerId) {
+                    hw
+                } else {
+                    val minOccupiedRows = ((hw.occupiedSubRows + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                        .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    hw.copy(
+                        dynamicCanvasHeight = dynamicHeight,
+                        gridRows = if (dynamicHeight) minOccupiedRows else maxOf(hw.gridRows, minOccupiedRows)
+                    )
+                }
+            }
+        )
+    }
+}
+
+internal fun LauncherStateHolder.moveOrResizeSmartHubCanvasWidgetImpl(
+    containerId: String,
+    slotId: String,
+    newRect: GridRect
+): Boolean {
+    val hw = state.smartHubWidgets.firstOrNull { it.id == containerId } ?: return false
+    val target = hw.slots.firstOrNull { it.id == slotId } ?: return false
+    val maxAllowedSubRows = if (hw.dynamicCanvasHeight) {
+        SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+    } else {
+        hw.subRows
+    }
+    if (newRect.colSpan < SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN ||
+        newRect.rowSpan < SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN ||
+        !newRect.isWithinGrid(hw.subColumns, maxAllowedSubRows)
+    ) {
+        return false
+    }
+    val otherRects = hw.slots.filter { it.id != slotId }.map { it.gridRect() } +
+        hw.canvasIcons.map { it.gridRect() }
+    if (otherRects.any { it.overlaps(newRect) }) return false
+    if (target.gridRect() == newRect) return true
+
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { cur ->
+                if (cur.id != containerId) cur
+                else {
+                    val nextSlots = cur.slots.map { s ->
+                        if (s.id == slotId) {
+                            s.copy(
+                                col = newRect.col,
+                                row = newRect.row,
+                                colSpan = newRect.colSpan,
+                                rowSpan = newRect.rowSpan
+                            )
+                        } else s
+                    }
+                    val nextMaxSubRow = (nextSlots.map { it.row + it.rowSpan } +
+                        cur.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                    val syncedRows = if (cur.dynamicCanvasHeight) {
+                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    } else {
+                        cur.gridRows
+                    }
+                    cur.copy(slots = nextSlots, gridRows = syncedRows)
+                }
+            }
+        )
+    }
+    return true
+}
+
+internal fun LauncherStateHolder.moveSmartHubCanvasIconImpl(
+    containerId: String,
+    iconId: String,
+    targetCol: Int,
+    targetRow: Int
+): Boolean {
+    val hw = state.smartHubWidgets.firstOrNull { it.id == containerId } ?: return false
+    val target = hw.canvasIcons.firstOrNull { it.id == iconId } ?: return false
+    val maxAllowedSubRows = if (hw.dynamicCanvasHeight) {
+        SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+    } else {
+        hw.subRows
+    }
+    val clampedCol = targetCol.coerceIn(0, (hw.subColumns - target.colSpan).coerceAtLeast(0))
+    val clampedRow = targetRow.coerceIn(0, (maxAllowedSubRows - target.rowSpan).coerceAtLeast(0))
+    val newRect = GridRect(clampedCol, clampedRow, target.colSpan, target.rowSpan)
+    if (target.gridRect() == newRect) return true
+
+    if (hw.slots.any { it.gridRect().overlaps(newRect) }) return false
+
+    val overlappingIcons = hw.canvasIcons.filter { it.id != iconId && it.gridRect().overlaps(newRect) }
+    if (overlappingIcons.size > 1) return false
+
+    if (overlappingIcons.size == 1) {
+        val swapWith = overlappingIcons.first()
+        val nextTargetRect = GridRect(swapWith.col, swapWith.row, target.colSpan, target.rowSpan)
+        val swapRect = GridRect(target.col, target.row, swapWith.colSpan, swapWith.rowSpan)
+        if (
+            !nextTargetRect.isWithinGrid(hw.subColumns, maxAllowedSubRows) ||
+            !swapRect.isWithinGrid(hw.subColumns, maxAllowedSubRows) ||
+            nextTargetRect.overlaps(swapRect)
+        ) {
+            return false
+        }
+        val otherRects = hw.slots.map { it.gridRect() } +
+            hw.canvasIcons.filter { it.id != iconId && it.id != swapWith.id }.map { it.gridRect() }
+        if (otherRects.any { it.overlaps(nextTargetRect) || it.overlaps(swapRect) }) return false
+
+        update { current ->
+            current.copy(
+                smartHubWidgets = current.smartHubWidgets.map { cur ->
+                    if (cur.id != containerId) cur
+                    else {
+                        val nextIcons = cur.canvasIcons.map { ic ->
+                            when (ic.id) {
+                                iconId -> ic.copy(col = nextTargetRect.col, row = nextTargetRect.row)
+                                swapWith.id -> ic.copy(col = swapRect.col, row = swapRect.row)
+                                else -> ic
+                            }
+                        }
+                        val nextMaxSubRow = (cur.slots.map { it.row + it.rowSpan } +
+                            nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                        val syncedRows = if (cur.dynamicCanvasHeight) {
+                            ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                                .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                        } else {
+                            cur.gridRows
+                        }
+                        cur.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                    }
+                }
+            )
+        }
+        return true
+    }
+
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { cur ->
+                if (cur.id != containerId) cur
+                else {
+                    val nextIcons = cur.canvasIcons.map { ic ->
+                        if (ic.id == iconId) ic.copy(col = newRect.col, row = newRect.row) else ic
+                    }
+                    val nextMaxSubRow = (cur.slots.map { it.row + it.rowSpan } +
+                        nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                    val syncedRows = if (cur.dynamicCanvasHeight) {
+                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    } else {
+                        cur.gridRows
+                    }
+                    cur.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                }
+            }
+        )
+    }
+    return true
+}
+
+internal fun LauncherStateHolder.deleteSmartHubCanvasIconImpl(containerId: String, iconId: String) {
+    update { current ->
+        val removedShortcutIds = current.smartHubWidgets
+            .firstOrNull { it.id == containerId }
+            ?.canvasIcons
+            ?.firstOrNull { it.id == iconId }
+            ?.token
+            ?.takeIf { it.startsWith("shortcut:") }
+            ?.removePrefix("shortcut:")
+            ?.let(::listOf)
+            .orEmpty()
+        val updated = current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id == containerId) {
+                    val nextIcons = hw.canvasIcons.filterNot { it.id == iconId }
+                    val nextMaxSubRow = (hw.slots.map { it.row + it.rowSpan } +
+                        nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                    val syncedRows = if (hw.dynamicCanvasHeight) {
+                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    } else {
+                        hw.gridRows
+                    }
+                    hw.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                } else {
+                    hw
+                }
+            }
+        )
+        pruneOrphanShortcutStats(updated, removedShortcutIds)
+    }
+}
+
+internal fun LauncherStateHolder.updateSmartHubCanvasGridSizeImpl(
+    containerId: String,
+    gridColumns: Int?,
+    gridRows: Int?
+): Boolean {
+    val hw = state.smartHubWidgets.firstOrNull { it.id == containerId } ?: return false
+    val nextCols = (gridColumns ?: hw.gridColumns).coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
+    val nextRows = (gridRows ?: hw.gridRows).coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+    if (nextCols == hw.gridColumns && nextRows == hw.gridRows) {
+        return true
+    }
+    val nextSubCols = nextCols * SmartHubCanvasConfig.SUBGRID_SCALE
+    val nextSubRows = nextRows * SmartHubCanvasConfig.SUBGRID_SCALE
+    val allRects = hw.slots.map { it.gridRect() } + hw.canvasIcons.map { it.gridRect() }
+    if (allRects.any { !it.isWithinGrid(nextSubCols, nextSubRows) }) {
+        return false
+    }
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { cur ->
+                if (cur.id == containerId) {
+                    cur.copy(
+                        gridColumns = nextCols,
+                        gridRows = nextRows
+                    )
+                } else {
+                    cur
+                }
+            }
+        )
+    }
+    return true
+}
+
+internal fun LauncherStateHolder.updateBoundSmartHubWidgetSlotIdImpl(
+    hubWidgetId: String,
+    slotId: String,
+    newAppWidgetId: Int,
+    providerComponent: String?
+): Boolean {
+    val existingSlot = state.smartHubWidgets
+        .firstOrNull { it.id == hubWidgetId }
+        ?.slots
+        ?.firstOrNull { it.id == slotId }
+        ?: return false
+    val oldId = existingSlot.appWidgetId
+    if (oldId != newAppWidgetId) {
+        safeDeleteWidgetId(oldId)
+    }
+    var updated = false
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id == hubWidgetId) {
+                    hw.copy(
+                        slots = hw.slots.map { slot ->
+                            if (slot.id == slotId) {
+                                updated = true
+                                slot.copy(
+                                    appWidgetId = newAppWidgetId,
+                                    providerComponent = providerComponent ?: slot.providerComponent
+                                )
+                            } else {
+                                slot
+                            }
+                        }
+                    )
+                } else {
+                    hw
+                }
+            }
+        )
+    }
+    return updated
+}
+
+internal fun LauncherStateHolder.updateSmartHubWidgetImpl(widget: SmartHubWidget) {
+    val safeCols = widget.gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
+    val safeRows = widget.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+    val sanitizedSlots = widget.slots.map { slot ->
+        slot.copy(label = slot.label.trim().ifEmpty { "Widget" })
+    }
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id == widget.id) {
+                    val subCols = safeCols * SmartHubCanvasConfig.SUBGRID_SCALE
+                    val maxItemSubRow = (sanitizedSlots.map { it.row + it.rowSpan } +
+                        widget.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                    val minNeededRows = ((maxItemSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                        .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    var fittedRows = if (widget.dynamicCanvasHeight) {
+                        minNeededRows
+                    } else {
+                        maxOf(safeRows, minNeededRows)
+                    }
+                    val placedRects = mutableListOf<GridRect>()
+
+                    fun placeNonOverlapping(desiredCol: Int, desiredRow: Int, cs: Int, rs: Int): GridRect {
+                        val maxSubRows = SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+                        val safeRs = rs.coerceAtMost(maxSubRows)
+                        val effSubRowsNow = (fittedRows * SmartHubCanvasConfig.SUBGRID_SCALE).coerceAtLeast(safeRs)
+                        val c = desiredCol.coerceIn(0, (subCols - cs).coerceAtLeast(0))
+                        val r = desiredRow.coerceIn(0, (effSubRowsNow - safeRs).coerceAtLeast(0))
+                        val direct = GridRect(c, r, cs, safeRs)
+                        if (placedRects.none { it.overlaps(direct) }) {
+                            placedRects.add(direct)
+                            return direct
+                        }
+                        var free = findFirstFreeCanvasRect(placedRects, subCols, effSubRowsNow, cs, safeRs)
+                        while (free == null && fittedRows < SmartHubCanvasConfig.MAX_ROWS) {
+                            fittedRows++
+                            free = findFirstFreeCanvasRect(
+                                placedRects,
+                                subCols,
+                                fittedRows * SmartHubCanvasConfig.SUBGRID_SCALE,
+                                cs,
+                                safeRs
+                            )
+                        }
+                        val resolved = free ?: direct
+                        placedRects.add(resolved)
+                        return resolved
+                    }
+
+                    val clampedSlots = sanitizedSlots.map { s ->
+                        val cs = s.colSpan.coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, subCols)
+                        val rs = s.rowSpan.coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE)
+                        val rect = placeNonOverlapping(s.col, s.row, cs, rs)
+                        s.copy(
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan
+                        )
+                    }
+                    val clampedIcons = widget.canvasIcons.map { ic ->
+                        val cs = ic.colSpan.coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, subCols)
+                        val rs = ic.rowSpan.coerceIn(SmartHubCanvasConfig.SUBGRID_SCALE, SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE)
+                        val rect = placeNonOverlapping(ic.col, ic.row, cs, rs)
+                        ic.copy(
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan
+                        )
+                    }
+                    val finalMaxSubRow = (clampedSlots.map { it.row + it.rowSpan } +
+                        clampedIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                    val finalRows = if (widget.dynamicCanvasHeight) {
+                        ((finalMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    } else {
+                        fittedRows
+                    }
+                    widget.copy(
+                        title = widget.title.trim().ifEmpty { hw.title },
+                        slots = clampedSlots,
+                        gridColumns = safeCols,
+                        gridRows = finalRows,
+                        canvasIcons = clampedIcons
+                    )
+                } else {
+                    hw
+                }
+            }
+        )
+    }
+}
+
+internal fun LauncherStateHolder.toggleSmartHubWidgetEnabledImpl(hubWidgetId: String, enabled: Boolean) {
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id == hubWidgetId) hw.copy(enabled = enabled) else hw
+            }
+        )
+    }
+}
+
+internal fun LauncherStateHolder.toggleSmartHubWidgetSlotPaddingImpl(hubWidgetId: String, slotId: String) {
+    update { current ->
+        val defaultZero = current.settings.widgetPaddingDp == 0
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id == hubWidgetId) {
+                    hw.copy(
+                        slots = hw.slots.map { slot ->
+                            if (slot.id == slotId) {
+                                val currentlyRemoved = slot.removePadding ?: hw.removePadding ?: defaultZero
+                                val nextRemove = !currentlyRemoved
+                                slot.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
+                            } else {
+                                slot
+                            }
+                        }
+                    )
+                } else {
+                    hw
+                }
+            }
+        )
+    }
+}
+
+internal fun LauncherStateHolder.deleteSmartHubWidgetSlotImpl(hubWidgetId: String, slotId: String) {
+    val container = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
+    val targetSlot = container.slots.firstOrNull { it.id == slotId } ?: return
+
+    safeDeleteWidgetId(targetSlot.appWidgetId)
+    update { current ->
+        current.copy(
+            smartHubWidgets = current.smartHubWidgets.map { hw ->
+                if (hw.id == hubWidgetId) {
+                    val nextSlots = hw.slots.filterNot { it.id == slotId }
+                    val nextMaxSubRow = (nextSlots.map { it.row + it.rowSpan } +
+                        hw.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                    val syncedRows = if (hw.dynamicCanvasHeight) {
+                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                    } else {
+                        hw.gridRows
+                    }
+                    hw.copy(slots = nextSlots, gridRows = syncedRows)
+                } else {
+                    hw
+                }
+            }
+        )
+    }
+}
+
+internal fun LauncherStateHolder.deleteSmartHubWidgetImpl(hubWidgetId: String) {
+    val target = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
+    target.slots.forEach { slot -> safeDeleteWidgetId(slot.appWidgetId) }
+    update { current ->
+        val nextWidgets = current.smartHubWidgets.filterNot { it.id == hubWidgetId }
+        val token = SmartHubSectionKeys.forWidget(hubWidgetId)
+        val nextOrder = current.settings.smartHubSectionOrder.filterNot { it == token }
+        val nextPages = current.pages.map { page ->
+            val needsCleanup = page.items.any {
+                it is HomeItem.NotificationCard && (
+                    it.enabledHubWidgetIdsOverride?.contains(hubWidgetId) == true ||
+                        it.sectionOrderOverride?.contains(token) == true
+                    )
+            }
+            if (!needsCleanup) {
+                page
+            } else {
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.NotificationCard) {
+                            item.copy(
+                                enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride?.filterNot { it == hubWidgetId },
+                                sectionOrderOverride = item.sectionOrderOverride?.filterNot { it == token }
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+        }
+        val removedShortcutIds = current.smartHubWidgets
+            .firstOrNull { it.id == hubWidgetId }
+            ?.canvasIcons
+            ?.mapNotNull { ic -> ic.token.takeIf { it.startsWith("shortcut:") }?.removePrefix("shortcut:") }
+            .orEmpty()
+        val updated = current.copy(
+            pages = nextPages,
+            smartHubWidgets = nextWidgets,
+            settings = current.settings.copy(smartHubSectionOrder = nextOrder)
+        )
+        pruneOrphanShortcutStats(updated, removedShortcutIds)
+    }
+}

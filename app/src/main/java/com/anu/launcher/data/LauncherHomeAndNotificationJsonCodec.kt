@@ -167,7 +167,6 @@ internal fun parseHomeItemsJson(
             "widget" -> {
                 val appWidgetId = obj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
                 val providerComponent = obj.optString("providerComponent").takeIf { it.isNotBlank() }
-                val heightDp = obj.optInt("heightDp", 180).coerceIn(80, 600)
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(1, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(1, subRows)
 
@@ -182,7 +181,6 @@ internal fun parseHomeItemsJson(
                             row = rect.row,
                             colSpan = rect.colSpan,
                             rowSpan = rect.rowSpan,
-                            heightDp = heightDp,
                             providerComponent = providerComponent,
                             removePadding = removePadding
                         )
@@ -401,7 +399,6 @@ internal fun homePagesToJson(
                     obj.put("appWidgetId", item.appWidgetId)
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
-                    obj.put("heightDp", item.heightDp)
                     if (!provider.isNullOrBlank()) {
                         obj.put("providerComponent", provider)
                     }

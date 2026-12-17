@@ -79,10 +79,8 @@ object DebugLogExporter {
 
     fun clearSavedCrashAndErrorLogs(context: Context): Pair<Boolean, Boolean> {
         val crashCleared = clearSavedCrashLog(context)
-        val errorCleared = LauncherLogger.clearErrorLog(context)
-        val debugCleared = LauncherLogger.clearDebugLog(context)
-        LauncherLogger.clearRecentEvents()
-        return crashCleared to (errorCleared || debugCleared)
+        val logsCleared = LauncherLogger.clearAllLogs(context)
+        return crashCleared to logsCleared
     }
 
     fun buildDebugReport(

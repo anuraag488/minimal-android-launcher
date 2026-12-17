@@ -237,7 +237,7 @@ internal fun rememberAppDrawerCatalogData(
         state.pinnedShortcuts,
         state.cachedContacts,
         state.drawerShortcutIds,
-        state.pinnedDrawerShortcutIds,
+        state.pinnedDrawerItemOrder,
         state.drawerContactLookupKeys,
         state.folders,
         state.pages
@@ -356,9 +356,8 @@ internal fun rememberAppDrawerCatalogData(
     }
 
     val orderedPinnedTokens = remember(
-        state.pinnedDrawerAppKeys,
-        state.pinnedDrawerShortcutIds,
-        state.pinnedDrawerItemOrder
+        state.pinnedDrawerItemOrder,
+        state.pinnedShortcuts
     ) {
         state.orderedPinnedDrawerItemTokens()
     }
@@ -1111,7 +1110,7 @@ internal fun rememberAppDrawerAzData(
         filterMode,
         state.folders,
         state.drawerShortcutIds,
-        state.pinnedDrawerShortcutIds,
+        state.pinnedDrawerItemOrder,
         state.drawerContactLookupKeys,
         state.pinnedShortcuts,
         state.cachedContacts,

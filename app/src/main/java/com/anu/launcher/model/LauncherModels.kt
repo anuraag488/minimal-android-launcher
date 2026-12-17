@@ -1862,14 +1862,18 @@ object AppSearchMatcher {
         else -> null
     }
 
+    private val T9_WHITESPACE_REGEX = Regex("\s+")
+
     fun isT9DigitQuery(query: String): Boolean {
         val q = query.trim()
-        return q.isNotEmpty() && q.all { it in '0'..'9' } && q.any { it in '2'..'9' }
+        return q.isNotEmpty() &&
+            q.all { it in '0'..'9' || it.isWhitespace() } &&
+            q.any { it in '2'..'9' }
     }
 
     /**
-     * T9 keypad match against [label] and [packageName] for digit queries (2-9, 0-9):
-     * 1 = T9 prefix of label (e.g. "942" -> "WhatsApp", "837" -> "Termux")
+     * T9 keypad match against [label] and [packageName] for digit queries (2-9, 0-9, spaces):
+     * 1 = T9 prefix of label or ordered multi-word T9 prefix (e.g. "942" -> "WhatsApp", "43 22" -> "HDFC Bank")
      * 2 = T9 prefix of any word inside label (e.g. "226" -> "HDFC Bank")
      * 3 = T9 prefix of word initials (e.g. "42" -> "HDFC Bank")
      * 4 = T9 substring inside label (query length >= 2)
@@ -1878,10 +1882,14 @@ object AppSearchMatcher {
     fun t9MatchRank(label: String, packageName: String, query: String): Int {
         val q = query.trim()
         if (!isT9DigitQuery(q)) return -1
+        val tokens = q.split(T9_WHITESPACE_REGEX).filter { it.isNotEmpty() }
+        val compactQuery = tokens.joinToString("")
         val trimmed = label.trimStart()
         if (trimmed.isNotEmpty()) {
             val compact = StringBuilder(trimmed.length)
             val wordStarts = ArrayList<Int>(4)
+            val wordDigits = ArrayList<String>(4)
+            val currentWord = StringBuilder()
             val initials = StringBuilder(6)
             for (i in trimmed.indices) {
                 val ch = trimmed[i]
@@ -1890,30 +1898,60 @@ object AppSearchMatcher {
                     !trimmed[i - 1].isLetterOrDigit() ||
                     (ch.isUpperCase() && trimmed[i - 1].isLowerCase())
                 if (isBoundary) {
+                    if (currentWord.isNotEmpty()) {
+                        wordDigits.add(currentWord.toString())
+                        currentWord.setLength(0)
+                    }
                     wordStarts.add(compact.length)
                     initials.append(digit)
                 }
                 compact.append(digit)
+                currentWord.append(digit)
+            }
+            if (currentWord.isNotEmpty()) {
+                wordDigits.add(currentWord.toString())
+            }
+            if (tokens.size > 1) {
+                var wordIdx = 0
+                var matchedAll = true
+                for (tok in tokens) {
+                    var found = false
+                    while (wordIdx < wordDigits.size) {
+                        if (wordDigits[wordIdx].startsWith(tok)) {
+                            found = true
+                            wordIdx++
+                            break
+                        }
+                        wordIdx++
+                    }
+                    if (!found) {
+                        matchedAll = false
+                        break
+                    }
+                }
+                if (matchedAll) return 1
             }
             val compactStr = compact.toString()
-            if (compactStr.startsWith(q)) return 1
+            if (compactStr.startsWith(compactQuery)) return 1
             for (idx in 1 until wordStarts.size) {
                 val pos = wordStarts[idx]
-                if (pos + q.length <= compactStr.length && compactStr.regionMatches(pos, q, 0, q.length)) {
+                if (pos + compactQuery.length <= compactStr.length &&
+                    compactStr.regionMatches(pos, compactQuery, 0, compactQuery.length)
+                ) {
                     return 2
                 }
             }
-            if (q.length >= 2 && initials.toString().startsWith(q)) return 3
-            if (q.length >= 2 && compactStr.contains(q)) return 4
+            if (compactQuery.length >= 2 && initials.toString().startsWith(compactQuery)) return 3
+            if (compactQuery.length >= 2 && compactStr.contains(compactQuery)) return 4
         }
-        if (q.length >= 3 && packageName.isNotBlank()) {
+        if (compactQuery.length >= 3 && packageName.isNotBlank()) {
             val segments = packageName.split('.')
             val startIdx = if (segments.size > 1 && segments[0].lowercase() in COMMON_PACKAGE_ROOTS) 1 else 0
             for (i in startIdx until segments.size) {
                 val segDigits = buildString {
                     segments[i].forEach { c -> t9DigitForChar(c)?.let { append(it) } }
                 }
-                if (segDigits.startsWith(q)) return 6
+                if (segDigits.startsWith(compactQuery)) return 6
             }
         }
         return -1
@@ -2246,6 +2284,8 @@ sealed interface HomeItem {
 
     fun gridRect(): GridRect = GridRect(col, row, colSpan, rowSpan)
 
+    sealed interface Resizable : HomeItem
+
     data class AppShortcut(
         override val id: String,
         val appKey: String,
@@ -2273,10 +2313,9 @@ sealed interface HomeItem {
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
-        val heightDp: Int = 180,
         val providerComponent: String? = null,
         val removePadding: Boolean? = null
-    ) : HomeItem
+    ) : Resizable
 
     data class NotificationCard(
         override val id: String,
@@ -2299,7 +2338,7 @@ sealed interface HomeItem {
         val showAppDrawerOverride: Boolean? = null,
         val groupNotificationsOverride: Boolean? = null,
         val maxVisibleCountOverride: Int? = null
-    ) : HomeItem {
+    ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
                 pinNotificationsOverride != null ||
@@ -2326,7 +2365,7 @@ sealed interface HomeItem {
         override val rowSpan: Int = 3,
         val showWeatherOverride: Boolean? = null,
         val showCalendarOverride: Boolean? = null
-    ) : HomeItem
+    ) : Resizable
 
     data class NotificationsWidget(
         override val id: String,
@@ -2340,7 +2379,7 @@ sealed interface HomeItem {
         val notificationExcludePackagesOverride: List<String>? = null,
         val groupNotificationsOverride: Boolean? = null,
         val maxVisibleCountOverride: Int? = null
-    ) : HomeItem {
+    ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = showCardHeaderOverride != null ||
                 hideCardBackgroundOverride != null ||
@@ -2364,7 +2403,7 @@ sealed interface HomeItem {
         val hiddenSectionsOverride: Set<DrawerSectionOption>? = null,
         val hideHomeAppsOverride: Boolean? = null,
         val azRailPositionOverride: DrawerAzRailPosition? = null
-    ) : HomeItem {
+    ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = layoutStyleOverride != null ||
                 columnsOverride != null ||
@@ -2590,8 +2629,6 @@ data class LauncherState(
     val drawerFolderIds: List<String> = emptyList(),
     val drawerShortcutIds: List<String> = emptyList(),
     val drawerContactLookupKeys: List<String> = emptyList(),
-    val pinnedDrawerAppKeys: List<String> = emptyList(),
-    val pinnedDrawerShortcutIds: List<String> = emptyList(),
     val pinnedDrawerItemOrder: List<String> = emptyList(),
     val hiddenDrawerItemKeys: Set<String> = emptySet(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
@@ -2727,26 +2764,25 @@ data class LauncherState(
 
     fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
 
-    fun isAppPinnedInDrawer(appKey: String): Boolean = appKey in pinnedDrawerAppKeys
+    val pinnedDrawerAppKeys: List<String>
+        get() = pinnedDrawerItemOrder.mapNotNull { DrawerPinnedItemKeys.appKeyFrom(it) }
 
-    fun isShortcutPinnedInDrawer(shortcutId: String): Boolean = shortcutId in pinnedDrawerShortcutIds
+    val pinnedDrawerShortcutIds: List<String>
+        get() = pinnedDrawerItemOrder.mapNotNull { DrawerPinnedItemKeys.shortcutIdFrom(it) }
+            .filter { it in pinnedShortcuts }
 
-    fun orderedPinnedDrawerItemTokens(): List<String> {
-        val validAppSet = pinnedDrawerAppKeys.toSet()
-        val validScSet = pinnedDrawerShortcutIds.toSet()
-        val result = LinkedHashSet<String>()
-        pinnedDrawerItemOrder.forEach { token ->
-            val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
-            val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
-            when {
-                appKey != null && appKey in validAppSet -> result.add(token)
-                scId != null && scId in validScSet -> result.add(token)
-            }
+    fun isAppPinnedInDrawer(appKey: String): Boolean =
+        DrawerPinnedItemKeys.forApp(appKey) in pinnedDrawerItemOrder
+
+    fun isShortcutPinnedInDrawer(shortcutId: String): Boolean =
+        shortcutId in pinnedShortcuts &&
+            DrawerPinnedItemKeys.forShortcut(shortcutId) in pinnedDrawerItemOrder
+
+    fun orderedPinnedDrawerItemTokens(): List<String> =
+        pinnedDrawerItemOrder.filter { token ->
+            DrawerPinnedItemKeys.appKeyFrom(token) != null ||
+                DrawerPinnedItemKeys.shortcutIdFrom(token)?.let { it in pinnedShortcuts } == true
         }
-        pinnedDrawerAppKeys.forEach { result.add(DrawerPinnedItemKeys.forApp(it)) }
-        pinnedDrawerShortcutIds.forEach { result.add(DrawerPinnedItemKeys.forShortcut(it)) }
-        return result.toList()
-    }
 
     fun isAppHiddenInDrawer(appKey: String): Boolean =
         DrawerHiddenItemKeys.forApp(appKey) in hiddenDrawerItemKeys
@@ -2829,6 +2865,35 @@ data class LauncherState(
             }
         }
         return best
+    }
+
+    fun countCreatedFolders(): Int =
+        folders.values.count { !SmartFolders.isSmartFolder(it.id) }
+
+    fun countAddedShortcutsAndContacts(): Int {
+        val explicitShortcutIds = LinkedHashSet<String>().apply {
+            addAll(drawerShortcutIds)
+            addAll(pinnedDrawerShortcutIds)
+            folders.values.forEach { addAll(it.shortcutIds) }
+            pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.PinnedShortcutRef>().forEach { add(it.shortcutId) }
+            }
+        }
+        val shortcutCount = explicitShortcutIds
+            .mapNotNull { pinnedShortcuts[it] }
+            .distinctBy { sc ->
+                if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
+            }
+            .size
+        val explicitContactKeys = LinkedHashSet<String>().apply {
+            addAll(drawerContactLookupKeys)
+            folders.values.forEach { addAll(it.contactLookupKeys) }
+            pages.forEach { page ->
+                page.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) }
+            }
+        }
+        val contactCount = explicitContactKeys.count { it in cachedContacts }
+        return shortcutCount + contactCount
     }
 
     fun homeScreenAppKeys(): Set<String> = buildSet {
@@ -2931,6 +2996,13 @@ sealed interface WidgetDestination {
 }
 
 sealed interface DragPayload {
+    sealed interface HomeResizable : DragPayload {
+        val itemId: String
+        val colSpan: Int
+        val rowSpan: Int
+        val sourcePageIndex: Int
+    }
+
     data class DrawerFolder(val folderId: String) : DragPayload
     data class DrawerApp(val appKey: String) : DragPayload
     data class DrawerShortcut(val shortcutId: String) : DragPayload
@@ -2938,36 +3010,36 @@ sealed interface DragPayload {
     data class HomeApp(val itemId: String, val appKey: String, val sourcePageIndex: Int) : DragPayload
     data class HomeFolder(val itemId: String, val folderId: String, val sourcePageIndex: Int) : DragPayload
     data class HomeWidget(
-        val itemId: String,
+        override val itemId: String,
         val appWidgetId: Int,
-        val colSpan: Int,
-        val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
+        override val colSpan: Int,
+        override val rowSpan: Int,
+        override val sourcePageIndex: Int
+    ) : HomeResizable
     data class HomeNotificationCard(
-        val itemId: String,
-        val colSpan: Int,
-        val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
+        override val itemId: String,
+        override val colSpan: Int,
+        override val rowSpan: Int,
+        override val sourcePageIndex: Int
+    ) : HomeResizable
     data class HomeWeatherCalendarWidget(
-        val itemId: String,
-        val colSpan: Int,
-        val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
+        override val itemId: String,
+        override val colSpan: Int,
+        override val rowSpan: Int,
+        override val sourcePageIndex: Int
+    ) : HomeResizable
     data class HomeNotificationsWidget(
-        val itemId: String,
-        val colSpan: Int,
-        val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
+        override val itemId: String,
+        override val colSpan: Int,
+        override val rowSpan: Int,
+        override val sourcePageIndex: Int
+    ) : HomeResizable
     data class HomeAppDrawerWidget(
-        val itemId: String,
-        val colSpan: Int,
-        val rowSpan: Int,
-        val sourcePageIndex: Int
-    ) : DragPayload
+        override val itemId: String,
+        override val colSpan: Int,
+        override val rowSpan: Int,
+        override val sourcePageIndex: Int
+    ) : HomeResizable
     data class HomePinnedShortcut(
         val itemId: String,
         val shortcutId: String,
@@ -3031,11 +3103,7 @@ data class ActiveDrag(
     val totalDistancePx: Float = 0f,
     val promotedToHome: Boolean = false,
     val dragThresholdPx: Float = when (payload) {
-        is DragPayload.HomeWidget,
-        is DragPayload.HomeNotificationCard,
-        is DragPayload.HomeWeatherCalendarWidget,
-        is DragPayload.HomeNotificationsWidget,
-        is DragPayload.HomeAppDrawerWidget -> 10f
+        is DragPayload.HomeResizable -> 10f
         is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> 18f
         else -> 28f
     }
@@ -3055,11 +3123,7 @@ data class ActiveDrag(
         get() = when (payload) {
             is DragPayload.HomeApp,
             is DragPayload.HomeFolder,
-            is DragPayload.HomeWidget,
-            is DragPayload.HomeNotificationCard,
-            is DragPayload.HomeWeatherCalendarWidget,
-            is DragPayload.HomeNotificationsWidget,
-            is DragPayload.HomeAppDrawerWidget,
+            is DragPayload.HomeResizable,
             is DragPayload.HomePinnedShortcut,
             is DragPayload.HomeContact -> hasEnteredDragMode
             is DragPayload.DrawerFolder,

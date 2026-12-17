@@ -96,6 +96,7 @@ private data class ResolvedCoordinates(
 
 object WeatherRepository {
 
+    private const val TAG = "WeatherRepository"
     private const val LAST_KNOWN_MAX_AGE_MS = 5L * 60L * 1000L // 5 min
     private const val LOCATION_PREFS_NAME = "weather_location_cache"
     private const val KEY_LAST_LAT_BITS = "last_lat_bits"
@@ -143,6 +144,24 @@ object WeatherRepository {
 
     private val iconCache = LruCache<String, ImageBitmap>(32)
     private val reverseGeocodeCache = LruCache<String, String>(24)
+    private val legacyGeocoderExecutor = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+        Thread(r, "WeatherGeocoder").apply { isDaemon = true }
+    }
+
+    private suspend fun runLegacyGeocodeWithTimeout(
+        timeoutMs: Long,
+        block: () -> Address?
+    ): Address? = withTimeoutOrNull(timeoutMs) {
+        val deferred = CompletableDeferred<Address?>()
+        runCatching {
+            legacyGeocoderExecutor.execute {
+                deferred.complete(runCatching(block).getOrNull())
+            }
+        }.onFailure {
+            deferred.complete(null)
+        }
+        deferred.await()
+    }
 
     private data class HttpResponse(
         val code: Int,
@@ -276,6 +295,8 @@ object WeatherRepository {
                 fetchedAtMillis = fetchedAt,
                 usedCachedLocationFallback = obj.optBoolean("usedCachedLocationFallback", false)
             )
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to parse cached weather snapshot", err)
         }.getOrNull()
     }
 
@@ -346,6 +367,8 @@ object WeatherRepository {
                     .edit()
                     .putString(KEY_SNAPSHOT_JSON, obj.toString())
                     .apply()
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to save cached weather snapshot", err)
             }
         }
     }
@@ -1145,10 +1168,10 @@ object WeatherRepository {
                 }
             }
         } else {
-            runCatching {
+            runLegacyGeocodeWithTimeout(5_000L) {
                 @Suppress("DEPRECATION")
                 geocoder.getFromLocationName(query, 1)?.firstOrNull()
-            }.getOrNull()
+            }
         }
     }
 
@@ -1186,10 +1209,10 @@ object WeatherRepository {
                 }
             }
         } else {
-            runCatching {
+            runLegacyGeocodeWithTimeout(4_000L) {
                 @Suppress("DEPRECATION")
                 geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
-            }.getOrNull()
+            }
         }
         return addr?.let(::formatAddressName)?.also { name ->
             reverseGeocodeCache.put(cacheKey, name)

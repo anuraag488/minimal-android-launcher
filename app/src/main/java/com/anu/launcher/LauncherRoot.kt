@@ -277,11 +277,7 @@ internal fun LauncherRoot(
     val widgetDragThresholdPx = with(density) { 4.dp.toPx() }
     val resolveDragThresholdPx: (DragPayload) -> Float = { payload ->
         when (payload) {
-            is DragPayload.HomeWidget,
-            is DragPayload.HomeNotificationCard,
-            is DragPayload.HomeWeatherCalendarWidget,
-            is DragPayload.HomeNotificationsWidget,
-            is DragPayload.HomeAppDrawerWidget -> widgetDragThresholdPx
+            is DragPayload.HomeResizable -> widgetDragThresholdPx
             is DragPayload.FolderApp, is DragPayload.FolderShortcut, is DragPayload.FolderContact, is DragPayload.FolderSubfolder -> folderDragThresholdPx
             else -> tileDragThresholdPx
         }
@@ -646,11 +642,7 @@ internal fun LauncherRoot(
     val draggedHomeItemId = when (val payload = ui.activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
         is DragPayload.HomeApp -> payload.itemId
         is DragPayload.HomeFolder -> payload.itemId
-        is DragPayload.HomeWidget -> payload.itemId
-        is DragPayload.HomeNotificationCard -> payload.itemId
-        is DragPayload.HomeWeatherCalendarWidget -> payload.itemId
-        is DragPayload.HomeNotificationsWidget -> payload.itemId
-        is DragPayload.HomeAppDrawerWidget -> payload.itemId
+        is DragPayload.HomeResizable -> payload.itemId
         is DragPayload.HomePinnedShortcut -> payload.itemId
         is DragPayload.HomeContact -> payload.itemId
         else -> null
@@ -1312,6 +1304,7 @@ internal fun LauncherRoot(
         }
     }
 
+    val latestVisibleNotificationsState = rememberUpdatedState(visibleNotifications)
     val notificationCardQuickHubBridge = remember(
         launcherState,
         ui.allApps,
@@ -1319,12 +1312,12 @@ internal fun LauncherRoot(
         appIconByPackage,
         ui.shortcutIcons,
         ui.cachedContactPhotos,
-        visibleNotifications,
         notifiedAppKeys,
         notifCardAzPadRows,
         ui.editingSmartHubWidgetId
     ) {
-        val addedCount = launcherState.drawerShortcutIds.size + launcherState.drawerContactLookupKeys.size
+        val foldersCount = launcherState.countCreatedFolders()
+        val addedCount = launcherState.countAddedShortcutsAndContacts()
         val hiddenCount = launcherState.hiddenDrawerItemKeys.size
         NotificationCardQuickHubBridge(
             launcherState = launcherState,
@@ -1333,14 +1326,14 @@ internal fun LauncherRoot(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            notifications = visibleNotifications,
+            notificationsProvider = { latestVisibleNotificationsState.value },
             notifiedAppKeys = notifiedAppKeys,
             searchPosition = launcherState.settings.notificationCardSearchPosition,
             containers = launcherState.notificationCardContainers,
             smartHubWidgets = launcherState.smartHubWidgets,
             editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
             azPadRows = notifCardAzPadRows,
-            foldersCount = launcherState.drawerFolderIds.size,
+            foldersCount = foldersCount,
             addedItemsCount = addedCount,
             hiddenItemsCount = hiddenCount,
             hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
@@ -1659,7 +1652,7 @@ internal fun LauncherRoot(
             hoverTarget = hoverTarget,
             isDropTargetActive = ui.activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,
             isDragActive = ui.activeDrag?.hasEnteredDragMode == true,
-            dragPositionY = ui.activeDrag?.takeIf { it.isOverHomeCanvas }?.currentPosition?.y,
+            getDragPositionY = { ui.activeDrag?.takeIf { it.isOverHomeCanvas }?.currentPosition?.y },
             onRegisterGridBounds = { pageIdx, rect -> ui.pageGridBounds[pageIdx] = rect },
             onRegisterPageScrollY = { pageIdx, scrollY -> ui.pageScrollOffsetsPx[pageIdx] = scrollY },
             onRegisterPageScrollController = { pageId, isScrolled, scrollToTop ->
@@ -1712,13 +1705,7 @@ internal fun LauncherRoot(
                     ui.resizingWidgetId = null
                     ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
                 } else {
-                    if (
-                        payload !is DragPayload.HomeWidget &&
-                        payload !is DragPayload.HomeNotificationCard &&
-                        payload !is DragPayload.HomeWeatherCalendarWidget &&
-                        payload !is DragPayload.HomeNotificationsWidget &&
-                        payload !is DragPayload.HomeAppDrawerWidget
-                    ) {
+                    if (payload !is DragPayload.HomeResizable) {
                         ui.resizingWidgetId = null
                     }
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))

@@ -287,14 +287,59 @@ private fun DraggableDrawerChip(
     }
 }
 
+private fun <T> LazyGridScope.drawerPackedChipRows(
+    items: List<T>,
+    env: DrawerGridRenderEnv,
+    rowKeyPrefix: String,
+    keyOf: (T) -> String,
+    labelOf: (T) -> String,
+    extraWidthDpOf: (T) -> Float,
+    itemContent: @Composable (item: T, maxChipWidth: Dp, isFixedCols: Boolean, cellModifier: Modifier) -> Unit
+) {
+    val rows = packDrawerChipsIntoRows(
+        items = items,
+        env = env,
+        labelOf = labelOf,
+        extraWidthDpOf = extraWidthDpOf
+    )
+    with(env) {
+        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
+        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
+        items(
+            items = rows.withIndex().toList(),
+            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${keyOf(row.first())}" },
+            span = { GridItemSpan(drawerCols) },
+            contentType = { "chip_row" }
+        ) { (_, rowItems) ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
+                rowItems.forEach { item ->
+                    itemContent(item, maxChipWidth, isFixedCols, cellModifier)
+                }
+                if (isFixedCols) {
+                    repeat(drawerChipColumns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal fun LazyGridScope.drawerPinnedChipRows(
     env: DrawerGridRenderEnv,
     tiles: List<ResolvedPinnedDrawerTile>,
     rowKeyPrefix: String
 ) {
-    val rows = packDrawerChipsIntoRows(
+    drawerPackedChipRows(
         items = tiles,
         env = env,
+        rowKeyPrefix = rowKeyPrefix,
+        keyOf = { it.stableKey },
         labelOf = { tile ->
             when (tile) {
                 is ResolvedPinnedDrawerTile.AppTile -> tile.app.label
@@ -315,248 +360,27 @@ internal fun LazyGridScope.drawerPinnedChipRows(
                 showShortcutOwner = showOwner
             )
         }
-    )
-    with(env) {
-        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
-        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${row.first().stableKey}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowTiles) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
-                rowTiles.forEach { tile ->
-                    when (tile) {
-                        is ResolvedPinnedDrawerTile.AppTile -> {
-                            val app = tile.app
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerApp(app.key),
-                                label = app.label,
-                                isBeingDragged = draggedAppKey == app.key,
-                                isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
-                                boundsKey = "pinned_app:${app.key}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                isPinnedBadge = true,
-                                notificationBadge = notificationBadgesByPackage[app.packageName],
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_app:${app.key}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("pinned_app:${app.key}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onLaunchApp(app)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                AppIconImage(
-                                    app = app,
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    showNotificationBadge = false,
-                                    isPinnedBadge = false
-                                )
-                            }
-                        }
-
-                        is ResolvedPinnedDrawerTile.ShortcutTile -> {
-                            val sc = tile.shortcut
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerShortcut(sc.id),
-                                label = sc.label,
-                                isBeingDragged = draggedShortcutId == sc.id,
-                                isMergeHighlighted = false,
-                                boundsKey = "pinned_sc:${sc.id}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                isPinnedBadge = true,
-                                notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
-                                showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
-                                shortcutOwnerIcon = appIconByPackage[sc.packageName],
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_sc:${sc.id}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("pinned_sc:${sc.id}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onLaunchPinnedShortcut(sc)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                PinnedShortcutIcon(
-                                    shortcut = sc,
-                                    icon = shortcutIcons[sc.id],
-                                    parentAppIcon = appIconByPackage[sc.packageName],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    isPinnedBadge = false
-                                )
-                            }
-                        }
-                    }
-                }
-                if (isFixedCols) {
-                    repeat(drawerChipColumns - rowTiles.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-internal fun LazyGridScope.drawerFolderChipRows(
-    env: DrawerGridRenderEnv,
-    folders: List<LauncherFolder>,
-    rowKeyPrefix: String,
-    boundsPrefix: String
-) {
-    val rows = packDrawerChipsIntoRows(
-        items = folders,
-        env = env,
-        labelOf = { it.name },
-        extraWidthDpOf = { folder ->
-            val count = drawerFolderBadgeInfo(folder, env.state, env.notificationBadgesByPackage)?.count ?: 0
-            estimateCompactChipTrailingBadgesWidthDp(
-                appearance = env.badgeAppearance,
-                chipScale = env.chipMetrics.sizePercent / 100f,
-                notificationCount = count,
-                isLinked = env.state.isFolderLinked(folder.id)
-            )
-        }
-    )
-    with(env) {
-        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
-        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${row.first().id}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowFolders) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
-                rowFolders.forEach { folder ->
-                    val bKey = "$boundsPrefix${folder.id}"
-                    DraggableDrawerChip(
-                        payload = DragPayload.DrawerFolder(folder.id),
-                        label = folder.name,
-                        isBeingDragged = false,
-                        isMergeHighlighted = hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id,
-                        boundsKey = bKey,
-                        chipMetrics = chipMetrics,
-                        textStyle = chipTextStyle,
-                        maxChipWidth = maxChipWidth,
-                        isTransparentSurface = isTransparentDrawerSurface,
-                        notificationBadge = drawerFolderBadgeInfo(folder, state, notificationBadgesByPackage),
-                        isLinkedBadge = state.isFolderLinked(folder.id),
-                        fillLabelWeight = isFixedCols,
-                        modifier = cellModifier,
-                        onBoundsChanged = { rect -> onRegisterDrawerBounds(bKey, rect) },
-                        onDisposeBounds = { onUnregisterDrawerBounds(bKey) },
-                        onClick = {
-                            keyboardController?.hide()
-                            onFolderClick(folder)
-                        },
-                        onStartDrag = onStartDrag,
-                        onDragDelta = onDragDelta,
-                        onEndDrag = onEndDrag,
-                        onCancelDrag = onCancelDrag
-                    ) {
-                        FolderPreviewIcon(
-                            folder = folder,
-                            appsByKey = appsByKey,
-                            isLinked = state.isFolderLinked(folder.id),
-                            size = chipMetrics.iconSizeDp.dp,
-                            iconShape = iconShape,
-                            pinnedShortcuts = state.pinnedShortcuts,
-                            shortcutIcons = shortcutIcons,
-                            cachedContacts = state.cachedContacts,
-                            cachedContactPhotos = cachedContactPhotos,
-                            showNotificationBadge = false
-                        )
-                    }
-                }
-                if (isFixedCols) {
-                    repeat(drawerChipColumns - rowFolders.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-internal fun LazyGridScope.drawerNotifiedAppChipRows(
-    env: DrawerGridRenderEnv,
-    apps: List<AppInfo>,
-    rowKeyPrefix: String,
-    boundsPrefix: String = "notified_app:"
-) {
-    val rows = packDrawerChipsIntoRows(
-        items = apps,
-        env = env,
-        labelOf = { it.label },
-        extraWidthDpOf = { app ->
-            val count = env.notificationBadgesByPackage[app.packageName]?.count ?: 0
-            estimateCompactChipTrailingBadgesWidthDp(
-                appearance = env.badgeAppearance,
-                chipScale = env.chipMetrics.sizePercent / 100f,
-                notificationCount = count
-            )
-        }
-    )
-    with(env) {
-        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
-        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${row.first().key}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowApps) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
-                rowApps.forEach { app ->
+    ) { tile, maxChipWidth, isFixedCols, cellModifier ->
+        with(env) {
+            when (tile) {
+                is ResolvedPinnedDrawerTile.AppTile -> {
+                    val app = tile.app
                     DraggableDrawerChip(
                         payload = DragPayload.DrawerApp(app.key),
                         label = app.label,
                         isBeingDragged = draggedAppKey == app.key,
                         isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
-                        boundsKey = "$boundsPrefix${app.key}",
+                        boundsKey = "pinned_app:${app.key}",
                         chipMetrics = chipMetrics,
                         textStyle = chipTextStyle,
                         maxChipWidth = maxChipWidth,
                         isTransparentSurface = isTransparentDrawerSurface,
+                        isPinnedBadge = true,
                         notificationBadge = notificationBadgesByPackage[app.packageName],
                         fillLabelWeight = isFixedCols,
                         modifier = cellModifier,
-                        onBoundsChanged = { rect -> onRegisterDrawerBounds("$boundsPrefix${app.key}", rect) },
-                        onDisposeBounds = { onUnregisterDrawerBounds("$boundsPrefix${app.key}") },
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_app:${app.key}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("pinned_app:${app.key}") },
                         onClick = {
                             keyboardController?.hide()
                             onLaunchApp(app)
@@ -570,15 +394,174 @@ internal fun LazyGridScope.drawerNotifiedAppChipRows(
                             app = app,
                             size = chipMetrics.iconSizeDp.dp,
                             iconShape = iconShape,
-                            showNotificationBadge = false
+                            showNotificationBadge = false,
+                            isPinnedBadge = false
                         )
                     }
                 }
-                if (isFixedCols) {
-                    repeat(drawerChipColumns - rowApps.size) {
-                        Spacer(modifier = Modifier.weight(1f))
+
+                is ResolvedPinnedDrawerTile.ShortcutTile -> {
+                    val sc = tile.shortcut
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerShortcut(sc.id),
+                        label = sc.label,
+                        isBeingDragged = draggedShortcutId == sc.id,
+                        isMergeHighlighted = false,
+                        boundsKey = "pinned_sc:${sc.id}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        isPinnedBadge = true,
+                        notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                        showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
+                        shortcutOwnerIcon = appIconByPackage[sc.packageName],
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_sc:${sc.id}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("pinned_sc:${sc.id}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchPinnedShortcut(sc)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = appIconByPackage[sc.packageName],
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape,
+                            isPinnedBadge = false
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+internal fun LazyGridScope.drawerFolderChipRows(
+    env: DrawerGridRenderEnv,
+    folders: List<LauncherFolder>,
+    rowKeyPrefix: String,
+    boundsPrefix: String
+) {
+    drawerPackedChipRows(
+        items = folders,
+        env = env,
+        rowKeyPrefix = rowKeyPrefix,
+        keyOf = { it.id },
+        labelOf = { it.name },
+        extraWidthDpOf = { folder ->
+            val count = drawerFolderBadgeInfo(folder, env.state, env.notificationBadgesByPackage)?.count ?: 0
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count,
+                isLinked = env.state.isFolderLinked(folder.id)
+            )
+        }
+    ) { folder, maxChipWidth, isFixedCols, cellModifier ->
+        with(env) {
+            val bKey = "$boundsPrefix${folder.id}"
+            DraggableDrawerChip(
+                payload = DragPayload.DrawerFolder(folder.id),
+                label = folder.name,
+                isBeingDragged = false,
+                isMergeHighlighted = hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id,
+                boundsKey = bKey,
+                chipMetrics = chipMetrics,
+                textStyle = chipTextStyle,
+                maxChipWidth = maxChipWidth,
+                isTransparentSurface = isTransparentDrawerSurface,
+                notificationBadge = drawerFolderBadgeInfo(folder, state, notificationBadgesByPackage),
+                isLinkedBadge = state.isFolderLinked(folder.id),
+                fillLabelWeight = isFixedCols,
+                modifier = cellModifier,
+                onBoundsChanged = { rect -> onRegisterDrawerBounds(bKey, rect) },
+                onDisposeBounds = { onUnregisterDrawerBounds(bKey) },
+                onClick = {
+                    keyboardController?.hide()
+                    onFolderClick(folder)
+                },
+                onStartDrag = onStartDrag,
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            ) {
+                FolderPreviewIcon(
+                    folder = folder,
+                    appsByKey = appsByKey,
+                    isLinked = state.isFolderLinked(folder.id),
+                    size = chipMetrics.iconSizeDp.dp,
+                    iconShape = iconShape,
+                    pinnedShortcuts = state.pinnedShortcuts,
+                    shortcutIcons = shortcutIcons,
+                    cachedContacts = state.cachedContacts,
+                    cachedContactPhotos = cachedContactPhotos,
+                    showNotificationBadge = false
+                )
+            }
+        }
+    }
+}
+
+internal fun LazyGridScope.drawerNotifiedAppChipRows(
+    env: DrawerGridRenderEnv,
+    apps: List<AppInfo>,
+    rowKeyPrefix: String,
+    boundsPrefix: String = "notified_app:"
+) {
+    drawerPackedChipRows(
+        items = apps,
+        env = env,
+        rowKeyPrefix = rowKeyPrefix,
+        keyOf = { it.key },
+        labelOf = { it.label },
+        extraWidthDpOf = { app ->
+            val count = env.notificationBadgesByPackage[app.packageName]?.count ?: 0
+            estimateCompactChipTrailingBadgesWidthDp(
+                appearance = env.badgeAppearance,
+                chipScale = env.chipMetrics.sizePercent / 100f,
+                notificationCount = count
+            )
+        }
+    ) { app, maxChipWidth, isFixedCols, cellModifier ->
+        with(env) {
+            DraggableDrawerChip(
+                payload = DragPayload.DrawerApp(app.key),
+                label = app.label,
+                isBeingDragged = draggedAppKey == app.key,
+                isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
+                boundsKey = "$boundsPrefix${app.key}",
+                chipMetrics = chipMetrics,
+                textStyle = chipTextStyle,
+                maxChipWidth = maxChipWidth,
+                isTransparentSurface = isTransparentDrawerSurface,
+                notificationBadge = notificationBadgesByPackage[app.packageName],
+                fillLabelWeight = isFixedCols,
+                modifier = cellModifier,
+                onBoundsChanged = { rect -> onRegisterDrawerBounds("$boundsPrefix${app.key}", rect) },
+                onDisposeBounds = { onUnregisterDrawerBounds("$boundsPrefix${app.key}") },
+                onClick = {
+                    keyboardController?.hide()
+                    onLaunchApp(app)
+                },
+                onStartDrag = onStartDrag,
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            ) {
+                AppIconImage(
+                    app = app,
+                    size = chipMetrics.iconSizeDp.dp,
+                    iconShape = iconShape,
+                    showNotificationBadge = false
+                )
             }
         }
     }
@@ -589,9 +572,11 @@ internal fun LazyGridScope.drawerMostUsedChipRows(
     tiles: List<ResolvedMostUsedTile>,
     rowKeyPrefix: String
 ) {
-    val rows = packDrawerChipsIntoRows(
+    drawerPackedChipRows(
         items = tiles,
         env = env,
+        rowKeyPrefix = rowKeyPrefix,
+        keyOf = { it.stableKey },
         labelOf = { tile ->
             when (tile) {
                 is ResolvedMostUsedTile.AppTile -> tile.app.label
@@ -613,136 +598,114 @@ internal fun LazyGridScope.drawerMostUsedChipRows(
                 showShortcutOwner = showOwner
             )
         }
-    )
-    with(env) {
-        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
-        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${row.first().stableKey}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowTiles) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
-                rowTiles.forEach { tile ->
-                    when (tile) {
-                        is ResolvedMostUsedTile.AppTile -> {
-                            val app = tile.app
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerApp(app.key),
-                                label = app.label,
-                                isBeingDragged = draggedAppKey == app.key,
-                                isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
-                                boundsKey = "app:${app.key}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                notificationBadge = notificationBadgesByPackage[app.packageName],
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onLaunchApp(app)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                AppIconImage(
-                                    app = app,
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    showNotificationBadge = false
-                                )
-                            }
-                        }
-
-                        is ResolvedMostUsedTile.ShortcutTile -> {
-                            val sc = tile.shortcut
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerShortcut(sc.id),
-                                label = sc.label,
-                                isBeingDragged = draggedShortcutId == sc.id,
-                                isMergeHighlighted = false,
-                                boundsKey = "most_used_sc:${sc.id}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
-                                showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
-                                shortcutOwnerIcon = appIconByPackage[sc.packageName],
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_sc:${sc.id}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("most_used_sc:${sc.id}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onLaunchPinnedShortcut(sc)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                PinnedShortcutIcon(
-                                    shortcut = sc,
-                                    icon = shortcutIcons[sc.id],
-                                    parentAppIcon = appIconByPackage[sc.packageName],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape
-                                )
-                            }
-                        }
-
-                        is ResolvedMostUsedTile.ContactTile -> {
-                            val contact = tile.contact
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerContact(contact.lookupKey),
-                                label = contact.displayName,
-                                isBeingDragged = draggedContactLookupKey == contact.lookupKey,
-                                isMergeHighlighted = false,
-                                boundsKey = "most_used_contact:${contact.lookupKey}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_contact:${contact.lookupKey}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("most_used_contact:${contact.lookupKey}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onOpenContact(contact)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                ContactAvatarIcon(
-                                    displayName = contact.displayName,
-                                    photo = cachedContactPhotos[contact.lookupKey],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    showBadge = false
-                                )
-                            }
-                        }
+    ) { tile, maxChipWidth, isFixedCols, cellModifier ->
+        with(env) {
+            when (tile) {
+                is ResolvedMostUsedTile.AppTile -> {
+                    val app = tile.app
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerApp(app.key),
+                        label = app.label,
+                        isBeingDragged = draggedAppKey == app.key,
+                        isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
+                        boundsKey = "app:${app.key}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        notificationBadge = notificationBadgesByPackage[app.packageName],
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchApp(app)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        AppIconImage(
+                            app = app,
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape,
+                            showNotificationBadge = false
+                        )
                     }
                 }
-                if (isFixedCols) {
-                    repeat(drawerChipColumns - rowTiles.size) {
-                        Spacer(modifier = Modifier.weight(1f))
+
+                is ResolvedMostUsedTile.ShortcutTile -> {
+                    val sc = tile.shortcut
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerShortcut(sc.id),
+                        label = sc.label,
+                        isBeingDragged = draggedShortcutId == sc.id,
+                        isMergeHighlighted = false,
+                        boundsKey = "most_used_sc:${sc.id}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                        showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
+                        shortcutOwnerIcon = appIconByPackage[sc.packageName],
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_sc:${sc.id}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("most_used_sc:${sc.id}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchPinnedShortcut(sc)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = appIconByPackage[sc.packageName],
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape
+                        )
+                    }
+                }
+
+                is ResolvedMostUsedTile.ContactTile -> {
+                    val contact = tile.contact
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerContact(contact.lookupKey),
+                        label = contact.displayName,
+                        isBeingDragged = draggedContactLookupKey == contact.lookupKey,
+                        isMergeHighlighted = false,
+                        boundsKey = "most_used_contact:${contact.lookupKey}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("most_used_contact:${contact.lookupKey}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("most_used_contact:${contact.lookupKey}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onOpenContact(contact)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape,
+                            showBadge = false
+                        )
                     }
                 }
             }
@@ -757,9 +720,11 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
     chipShape: RoundedCornerShape,
     rowKeyPrefix: String
 ) {
-    val rows = packDrawerChipsIntoRows(
+    drawerPackedChipRows(
         items = items,
         env = env,
+        rowKeyPrefix = rowKeyPrefix,
+        keyOf = { it.itemId },
         labelOf = { it.label },
         extraWidthDpOf = { recent ->
             val count = drawerRecentSearchBadgeInfo(recent, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0
@@ -773,128 +738,107 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
                 showShortcutOwner = showOwner
             )
         }
-    )
-    with(env) {
-        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
-        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${row.first().itemId}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowItems) ->
+    ) { recent, maxChipWidth, isFixedCols, cellModifier ->
+        with(env) {
+            val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
+            val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
+            val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
+            val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
+            val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
+            val recentOwnerIcon = if (recentHasOwner) recentSc?.let { appIconByPackage[it.packageName] } else null
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
+                modifier = (if (isFixedCols) cellModifier else Modifier.widthIn(max = maxChipWidth))
+                    .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
+                    .clip(chipShape)
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.borderSubtle, chipShape)
+                    .combinedClickable(
+                        onClick = {
+                            keyboardController?.hide()
+                            when (recent) {
+                                is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
+                                is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
+                                is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
+                                is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
+                            }
+                        },
+                        onLongClick = {
+                            keyboardController?.hide()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
+                        }
+                    )
+                    .padding(
+                        start = chipMetrics.hPadStartDp.dp,
+                        end = chipMetrics.hPadEndDp.dp,
+                        top = chipMetrics.vPadDp.dp,
+                        bottom = chipMetrics.vPadDp.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                rowItems.forEach { recent ->
-                    val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
-                    val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
-                    val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
-                    val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
-                    val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
-                    val recentOwnerIcon = if (recentHasOwner) recentSc?.let { appIconByPackage[it.packageName] } else null
-                    Row(
-                        modifier = (if (isFixedCols) Modifier.weight(1f) else Modifier.widthIn(max = maxChipWidth))
-                            .onGloballyPositioned { rectHolder.rect = it.boundsInRoot() }
-                            .clip(chipShape)
-                            .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, chipShape)
-                            .combinedClickable(
-                                onClick = {
-                                    keyboardController?.hide()
-                                    when (recent) {
-                                        is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
-                                        is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                        is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
-                                        is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
-                                    }
-                                },
-                                onLongClick = {
-                                    keyboardController?.hide()
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
-                                }
+                CompositionLocalProvider(
+                    LocalNotificationBadgesByPackage provides emptyMap(),
+                    LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
+                ) {
+                    when (recent) {
+                        is ResolvedRecentSearch.AppItem -> {
+                            AppIconImage(
+                                app = recent.app,
+                                size = chipMetrics.iconSizeDp.dp,
+                                iconShape = iconShape,
+                                showNotificationBadge = false
                             )
-                            .padding(
-                                start = chipMetrics.hPadStartDp.dp,
-                                end = chipMetrics.hPadEndDp.dp,
-                                top = chipMetrics.vPadDp.dp,
-                                bottom = chipMetrics.vPadDp.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CompositionLocalProvider(
-                            LocalNotificationBadgesByPackage provides emptyMap(),
-                            LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
-                        ) {
-                            when (recent) {
-                                is ResolvedRecentSearch.AppItem -> {
-                                    AppIconImage(
-                                        app = recent.app,
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape,
-                                        showNotificationBadge = false
-                                    )
-                                }
-                                is ResolvedRecentSearch.ShortcutItem -> {
-                                    PinnedShortcutIcon(
-                                        shortcut = recent.shortcut,
-                                        icon = shortcutIcons[recent.shortcut.id],
-                                        parentAppIcon = appIconByPackage[recent.shortcut.packageName],
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape
-                                    )
-                                }
-                                is ResolvedRecentSearch.FolderItem -> {
-                                    FolderPreviewIcon(
-                                        folder = recent.folder,
-                                        appsByKey = appsByKey,
-                                        isLinked = state.isFolderLinked(recent.folder.id),
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = state.pinnedShortcuts,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContacts = state.cachedContacts,
-                                        cachedContactPhotos = cachedContactPhotos,
-                                        showNotificationBadge = false
-                                    )
-                                }
-                                is ResolvedRecentSearch.ContactItem -> {
-                                    ContactAvatarIcon(
-                                        displayName = recent.contact.displayName,
-                                        photo = cachedContactPhotos[recent.contact.lookupKey],
-                                        size = chipMetrics.iconSizeDp.dp,
-                                        iconShape = iconShape,
-                                        showBadge = false
-                                    )
-                                }
-                            }
                         }
-                        Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
-                        Text(
-                            text = recent.label,
-                            style = chipTextStyle,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = isFixedCols)
-                        )
-                        CompactChipTrailingBadges(
-                            chipScale = chipMetrics.sizePercent / 100f,
-                            notificationBadge = recentBadge,
-                            isLinked = recentLinked,
-                            showShortcutOwner = recentHasOwner,
-                            shortcutOwnerIcon = recentOwnerIcon
-                        )
+                        is ResolvedRecentSearch.ShortcutItem -> {
+                            PinnedShortcutIcon(
+                                shortcut = recent.shortcut,
+                                icon = shortcutIcons[recent.shortcut.id],
+                                parentAppIcon = appIconByPackage[recent.shortcut.packageName],
+                                size = chipMetrics.iconSizeDp.dp,
+                                iconShape = iconShape
+                            )
+                        }
+                        is ResolvedRecentSearch.FolderItem -> {
+                            FolderPreviewIcon(
+                                folder = recent.folder,
+                                appsByKey = appsByKey,
+                                isLinked = state.isFolderLinked(recent.folder.id),
+                                size = chipMetrics.iconSizeDp.dp,
+                                iconShape = iconShape,
+                                pinnedShortcuts = state.pinnedShortcuts,
+                                shortcutIcons = shortcutIcons,
+                                cachedContacts = state.cachedContacts,
+                                cachedContactPhotos = cachedContactPhotos,
+                                showNotificationBadge = false
+                            )
+                        }
+                        is ResolvedRecentSearch.ContactItem -> {
+                            ContactAvatarIcon(
+                                displayName = recent.contact.displayName,
+                                photo = cachedContactPhotos[recent.contact.lookupKey],
+                                size = chipMetrics.iconSizeDp.dp,
+                                iconShape = iconShape,
+                                showBadge = false
+                            )
+                        }
                     }
                 }
-                if (isFixedCols) {
-                    repeat(drawerChipColumns - rowItems.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
+                Spacer(modifier = Modifier.width(chipMetrics.iconLabelGapDp.dp))
+                Text(
+                    text = recent.label,
+                    style = chipTextStyle,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = isFixedCols)
+                )
+                CompactChipTrailingBadges(
+                    chipScale = chipMetrics.sizePercent / 100f,
+                    notificationBadge = recentBadge,
+                    isLinked = recentLinked,
+                    showShortcutOwner = recentHasOwner,
+                    shortcutOwnerIcon = recentOwnerIcon
+                )
             }
         }
     }
@@ -905,9 +849,11 @@ internal fun LazyGridScope.drawerUnifiedChipRows(
     tiles: List<DrawerUnifiedTile>,
     rowKeyPrefix: String
 ) {
-    val rows = packDrawerChipsIntoRows(
+    drawerPackedChipRows(
         items = tiles,
         env = env,
+        rowKeyPrefix = rowKeyPrefix,
+        keyOf = { it.stableKey },
         labelOf = { tile ->
             when (tile) {
                 is DrawerUnifiedTile.AppTile -> tile.app.label
@@ -929,136 +875,114 @@ internal fun LazyGridScope.drawerUnifiedChipRows(
                 showShortcutOwner = showOwner
             )
         }
-    )
-    with(env) {
-        val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
-        val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${row.first().stableKey}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowTiles) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val cellModifier = if (isFixedCols) Modifier.weight(1f) else Modifier
-                rowTiles.forEach { tile ->
-                    when (tile) {
-                        is DrawerUnifiedTile.AppTile -> {
-                            val app = tile.app
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerApp(app.key),
-                                label = app.label,
-                                isBeingDragged = draggedAppKey == app.key,
-                                isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
-                                boundsKey = "app:${app.key}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                notificationBadge = notificationBadgesByPackage[app.packageName],
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onLaunchApp(app)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                AppIconImage(
-                                    app = app,
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    showNotificationBadge = false
-                                )
-                            }
-                        }
-
-                        is DrawerUnifiedTile.ShortcutTile -> {
-                            val sc = tile.shortcut
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerShortcut(sc.id),
-                                label = sc.label,
-                                isBeingDragged = draggedShortcutId == sc.id,
-                                isMergeHighlighted = false,
-                                boundsKey = "shortcut:${sc.id}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
-                                showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
-                                shortcutOwnerIcon = appIconByPackage[sc.packageName],
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("shortcut:${sc.id}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("shortcut:${sc.id}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onLaunchPinnedShortcut(sc)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                PinnedShortcutIcon(
-                                    shortcut = sc,
-                                    icon = shortcutIcons[sc.id],
-                                    parentAppIcon = appIconByPackage[sc.packageName],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape
-                                )
-                            }
-                        }
-
-                        is DrawerUnifiedTile.ContactTile -> {
-                            val contact = tile.contact
-                            DraggableDrawerChip(
-                                payload = DragPayload.DrawerContact(contact.lookupKey),
-                                label = contact.displayName,
-                                isBeingDragged = draggedContactLookupKey == contact.lookupKey,
-                                isMergeHighlighted = false,
-                                boundsKey = "contact:${contact.lookupKey}",
-                                chipMetrics = chipMetrics,
-                                textStyle = chipTextStyle,
-                                maxChipWidth = maxChipWidth,
-                                isTransparentSurface = isTransparentDrawerSurface,
-                                fillLabelWeight = isFixedCols,
-                                modifier = cellModifier,
-                                onBoundsChanged = { rect -> onRegisterDrawerBounds("contact:${contact.lookupKey}", rect) },
-                                onDisposeBounds = { onUnregisterDrawerBounds("contact:${contact.lookupKey}") },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onOpenContact(contact)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                ContactAvatarIcon(
-                                    displayName = contact.displayName,
-                                    photo = cachedContactPhotos[contact.lookupKey],
-                                    size = chipMetrics.iconSizeDp.dp,
-                                    iconShape = iconShape,
-                                    showBadge = false
-                                )
-                            }
-                        }
+    ) { tile, maxChipWidth, isFixedCols, cellModifier ->
+        with(env) {
+            when (tile) {
+                is DrawerUnifiedTile.AppTile -> {
+                    val app = tile.app
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerApp(app.key),
+                        label = app.label,
+                        isBeingDragged = draggedAppKey == app.key,
+                        isMergeHighlighted = hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key,
+                        boundsKey = "app:${app.key}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        notificationBadge = notificationBadgesByPackage[app.packageName],
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("app:${app.key}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("app:${app.key}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchApp(app)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        AppIconImage(
+                            app = app,
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape,
+                            showNotificationBadge = false
+                        )
                     }
                 }
-                if (isFixedCols) {
-                    repeat(drawerChipColumns - rowTiles.size) {
-                        Spacer(modifier = Modifier.weight(1f))
+
+                is DrawerUnifiedTile.ShortcutTile -> {
+                    val sc = tile.shortcut
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerShortcut(sc.id),
+                        label = sc.label,
+                        isBeingDragged = draggedShortcutId == sc.id,
+                        isMergeHighlighted = false,
+                        boundsKey = "shortcut:${sc.id}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        notificationBadge = drawerShortcutBadgeInfo(sc, notificationBadgesByPackage),
+                        showShortcutOwnerBadge = !LauncherBuiltinShortcuts.isBuiltin(sc),
+                        shortcutOwnerIcon = appIconByPackage[sc.packageName],
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("shortcut:${sc.id}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("shortcut:${sc.id}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onLaunchPinnedShortcut(sc)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = appIconByPackage[sc.packageName],
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape
+                        )
+                    }
+                }
+
+                is DrawerUnifiedTile.ContactTile -> {
+                    val contact = tile.contact
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerContact(contact.lookupKey),
+                        label = contact.displayName,
+                        isBeingDragged = draggedContactLookupKey == contact.lookupKey,
+                        isMergeHighlighted = false,
+                        boundsKey = "contact:${contact.lookupKey}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("contact:${contact.lookupKey}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("contact:${contact.lookupKey}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onOpenContact(contact)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape,
+                            showBadge = false
+                        )
                     }
                 }
             }

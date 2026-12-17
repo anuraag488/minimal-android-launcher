@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.ContactsContract
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
@@ -25,8 +26,38 @@ import kotlinx.coroutines.withContext
 
 object ContactsRepository {
 
-    private const val MAX_EAGER_PICKER_PHOTOS = 320
+    private const val TAG = "ContactsRepository"
+    private const val PICKER_PHOTO_CACHE_SIZE = 64
     private const val SEARCH_INDEX_TTL_MS = 60_000L
+
+    private val pickerPhotoCache = LruCache<String, ImageBitmap>(PICKER_PHOTO_CACHE_SIZE)
+
+    private fun pickerPhotoSizePx(context: Context): Int =
+        (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
+
+    fun getCachedPickerPhoto(
+        context: Context,
+        photoUri: String,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM
+    ): ImageBitmap? {
+        if (photoUri.isBlank()) return null
+        val sizePx = pickerPhotoSizePx(context)
+        return pickerPhotoCache.get("$photoUri|${iconShape.storageKey}|$sizePx")
+    }
+
+    suspend fun loadSingleContactPhoto(
+        context: Context,
+        photoUri: String,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        if (photoUri.isBlank() || !hasContactsPermission(context)) return@withContext null
+        val sizePx = pickerPhotoSizePx(context)
+        val cacheKey = "$photoUri|${iconShape.storageKey}|$sizePx"
+        pickerPhotoCache.get(cacheKey)?.let { return@withContext it }
+        decodeShapedContactPhoto(context.contentResolver, photoUri, sizePx, iconShape)?.also { bmp ->
+            pickerPhotoCache.put(cacheKey, bmp)
+        }
+    }
 
     private data class CachedContactIndex(
         val loadedAtElapsedMs: Long,
@@ -103,6 +134,8 @@ object ContactsRepository {
                     )
                 }
             }
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to load contact index", err)
         }
 
         val sorted = rawList.sortedBy { it.displayName.lowercase() }
@@ -132,15 +165,11 @@ object ContactsRepository {
         if (!hasContactsPermission(context)) return@withContext emptyList()
         val resolver = context.contentResolver
         val sorted = loadContactIndex(resolver, forceRefresh = true)
-        val photoSizePx = (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
-        var decodedPhotos = 0
+        val photoSizePx = pickerPhotoSizePx(context)
 
         sorted.map { cached ->
-            val bitmap = if (!cached.photoUri.isNullOrBlank() && decodedPhotos < MAX_EAGER_PICKER_PHOTOS) {
-                decodedPhotos++
-                decodeShapedContactPhoto(resolver, cached.photoUri, photoSizePx, iconShape)
-            } else {
-                null
+            val cachedBmp = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                pickerPhotoCache.get("$uri|${iconShape.storageKey}|$photoSizePx")
             }
             ContactInfo(
                 lookupKey = cached.lookupKey,
@@ -148,7 +177,7 @@ object ContactsRepository {
                 displayName = cached.displayName,
                 primaryPhone = cached.primaryPhone,
                 photoUri = cached.photoUri,
-                photo = bitmap
+                photo = cachedBmp
             )
         }
     }
@@ -301,6 +330,8 @@ object ContactsRepository {
                     photoUri = photoUri
                 )
             }
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to load contact by URI", err)
         }.getOrNull()
     }
 
@@ -358,6 +389,8 @@ object ContactsRepository {
                     }
                 }
             }
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to load primary phone numbers", err)
         }
         return byLookup to byId
     }

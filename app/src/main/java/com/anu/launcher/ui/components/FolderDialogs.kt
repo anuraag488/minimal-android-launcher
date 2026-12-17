@@ -809,7 +809,6 @@ fun FolderOptionsOverlay(
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
-        centerOnTouch = true,
         touchPosition = touchPosition,
         maxPopupWidth = 304.dp,
         maxPopupHeightFraction = 0.96f,

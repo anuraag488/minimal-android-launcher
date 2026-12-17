@@ -72,8 +72,10 @@ import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.IconBadgeConfig
@@ -95,8 +97,7 @@ class LauncherSettingsUiCallbacks(
     val onOpenReorderPinnedItems: () -> Unit,
     val onOpenNotificationHistory: () -> Unit,
     val onOpenNotificationRules: () -> Unit,
-    val onOpenNotificationCardContainers: () -> Unit,
-    val onOpenSmartHubSectionsForCard: (String?) -> Unit = { onOpenNotificationCardContainers() },
+    val onOpenSmartHubSectionsForCard: (String?) -> Unit,
     val onCustomizeSmartHubCard: (String) -> Unit = {},
     val onOpenNotificationsContainerSettings: () -> Unit = {},
     val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
@@ -445,9 +446,24 @@ fun LauncherSettingsDialog(
         hasContactsPermission
     ).count { it }
     val context = LocalContext.current
-    var hasSavedCrashLog by remember { mutableStateOf(DebugLogExporter.hasSavedCrashLog(context)) }
-    var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
-    var hasSavedDebugLog by remember { mutableStateOf(DebugLogExporter.hasSavedDebugLog(context)) }
+    var hasSavedCrashLog by remember { mutableStateOf(false) }
+    var hasSavedErrorLog by remember { mutableStateOf(false) }
+    var hasSavedDebugLog by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.enableDebugLogging) {
+        if (settings.enableDebugLogging) {
+            delay(150L)
+        }
+        val (crash, err, dbg) = withContext(Dispatchers.IO) {
+            Triple(
+                DebugLogExporter.hasSavedCrashLog(context),
+                DebugLogExporter.hasSavedErrorLog(context),
+                DebugLogExporter.hasSavedDebugLog(context)
+            )
+        }
+        hasSavedCrashLog = crash
+        hasSavedErrorLog = err
+        hasSavedDebugLog = dbg
+    }
     var showResetAllSettingsConfirm by remember { mutableStateOf(false) }
     var keepWeatherKeysOnReset by remember { mutableStateOf(true) }
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
