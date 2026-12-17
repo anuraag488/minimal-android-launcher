@@ -73,6 +73,7 @@ import com.anu.launcher.ui.components.LauncherBottomSheetDialog
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.SplitButtonMenuOption
 import com.anu.launcher.ui.components.LauncherSplitActionButton
+import com.anu.launcher.ui.components.LauncherLogViewerDialog
 import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
@@ -607,6 +608,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     }
                 },
                 onRestoreLayout = callbacks.onRestoreLayout,
+                onOpenLogViewer = { ui.isLogViewerOpen = true },
                 onExportDebugLogs = callbacks.onExportDebugLogs,
                 onExportErrorLogs = callbacks.onExportErrorLogs,
                 onClearCrashLog = callbacks.onClearCrashLog,
@@ -948,6 +950,16 @@ private fun LauncherNotificationDialogsHost(
                 callbacks.onShowToast("Notification history cleared")
             },
             onCopiedToast = { msg -> callbacks.onShowToast(msg) }
+        )
+    }
+
+    if (ui.isLogViewerOpen) {
+        LauncherLogViewerDialog(
+            verboseLoggingEnabled = launcherState.settings.enableDebugLogging,
+            onExportDebugLogs = callbacks.onExportDebugLogs,
+            onClearLogs = callbacks.onClearCrashLog,
+            onShowToast = callbacks.onShowToast,
+            onDismiss = { ui.isLogViewerOpen = false }
         )
     }
 

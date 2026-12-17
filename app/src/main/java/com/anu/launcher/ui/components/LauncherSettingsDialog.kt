@@ -108,6 +108,7 @@ class LauncherSettingsUiCallbacks(
     val onRequestContactsPermission: () -> Unit,
     val onBackupLayout: () -> Unit,
     val onRestoreLayout: () -> Unit,
+    val onOpenLogViewer: () -> Unit = {},
     val onExportDebugLogs: () -> Unit,
     val onExportErrorLogs: () -> Unit,
     val onClearCrashLog: () -> Unit,
@@ -190,7 +191,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe down to close App Drawer", "pull down dismiss"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Permissions (Notification, Accessibility, Contacts)", "access grant"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Backup & restore layout", "export import json"),
-    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Enable verbose debug logging & export logs", "logcat logging diagnostics crash log clear"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Log viewer, verbose debug logging & export logs", "log viewer logcat logging diagnostics crash log clear filter search"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Reset all settings to defaults", "factory reset restore default settings values"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Default Home app & restart launcher", "system home")
 )
@@ -446,6 +447,7 @@ fun LauncherSettingsDialog(
     val context = LocalContext.current
     var hasSavedCrashLog by remember { mutableStateOf(DebugLogExporter.hasSavedCrashLog(context)) }
     var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
+    var hasSavedDebugLog by remember { mutableStateOf(DebugLogExporter.hasSavedDebugLog(context)) }
     var showResetAllSettingsConfirm by remember { mutableStateOf(false) }
     var keepWeatherKeysOnReset by remember { mutableStateOf(true) }
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
@@ -812,6 +814,7 @@ fun LauncherSettingsDialog(
                         hasContactsPermission = hasContactsPermission,
                         hasSavedCrashLog = hasSavedCrashLog,
                         hasSavedErrorLog = hasSavedErrorLog,
+                        hasSavedDebugLog = hasSavedDebugLog,
                         summary = effectiveSummary(LauncherSettingsSection.SYSTEM, systemSummary),
                         expanded = isSectionExpanded(LauncherSettingsSection.SYSTEM),
                         onToggle = { toggleSection(LauncherSettingsSection.SYSTEM) },
@@ -819,6 +822,7 @@ fun LauncherSettingsDialog(
                         onClearSavedLogs = {
                             hasSavedCrashLog = false
                             hasSavedErrorLog = false
+                            hasSavedDebugLog = false
                             uiCallbacks.onClearCrashLog()
                         },
                         onRequestResetAllSettings = {

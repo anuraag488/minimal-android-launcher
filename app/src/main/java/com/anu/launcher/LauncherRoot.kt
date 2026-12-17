@@ -1240,6 +1240,7 @@ internal fun LauncherRoot(
         ui.appNotificationDialogTarget != null ||
         ui.isAllNotificationsDialogOpen ||
         ui.isNotificationHistoryOpen ||
+        ui.isLogViewerOpen ||
         ui.isReorderPinnedDrawerOpen ||
         ui.renameFolderId != null ||
         ui.manageAppsFolderId != null ||

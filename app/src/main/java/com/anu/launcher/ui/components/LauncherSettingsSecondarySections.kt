@@ -1327,6 +1327,7 @@ internal fun SystemPermissionsSettingsSection(
     hasContactsPermission: Boolean,
     hasSavedCrashLog: Boolean,
     hasSavedErrorLog: Boolean,
+    hasSavedDebugLog: Boolean = false,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -1401,7 +1402,7 @@ internal fun SystemPermissionsSettingsSection(
         Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
             title = "Enable verbose debug logging",
-            subtitle = "Record debug & info events in RAM and Android Logcat (warnings, errors & crashes are always captured)",
+            subtitle = "Persist debug & info events in a rolling log file across restarts and Android Logcat (warnings, errors & crashes are always saved)",
             checked = settings.enableDebugLogging,
             onCheckedChange = { stateHolder.setEnableDebugLogging(it) }
         )
@@ -1411,7 +1412,17 @@ internal fun SystemPermissionsSettingsSection(
             hasSavedCrashLog && hasSavedErrorLog -> " (crash & errors captured)"
             hasSavedCrashLog -> " (crash log captured)"
             hasSavedErrorLog -> " (errors captured)"
+            hasSavedDebugLog -> " (debug logs saved)"
             else -> ""
+        }
+
+        ActionMenuRow(
+            iconRes = R.drawable.ic_info,
+            label = "View logs$logBadgeSuffix",
+            tint = if (hasSavedCrashLog) palette.warning else palette.primary
+        ) {
+            onDismiss()
+            uiCallbacks.onOpenLogViewer()
         }
 
         ActionMenuRow(
@@ -1432,11 +1443,12 @@ internal fun SystemPermissionsSettingsSection(
             uiCallbacks.onExportErrorLogs()
         }
 
-        if (hasSavedCrashLog || hasSavedErrorLog) {
+        if (hasSavedCrashLog || hasSavedErrorLog || hasSavedDebugLog) {
             val clearLabel = when {
-                hasSavedCrashLog && hasSavedErrorLog -> "Clear saved crash & error logs"
+                hasSavedCrashLog && (hasSavedErrorLog || hasSavedDebugLog) -> "Clear saved crash & launcher logs"
                 hasSavedCrashLog -> "Clear saved crash log"
-                else -> "Clear saved error logs"
+                hasSavedErrorLog -> "Clear saved error logs"
+                else -> "Clear saved debug logs"
             }
             ActionMenuRow(
                 iconRes = R.drawable.ic_delete,

@@ -8,40 +8,76 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+enum class LauncherLogLevel(val code: String, val label: String) {
+    CRASH("C", "Crash"),
+    ERROR("E", "Error"),
+    WARN("W", "Warn"),
+    INFO("I", "Info"),
+    DEBUG("D", "Debug");
+
+    companion object {
+        fun fromCode(code: String): LauncherLogLevel = when (code) {
+            "C" -> CRASH
+            "E" -> ERROR
+            "W" -> WARN
+            "I" -> INFO
+            else -> DEBUG
+        }
+    }
+}
+
+data class LauncherLogEntry(
+    val id: Int,
+    val timestamp: String,
+    val pid: String,
+    val level: LauncherLogLevel,
+    val tag: String,
+    val message: String,
+    val details: String = "",
+    val sequence: Int = 0
+)
 
 /**
- * Lightweight launcher logger:
- * - Writes warnings/errors to both Android Logcat and a rolling on-disk file
- *   (`filesDir/launcher_errors.log`) so caught failures survive process restarts.
- * - Captures debug/info/warning/error events in a bounded in-memory ring buffer
- *   (zero disk I/O) included in full debug log exports.
+ * Hardened rolling launcher logger:
+ * - Always writes warnings/errors to Android Logcat and a two-file rolling error log
+ *   (`launcher_errors.log` + `launcher_errors.prev.log`) so failures survive restarts.
+ * - When verbose debug logging is enabled, persists debug/info/warning/error events to a
+ *   two-file rolling debug log (`launcher_debug.log` + `launcher_debug.prev.log`).
+ * - Maintains a bounded in-memory ring buffer and supports bounded flush() on crash/export.
  */
 object LauncherLogger {
 
     private const val ERROR_LOG_FILE_NAME = "launcher_errors.log"
-    private const val MAX_FILE_BYTES = 256 * 1024
-    private const val TRIM_TO_BYTES = 160 * 1024
-    private const val NEWLINE_BYTE: Byte = 10
+    private const val ERROR_LOG_PREV_FILE_NAME = "launcher_errors.prev.log"
+    private const val DEBUG_LOG_FILE_NAME = "launcher_debug.log"
+    private const val DEBUG_LOG_PREV_FILE_NAME = "launcher_debug.prev.log"
+    private const val MAX_ERROR_FILE_BYTES = 256L * 1024L
+    private const val MAX_DEBUG_FILE_BYTES = 256L * 1024L
 
     private const val MAX_MEMORY_EVENTS = 400
     private const val MAX_MEMORY_CHARS = 96 * 1024
 
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS z")
+    private val headerLineRegex = Regex(
+        "^(\\d{4}-\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d{3}[^|]*?)\\s*\\|\\s*PID\\s+(\\d+)\\s*\\|\\s*([EWID])/([^:]+):\\s*(.*)$"
+    )
     private val fileLock = Any()
     private val memoryLock = Any()
     private val recentEvents = ArrayDeque<String>(MAX_MEMORY_EVENTS)
     private var recentEventsChars = 0
 
     private val writerExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "LauncherErrorLogWriter").apply { isDaemon = true }
+        Thread(runnable, "LauncherLogWriter").apply { isDaemon = true }
     }
 
     @Volatile
     private var appContext: Context? = null
 
     /**
-     * When true, d() and i() events are recorded in the in-memory ring buffer and echoed to Android Logcat.
-     * Kept false by default so only warnings, errors, and crashes are captured unless verbose logging is enabled.
+     * When true, d() and i() events are recorded in the in-memory ring buffer, persisted to
+     * the rolling debug log file, and echoed to Android Logcat.
      */
     @Volatile
     var mirrorDebugToLogcat: Boolean = false
@@ -55,13 +91,19 @@ object LauncherLogger {
     fun d(tag: String, message: String) {
         if (!mirrorDebugToLogcat) return
         Log.d(tag, message)
-        recordInMemory("D", tag, message, null)
+        val timestamp = currentTimestamp()
+        val pid = Process.myPid()
+        recordInMemory(timestamp, pid, "D", tag, message, null)
+        enqueueWrite(timestamp, pid, "D", tag, message, null, toErrorLog = false, toDebugLog = true)
     }
 
     fun i(tag: String, message: String) {
         if (!mirrorDebugToLogcat) return
         Log.i(tag, message)
-        recordInMemory("I", tag, message, null)
+        val timestamp = currentTimestamp()
+        val pid = Process.myPid()
+        recordInMemory(timestamp, pid, "I", tag, message, null)
+        enqueueWrite(timestamp, pid, "I", tag, message, null, toErrorLog = false, toDebugLog = true)
     }
 
     fun e(tag: String, message: String, throwable: Throwable? = null) {
@@ -70,8 +112,19 @@ object LauncherLogger {
         } else {
             Log.e(tag, message)
         }
-        recordInMemory("E", tag, message, throwable)
-        enqueueWrite("E", tag, message, throwable)
+        val timestamp = currentTimestamp()
+        val pid = Process.myPid()
+        recordInMemory(timestamp, pid, "E", tag, message, throwable)
+        enqueueWrite(
+            timestamp = timestamp,
+            pid = pid,
+            level = "E",
+            tag = tag,
+            message = message,
+            throwable = throwable,
+            toErrorLog = true,
+            toDebugLog = mirrorDebugToLogcat
+        )
     }
 
     fun w(tag: String, message: String, throwable: Throwable? = null) {
@@ -80,8 +133,26 @@ object LauncherLogger {
         } else {
             Log.w(tag, message)
         }
-        recordInMemory("W", tag, message, throwable)
-        enqueueWrite("W", tag, message, throwable)
+        val timestamp = currentTimestamp()
+        val pid = Process.myPid()
+        recordInMemory(timestamp, pid, "W", tag, message, throwable)
+        enqueueWrite(
+            timestamp = timestamp,
+            pid = pid,
+            level = "W",
+            tag = tag,
+            message = message,
+            throwable = throwable,
+            toErrorLog = true,
+            toDebugLog = mirrorDebugToLogcat
+        )
+    }
+
+    fun flush(timeoutMs: Long = 350L) {
+        runCatching {
+            val barrier = writerExecutor.submit {}
+            barrier.get(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
+        }
     }
 
     fun readRecentEvents(): String {
@@ -100,42 +171,211 @@ object LauncherLogger {
 
     fun hasSavedErrorLog(context: Context): Boolean {
         init(context)
-        val file = logFile(context)
+        val active = errorLogFile(context)
+        val prev = errorLogPrevFile(context)
         synchronized(fileLock) {
-            return file.exists() && file.length() > 0L
+            return (active.exists() && active.length() > 0L) || (prev.exists() && prev.length() > 0L)
+        }
+    }
+
+    fun hasSavedDebugLog(context: Context): Boolean {
+        init(context)
+        val active = debugLogFile(context)
+        val prev = debugLogPrevFile(context)
+        synchronized(fileLock) {
+            return (active.exists() && active.length() > 0L) || (prev.exists() && prev.length() > 0L)
         }
     }
 
     fun readErrorLog(context: Context): String {
         init(context)
-        val file = logFile(context)
-        synchronized(fileLock) {
-            if (!file.exists() || file.length() <= 0L) return ""
-            return runCatching { file.readText(Charsets.UTF_8).trimEnd() }
-                .getOrElse { "(failed to read error log: ${it.message})" }
-        }
+        flush(250L)
+        return readRollingPairLocked(errorLogFile(context), errorLogPrevFile(context), "error log")
+    }
+
+    fun readDebugLog(context: Context): String {
+        init(context)
+        flush(250L)
+        return readRollingPairLocked(debugLogFile(context), debugLogPrevFile(context), "debug log")
     }
 
     fun clearErrorLog(context: Context): Boolean {
         init(context)
-        val file = logFile(context)
+        flush(250L)
+        return deletePairLocked(errorLogFile(context), errorLogPrevFile(context))
+    }
+
+    fun clearDebugLog(context: Context): Boolean {
+        init(context)
+        flush(250L)
+        return deletePairLocked(debugLogFile(context), debugLogPrevFile(context))
+    }
+
+    fun readStructuredEntries(
+        context: Context,
+        includeCrashLog: Boolean = true
+    ): List<LauncherLogEntry> {
+        init(context)
+        flush(250L)
+        val dedup = LinkedHashMap<String, LauncherLogEntry>()
+        var seq = 0
+
+        fun addEntry(
+            timestamp: String,
+            pid: String,
+            level: LauncherLogLevel,
+            tag: String,
+            message: String,
+            details: String
+        ) {
+            val cleanMsg = message.trim()
+            val cleanDetails = details.trimEnd()
+            val dedupKey = "$timestamp|$pid|${level.code}|$tag|$cleanMsg"
+            val existing = dedup[dedupKey]
+            if (existing == null || (existing.details.isBlank() && cleanDetails.isNotBlank())) {
+                val entrySeq = existing?.sequence ?: seq++
+                dedup[dedupKey] = LauncherLogEntry(
+                    id = existing?.id ?: entrySeq,
+                    timestamp = timestamp,
+                    pid = pid,
+                    level = level,
+                    tag = tag,
+                    message = cleanMsg,
+                    details = cleanDetails,
+                    sequence = entrySeq
+                )
+            }
+        }
+
+        if (includeCrashLog) {
+            val crashText = DebugLogExporter.readSavedCrashLog(context)
+            if (crashText.isNotBlank()) {
+                val lines = crashText.lines()
+                val ts = lines.firstOrNull { it.startsWith("Timestamp:") }
+                    ?.removePrefix("Timestamp:")?.trim().orEmpty()
+                val pid = lines.firstOrNull { it.startsWith("PID:") }
+                    ?.removePrefix("PID:")?.trim().orEmpty()
+                val threadInfo = lines.firstOrNull { it.startsWith("Thread:") }
+                    ?.removePrefix("Thread:")?.trim().orEmpty()
+                val traceLines = lines.dropWhile {
+                    it.startsWith("Timestamp:") || it.startsWith("Thread:") || it.startsWith("PID:") || it.isBlank()
+                }
+                val summary = traceLines.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "Uncaught exception ($threadInfo)"
+                addEntry(
+                    timestamp = ts.ifBlank { "Last crash" },
+                    pid = pid,
+                    level = LauncherLogLevel.CRASH,
+                    tag = if (threadInfo.isNotBlank()) "Crash ($threadInfo)" else "UncaughtCrash",
+                    message = summary,
+                    details = crashText
+                )
+            }
+        }
+
+        fun parseRawBlock(raw: String) {
+            if (raw.isBlank()) return
+            var curTs = ""
+            var curPid = ""
+            var curLevel: LauncherLogLevel? = null
+            var curTag = ""
+            var curMsg = ""
+            val detailBuf = StringBuilder()
+
+            fun flushCurrent() {
+                val lvl = curLevel ?: return
+                addEntry(curTs, curPid, lvl, curTag, curMsg, detailBuf.toString())
+                curLevel = null
+                detailBuf.setLength(0)
+            }
+
+            raw.lineSequence().forEach { line ->
+                val match = headerLineRegex.matchEntire(line)
+                if (match != null) {
+                    flushCurrent()
+                    curTs = match.groupValues[1].trim()
+                    curPid = match.groupValues[2].trim()
+                    curLevel = LauncherLogLevel.fromCode(match.groupValues[3])
+                    curTag = match.groupValues[4].trim()
+                    curMsg = match.groupValues[5]
+                } else if (curLevel != null) {
+                    if (detailBuf.isNotEmpty()) detailBuf.append('\n')
+                    detailBuf.append(line)
+                }
+            }
+            flushCurrent()
+        }
+
+        parseRawBlock(readRollingPairLocked(errorLogFile(context), errorLogPrevFile(context), "error log"))
+        parseRawBlock(readRollingPairLocked(debugLogFile(context), debugLogPrevFile(context), "debug log"))
+        parseRawBlock(readRecentEvents())
+
+        return dedup.values
+            .sortedWith(
+                compareByDescending<LauncherLogEntry> { it.level == LauncherLogLevel.CRASH }
+                    .thenByDescending { it.timestamp }
+                    .thenByDescending { it.sequence }
+            )
+    }
+
+    private fun currentTimestamp(): String =
+        runCatching { timeFormatter.format(ZonedDateTime.now()) }.getOrDefault("")
+
+    private fun errorLogFile(context: Context): File =
+        File(context.applicationContext.filesDir, ERROR_LOG_FILE_NAME)
+
+    private fun errorLogPrevFile(context: Context): File =
+        File(context.applicationContext.filesDir, ERROR_LOG_PREV_FILE_NAME)
+
+    private fun debugLogFile(context: Context): File =
+        File(context.applicationContext.filesDir, DEBUG_LOG_FILE_NAME)
+
+    private fun debugLogPrevFile(context: Context): File =
+        File(context.applicationContext.filesDir, DEBUG_LOG_PREV_FILE_NAME)
+
+    private fun readRollingPairLocked(active: File, prev: File, label: String): String {
         synchronized(fileLock) {
-            if (!file.exists()) return false
-            return runCatching { file.delete() }.getOrDefault(false)
+            val prevText = if (prev.exists() && prev.length() > 0L) {
+                runCatching { prev.readText(Charsets.UTF_8).trimEnd() }
+                    .getOrElse { "(failed to read previous $label: ${it.message})" }
+            } else {
+                ""
+            }
+            val activeText = if (active.exists() && active.length() > 0L) {
+                runCatching { active.readText(Charsets.UTF_8).trimEnd() }
+                    .getOrElse { "(failed to read $label: ${it.message})" }
+            } else {
+                ""
+            }
+            return when {
+                prevText.isNotEmpty() && activeText.isNotEmpty() -> "$prevText\n$activeText"
+                activeText.isNotEmpty() -> activeText
+                else -> prevText
+            }
         }
     }
 
-    private fun logFile(context: Context): File =
-        File(context.applicationContext.filesDir, ERROR_LOG_FILE_NAME)
+    private fun deletePairLocked(active: File, prev: File): Boolean {
+        synchronized(fileLock) {
+            var deletedAny = false
+            if (active.exists() && runCatching { active.delete() }.getOrDefault(false)) {
+                deletedAny = true
+            }
+            if (prev.exists() && runCatching { prev.delete() }.getOrDefault(false)) {
+                deletedAny = true
+            }
+            return deletedAny
+        }
+    }
 
     private fun formatLine(
+        timestamp: String,
+        pid: Int,
         level: String,
         tag: String,
         message: String,
         throwable: Throwable?
     ): String {
-        val timestamp = runCatching { timeFormatter.format(ZonedDateTime.now()) }.getOrDefault("")
-        val pid = Process.myPid()
         return buildString {
             append(timestamp)
             append(" | PID ")
@@ -157,12 +397,14 @@ object LauncherLogger {
     }
 
     private fun recordInMemory(
+        timestamp: String,
+        pid: Int,
         level: String,
         tag: String,
         message: String,
         throwable: Throwable?
     ) {
-        val line = formatLine(level, tag, message, throwable)
+        val line = formatLine(timestamp, pid, level, tag, message, throwable)
         synchronized(memoryLock) {
             while (recentEvents.size >= MAX_MEMORY_EVENTS) {
                 val dropped = recentEvents.removeFirst()
@@ -178,14 +420,17 @@ object LauncherLogger {
     }
 
     private fun enqueueWrite(
+        timestamp: String,
+        pid: Int,
         level: String,
         tag: String,
         message: String,
-        throwable: Throwable?
+        throwable: Throwable?,
+        toErrorLog: Boolean,
+        toDebugLog: Boolean
     ) {
+        if (!toErrorLog && !toDebugLog) return
         val ctx = appContext ?: return
-        val timestamp = runCatching { timeFormatter.format(ZonedDateTime.now()) }.getOrDefault("")
-        val pid = Process.myPid()
         val entry = buildString {
             append(timestamp)
             append(" | PID ")
@@ -202,26 +447,46 @@ object LauncherLogger {
         }
         runCatching {
             writerExecutor.execute {
-                writeEntryLocked(logFile(ctx), entry)
+                if (toErrorLog) {
+                    appendWithRotationLocked(
+                        activeFile = errorLogFile(ctx),
+                        prevFile = errorLogPrevFile(ctx),
+                        entry = entry,
+                        maxFileBytes = MAX_ERROR_FILE_BYTES
+                    )
+                }
+                if (toDebugLog) {
+                    appendWithRotationLocked(
+                        activeFile = debugLogFile(ctx),
+                        prevFile = debugLogPrevFile(ctx),
+                        entry = entry,
+                        maxFileBytes = MAX_DEBUG_FILE_BYTES
+                    )
+                }
             }
         }
     }
 
-    private fun writeEntryLocked(file: File, entry: String) {
+    private fun appendWithRotationLocked(
+        activeFile: File,
+        prevFile: File,
+        entry: String,
+        maxFileBytes: Long
+    ) {
         synchronized(fileLock) {
             runCatching {
-                file.appendText(entry, Charsets.UTF_8)
-                if (file.length() > MAX_FILE_BYTES) {
-                    val bytes = file.readBytes()
-                    if (bytes.size > TRIM_TO_BYTES) {
-                        var start = bytes.size - TRIM_TO_BYTES
-                        while (start < bytes.size && bytes[start] != NEWLINE_BYTE) {
-                            start++
+                if (activeFile.exists() && activeFile.length() >= maxFileBytes) {
+                    if (prevFile.exists()) {
+                        prevFile.delete()
+                    }
+                    if (!activeFile.renameTo(prevFile)) {
+                        runCatching {
+                            activeFile.copyTo(prevFile, overwrite = true)
+                            activeFile.delete()
                         }
-                        val sliceStart = if (start + 1 < bytes.size) start + 1 else (bytes.size - TRIM_TO_BYTES)
-                        file.writeBytes(bytes.copyOfRange(sliceStart, bytes.size))
                     }
                 }
+                activeFile.appendText(entry, Charsets.UTF_8)
             }
         }
     }

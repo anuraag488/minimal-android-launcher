@@ -242,6 +242,7 @@ internal class LauncherUiState {
     var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
     var isAllNotificationsDialogOpen by mutableStateOf(false)
     var isNotificationHistoryOpen by mutableStateOf(false)
+    var isLogViewerOpen by mutableStateOf(false)
     var isReorderPinnedDrawerOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
@@ -360,6 +361,7 @@ internal class LauncherUiState {
             appNotificationDialogTarget != null ||
             isAllNotificationsDialogOpen ||
             isNotificationHistoryOpen ||
+            isLogViewerOpen ||
             isReorderPinnedDrawerOpen ||
             isHomeAddItemPickerOpen ||
             isBackupExportConfirmOpen ||
@@ -413,6 +415,7 @@ internal class LauncherUiState {
         appNotificationDialogTarget = null
         isAllNotificationsDialogOpen = false
         isNotificationHistoryOpen = false
+        isLogViewerOpen = false
         isReorderPinnedDrawerOpen = false
         isHomeAddItemPickerOpen = false
         isBackupExportConfirmOpen = false

@@ -50,6 +50,7 @@ object DebugLogExporter {
                     appendLine(Log.getStackTraceString(throwable))
                 }
                 File(appContext.filesDir, CRASH_FILE_NAME).writeText(crashText, Charsets.UTF_8)
+                LauncherLogger.flush(350L)
             }
             previous?.uncaughtException(thread, throwable)
         }
@@ -60,7 +61,15 @@ object DebugLogExporter {
         return file.exists() && file.length() > 0L
     }
 
+    fun readSavedCrashLog(context: Context): String {
+        val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
+        if (!file.exists() || file.length() <= 0L) return ""
+        return runCatching { file.readText(Charsets.UTF_8).trimEnd() }.getOrDefault("")
+    }
+
     fun hasSavedErrorLog(context: Context): Boolean = LauncherLogger.hasSavedErrorLog(context)
+
+    fun hasSavedDebugLog(context: Context): Boolean = LauncherLogger.hasSavedDebugLog(context)
 
     private fun clearSavedCrashLog(context: Context): Boolean {
         val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
@@ -71,8 +80,9 @@ object DebugLogExporter {
     fun clearSavedCrashAndErrorLogs(context: Context): Pair<Boolean, Boolean> {
         val crashCleared = clearSavedCrashLog(context)
         val errorCleared = LauncherLogger.clearErrorLog(context)
+        val debugCleared = LauncherLogger.clearDebugLog(context)
         LauncherLogger.clearRecentEvents()
-        return crashCleared to errorCleared
+        return crashCleared to (errorCleared || debugCleared)
     }
 
     fun buildDebugReport(
@@ -185,6 +195,17 @@ object DebugLogExporter {
             appendLine()
 
             if (!errorsOnly) {
+                appendLine("=== Persistent Verbose Debug Log (Survives Restarts) ===")
+                val persistedDebug = LauncherLogger.readDebugLog(appContext)
+                appendLine(
+                    when {
+                        persistedDebug.isNotBlank() -> persistedDebug
+                        !settings.enableDebugLogging -> "(verbose debug logging is off — enable it to persist debug & info logs)"
+                        else -> "(none recorded)"
+                    }
+                )
+                appendLine()
+
                 appendLine("=== Recent Launcher Events (In-Memory Ring Buffer) ===")
                 val recentEvents = LauncherLogger.readRecentEvents()
                 appendLine(

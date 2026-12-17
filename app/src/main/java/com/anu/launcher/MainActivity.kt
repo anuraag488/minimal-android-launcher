@@ -1148,12 +1148,12 @@ class MainActivity : ComponentActivity() {
 
 
     private fun clearSavedCrashLog() {
-        val (crashCleared, errorCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(this)
+        val (crashCleared, logsCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(this)
         val msg = when {
-            crashCleared && errorCleared -> "Saved crash & error logs cleared"
+            crashCleared && logsCleared -> "Saved crash & launcher logs cleared"
             crashCleared -> "Saved crash log cleared"
-            errorCleared -> "Saved error logs cleared"
-            else -> "No saved crash or error logs"
+            logsCleared -> "Saved launcher logs cleared"
+            else -> "No saved logs to clear"
         }
         showToast(msg)
     }
