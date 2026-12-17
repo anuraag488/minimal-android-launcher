@@ -646,19 +646,28 @@ fun NotificationCardHubConfigDialog(
                     }
                 }
 
-                if (allHubWidgets.isNotEmpty()) {
-                    HorizontalDivider(color = palette.divider)
-                    SettingToggleRow(
-                        title = "Custom Free-Grid Canvases",
-                        subtitle = if (useCustomWidgets) {
-                            "Choose which Free-Grid Canvases appear in this Smart Hub"
-                        } else {
-                            "Showing all globally enabled canvases (${allHubWidgets.count { it.enabled }})"
-                        },
-                        checked = useCustomWidgets,
-                        onCheckedChange = { useCustomWidgets = it }
-                    )
-                    if (useCustomWidgets) {
+                HorizontalDivider(color = palette.divider)
+                SettingToggleRow(
+                    title = "Custom Free-Grid Canvases",
+                    subtitle = if (useCustomWidgets) {
+                        "Choose which Free-Grid Canvases appear in this Smart Hub"
+                    } else {
+                        "Showing all globally enabled canvases (${allHubWidgets.count { it.enabled }})"
+                    },
+                    checked = useCustomWidgets,
+                    onCheckedChange = { useCustomWidgets = it }
+                )
+                if (useCustomWidgets) {
+                    if (allHubWidgets.isEmpty()) {
+                        TextButton(
+                            onClick = {
+                                onDismiss()
+                                onManageGlobalContainers()
+                            }
+                        ) {
+                            Text("Create Free-Grid Canvas →", color = palette.primary)
+                        }
+                    } else {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -703,7 +712,7 @@ fun NotificationCardHubConfigDialog(
                                         )
                                         val sizeLbl = if (hw.dynamicCanvasHeight) "${hw.gridColumns} cols, Auto" else "${hw.gridColumns}×${hw.gridRows}"
                                         Text(
-                                            text = "Free-Grid Canvas • $sizeLbl (${hw.slots.size}w, ${hw.canvasIcons.size} icons)", 
+                                            text = "Free-Grid Canvas • $sizeLbl (${hw.slots.size}w, ${hw.canvasIcons.size} icons)",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )

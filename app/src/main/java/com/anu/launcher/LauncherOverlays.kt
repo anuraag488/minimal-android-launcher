@@ -1375,7 +1375,6 @@ private fun LauncherInWindowOverlaysPart3(
                 }
 
                 is HomeItem.NotificationCard -> {
-                    val wcVisible = item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard
                     val hubCount = remember(launcherState.pages) {
                         launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.NotificationCard } }
                     }
@@ -1552,27 +1551,8 @@ private fun LauncherInWindowOverlaysPart3(
                         onCustomizeHubWidget = { ui.configuringNotificationCardId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
                         widgetSettingsLabel = "Smart Hub settings",
-                        onManageQuickContainers = { ui.isNotificationContainersOpen = true },
+                        onManageQuickContainers = { ui.openNotificationContainers(item.id) },
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
-                        isWeatherCalendarVisible = wcVisible,
-                        onToggleWeatherCalendarCard = if (pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR) null else {
-                            {
-                                val nextVisible = !wcVisible
-                                if (togglePerWidgetOverride) {
-                                    applyHubOverride(showWc = nextVisible)
-                                    callbacks.onShowToast(
-                                        if (nextVisible) "Weather & Calendar shown on this Smart Hub"
-                                        else "Weather & Calendar hidden on this Smart Hub"
-                                    )
-                                } else {
-                                    stateHolder.setShowWeatherCalendarCard(nextVisible)
-                                    callbacks.onShowToast(
-                                        if (nextVisible) "Weather & Calendar card shown"
-                                        else "Weather & Calendar card hidden"
-                                    )
-                                }
-                            }
-                        },
                         removeContainerLabel = removeContainerLabel,
                         onRemoveContainer = onRemoveContainerAction,
                         onRemove = {

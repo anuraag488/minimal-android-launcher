@@ -120,13 +120,6 @@ fun SmartHubWeatherCalendarSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SettingToggleRow(
-                    title = "Enabled",
-                    subtitle = "Display Weather & Calendar container inside Smart Hub",
-                    checked = settings.showWeatherCalendarCard,
-                    onCheckedChange = { stateHolder.setShowWeatherCalendarCard(it) }
-                )
-
-                SettingToggleRow(
                     title = "Pin at top",
                     subtitle = "Keep Weather & Calendar fixed at the top while scrolling other Smart Hub sections",
                     checked = settings.pinWeatherCalendarInNotificationCard,
@@ -291,13 +284,6 @@ fun SmartHubNotificationsSettingsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SettingToggleRow(
-                    title = "Enabled",
-                    subtitle = "Display live notifications inside Smart Hub",
-                    checked = settings.showNotificationsInNotificationCard,
-                    onCheckedChange = { stateHolder.setShowNotificationsInNotificationCard(it) }
-                )
-
                 SettingToggleRow(
                     title = "Pin at top",
                     subtitle = "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections",

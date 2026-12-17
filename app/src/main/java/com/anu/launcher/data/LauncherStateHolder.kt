@@ -1125,12 +1125,14 @@ class LauncherStateHolder(
         title: String = "Canvas",
         gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
         gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
-        dynamicCanvasHeight: Boolean = true
+        dynamicCanvasHeight: Boolean = true,
+        enabled: Boolean = true
     ): SmartHubWidget {
         val cleanTitle = title.trim().ifEmpty { "Canvas" }
         val hw = SmartHubWidget(
             id = UUID.randomUUID().toString(),
             title = cleanTitle,
+            enabled = enabled,
             slots = emptyList(),
             dynamicCanvasHeight = dynamicCanvasHeight,
             gridColumns = gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS),

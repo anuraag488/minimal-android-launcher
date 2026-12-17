@@ -343,6 +343,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     @Volatile
     private var syncHandler: Handler? = null
     @Volatile
+    private var isServiceDestroyed: Boolean = false
+    @Volatile
     private var syncPending: Boolean = false
     @Volatile
     private var incrementalFlushPending: Boolean = false
@@ -367,9 +369,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
     }
 
-    private fun ensureSyncHandler(): Handler {
+    private fun ensureSyncHandler(): Handler? {
+        if (isServiceDestroyed) return null
         syncHandler?.let { return it }
         synchronized(this) {
+            if (isServiceDestroyed) return null
             syncHandler?.let { return it }
             val thread = HandlerThread("NotificationSyncThread").apply { start() }
             syncThread = thread
@@ -378,7 +382,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun scheduleSync(delayMs: Long = 35L) {
-        val handler = ensureSyncHandler()
+        val handler = ensureSyncHandler() ?: return
         handler.removeCallbacks(incrementalFlushRunnable)
         incrementalFlushPending = false
         if (delayMs <= 0L) {
@@ -399,7 +403,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun scheduleIncrementalFlush(delayMs: Long = 35L) {
-        val handler = ensureSyncHandler()
+        val handler = ensureSyncHandler() ?: return
         if (syncPending || incrementalFlushPending) return
         incrementalFlushPending = true
         val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
@@ -532,7 +536,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingPostedByKey.clear()
         pendingRemovedKeys.clear()
         pendingMediaKeys.clear()
-        ensureSyncHandler().post {
+        ensureSyncHandler()?.post {
             rawActiveByKey.clear()
             parsedByKey.clear()
             initialSyncDone = false
@@ -549,6 +553,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceDestroyed = false
         LauncherLogger.init(applicationContext)
         ensureSyncHandler()
     }
@@ -558,8 +563,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingCancelKeys.clear()
         NotificationHub.activeService = this
         LauncherLogger.i(TAG, "Notification listener connected")
+        val handler = ensureSyncHandler() ?: return
         isHydrationInProgress = true
-        ensureSyncHandler().post {
+        handler.post {
             try {
                 if (!NotificationHub.rulesLoaded) {
                     runCatching {
@@ -638,29 +644,33 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        if (NotificationHub.activeService === this) {
+            NotificationHub.activeService = null
+            NotificationHub.publish(emptyList())
+        }
         pendingCancelKeys.clear()
         clearMediaSessions()
         clearCaches()
         mainHandler.removeCallbacksAndMessages(null)
-        syncHandler?.removeCallbacksAndMessages(null)
         syncPending = false
         incrementalFlushPending = false
         pendingPostedByKey.clear()
         pendingRemovedKeys.clear()
         pendingMediaKeys.clear()
-        val handlerToClear = syncHandler
-        handlerToClear?.post {
-            rawActiveByKey.clear()
-            parsedByKey.clear()
-        }
         initialSyncDone = false
         isHydrationInProgress = false
-        syncHandler = null
-        syncThread?.quitSafely()
-        syncThread = null
-        if (NotificationHub.activeService === this) {
-            NotificationHub.activeService = null
-            NotificationHub.publish(emptyList())
+        synchronized(this) {
+            isServiceDestroyed = true
+            val handlerToClear = syncHandler
+            val threadToQuit = syncThread
+            syncHandler = null
+            syncThread = null
+            handlerToClear?.removeCallbacksAndMessages(null)
+            handlerToClear?.post {
+                rawActiveByKey.clear()
+                parsedByKey.clear()
+            }
+            threadToQuit?.quitSafely()
         }
         super.onDestroy()
     }
@@ -816,7 +826,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val safeDurationMs = durationMs.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
-        ensureSyncHandler().post {
+        ensureSyncHandler()?.post {
             runCatching { snoozeNotification(key, safeDurationMs) }.onFailure { err ->
                 LauncherLogger.e(TAG, "Failed to snooze notification $key", err)
                 pendingCancelKeys.remove(key)
@@ -827,7 +837,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     internal fun unsnoozeNow(key: String) {
         pendingCancelKeys.remove(key)
-        ensureSyncHandler().post {
+        ensureSyncHandler()?.post {
             runCatching { snoozeNotification(key, 100L) }.onFailure { err ->
                 LauncherLogger.w(TAG, "Failed to restore snoozed notification $key", err)
             }
@@ -838,7 +848,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal fun dismissWithGroupCleanup(key: String) {
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
-        ensureSyncHandler().post { dismissWithGroupCleanupInternal(key) }
+        ensureSyncHandler()?.post { dismissWithGroupCleanupInternal(key) }
     }
 
     private fun dismissWithGroupCleanupInternal(key: String) {
@@ -884,7 +894,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun clearAllClearableWithGroupCleanup() {
-        ensureSyncHandler().post { clearAllClearableWithGroupCleanupInternal() }
+        ensureSyncHandler()?.post { clearAllClearableWithGroupCleanupInternal() }
     }
 
     private fun clearAllClearableWithGroupCleanupInternal() {

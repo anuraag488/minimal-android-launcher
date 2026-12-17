@@ -70,6 +70,8 @@ fun NotificationCardContainersSheetDialog(
     autoCollapseNotifications: Boolean = false,
     notificationIncludeCount: Int = 0,
     notificationExcludeCount: Int = 0,
+    sheetTitle: String = "Smart Hub Sections & Widgets",
+    sheetSubtitle: String = "Add & reorder built-in widgets, containers & 3rd-party canvases",
     onToggleWeatherCalendar: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit = {},
     onToggleAppDrawer: (Boolean) -> Unit = {},
@@ -178,13 +180,13 @@ fun NotificationCardContainersSheetDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Smart Hub Sections & Widgets",
+                            text = sheetTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Add & reorder built-in widgets, containers & 3rd-party canvases",
+                            text = sheetSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )

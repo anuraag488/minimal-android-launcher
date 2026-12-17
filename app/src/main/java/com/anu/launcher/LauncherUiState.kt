@@ -206,6 +206,13 @@ internal class LauncherUiState {
     var isNotificationRulesOpen by mutableStateOf(false)
     var notificationRuleEditorSeed by mutableStateOf<RuleEditorSheetSeed?>(null)
     var isNotificationContainersOpen by mutableStateOf(false)
+    var notificationContainersTargetCardId by mutableStateOf<String?>(null)
+
+    fun openNotificationContainers(cardId: String? = null) {
+        notificationContainersTargetCardId = cardId
+        isNotificationContainersOpen = true
+    }
+
     var isEditingWeatherCalendarContainer by mutableStateOf(false)
     var isEditingNotificationsContainer by mutableStateOf(false)
     var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)

@@ -296,8 +296,19 @@ fun BuiltInNotificationsWidgetCard(
             }
         }
     }
-    val clearableCount = remember(containerNotifications) {
-        containerNotifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
+    val clearableKeys = remember(containerNotifications) {
+        containerNotifications
+            .filter { it.isClearable && !it.isMedia && !it.isOngoing }
+            .map { it.key }
+    }
+    val clearableCount = clearableKeys.size
+    val hasPackageFilter = includePkgSet.isNotEmpty() || excludePkgSet.isNotEmpty()
+    val onClearWidgetNotifications: () -> Unit = {
+        if (hasPackageFilter) {
+            clearableKeys.forEach(onDismissNotification)
+        } else {
+            onClearAllClearable()
+        }
     }
     val unseenContainerCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val safeRadiusDp = cornerRadiusDp.coerceIn(
@@ -515,7 +526,7 @@ fun BuiltInNotificationsWidgetCard(
                         onOpenHistory = behavior.onOpenNotificationHistory,
                         onOpenRules = behavior.onOpenNotificationRules,
                         onOpenSettings = behavior.onOpenSettings,
-                        onClearAll = onClearAllClearable,
+                        onClearAll = onClearWidgetNotifications,
                         onLongPress = onLongPressCard,
                         embeddedInContainer = !effectiveHideOuterBackground
                     )

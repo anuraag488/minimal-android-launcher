@@ -272,8 +272,19 @@ fun BuiltInNotificationCard(
             }
         }
     }
-    val clearableCount = remember(containerNotifications) {
-        containerNotifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
+    val clearableKeys = remember(containerNotifications) {
+        containerNotifications
+            .filter { it.isClearable && !it.isMedia && !it.isOngoing }
+            .map { it.key }
+    }
+    val clearableCount = clearableKeys.size
+    val hasPackageFilter = includePkgSet.isNotEmpty() || excludePkgSet.isNotEmpty()
+    val onClearContainerNotifications: () -> Unit = {
+        if (hasPackageFilter) {
+            clearableKeys.forEach(onDismissNotification)
+        } else {
+            onClearAllClearable()
+        }
     }
     val unseenContainerCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val outerSizeModifier = modifier.fillMaxSize()
@@ -1007,7 +1018,7 @@ fun BuiltInNotificationCard(
                                                 onOpenHistory = behavior.onOpenNotificationHistory,
                                                 onOpenRules = behavior.onOpenNotificationRules,
                                                 onOpenSettings = behavior.onOpenSettings,
-                                                onClearAll = onClearAllClearable,
+                                                onClearAll = onClearContainerNotifications,
                                                 onLongPress = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                                 embeddedInContainer = true
                                             )
@@ -1229,7 +1240,7 @@ fun BuiltInNotificationCard(
                                                     onOpenHistory = behavior.onOpenNotificationHistory,
                                                     onOpenRules = behavior.onOpenNotificationRules,
                                                     onOpenSettings = behavior.onOpenSettings,
-                                                    onClearAll = onClearAllClearable,
+                                                    onClearAll = onClearContainerNotifications,
                                                     onLongPress = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
                                                     embeddedInContainer = true
                                                 )
