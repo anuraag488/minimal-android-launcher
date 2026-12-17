@@ -86,6 +86,7 @@ fun NotificationCardContainersSheetDialog(
     onEditAppDrawer: () -> Unit = {},
     onMoveSection: (String, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
+    onAddDirectWidgetToSmartHub: () -> Unit = {},
     onCreateSmartHubCanvas: () -> Unit = {},
     onAddWidgetToHubContainer: (String) -> Unit = {},
     onAddIconsToHubCanvas: (String) -> Unit = {},
@@ -309,6 +310,10 @@ fun NotificationCardContainersSheetDialog(
                             showHeader = true
                         )
                     )
+                }
+                QuickContainerPresetChip("+ Widget", highlighted = true) {
+                    onDismiss()
+                    onAddDirectWidgetToSmartHub()
                 }
                 QuickContainerPresetChip("+ Free-Grid Canvas", highlighted = true) {
                     onDismiss()

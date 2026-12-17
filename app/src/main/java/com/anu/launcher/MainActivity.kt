@@ -901,6 +901,25 @@ class MainActivity : ComponentActivity() {
                     showToast("Added '$widgetLabel' to $containerTitle")
                 }
             }
+            is WidgetDestination.SmartHubDirectWidgetTarget -> {
+                val info = appWidgetManager.getAppWidgetInfo(widgetId)
+                val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
+                    ?: "Widget"
+                val created = stateHolder.addDirectWidgetToSmartHub(
+                    label = widgetLabel,
+                    appWidgetId = widgetId,
+                    heightDp = heightDp,
+                    providerComponent = providerComponent,
+                    targetHubCardId = destination.targetHubCardId
+                )
+                if (created == null) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    showToast("Added '${created.title}' to Smart Hub")
+                }
+            }
             is WidgetDestination.RebindFolderWidget -> {
                 val rebound = stateHolder.updateBoundFolderWidgetId(
                     folderId = destination.folderId,

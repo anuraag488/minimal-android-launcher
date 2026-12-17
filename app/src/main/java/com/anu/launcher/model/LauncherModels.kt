@@ -2922,6 +2922,7 @@ sealed interface WidgetDestination {
     data class FolderTarget(val folderId: String) : WidgetDestination
 
     data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
+    data class SmartHubDirectWidgetTarget(val targetHubCardId: String? = null) : WidgetDestination
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
     data class RebindSmartHubWidget(val hubWidgetId: String, val slotId: String) : WidgetDestination

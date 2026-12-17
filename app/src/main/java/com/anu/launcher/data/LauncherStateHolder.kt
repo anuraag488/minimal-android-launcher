@@ -1229,6 +1229,104 @@ class LauncherStateHolder(
         return true
     }
 
+    fun addDirectWidgetToSmartHub(
+        label: String,
+        appWidgetId: Int,
+        heightDp: Int,
+        providerComponent: String?,
+        targetHubCardId: String? = null
+    ): SmartHubWidget? {
+        if (targetHubCardId != null) {
+            val hubExists = state.pages.any { page ->
+                page.items.any { it is HomeItem.NotificationCard && it.id == targetHubCardId }
+            }
+            if (!hubExists) return null
+        }
+        val cleanLabel = label.trim().ifEmpty { "Widget" }
+        val clampedHeight = heightDp.coerceIn(70, 600)
+        val gridCols = SmartHubCanvasConfig.DEFAULT_COLUMNS
+        val subCols = gridCols * SmartHubCanvasConfig.SUBGRID_SCALE
+        val maxSubRows = SmartHubCanvasConfig.MAX_ROWS * SmartHubCanvasConfig.SUBGRID_SCALE
+        val desiredRowSpan = ((clampedHeight.toFloat() / SmartHubCanvasConfig.DEFAULT_CELL_HEIGHT_DP) * SmartHubCanvasConfig.SUBGRID_SCALE)
+            .roundToInt()
+            .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxSubRows)
+        val gridRows = ((desiredRowSpan + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+
+        val slot = SmartHubWidgetSlot(
+            id = UUID.randomUUID().toString(),
+            label = cleanLabel,
+            appWidgetId = appWidgetId,
+            providerComponent = providerComponent,
+            col = 0,
+            row = 0,
+            colSpan = subCols,
+            rowSpan = desiredRowSpan
+        )
+        val hw = SmartHubWidget(
+            id = UUID.randomUUID().toString(),
+            title = cleanLabel,
+            slots = listOf(slot),
+            removePadding = true,
+            enabled = targetHubCardId == null,
+            showHeader = true,
+            dynamicCanvasHeight = true,
+            gridColumns = gridCols,
+            gridRows = gridRows,
+            canvasIcons = emptyList()
+        )
+        var committed = false
+        update { current ->
+            if (targetHubCardId != null) {
+                val targetExists = current.pages.any { page ->
+                    page.items.any { it is HomeItem.NotificationCard && it.id == targetHubCardId }
+                }
+                if (!targetExists) return@update current
+            }
+            committed = true
+            val nextWidgets = current.smartHubWidgets + hw
+            val nextGlobalOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
+                SmartHubSectionKeys.sanitizeOrder(
+                    rawOrder = current.settings.smartHubSectionOrder,
+                    containerIds = current.notificationCardContainers.map { it.id },
+                    widgetIds = nextWidgets.map { it.id }
+                )
+            } else {
+                current.settings.smartHubSectionOrder
+            }
+            val nextPages = if (targetHubCardId != null) {
+                val baseGlobalEnabledIds = current.smartHubWidgets.filter { it.enabled }.map { it.id }
+                current.pages.map { page ->
+                    page.copy(
+                        items = page.items.map { item ->
+                            if (item is HomeItem.NotificationCard && item.id == targetHubCardId) {
+                                val baseIds = item.enabledHubWidgetIdsOverride ?: baseGlobalEnabledIds
+                                val nextIds = (baseIds + hw.id).distinct()
+                                val nextCardOrder = item.sectionOrderOverride?.let { ord ->
+                                    (ord + SmartHubSectionKeys.forWidget(hw.id)).distinct()
+                                }
+                                item.copy(
+                                    enabledHubWidgetIdsOverride = nextIds,
+                                    sectionOrderOverride = nextCardOrder
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                    )
+                }
+            } else {
+                current.pages
+            }
+            current.copy(
+                pages = nextPages,
+                smartHubWidgets = nextWidgets,
+                settings = current.settings.copy(smartHubSectionOrder = nextGlobalOrder)
+            )
+        }
+        return if (committed) hw else null
+    }
+
     fun addIconsToSmartHubCanvas(
         containerId: String,
         appKeys: Collection<String>,

@@ -1223,6 +1223,11 @@ private fun LauncherNotificationDialogsHost(
                     callbacks.onShowToast("Smart Hub section order reset")
                 }
             },
+            onAddDirectWidgetToSmartHub = {
+                ui.widgetPickerDestination = WidgetDestination.SmartHubDirectWidgetTarget(
+                    targetHubCardId = scopedHubCard?.id
+                )
+            },
             onCreateSmartHubCanvas = {
                 val created = stateHolder.createSmartHubCanvas(enabled = scopedHubCard == null)
                 if (scopedHubCard != null) {
@@ -2122,6 +2127,7 @@ private fun LauncherItemPickerDialogsHost(
             is WidgetDestination.FolderTarget -> "Add Widget to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
 
             is WidgetDestination.SmartHubContainerTarget -> "Add Widget to ${launcherState.smartHubWidgets.firstOrNull { it.id == dest.containerId }?.title ?: "Widget Container"}"
+            is WidgetDestination.SmartHubDirectWidgetTarget -> "Add Widget to Smart Hub"
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
             is WidgetDestination.RebindSmartHubWidget -> "Restore Smart Hub Widget"
