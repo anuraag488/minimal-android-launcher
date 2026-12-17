@@ -306,36 +306,8 @@ internal fun LauncherRoot(
 
     LaunchedEffect(homeButtonPressTick) {
         if (homeButtonPressTick <= 0) return@LaunchedEffect
-        val hadOverlay = ui.isDrawerOpen ||
-            ui.openFolderTarget != null ||
-            ui.isPagesOverviewOpen ||
-            ui.activePopupWidgetShortcutId != null ||
-            ui.resizingWidgetId != null ||
-            ui.editingSmartHubWidgetId != null ||
-            ui.activeWidgetAzPadOverlay != null ||
-            ui.appMenuTarget != null ||
-            ui.folderOptionsTarget != null ||
-            ui.shortcutMenuTarget != null ||
-            ui.contactMenuTarget != null ||
-            ui.widgetMenuTargetId != null ||
-            ui.canvasWidgetMenuTarget != null ||
-            ui.isHomeMenuOpen ||
-            ui.isSettingsOpen
-        ui.dismissImmediateOverlays()
-        ui.openFolderTarget = null
-        ui.isPagesOverviewOpen = false
-        ui.activePopupWidgetShortcutId = null
-        ui.resizingWidgetId = null
-        ui.editingSmartHubWidgetId = null
-        ui.activeWidgetAzPadOverlay = null
-        ui.isHomeMenuOpen = false
-        ui.isSettingsOpen = false
-        ui.initialSettingsSection = null
-        if (ui.isDrawerOpen) {
-            ui.isDrawerOpen = false
-            ui.drawerAutoFocusSearch = false
-            ui.drawerSearchQuery = ""
-        }
+        val hadOverlay = ui.hasAnyModalOverlayOpen()
+        ui.dismissAllModalOverlays()
         keyboardController?.hide()
         focusManager.clearFocus()
         if (!hadOverlay && pagerState.currentPage != launcherState.safePrimaryPageIndex) {

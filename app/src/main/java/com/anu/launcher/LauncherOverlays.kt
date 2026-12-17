@@ -1397,7 +1397,13 @@ private fun LauncherInWindowOverlaysPart3(
                         pressedQuickContainer != null -> {
                             {
                                 ui.isCreatingNotificationContainer = false
-                                ui.editingNotificationContainer = pressedQuickContainer
+                                if (item.hasCustomOverrides || hubCount > 1) {
+                                    ui.notificationContainersTargetCardId = item.id
+                                    ui.editingNotificationContainer = pressedQuickContainer.copy(enabled = true)
+                                } else {
+                                    ui.notificationContainersTargetCardId = null
+                                    ui.editingNotificationContainer = pressedQuickContainer
+                                }
                             }
                         }
                         pressedCanvasWidget != null -> {

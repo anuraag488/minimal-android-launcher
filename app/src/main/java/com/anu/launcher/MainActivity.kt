@@ -858,12 +858,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is WidgetDestination.RebindHomeWidget -> {
-                stateHolder.updateBoundHomeWidgetId(
+                val rebound = stateHolder.updateBoundHomeWidgetId(
                     itemId = destination.itemId,
                     newAppWidgetId = widgetId,
                     providerComponent = providerComponent
                 )
-                showToast("Widget restored")
+                if (!rebound) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    showToast("Widget restored")
+                }
             }
 
             is WidgetDestination.SmartHubContainerTarget -> {
@@ -888,22 +892,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is WidgetDestination.RebindFolderWidget -> {
-                stateHolder.updateBoundFolderWidgetId(
+                val rebound = stateHolder.updateBoundFolderWidgetId(
                     folderId = destination.folderId,
                     folderWidgetId = destination.folderWidgetId,
                     newAppWidgetId = widgetId,
                     providerComponent = providerComponent
                 )
-                showToast("Folder widget restored")
+                if (!rebound) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    showToast("Folder widget restored")
+                }
             }
             is WidgetDestination.RebindSmartHubWidget -> {
-                stateHolder.updateBoundSmartHubWidgetSlotId(
+                val rebound = stateHolder.updateBoundSmartHubWidgetSlotId(
                     hubWidgetId = destination.hubWidgetId,
                     slotId = destination.slotId,
                     newAppWidgetId = widgetId,
                     providerComponent = providerComponent
                 )
-                showToast("Smart Hub widget restored")
+                if (!rebound) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    showToast("Smart Hub widget restored")
+                }
             }
             is WidgetDestination.PopupWidgetShortcutTarget -> {
                 val info = appWidgetManager.getAppWidgetInfo(widgetId)
@@ -949,12 +961,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is WidgetDestination.RebindPopupWidgetShortcut -> {
-                stateHolder.updateBoundPopupWidgetShortcutId(
+                val rebound = stateHolder.updateBoundPopupWidgetShortcutId(
                     shortcutId = destination.shortcutId,
                     newAppWidgetId = widgetId,
                     providerComponent = providerComponent
                 )
-                showToast("Popup widget restored")
+                if (!rebound) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    showToast("Popup widget restored")
+                }
             }
         }
     }

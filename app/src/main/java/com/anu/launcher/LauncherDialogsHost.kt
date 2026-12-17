@@ -1305,7 +1305,11 @@ private fun LauncherNotificationDialogsHost(
             onEditContainer = { container ->
                 ui.isCreatingNotificationContainer = false
                 val liveGlobal = launcherState.notificationCardContainers.firstOrNull { it.id == container.id } ?: container
-                ui.editingNotificationContainer = liveGlobal
+                ui.editingNotificationContainer = if (scopedHubCard != null) {
+                    liveGlobal.copy(enabled = container.id in effEnabledContainerIds)
+                } else {
+                    liveGlobal
+                }
             },
             onToggleContainer = { id, enabled ->
                 if (scopedHubCard != null) {
@@ -1377,34 +1381,52 @@ private fun LauncherNotificationDialogsHost(
             onDismiss = {
                 ui.isCreatingNotificationContainer = false
                 ui.editingNotificationContainer = null
+                if (!ui.isNotificationContainersOpen) {
+                    ui.notificationContainersTargetCardId = null
+                }
             },
             onSave = { saved ->
                 val isNew = ui.isCreatingNotificationContainer && ui.editingNotificationContainer == null
                 val allHubCards = launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.NotificationCard>() }
-                val scopedTargetHub = if (isNew) {
-                    ui.notificationContainersTargetCardId
-                        ?.let { tid -> allHubCards.firstOrNull { it.id == tid } }
-                        ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
-                } else {
-                    null
-                }
+                val scopedTargetHub = ui.notificationContainersTargetCardId
+                    ?.let { tid -> allHubCards.firstOrNull { it.id == tid } }
+                    ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
                 if (scopedTargetHub != null) {
-                    stateHolder.addOrUpdateNotificationCardContainer(saved.copy(enabled = false))
                     val baseIds = scopedTargetHub.enabledContainerIdsOverride
                         ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }
-                    val nextOrder = scopedTargetHub.sectionOrderOverride?.let { ord ->
-                        (ord + SmartHubSectionKeys.forContainer(saved.id)).distinct()
+                    if (isNew) {
+                        stateHolder.addOrUpdateNotificationCardContainer(saved.copy(enabled = false))
+                        val nextOrder = scopedTargetHub.sectionOrderOverride?.let { ord ->
+                            (ord + SmartHubSectionKeys.forContainer(saved.id)).distinct()
+                        }
+                        applyPerHubOverrides(
+                            scopedTargetHub,
+                            containerIds = (baseIds + saved.id).distinct(),
+                            sectionOrder = nextOrder
+                        )
+                    } else {
+                        val liveGlobal = launcherState.notificationCardContainers.firstOrNull { it.id == saved.id }
+                        stateHolder.addOrUpdateNotificationCardContainer(
+                            saved.copy(enabled = liveGlobal?.enabled ?: saved.enabled)
+                        )
+                        val wasEnabledHere = saved.id in baseIds
+                        if (saved.enabled != wasEnabledHere) {
+                            val nextIds = if (saved.enabled) {
+                                (baseIds + saved.id).distinct()
+                            } else {
+                                baseIds.filterNot { it == saved.id }
+                            }
+                            applyPerHubOverrides(scopedTargetHub, containerIds = nextIds)
+                        }
                     }
-                    applyPerHubOverrides(
-                        scopedTargetHub,
-                        containerIds = (baseIds + saved.id).distinct(),
-                        sectionOrder = nextOrder
-                    )
                 } else {
                     stateHolder.addOrUpdateNotificationCardContainer(saved)
                 }
                 ui.isCreatingNotificationContainer = false
                 ui.editingNotificationContainer = null
+                if (!ui.isNotificationContainersOpen) {
+                    ui.notificationContainersTargetCardId = null
+                }
                 callbacks.onShowToast("Saved '${saved.title}'")
             }
         )

@@ -308,6 +308,120 @@ internal class LauncherUiState {
         canvasWidgetMenuTarget = null
     }
 
+    fun hasAnyModalOverlayOpen(): Boolean =
+        activeDrag != null ||
+            isDrawerOpen ||
+            openFolderTarget != null ||
+            isPagesOverviewOpen ||
+            activePopupWidgetShortcutId != null ||
+            resizingWidgetId != null ||
+            editingSmartHubWidgetId != null ||
+            activeWidgetAzPadOverlay != null ||
+            appMenuTarget != null ||
+            folderOptionsTarget != null ||
+            shortcutMenuTarget != null ||
+            contactMenuTarget != null ||
+            widgetMenuTargetId != null ||
+            canvasWidgetMenuTarget != null ||
+            isHomeMenuOpen ||
+            isSettingsOpen ||
+            isWeatherConfigOpen ||
+            isNotificationRulesOpen ||
+            notificationRuleEditorSeed != null ||
+            isNotificationContainersOpen ||
+            isEditingWeatherCalendarContainer ||
+            isEditingNotificationsContainer ||
+            editingNotificationContainer != null ||
+            isCreatingNotificationContainer ||
+            configuringNotificationCardId != null ||
+            configuringNotificationsWidgetId != null ||
+            configuringAppDrawerWidgetId != null ||
+            pickingCanvasIconsContainerId != null ||
+            isSnoozedQueueOpen ||
+            appNotificationDialogTarget != null ||
+            isAllNotificationsDialogOpen ||
+            isNotificationHistoryOpen ||
+            isReorderPinnedDrawerOpen ||
+            isHomeAddItemPickerOpen ||
+            isBackupExportConfirmOpen ||
+            launcherActionPickerDestination != null ||
+            renameFolderId != null ||
+            manageAppsFolderId != null ||
+            folderSettingsFolderId != null ||
+            folderIconPickerFolderId != null ||
+            pendingReorderFolderId != null ||
+            creatingFolderLocation != null ||
+            creatingSubfolderParentId != null ||
+            movingFolderToParentId != null ||
+            movingWidgetToFolderId != null ||
+            pendingDeleteFolderId != null ||
+            pendingDeleteShortcutId != null ||
+            pendingDeleteContactLookupKey != null ||
+            pendingRemovePageIndex != null ||
+            pendingPinSearchShortcut != null ||
+            widgetPickerDestination != null ||
+            shortcutPickerDestination != null ||
+            contactPickerDestination != null
+
+    fun dismissAllModalOverlays() {
+        activeDrag = null
+        dismissImmediateOverlays()
+        openFolderTarget = null
+        isPagesOverviewOpen = false
+        activePopupWidgetShortcutId = null
+        resizingWidgetId = null
+        editingSmartHubWidgetId = null
+        activeWidgetAzPadOverlay = null
+        isHomeMenuOpen = false
+        isSettingsOpen = false
+        initialSettingsSection = null
+        isWeatherConfigOpen = false
+        isNotificationRulesOpen = false
+        notificationRuleEditorSeed = null
+        isNotificationContainersOpen = false
+        notificationContainersTargetCardId = null
+        isEditingWeatherCalendarContainer = false
+        isEditingNotificationsContainer = false
+        editingNotificationContainer = null
+        isCreatingNotificationContainer = false
+        configuringNotificationCardId = null
+        configuringNotificationsWidgetId = null
+        configuringAppDrawerWidgetId = null
+        pickingCanvasIconsContainerId = null
+        isSnoozedQueueOpen = false
+        appNotificationDialogTarget = null
+        isAllNotificationsDialogOpen = false
+        isNotificationHistoryOpen = false
+        isReorderPinnedDrawerOpen = false
+        isHomeAddItemPickerOpen = false
+        isBackupExportConfirmOpen = false
+        launcherActionPickerDestination = null
+        renameFolderId = null
+        manageAppsFolderId = null
+        folderSettingsFolderId = null
+        folderIconPickerFolderId = null
+        pendingReorderFolderId = null
+        creatingFolderLocation = null
+        creatingSubfolderParentId = null
+        movingFolderToParentId = null
+        movingWidgetToFolderId = null
+        pendingDeleteFolderId = null
+        pendingDeleteShortcutId = null
+        pendingDeleteContactLookupKey = null
+        pendingRemovePageIndex = null
+        pendingPinSearchShortcut = null
+        widgetPickerDestination = null
+        shortcutPickerDestination = null
+        contactPickerDestination = null
+        if (isDrawerOpen) {
+            isDrawerOpen = false
+            drawerAutoFocusSearch = false
+            drawerSearchQuery = ""
+            drawerAzFilterLetter = null
+            drawerFilterMode = DrawerFilterMode.ALL
+        }
+    }
+
     private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {
         val valid = candidates.filterNotNull()
         if (valid.isEmpty()) return touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }

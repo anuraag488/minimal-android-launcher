@@ -1399,25 +1399,41 @@ class LauncherStateHolder(
 
         if (overlappingIcons.size == 1) {
             val swapWith = overlappingIcons.first()
+            val nextTargetRect = GridRect(swapWith.col, swapWith.row, target.colSpan, target.rowSpan)
             val swapRect = GridRect(target.col, target.row, swapWith.colSpan, swapWith.rowSpan)
-            if (!swapRect.isWithinGrid(hw.subColumns, maxAllowedSubRows)) return false
+            if (
+                !nextTargetRect.isWithinGrid(hw.subColumns, maxAllowedSubRows) ||
+                !swapRect.isWithinGrid(hw.subColumns, maxAllowedSubRows) ||
+                nextTargetRect.overlaps(swapRect)
+            ) {
+                return false
+            }
             val otherRects = hw.slots.map { it.gridRect() } +
                 hw.canvasIcons.filter { it.id != iconId && it.id != swapWith.id }.map { it.gridRect() }
-            if (otherRects.any { it.overlaps(swapRect) }) return false
+            if (otherRects.any { it.overlaps(nextTargetRect) || it.overlaps(swapRect) }) return false
 
             update { current ->
                 current.copy(
                     smartHubWidgets = current.smartHubWidgets.map { cur ->
                         if (cur.id != containerId) cur
-                        else cur.copy(
-                            canvasIcons = cur.canvasIcons.map { ic ->
+                        else {
+                            val nextIcons = cur.canvasIcons.map { ic ->
                                 when (ic.id) {
-                                    iconId -> ic.copy(col = newRect.col, row = newRect.row)
+                                    iconId -> ic.copy(col = nextTargetRect.col, row = nextTargetRect.row)
                                     swapWith.id -> ic.copy(col = swapRect.col, row = swapRect.row)
                                     else -> ic
                                 }
                             }
-                        )
+                            val nextMaxSubRow = (cur.slots.map { it.row + it.rowSpan } +
+                                nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                            val syncedRows = if (cur.dynamicCanvasHeight) {
+                                ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                                    .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                            } else {
+                                cur.gridRows
+                            }
+                            cur.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                        }
                     }
                 )
             }
@@ -1520,15 +1536,17 @@ class LauncherStateHolder(
         slotId: String,
         newAppWidgetId: Int,
         providerComponent: String?
-    ) {
-        val oldId = state.smartHubWidgets
+    ): Boolean {
+        val existingSlot = state.smartHubWidgets
             .firstOrNull { it.id == hubWidgetId }
             ?.slots
             ?.firstOrNull { it.id == slotId }
-            ?.appWidgetId ?: AppWidgetManager.INVALID_APPWIDGET_ID
+            ?: return false
+        val oldId = existingSlot.appWidgetId
         if (oldId != newAppWidgetId) {
             safeDeleteWidgetId(oldId)
         }
+        var updated = false
         update { current ->
             current.copy(
                 smartHubWidgets = current.smartHubWidgets.map { hw ->
@@ -1536,6 +1554,7 @@ class LauncherStateHolder(
                         hw.copy(
                             slots = hw.slots.map { slot ->
                                 if (slot.id == slotId) {
+                                    updated = true
                                     slot.copy(
                                         appWidgetId = newAppWidgetId,
                                         providerComponent = providerComponent ?: slot.providerComponent
@@ -1551,6 +1570,7 @@ class LauncherStateHolder(
                 }
             )
         }
+        return updated
     }
 
     fun updateSmartHubWidget(widget: SmartHubWidget) {
@@ -1568,7 +1588,11 @@ class LauncherStateHolder(
                             widget.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
                         val minNeededRows = ((maxItemSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
                             .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                        var fittedRows = maxOf(safeRows, minNeededRows)
+                        var fittedRows = if (widget.dynamicCanvasHeight) {
+                            minNeededRows
+                        } else {
+                            maxOf(safeRows, minNeededRows)
+                        }
                         val placedRects = mutableListOf<GridRect>()
 
                         fun placeNonOverlapping(desiredCol: Int, desiredRow: Int, cs: Int, rs: Int): GridRect {
@@ -1620,11 +1644,19 @@ class LauncherStateHolder(
                                 rowSpan = rect.rowSpan
                             )
                         }
+                        val finalMaxSubRow = (clampedSlots.map { it.row + it.rowSpan } +
+                            clampedIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
+                        val finalRows = if (widget.dynamicCanvasHeight) {
+                            ((finalMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+                                .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+                        } else {
+                            fittedRows
+                        }
                         widget.copy(
                             title = widget.title.trim().ifEmpty { hw.title },
                             slots = clampedSlots,
                             gridColumns = safeCols,
-                            gridRows = fittedRows,
+                            gridRows = finalRows,
                             canvasIcons = clampedIcons
                         )
                     } else {
@@ -2629,13 +2661,16 @@ class LauncherStateHolder(
         shortcutId: String,
         newAppWidgetId: Int,
         providerComponent: String?
-    ) {
-        val oldId = state.pinnedShortcuts[shortcutId]?.popupWidgetId ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    ): Boolean {
+        val existingShortcut = state.pinnedShortcuts[shortcutId] ?: return false
+        val oldId = existingShortcut.popupWidgetId
         if (oldId != AppWidgetManager.INVALID_APPWIDGET_ID && oldId != newAppWidgetId) {
             safeDeleteWidgetId(oldId)
         }
+        var updated = false
         update { current ->
             val existing = current.pinnedShortcuts[shortcutId] ?: return@update current
+            updated = true
             val nextMap = LinkedHashMap(current.pinnedShortcuts)
             nextMap[shortcutId] = existing.copy(
                 popupWidgetId = newAppWidgetId,
@@ -2643,6 +2678,7 @@ class LauncherStateHolder(
             )
             current.copy(pinnedShortcuts = nextMap)
         }
+        return updated
     }
 
     fun setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) {
@@ -2821,7 +2857,7 @@ class LauncherStateHolder(
         folderWidgetId: String,
         newAppWidgetId: Int,
         providerComponent: String?
-    ) = updateBoundFolderWidgetIdImpl(folderId, folderWidgetId, newAppWidgetId, providerComponent)
+    ): Boolean = updateBoundFolderWidgetIdImpl(folderId, folderWidgetId, newAppWidgetId, providerComponent)
 
     fun resizeFolderWidget(folderId: String, folderWidgetId: String, deltaDp: Int) = resizeFolderWidgetImpl(folderId, folderWidgetId, deltaDp)
 
@@ -2985,7 +3021,7 @@ class LauncherStateHolder(
         itemId: String,
         newAppWidgetId: Int,
         providerComponent: String?
-    ) = updateBoundHomeWidgetIdImpl(itemId, newAppWidgetId, providerComponent)
+    ): Boolean = updateBoundHomeWidgetIdImpl(itemId, newAppWidgetId, providerComponent)
 
     fun addNotificationCardToHome(pageIndex: Int) = addNotificationCardToHomeImpl(pageIndex)
 

@@ -890,13 +890,30 @@ internal fun SmartHubCanvasCard(
                                                             val hwNow = latestHubWidget
                                                             val hitWidget = hwNow.slots.any { it.gridRect().overlaps(cand) }
                                                             val hitIcons = hwNow.canvasIcons.filter { it.id != iconItem.id && it.gridRect().overlaps(cand) }
-                                                            val valid = !hitWidget && hitIcons.size <= 1
+                                                            val (previewRect, valid) = when {
+                                                                hitWidget || hitIcons.size > 1 -> cand to false
+                                                                hitIcons.isEmpty() -> cand to true
+                                                                else -> {
+                                                                    val swapWith = hitIcons.first()
+                                                                    val nextTarget = GridRect(swapWith.col, swapWith.row, startRect.colSpan, startRect.rowSpan)
+                                                                    val swapDest = GridRect(startRect.col, startRect.row, swapWith.colSpan, swapWith.rowSpan)
+                                                                    val swapValid = nextTarget.isWithinGrid(subCols, subRows) &&
+                                                                        swapDest.isWithinGrid(subCols, subRows) &&
+                                                                        !nextTarget.overlaps(swapDest) &&
+                                                                        hwNow.slots.none { it.gridRect().overlaps(nextTarget) || it.gridRect().overlaps(swapDest) } &&
+                                                                        hwNow.canvasIcons.none {
+                                                                            it.id != iconItem.id && it.id != swapWith.id &&
+                                                                                (it.gridRect().overlaps(nextTarget) || it.gridRect().overlaps(swapDest))
+                                                                        }
+                                                                    nextTarget to swapValid
+                                                                }
+                                                            }
                                                             activeDrag = CanvasDragState(
                                                                 isWidget = false,
                                                                 itemId = iconItem.id,
                                                                 startRect = startRect,
                                                                 dragOffsetPx = acc,
-                                                                previewRect = cand,
+                                                                previewRect = previewRect,
                                                                 isValid = valid
                                                             )
                                                         },

@@ -979,15 +979,18 @@ internal fun LauncherStateHolder.updateBoundFolderWidgetIdImpl(
     folderWidgetId: String,
     newAppWidgetId: Int,
     providerComponent: String?
-) {
-    val oldId = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId }?.appWidgetId
-    if (oldId != null && oldId != newAppWidgetId) {
-        safeDeleteWidgetId(oldId)
+): Boolean {
+    val existing = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId }
+        ?: return false
+    if (existing.appWidgetId != newAppWidgetId) {
+        safeDeleteWidgetId(existing.appWidgetId)
     }
+    var updated = false
     update { current ->
         val folder = current.folders[folderId] ?: return@update current
         val nextWidgets = folder.widgets.map { fw ->
             if (fw.id == folderWidgetId) {
+                updated = true
                 fw.copy(
                     appWidgetId = newAppWidgetId,
                     providerComponent = providerComponent ?: fw.providerComponent
@@ -998,6 +1001,7 @@ internal fun LauncherStateHolder.updateBoundFolderWidgetIdImpl(
         }
         current.copy(folders = current.folders + (folderId to folder.copy(widgets = nextWidgets)))
     }
+    return updated
 }
 
 internal fun LauncherStateHolder.resizeFolderWidgetImpl(

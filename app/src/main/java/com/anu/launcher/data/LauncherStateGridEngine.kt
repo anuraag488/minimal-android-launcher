@@ -327,17 +327,82 @@ internal fun reflowHomeGridSize(
 
     var result = current.copy(settings = nextSettings, pages = reflowedPages)
     overflowItems.forEach { item ->
-        result = placeItemWithOverflowPage(
-            current = result,
-            targetPageIndex = result.pages.lastIndex,
-            colSpan = item.colSpan,
-            rowSpan = item.rowSpan,
-            preferred = null
-        ) { rect ->
-            withPosition(item, rect)
-        }
+        result = placeOverflowItemWithoutDuplicate(result, item)
     }
     return result
+}
+
+private fun pageContainsDuplicateOf(page: HomePage, candidate: HomeItem): Boolean = when (candidate) {
+    is HomeItem.AppShortcut -> page.items.any { it is HomeItem.AppShortcut && it.appKey == candidate.appKey }
+    is HomeItem.FolderRef -> page.items.any { it is HomeItem.FolderRef && it.folderId == candidate.folderId }
+    is HomeItem.PinnedShortcutRef -> page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == candidate.shortcutId }
+    is HomeItem.ContactRef -> page.items.any { it is HomeItem.ContactRef && it.lookupKey == candidate.lookupKey }
+    else -> false
+}
+
+private fun placeOverflowItemWithoutDuplicate(
+    current: LauncherState,
+    item: HomeItem
+): LauncherState {
+    val subCols = current.subColumns
+    val safeCSpan = item.colSpan.coerceIn(1, subCols)
+    val pageOrder = if (current.pages.isEmpty()) {
+        emptyList()
+    } else {
+        listOf(current.pages.lastIndex) + (0 until current.pages.lastIndex)
+    }
+
+    for (pageIdx in pageOrder) {
+        val candidatePage = current.pages[pageIdx]
+        if (pageContainsDuplicateOf(candidatePage, item)) continue
+        val candidateSubRows = current.pageMaxSubRows(candidatePage)
+        val candidateRSpan = item.rowSpan.coerceIn(1, candidateSubRows)
+        val slot = findFreeCellInList(
+            items = candidatePage.items,
+            subColumns = subCols,
+            subRows = candidateSubRows,
+            colSpan = safeCSpan,
+            rowSpan = candidateRSpan,
+            preferred = null
+        )
+        if (slot != null) {
+            val placed = withPosition(item, slot)
+            val nextPages = current.pages.mapIndexed { idx, p ->
+                if (idx == pageIdx) p.copy(items = p.items + placed) else p
+            }
+            return current.copy(pages = nextPages)
+        }
+    }
+
+    if (current.pages.size < HomeGridConfig.MAX_PAGES) {
+        val newPageRSpan = item.rowSpan.coerceIn(1, current.subRows)
+        val placed = withPosition(item, GridRect(0, 0, safeCSpan, newPageRSpan))
+        val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(placed))
+        return current.copy(pages = current.pages + newPage)
+    }
+
+    val expandedSubRows = maxOf(current.subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
+    val expandedRSpan = item.rowSpan.coerceIn(1, expandedSubRows)
+    for (pageIdx in pageOrder) {
+        val candidatePage = current.pages[pageIdx]
+        if (pageContainsDuplicateOf(candidatePage, item)) continue
+        val slot = findFreeCellInList(
+            items = candidatePage.items,
+            subColumns = subCols,
+            subRows = expandedSubRows,
+            colSpan = safeCSpan,
+            rowSpan = expandedRSpan,
+            preferred = null
+        )
+        if (slot != null) {
+            val placed = withPosition(item, slot)
+            val nextPages = current.pages.mapIndexed { idx, p ->
+                if (idx == pageIdx) p.copy(items = p.items + placed, verticalScrollEnabled = true) else p
+            }
+            return current.copy(pages = nextPages)
+        }
+    }
+    return current
 }
 
 internal fun reflowPageVerticalScrollDisabled(
@@ -375,15 +440,7 @@ internal fun reflowPageVerticalScrollDisabled(
     }
     var result = current.copy(pages = nextPages)
     overflow.forEach { item ->
-        result = placeItemWithOverflowPage(
-            current = result,
-            targetPageIndex = result.pages.lastIndex,
-            colSpan = item.colSpan,
-            rowSpan = item.rowSpan,
-            preferred = null
-        ) { rect ->
-            withPosition(item, rect)
-        }
+        result = placeOverflowItemWithoutDuplicate(result, item)
     }
     return result
 }

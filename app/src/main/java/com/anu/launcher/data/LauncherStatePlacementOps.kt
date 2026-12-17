@@ -932,21 +932,23 @@ internal fun LauncherStateHolder.updateBoundHomeWidgetIdImpl(
     itemId: String,
     newAppWidgetId: Int,
     providerComponent: String?
-) {
-    val oldId = state.pages
+): Boolean {
+    val existing = state.pages
         .asSequence()
         .flatMap { it.items.asSequence() }
         .filterIsInstance<HomeItem.Widget>()
         .firstOrNull { it.id == itemId }
-        ?.appWidgetId
-    if (oldId != null && oldId != newAppWidgetId) {
-        safeDeleteWidgetId(oldId)
+        ?: return false
+    if (existing.appWidgetId != newAppWidgetId) {
+        safeDeleteWidgetId(existing.appWidgetId)
     }
+    var updated = false
     update { current ->
         val nextPages = current.pages.map { page ->
             page.copy(
                 items = page.items.map { item ->
                     if (item is HomeItem.Widget && item.id == itemId) {
+                        updated = true
                         item.copy(
                             appWidgetId = newAppWidgetId,
                             providerComponent = providerComponent ?: item.providerComponent
@@ -959,6 +961,7 @@ internal fun LauncherStateHolder.updateBoundHomeWidgetIdImpl(
         }
         current.copy(pages = nextPages)
     }
+    return updated
 }
 
 internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
