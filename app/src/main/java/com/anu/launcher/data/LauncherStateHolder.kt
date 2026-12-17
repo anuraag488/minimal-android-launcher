@@ -2814,7 +2814,7 @@ class LauncherStateHolder(
         appWidgetId: Int,
         heightDp: Int,
         providerComponent: String?
-    ) = addWidgetToFolderImpl(folderId, appWidgetId, heightDp, providerComponent)
+    ): Boolean = addWidgetToFolderImpl(folderId, appWidgetId, heightDp, providerComponent)
 
     fun updateBoundFolderWidgetId(
         folderId: String,

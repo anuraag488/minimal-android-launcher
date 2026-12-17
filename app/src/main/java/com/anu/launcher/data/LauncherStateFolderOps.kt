@@ -955,20 +955,23 @@ internal fun LauncherStateHolder.addWidgetToFolderImpl(
     appWidgetId: Int,
     heightDp: Int,
     providerComponent: String?
-) {
-    if (folderId !in state.folders) return
+): Boolean {
+    if (folderId !in state.folders) return false
     val fw = FolderWidget(
         id = UUID.randomUUID().toString(),
         appWidgetId = appWidgetId,
         heightDp = heightDp.coerceIn(100, 420),
         providerComponent = providerComponent
     )
+    var added = false
     update { current ->
         val currentFolder = current.folders[folderId] ?: return@update current
+        added = true
         current.copy(
             folders = current.folders + (folderId to currentFolder.copy(widgets = currentFolder.widgets + fw))
         )
     }
+    return added
 }
 
 internal fun LauncherStateHolder.updateBoundFolderWidgetIdImpl(

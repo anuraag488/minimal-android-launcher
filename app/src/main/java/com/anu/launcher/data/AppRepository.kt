@@ -154,7 +154,9 @@ object AppRepository {
                         val (firstInstallTime, lastUpdateTime, versionCode) = pkgStampCache.computeIfAbsent(pkg) {
                             readPackageStamp(pm, pkg)
                         }
-                        val cached = renderedAppIconCache[appKey]
+                        val cached = synchronized(iconCacheLock) {
+                            if (cachedIconStyle == styleKey) renderedAppIconCache[appKey] else null
+                        }
                         val iconBitmap = if (
                             cached != null &&
                             cached.bitmap != null &&
@@ -173,11 +175,15 @@ object AppRepository {
                                 )
                             }.getOrNull()
                             if (fresh != null && lastUpdateTime > 0L) {
-                                renderedAppIconCache[appKey] = CachedRenderedAppIcon(
-                                    lastUpdateTime = lastUpdateTime,
-                                    versionCode = versionCode,
-                                    bitmap = fresh
-                                )
+                                synchronized(iconCacheLock) {
+                                    if (cachedIconStyle == styleKey) {
+                                        renderedAppIconCache[appKey] = CachedRenderedAppIcon(
+                                            lastUpdateTime = lastUpdateTime,
+                                            versionCode = versionCode,
+                                            bitmap = fresh
+                                        )
+                                    }
+                                }
                             }
                             fresh
                         }
@@ -198,8 +204,12 @@ object AppRepository {
             }.awaitAll()
         }.sortedBy { it.label.lowercase() }
 
-        // Prune cache entries for uninstalled/removed activities
-        renderedAppIconCache.keys.retainAll(activeKeys)
+        // Prune cache entries for uninstalled/removed activities only if style is still current
+        synchronized(iconCacheLock) {
+            if (cachedIconStyle == styleKey) {
+                renderedAppIconCache.keys.retainAll(activeKeys)
+            }
+        }
         apps
     }
 

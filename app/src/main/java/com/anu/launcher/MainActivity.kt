@@ -844,14 +844,18 @@ class MainActivity : ComponentActivity() {
                 showToast("Widget added to Home")
             }
             is WidgetDestination.FolderTarget -> {
-                stateHolder.addWidgetToFolder(
+                val added = stateHolder.addWidgetToFolder(
                     folderId = destination.folderId,
                     appWidgetId = widgetId,
                     heightDp = heightDp,
                     providerComponent = providerComponent
                 )
-                val folderName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
-                showToast("Widget added to $folderName")
+                if (!added) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                } else {
+                    val folderName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
+                    showToast("Widget added to $folderName")
+                }
             }
             is WidgetDestination.RebindHomeWidget -> {
                 stateHolder.updateBoundHomeWidgetId(
