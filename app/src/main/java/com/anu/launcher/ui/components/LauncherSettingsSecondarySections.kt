@@ -27,10 +27,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
@@ -327,14 +329,107 @@ internal fun SmartHubSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
-        SettingsGroupSubheader("Sections, Built-in Widgets & Containers", addTopDivider = false)
+        val placedHubs = remember(launcherState.pages) {
+            buildList {
+                launcherState.pages.forEachIndexed { pageIdx, page ->
+                    page.items.filterIsInstance<HomeItem.NotificationCard>().forEach { card ->
+                        add(pageIdx to card)
+                    }
+                }
+            }
+        }
+        if (placedHubs.isNotEmpty()) {
+            SettingsGroupSubheader("Placed Smart Hub Widgets", addTopDivider = false)
+            placedHubs.forEachIndexed { idx, (pageIdx, hubCard) ->
+                val showWc = hubCard.showWeatherCalendarOverride ?: settings.showWeatherCalendarCard
+                val showNotif = hubCard.showNotificationsOverride ?: settings.showNotificationsInNotificationCard
+                val showDrawer = hubCard.showAppDrawerOverride ?: settings.showAppDrawerInSmartHub
+                val cCount = hubCard.enabledContainerIdsOverride?.size ?: notificationCardContainerCount
+                val wCount = hubCard.enabledHubWidgetIdsOverride?.size ?: smartHubWidgetCount
+                val activeParts = buildList {
+                    if (showWc) add("Weather")
+                    if (showNotif) add("Notifications")
+                    if (showDrawer) add("App Drawer")
+                    if (cCount > 0) add("$cCount container${if (cCount == 1) "" else "s"}")
+                    if (wCount > 0) add("$wCount canvas${if (wCount == 1) "" else "es"}")
+                }
+                val hubSummary = if (activeParts.isEmpty()) {
+                    "Page ${pageIdx + 1} • Empty"
+                } else {
+                    "Page ${pageIdx + 1} • ${activeParts.joinToString(", ")}"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                        .clickable {
+                            onDismiss()
+                            uiCallbacks.onOpenSmartHubSectionsForCard(hubCard.id)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_widgets),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (placedHubs.size > 1) "Smart Hub ${idx + 1}" else "Smart Hub",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = hubSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            uiCallbacks.onOpenSmartHubSectionsForCard(hubCard.id)
+                        }
+                    ) {
+                        Text("Sections", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                    }
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            uiCallbacks.onCustomizeSmartHubCard(hubCard.id)
+                        }
+                    ) {
+                        Text("Style", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    }
+                }
+            }
+        }
+
+        SettingsGroupSubheader(
+            title = if (placedHubs.isNotEmpty()) "Global Defaults & Shared Library" else "Sections, Built-in Widgets & Containers",
+            addTopDivider = placedHubs.isNotEmpty()
+        )
         val hubCustomCounts = buildList {
             if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
             if (smartHubWidgetCount > 0) add("$smartHubWidgetCount canvas${if (smartHubWidgetCount == 1) "" else "es"}")
         }.joinToString(", ")
         ActionMenuRow(
             iconRes = R.drawable.ic_apps,
-            label = if (hubCustomCounts.isNotEmpty()) {
+            label = if (placedHubs.isNotEmpty()) {
+                if (hubCustomCounts.isNotEmpty()) "Shared containers & global defaults ($hubCustomCounts)"
+                else "Shared containers & global defaults"
+            } else if (hubCustomCounts.isNotEmpty()) {
                 "Smart Hub sections, built-in widgets & containers ($hubCustomCounts)"
             } else {
                 "Smart Hub sections, built-in widgets & containers"
@@ -342,7 +437,7 @@ internal fun SmartHubSettingsSection(
             tint = palette.primary
         ) {
             onDismiss()
-            uiCallbacks.onOpenNotificationCardContainers()
+            uiCallbacks.onOpenSmartHubSectionsForCard(null)
         }
 
         SettingsGroupSubheader("Smart Hub Layout & Behavior")

@@ -42,6 +42,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.WeatherConfig
 
@@ -49,10 +54,18 @@ import com.anu.launcher.model.WeatherConfig
 fun SmartHubWeatherCalendarSettingsDialog(
     stateHolder: LauncherStateHolder,
     onDismiss: () -> Unit,
-    onConfigureWeatherClick: () -> Unit
+    onConfigureWeatherClick: () -> Unit,
+    pinAtTopOverride: Boolean? = null,
+    onPinAtTopChange: ((Boolean) -> Unit)? = null,
+    subtitle: String = "Configure Weather, Calendar & Pin for Smart Hub"
 ) {
     val palette = LocalLauncherPalette.current
     val settings = stateHolder.state.settings
+    val effectivePinAtTop = if (onPinAtTopChange != null) {
+        pinAtTopOverride ?: settings.pinWeatherCalendarInNotificationCard
+    } else {
+        settings.pinWeatherCalendarInNotificationCard
+    }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -91,7 +104,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Configure Weather, Calendar & Pin for Smart Hub",
+                            text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -121,9 +134,19 @@ fun SmartHubWeatherCalendarSettingsDialog(
             ) {
                 SettingToggleRow(
                     title = "Pin at top",
-                    subtitle = "Keep Weather & Calendar fixed at the top while scrolling other Smart Hub sections",
-                    checked = settings.pinWeatherCalendarInNotificationCard,
-                    onCheckedChange = { stateHolder.setPinWeatherCalendarInNotificationCard(it) }
+                    subtitle = if (onPinAtTopChange != null) {
+                        "Keep Weather & Calendar fixed at the top of this Smart Hub while scrolling"
+                    } else {
+                        "Keep Weather & Calendar fixed at the top while scrolling other Smart Hub sections"
+                    },
+                    checked = effectivePinAtTop,
+                    onCheckedChange = { pinned ->
+                        if (onPinAtTopChange != null) {
+                            onPinAtTopChange(pinned)
+                        } else {
+                            stateHolder.setPinWeatherCalendarInNotificationCard(pinned)
+                        }
+                    }
                 )
 
                 HorizontalDivider(color = palette.divider)
@@ -200,12 +223,63 @@ fun SmartHubNotificationsSettingsDialog(
     allApps: List<AppInfo>,
     onDismiss: () -> Unit,
     onOpenNotificationHistory: () -> Unit,
-    onOpenNotificationRules: () -> Unit
+    onOpenNotificationRules: () -> Unit,
+    scopedHubCard: HomeItem.NotificationCard? = null,
+    onUpdateScopedHubNotifications: ((
+        pinNotifications: Boolean?,
+        showHeader: Boolean?,
+        groupByApp: Boolean?,
+        maxVisible: Int?,
+        includePackages: List<String>?,
+        excludePackages: List<String>?
+    ) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val settings = launcherState.settings
+    val activeScopedHub = if (onUpdateScopedHubNotifications != null) scopedHubCard else null
+    val isHubScoped = activeScopedHub != null
+    val effPinNotif = if (activeScopedHub != null) {
+        activeScopedHub.pinNotificationsOverride ?: settings.pinNotificationsInSmartHub
+    } else {
+        settings.pinNotificationsInSmartHub
+    }
+    val effIncludePackages = if (activeScopedHub != null) {
+        activeScopedHub.notificationIncludePackagesOverride ?: settings.notificationIncludePackages
+    } else {
+        settings.notificationIncludePackages
+    }
+    val effExcludePackages = if (activeScopedHub != null) {
+        activeScopedHub.notificationExcludePackagesOverride ?: settings.notificationExcludePackages
+    } else {
+        settings.notificationExcludePackages
+    }
+    val effMaxVisible = if (activeScopedHub != null) {
+        activeScopedHub.maxVisibleCountOverride ?: settings.notificationMaxVisibleCount
+    } else {
+        settings.notificationMaxVisibleCount
+    }
+    val effShowHeader = if (activeScopedHub != null) {
+        activeScopedHub.showCardHeaderOverride ?: settings.showNotificationCardHeader
+    } else {
+        settings.showNotificationCardHeader
+    }
+    val effGroupByApp = if (activeScopedHub != null) {
+        activeScopedHub.groupNotificationsOverride ?: settings.groupNotificationsByApp
+    } else {
+        settings.groupNotificationsByApp
+    }
+    fun updateScoped(
+        pinNotif: Boolean? = scopedHubCard?.pinNotificationsOverride,
+        showHeader: Boolean? = scopedHubCard?.showCardHeaderOverride,
+        groupByApp: Boolean? = scopedHubCard?.groupNotificationsOverride,
+        maxVisible: Int? = scopedHubCard?.maxVisibleCountOverride,
+        includePkgs: List<String>? = scopedHubCard?.notificationIncludePackagesOverride,
+        excludePkgs: List<String>? = scopedHubCard?.notificationExcludePackagesOverride
+    ) {
+        onUpdateScopedHubNotifications?.invoke(pinNotif, showHeader, groupByApp, maxVisible, includePkgs, excludePkgs)
+    }
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
     var showIncludeAppsPicker by remember { mutableStateOf(false) }
     var includeAppSearch by remember { mutableStateOf("") }
@@ -286,23 +360,30 @@ fun SmartHubNotificationsSettingsDialog(
             ) {
                 SettingToggleRow(
                     title = "Pin at top",
-                    subtitle = "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections",
-                    checked = settings.pinNotificationsInSmartHub,
-                    onCheckedChange = { stateHolder.setPinNotificationsInSmartHub(it) }
+                    subtitle = if (isHubScoped) {
+                        "Keep Notifications pinned at the top of this Smart Hub while scrolling"
+                    } else {
+                        "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections"
+                    },
+                    checked = effPinNotif,
+                    onCheckedChange = { pinned ->
+                        if (isHubScoped) updateScoped(pinNotif = pinned)
+                        else stateHolder.setPinNotificationsInSmartHub(pinned)
+                    }
                 )
 
                 HorizontalDivider(color = palette.divider)
 
                 Text(
-                    text = "App filter (Include / Exclude apps)",
+                    text = if (isHubScoped) "App filter for this Smart Hub" else "App filter (Include / Exclude apps)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.primary
                 )
 
                 StandaloneAppFilterPickerBlock(
-                    title = if (settings.notificationIncludePackages.isNotEmpty()) {
-                        "Include apps (only ${settings.notificationIncludePackages.size} selected)"
+                    title = if (effIncludePackages.isNotEmpty()) {
+                        "Include apps (only ${effIncludePackages.size} selected)"
                     } else {
                         "Include apps (All apps)"
                     },
@@ -311,23 +392,30 @@ fun SmartHubNotificationsSettingsDialog(
                     onToggleExpanded = { showIncludeAppsPicker = !showIncludeAppsPicker },
                     searchQuery = includeAppSearch,
                     onSearchQueryChange = { includeAppSearch = it },
-                    selectedPackages = settings.notificationIncludePackages,
+                    selectedPackages = effIncludePackages,
                     uniqueApps = uniqueApps,
                     iconShape = settings.iconShape,
                     onTogglePackage = { pkg ->
-                        val next = if (pkg in settings.notificationIncludePackages) {
-                            settings.notificationIncludePackages - pkg
+                        val next = if (pkg in effIncludePackages) {
+                            effIncludePackages - pkg
                         } else {
-                            settings.notificationIncludePackages + pkg
+                            (effIncludePackages + pkg).distinct()
                         }
-                        stateHolder.setNotificationIncludePackages(next)
+                        if (isHubScoped) {
+                            updateScoped(includePkgs = next, excludePkgs = effExcludePackages - pkg)
+                        } else {
+                            stateHolder.setNotificationIncludePackages(next)
+                        }
                     },
-                    onClear = { stateHolder.setNotificationIncludePackages(emptyList()) }
+                    onClear = {
+                        if (isHubScoped) updateScoped(includePkgs = emptyList())
+                        else stateHolder.setNotificationIncludePackages(emptyList())
+                    }
                 )
 
                 StandaloneAppFilterPickerBlock(
-                    title = if (settings.notificationExcludePackages.isNotEmpty()) {
-                        "Exclude apps (${settings.notificationExcludePackages.size} hidden)"
+                    title = if (effExcludePackages.isNotEmpty()) {
+                        "Exclude apps (${effExcludePackages.size} hidden)"
                     } else {
                         "Exclude apps (None)"
                     },
@@ -336,18 +424,25 @@ fun SmartHubNotificationsSettingsDialog(
                     onToggleExpanded = { showExcludeAppsPicker = !showExcludeAppsPicker },
                     searchQuery = excludeAppSearch,
                     onSearchQueryChange = { excludeAppSearch = it },
-                    selectedPackages = settings.notificationExcludePackages,
+                    selectedPackages = effExcludePackages,
                     uniqueApps = uniqueApps,
                     iconShape = settings.iconShape,
                     onTogglePackage = { pkg ->
-                        val next = if (pkg in settings.notificationExcludePackages) {
-                            settings.notificationExcludePackages - pkg
+                        val next = if (pkg in effExcludePackages) {
+                            effExcludePackages - pkg
                         } else {
-                            settings.notificationExcludePackages + pkg
+                            (effExcludePackages + pkg).distinct()
                         }
-                        stateHolder.setNotificationExcludePackages(next)
+                        if (isHubScoped) {
+                            updateScoped(excludePkgs = next, includePkgs = effIncludePackages - pkg)
+                        } else {
+                            stateHolder.setNotificationExcludePackages(next)
+                        }
                     },
-                    onClear = { stateHolder.setNotificationExcludePackages(emptyList()) }
+                    onClear = {
+                        if (isHubScoped) updateScoped(excludePkgs = emptyList())
+                        else stateHolder.setNotificationExcludePackages(emptyList())
+                    }
                 )
 
                 HorizontalDivider(color = palette.divider)
@@ -362,33 +457,42 @@ fun SmartHubNotificationsSettingsDialog(
                 SettingSliderRow(
                     title = "Max visible notifications",
                     subtitle = "Limit rows shown inside the card (0 = unlimited; extra items show a View all button)",
-                    value = settings.notificationMaxVisibleCount,
+                    value = effMaxVisible,
                     min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
                     max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
                     step = 1,
                     valueSuffix = "",
-                    onValueChange = { stateHolder.setNotificationMaxVisibleCount(it) }
+                    onValueChange = { limit ->
+                        if (isHubScoped) updateScoped(maxVisible = limit)
+                        else stateHolder.setNotificationMaxVisibleCount(limit)
+                    }
                 )
 
                 SettingToggleRow(
                     title = "Show Notifications header bar",
                     subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
-                    checked = settings.showNotificationCardHeader,
-                    onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
+                    checked = effShowHeader,
+                    onCheckedChange = { show ->
+                        if (isHubScoped) updateScoped(showHeader = show)
+                        else stateHolder.setShowNotificationCardHeader(show)
+                    }
                 )
 
                 SettingToggleRow(
                     title = "Auto-collapse container",
                     subtitle = "Start collapsed and automatically collapse after opening a notification, on Back press, or returning Home",
-                    checked = settings.autoCollapseEmptyNotifications && settings.showNotificationCardHeader,
+                    checked = settings.autoCollapseEmptyNotifications && effShowHeader,
                     onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
                 )
 
                 SettingToggleRow(
                     title = "Group notifications by app",
                     subtitle = "Combine multiple alerts from the same app into an expandable group card",
-                    checked = settings.groupNotificationsByApp,
-                    onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
+                    checked = effGroupByApp,
+                    onCheckedChange = { grouped ->
+                        if (isHubScoped) updateScoped(groupByApp = grouped)
+                        else stateHolder.setGroupNotificationsByApp(grouped)
+                    }
                 )
 
                 HorizontalDivider(color = palette.divider)
@@ -531,7 +635,184 @@ fun SmartHubNotificationsSettingsDialog(
     if (showNotificationPreviewStudio) {
         NotificationAppearancePreviewStudioDialog(
             stateHolder = stateHolder,
-            onDismiss = { showNotificationPreviewStudio = false }
+            onDismiss = {
+                showNotificationPreviewStudio = false
+            }
         )
+    }
+}
+
+@Composable
+fun SmartHubAppDrawerSettingsDialog(
+    stateHolder: LauncherStateHolder,
+    onDismiss: () -> Unit,
+    onOpenAllDrawerSettings: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val settings = stateHolder.state.settings
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.85f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_apps),
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "App Drawer Settings",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Configure height & shared App Drawer layout",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.done),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SettingSliderRow(
+                    title = "Smart Hub App Drawer height",
+                    subtitle = "Height of the embedded App Drawer section inside Smart Hub",
+                    value = settings.smartHubAppDrawerHeightDp,
+                    min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+                    max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
+                    step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
+                    valueSuffix = "dp",
+                    onValueChange = { stateHolder.setSmartHubAppDrawerHeightDp(it) }
+                )
+
+                HorizontalDivider(color = palette.divider)
+
+                StandaloneChoiceRow(
+                    title = "Layout style",
+                    selected = settings.drawerLayoutStyle,
+                    options = listOf(
+                        DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
+                        DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
+                    ),
+                    onSelect = { stateHolder.setDrawerLayoutStyle(it) }
+                )
+
+                StandaloneChoiceRow(
+                    title = "Grid columns",
+                    selected = settings.drawerColumns,
+                    options = (HomeGridConfig.MIN_DRAWER_COLUMNS..HomeGridConfig.MAX_DRAWER_COLUMNS).map { it to "$it" },
+                    onSelect = { stateHolder.setDrawerColumns(it) }
+                )
+
+                SettingToggleRow(
+                    title = "Show control bar",
+                    subtitle = "Display Search, Sort, Filter & Menu controls in App Drawer",
+                    checked = settings.showDrawerBottomBar,
+                    onCheckedChange = { stateHolder.setShowDrawerBottomBar(it) }
+                )
+
+                if (settings.showDrawerBottomBar) {
+                    StandaloneChoiceRow(
+                        title = "Search & bar position",
+                        selected = settings.drawerSearchBarPosition,
+                        options = listOf(
+                            DrawerSearchBarPosition.TOP to DrawerSearchBarPosition.TOP.label,
+                            DrawerSearchBarPosition.BOTTOM to DrawerSearchBarPosition.BOTTOM.label
+                        ),
+                        onSelect = { stateHolder.setDrawerSearchBarPosition(it) }
+                    )
+                }
+
+                StandaloneChoiceRow(
+                    title = "A–Z fast-scroll rail / pad",
+                    selected = settings.drawerAzRailPosition,
+                    options = DrawerAzRailPosition.entries.map { it to it.label },
+                    onSelect = { stateHolder.setDrawerAzRailPosition(it) }
+                )
+
+                SettingToggleRow(
+                    title = "Show section headers",
+                    subtitle = "Display Pinned, Folders, Most Used & All Apps headers",
+                    checked = settings.showDrawerSections,
+                    onCheckedChange = { stateHolder.setShowDrawerSections(it) }
+                )
+
+                SettingToggleRow(
+                    title = "Hide Home screen apps",
+                    subtitle = "Hide apps already placed on Home from App Drawer",
+                    checked = settings.hideHomeAppsInDrawer,
+                    onCheckedChange = { stateHolder.setHideHomeAppsInDrawer(it) }
+                )
+
+                HorizontalDivider(color = palette.divider)
+
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_settings,
+                    label = "All App Drawer settings",
+                    tint = palette.primary
+                ) {
+                    onDismiss()
+                    onOpenAllDrawerSettings()
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.done),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                }
+            }
+        }
     }
 }

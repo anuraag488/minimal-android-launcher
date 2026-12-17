@@ -89,7 +89,6 @@ fun NotificationCardHubConfigDialog(
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
     var pinNotifOv by remember(card.id) { mutableStateOf(card.pinNotificationsOverride) }
     var showHeaderOv by remember(card.id) { mutableStateOf(card.showCardHeaderOverride) }
     var groupNotifOv by remember(card.id) { mutableStateOf(card.groupNotificationsOverride) }
@@ -97,9 +96,7 @@ fun NotificationCardHubConfigDialog(
     var customMaxVisible by remember(card.id) {
         mutableStateOf(card.maxVisibleCountOverride ?: globalMaxVisibleCount)
     }
-    var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
     var pinWcOv by remember(card.id) { mutableStateOf(card.pinWeatherCalendarOverride) }
-    var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideCardBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
@@ -155,9 +152,9 @@ fun NotificationCardHubConfigDialog(
         if (useCustomWidgets) selectedHubWidgetIds.toSet()
         else allHubWidgets.filter { it.enabled }.mapTo(HashSet()) { it.id }
     }
-    val effectiveShowNotif = showNotifOv ?: globalShowNotifications
-    val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
-    val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
+    val effectiveShowNotif = card.showNotificationsOverride ?: globalShowNotifications
+    val effectiveShowWc = card.showWeatherCalendarOverride ?: globalShowWeatherCalendar
+    val effectiveShowAppDrawer = card.showAppDrawerOverride ?: globalShowAppDrawer
 
     val visibleOrderedTokens = remember(
         customSectionOrder,
@@ -244,7 +241,7 @@ fun NotificationCardHubConfigDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Override sections, order, style, filters, containers & widgets for this Smart Hub only",
+                            text = "Configure style, Floating Search, order & per-hub options",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -272,12 +269,14 @@ fun NotificationCardHubConfigDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                StandaloneTriStateRow(
-                    title = "Notifications section",
-                    globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
-                    value = showNotifOv,
-                    onChange = { showNotifOv = it }
-                )
+                ActionMenuRow(
+                    iconRes = R.drawable.ic_apps,
+                    label = "Manage sections, built-in widgets & containers",
+                    tint = palette.primary
+                ) {
+                    onDismiss()
+                    onManageGlobalContainers()
+                }
 
                 if (effectiveShowNotif) {
                     StandaloneTriStateRow(
@@ -330,13 +329,6 @@ fun NotificationCardHubConfigDialog(
                     }
                 }
 
-                StandaloneTriStateRow(
-                    title = "Weather & Calendar card",
-                    globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
-                    value = showWcOv,
-                    onChange = { showWcOv = it }
-                )
-
                 if (effectiveShowWc) {
                     StandaloneTriStateRow(
                         title = "Pin Weather & Calendar at top",
@@ -347,13 +339,6 @@ fun NotificationCardHubConfigDialog(
                         onChange = { pinWcOv = it }
                     )
                 }
-
-                StandaloneTriStateRow(
-                    title = "App Drawer widget",
-                    globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
-                    value = showAppDrawerOv,
-                    onChange = { showAppDrawerOv = it }
-                )
 
                 StandaloneTriStateRow(
                     title = "Outer Smart Hub background",
@@ -734,12 +719,9 @@ fun NotificationCardHubConfigDialog(
             ) {
                 TextButton(
                     onClick = {
-                        showNotifOv = null
                         pinNotifOv = null
                         showHeaderOv = null
-                        showWcOv = null
                         pinWcOv = null
-                        showAppDrawerOv = null
                         hideBgOv = null
                         searchPosOv = null
                         useCustomContainers = false
@@ -770,12 +752,12 @@ fun NotificationCardHubConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                showNotifOv,
+                                card.showNotificationsOverride,
                                 pinNotifOv,
                                 showHeaderOv,
-                                showWcOv,
+                                card.showWeatherCalendarOverride,
                                 pinWcOv,
-                                showAppDrawerOv,
+                                card.showAppDrawerOverride,
                                 hideBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,

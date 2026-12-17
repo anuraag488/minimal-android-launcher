@@ -213,8 +213,26 @@ internal class LauncherUiState {
         isNotificationContainersOpen = true
     }
 
+    var sectionSettingsTargetCardId by mutableStateOf<String?>(null)
     var isEditingWeatherCalendarContainer by mutableStateOf(false)
     var isEditingNotificationsContainer by mutableStateOf(false)
+    var isEditingAppDrawerContainer by mutableStateOf(false)
+
+    fun openWeatherCalendarSectionSettings(cardId: String? = null) {
+        sectionSettingsTargetCardId = cardId
+        isEditingWeatherCalendarContainer = true
+    }
+
+    fun openNotificationsSectionSettings(cardId: String? = null) {
+        sectionSettingsTargetCardId = cardId
+        isEditingNotificationsContainer = true
+    }
+
+    fun openAppDrawerSectionSettings(cardId: String? = null) {
+        sectionSettingsTargetCardId = cardId
+        isEditingAppDrawerContainer = true
+    }
+
     var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)
     var isCreatingNotificationContainer by mutableStateOf(false)
     var configuringNotificationCardId by mutableStateOf<String?>(null)
@@ -331,6 +349,7 @@ internal class LauncherUiState {
             isNotificationContainersOpen ||
             isEditingWeatherCalendarContainer ||
             isEditingNotificationsContainer ||
+            isEditingAppDrawerContainer ||
             editingNotificationContainer != null ||
             isCreatingNotificationContainer ||
             configuringNotificationCardId != null ||
@@ -380,8 +399,10 @@ internal class LauncherUiState {
         notificationRuleEditorSeed = null
         isNotificationContainersOpen = false
         notificationContainersTargetCardId = null
+        sectionSettingsTargetCardId = null
         isEditingWeatherCalendarContainer = false
         isEditingNotificationsContainer = false
+        isEditingAppDrawerContainer = false
         editingNotificationContainer = null
         isCreatingNotificationContainer = false
         configuringNotificationCardId = null

@@ -72,6 +72,11 @@ fun NotificationCardContainersSheetDialog(
     notificationExcludeCount: Int = 0,
     sheetTitle: String = "Smart Hub Sections & Widgets",
     sheetSubtitle: String = "Add & reorder built-in widgets, containers & 3rd-party canvases",
+    perHubMode: Boolean = false,
+    reusableContainers: List<NotificationCardItemContainer> = emptyList(),
+    reusableHubWidgets: List<SmartHubWidget> = emptyList(),
+    onAttachExistingContainer: (String) -> Unit = {},
+    onAttachExistingHubWidget: (String) -> Unit = {},
     onToggleWeatherCalendar: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit = {},
     onToggleAppDrawer: (Boolean) -> Unit = {},
@@ -103,6 +108,7 @@ fun NotificationCardContainersSheetDialog(
         allFolders.values.sortedBy { it.name.lowercase() }
     }
     var showQuickFolderPicker by remember { mutableStateOf(false) }
+    var showExistingPicker by remember { mutableStateOf(false) }
     var editingHubWidgetId by remember { mutableStateOf<String?>(null) }
     val containersById = remember(containers) { containers.associateBy { it.id } }
     val widgetsById = remember(hubWidgets) { hubWidgets.associateBy { it.id } }
@@ -304,6 +310,50 @@ fun NotificationCardContainersSheetDialog(
                     onCreateSmartHubCanvas()
                 }
                 QuickContainerPresetChip("+ Custom", highlighted = true, onClick = onCreateCustom)
+                val reusableCount = reusableContainers.size + reusableHubWidgets.size
+                if (perHubMode && reusableCount > 0) {
+                    QuickContainerPresetChip(
+                        label = if (showExistingPicker) "✕ Existing" else "+ Existing ($reusableCount)",
+                        highlighted = showExistingPicker
+                    ) {
+                        showExistingPicker = !showExistingPicker
+                    }
+                }
+            }
+
+            if (perHubMode && showExistingPicker && (reusableContainers.isNotEmpty() || reusableHubWidgets.isNotEmpty())) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Tap an existing container or canvas to add to this Smart Hub:",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        reusableContainers.forEach { c ->
+                            QuickContainerPresetChip("+ ${c.title}") {
+                                onAttachExistingContainer(c.id)
+                            }
+                        }
+                        reusableHubWidgets.forEach { hw ->
+                            QuickContainerPresetChip("+ ${hw.title} (Canvas)", highlighted = true) {
+                                onAttachExistingHubWidget(hw.id)
+                            }
+                        }
+                    }
+                }
             }
 
             if (showQuickFolderPicker && sortedUserFolders.isNotEmpty()) {
@@ -824,10 +874,12 @@ fun NotificationCardContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        LauncherSwitch(
-                                            checked = container.enabled,
-                                            onCheckedChange = { onToggleContainer(container.id, it) }
-                                        )
+                                        if (!perHubMode) {
+                                            LauncherSwitch(
+                                                checked = container.enabled,
+                                                onCheckedChange = { onToggleContainer(container.id, it) }
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
@@ -941,10 +993,12 @@ fun NotificationCardContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        LauncherSwitch(
-                                            checked = hw.enabled,
-                                            onCheckedChange = { onToggleHubWidget(hw.id, it) }
-                                        )
+                                        if (!perHubMode) {
+                                            LauncherSwitch(
+                                                checked = hw.enabled,
+                                                onCheckedChange = { onToggleHubWidget(hw.id, it) }
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(

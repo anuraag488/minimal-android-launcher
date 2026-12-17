@@ -11,14 +11,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,9 +45,14 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import com.anu.launcher.R
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.DragPayload
@@ -655,6 +665,7 @@ fun BuiltInNotificationsWidgetCard(
 /**
  * Embedded App Drawer built-in widget section hosted inside a Smart Hub card.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SmartHubEmbeddedAppDrawerSection(
     hubCardId: String,
@@ -662,20 +673,26 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     heightDp: Int,
     cardCornerRadius: Dp,
     isResizingHub: Boolean,
-    onLongPressSection: () -> Unit
+    onLongPressSection: () -> Unit,
+    maxAvailableHeightDp: Dp = Dp.Unspecified
 ) {
     val palette = LocalLauncherPalette.current
     val safeHeightDp = heightDp.coerceIn(
         NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
         NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
     ).dp
+    val effectiveHeightDp = if (maxAvailableHeightDp.isSpecified) {
+        minOf(safeHeightDp, maxAvailableHeightDp).coerceAtLeast(132.dp)
+    } else {
+        safeHeightDp
+    }
     val sectionShape = RoundedCornerShape(cardCornerRadius)
     val sectionProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurRenderState.current.current != null
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(safeHeightDp)
+            .height(effectiveHeightDp)
             .wallpaperBlurBackdrop(shape = sectionShape)
             .then(
                 if (palette.isTransparentTheme) {
@@ -695,23 +712,69 @@ internal fun SmartHubEmbeddedAppDrawerSection(
             )
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
-            EmbeddedAppDrawerHost(
-                widgetId = "hub_drawer_$hubCardId",
-                state = quickHub.launcherState,
-                allApps = quickHub.allApps,
-                appsByKey = quickHub.appsByKey,
-                shortcutIcons = quickHub.shortcutIcons,
-                cachedContactPhotos = quickHub.cachedContactPhotos,
-                notifications = quickHub.notifications,
-                isResizing = isResizingHub,
-                enableBoundarySwipes = false,
-                onFallbackLaunchApp = quickHub.onLaunchApp,
-                onFallbackLaunchShortcut = quickHub.onLaunchShortcut,
-                onFallbackOpenContact = quickHub.onOpenContact,
-                onFallbackFolderClick = { folder -> quickHub.onOpenFolder(folder, null) },
-                onWidgetOptionsClick = onLongPressSection
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onLongPressSection
+                )
+                .padding(start = 6.dp, end = 2.dp, top = 1.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_apps),
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size(13.dp)
             )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = "App Drawer",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!quickHub.launcherState.settings.lockLayoutEditing && !isResizingHub) {
+                IconButton(
+                    onClick = onLongPressSection,
+                    modifier = Modifier.size(22.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_vert),
+                        contentDescription = "App Drawer & Smart Hub options",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
+                EmbeddedAppDrawerHost(
+                    widgetId = "hub_drawer_$hubCardId",
+                    state = quickHub.launcherState,
+                    allApps = quickHub.allApps,
+                    appsByKey = quickHub.appsByKey,
+                    shortcutIcons = quickHub.shortcutIcons,
+                    cachedContactPhotos = quickHub.cachedContactPhotos,
+                    notifications = quickHub.notifications,
+                    isResizing = isResizingHub,
+                    enableBoundarySwipes = false,
+                    onFallbackLaunchApp = quickHub.onLaunchApp,
+                    onFallbackLaunchShortcut = quickHub.onLaunchShortcut,
+                    onFallbackOpenContact = quickHub.onOpenContact,
+                    onFallbackFolderClick = { folder -> quickHub.onOpenFolder(folder, null) },
+                    onWidgetOptionsClick = onLongPressSection
+                )
+            }
         }
     }
 }

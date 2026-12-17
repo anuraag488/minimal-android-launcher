@@ -722,9 +722,7 @@ fun AppDrawerOverlay(
                     )
                     .then(
                         if (isEmbeddedWidget) {
-                            if (onEmbeddedWidgetOptionsClick != null &&
-                                (!state.settings.showDrawerBottomBar || DrawerControlBarButton.MENU in state.settings.hiddenDrawerBottomBarButtons)
-                            ) {
+                            if (onEmbeddedWidgetOptionsClick != null) {
                                 @OptIn(ExperimentalFoundationApi::class)
                                 Modifier.combinedClickable(
                                     interactionSource = remember { MutableInteractionSource() },

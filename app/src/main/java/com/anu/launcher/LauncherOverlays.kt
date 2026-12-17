@@ -1410,13 +1410,22 @@ private fun LauncherInWindowOverlaysPart3(
                             { ui.editingSmartHubWidgetId = "canvas:${pressedCanvasWidget.id}" }
                         }
                         pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {
-                            { ui.isEditingWeatherCalendarContainer = true }
+                            {
+                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
+                                ui.openWeatherCalendarSectionSettings(scopeId)
+                            }
                         }
                         pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
-                            { ui.isEditingNotificationsContainer = true }
+                            {
+                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
+                                ui.openNotificationsSectionSettings(scopeId)
+                            }
                         }
                         pressedToken == SmartHubSectionKeys.APP_DRAWER -> {
-                            { ui.openSettings(LauncherSettingsSection.APP_DRAWER) }
+                            {
+                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
+                                ui.openAppDrawerSectionSettings(scopeId)
+                            }
                         }
                         else -> null
                     }

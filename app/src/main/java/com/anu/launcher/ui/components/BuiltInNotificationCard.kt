@@ -1195,13 +1195,19 @@ fun BuiltInNotificationCard(
 
                             token == SmartHubSectionKeys.APP_DRAWER -> {
                                 item(key = "smart_hub_builtin_app_drawer") {
+                                    val soleDrawerMaxH = if (scrollableSectionTokens.size == 1 && pinnedTopBlockTokens.isEmpty()) {
+                                        (availableInViewportDp - floatingBottomPad).coerceAtLeast(132.dp)
+                                    } else {
+                                        Dp.Unspecified
+                                    }
                                     SmartHubEmbeddedAppDrawerSection(
                                         hubCardId = item.id,
                                         quickHub = quickHub,
                                         heightDp = smartHubAppDrawerHeightDp,
                                         cardCornerRadius = innerRadius,
                                         isResizingHub = isResizing,
-                                        onLongPressSection = { onLongPressSection(SmartHubSectionKeys.APP_DRAWER) }
+                                        onLongPressSection = { onLongPressSection(SmartHubSectionKeys.APP_DRAWER) },
+                                        maxAvailableHeightDp = soleDrawerMaxH
                                     )
                                 }
                             }

@@ -93,6 +93,8 @@ class LauncherSettingsUiCallbacks(
     val onOpenNotificationHistory: () -> Unit,
     val onOpenNotificationRules: () -> Unit,
     val onOpenNotificationCardContainers: () -> Unit,
+    val onOpenSmartHubSectionsForCard: (String?) -> Unit = { onOpenNotificationCardContainers() },
+    val onCustomizeSmartHubCard: (String) -> Unit = {},
     val onOpenNotificationsContainerSettings: () -> Unit = {},
     val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
     val onConfigureWeatherClick: () -> Unit,
