@@ -66,8 +66,8 @@ import kotlin.math.roundToInt
 data class WeatherDisplayOptions(
     val showFeelsLike: Boolean = true,
     val showHighLow: Boolean = true,
-    val showHumidity: Boolean = true,
-    val showPrecipitation: Boolean = true,
+    val showHumidity: Boolean = false,
+    val showPrecipitation: Boolean = false,
     val showWind: Boolean = false,
     val showSunrise: Boolean = false,
     val showSunset: Boolean = false

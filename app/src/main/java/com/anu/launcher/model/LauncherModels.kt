@@ -1660,7 +1660,7 @@ data class NotificationRule(
 }
 
 object CalendarWidgetConfig {
-    const val DEFAULT_EVENT_COUNT = 6
+    const val DEFAULT_EVENT_COUNT = 4
     const val MIN_EVENT_COUNT = 3
     const val MAX_EVENT_COUNT = 8
 }
@@ -2553,8 +2553,8 @@ data class LauncherSettings(
     val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
     val weatherShowFeelsLike: Boolean = true,
     val weatherShowHighLow: Boolean = true,
-    val weatherShowHumidity: Boolean = true,
-    val weatherShowPrecipitation: Boolean = true,
+    val weatherShowHumidity: Boolean = false,
+    val weatherShowPrecipitation: Boolean = false,
     val weatherShowWind: Boolean = false,
     val weatherShowSunrise: Boolean = false,
     val weatherShowSunset: Boolean = false,

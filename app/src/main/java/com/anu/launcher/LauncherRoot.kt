@@ -761,6 +761,12 @@ internal fun LauncherRoot(
             HomeGestureAction.LAUNCH_APP -> {
                 val app = appsByKey[target]
                 if (app != null) {
+                    ui.openFolderTarget = null
+                    ui.resizingWidgetId = null
+                    ui.editingSmartHubWidgetId = null
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.drawerSearchQuery = ""
                     stateHolder.recordAppLaunch(app.key)
                     callbacks.onLaunchApp(app)
                 } else {
@@ -1224,6 +1230,7 @@ internal fun LauncherRoot(
         ui.isNotificationContainersOpen ||
         ui.isEditingWeatherCalendarContainer ||
         ui.isEditingNotificationsContainer ||
+        ui.isEditingAppDrawerContainer ||
         ui.editingNotificationContainer != null ||
         ui.isCreatingNotificationContainer ||
         ui.configuringNotificationCardId != null ||

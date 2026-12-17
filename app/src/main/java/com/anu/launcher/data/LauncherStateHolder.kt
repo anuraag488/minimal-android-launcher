@@ -830,6 +830,25 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
         )
         update { current ->
+            val prevCard = current.pages
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<HomeItem.NotificationCard>()
+                .firstOrNull { it.id == itemId }
+            val nextContainerOverride = enabledContainerIdsOverride?.distinct()
+            val nextWidgetOverride = enabledHubWidgetIdsOverride?.distinct()
+            val droppedContainerIds = if (prevCard != null && prevCard.enabledContainerIdsOverride != null) {
+                val keptSet = nextContainerOverride?.toSet().orEmpty()
+                prevCard.enabledContainerIdsOverride.filterNot { it in keptSet }.toSet()
+            } else {
+                emptySet()
+            }
+            val droppedWidgetIds = if (prevCard != null && prevCard.enabledHubWidgetIdsOverride != null) {
+                val keptSet = nextWidgetOverride?.toSet().orEmpty()
+                prevCard.enabledHubWidgetIdsOverride.filterNot { it in keptSet }.toSet()
+            } else {
+                emptySet()
+            }
             val nextPages = current.pages.map { page ->
                 page.copy(
                     items = page.items.map { item ->
@@ -842,8 +861,8 @@ class LauncherStateHolder(
                                 pinWeatherCalendarOverride = pinWeatherCalendarOverride,
                                 hideCardBackgroundOverride = hideCardBackgroundOverride,
                                 searchPositionOverride = searchPositionOverride,
-                                enabledContainerIdsOverride = enabledContainerIdsOverride?.distinct(),
-                                enabledHubWidgetIdsOverride = enabledHubWidgetIdsOverride?.distinct(),
+                                enabledContainerIdsOverride = nextContainerOverride,
+                                enabledHubWidgetIdsOverride = nextWidgetOverride,
                                 sectionOrderOverride = sectionOrderOverride?.distinct(),
                                 notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
                                 notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct(),
@@ -857,8 +876,125 @@ class LauncherStateHolder(
                     }
                 )
             }
-            current.copy(pages = nextPages)
+            pruneOrphanedDisabledHubSections(
+                current = current.copy(pages = nextPages),
+                candidateContainerIds = droppedContainerIds,
+                candidateWidgetIds = droppedWidgetIds
+            )
         }
+    }
+
+    internal fun pruneOrphanedDisabledHubSections(
+        current: LauncherState,
+        candidateContainerIds: Set<String>,
+        candidateWidgetIds: Set<String>
+    ): LauncherState {
+        if (candidateContainerIds.isEmpty() && candidateWidgetIds.isEmpty()) return current
+        val remainingHubs = current.pages
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeItem.NotificationCard>()
+            .toList()
+
+        val orphanContainerIds = if (candidateContainerIds.isEmpty()) {
+            emptySet()
+        } else {
+            current.notificationCardContainers
+                .asSequence()
+                .filter { c ->
+                    c.id in candidateContainerIds &&
+                        !c.enabled &&
+                        remainingHubs.none { hub -> hub.enabledContainerIdsOverride?.contains(c.id) == true }
+                }
+                .map { it.id }
+                .toSet()
+        }
+        val orphanWidgets = if (candidateWidgetIds.isEmpty()) {
+            emptyList()
+        } else {
+            current.smartHubWidgets.filter { hw ->
+                hw.id in candidateWidgetIds &&
+                    !hw.enabled &&
+                    remainingHubs.none { hub -> hub.enabledHubWidgetIdsOverride?.contains(hw.id) == true }
+            }
+        }
+        val orphanWidgetIds = orphanWidgets.mapTo(HashSet()) { it.id }
+        if (orphanContainerIds.isEmpty() && orphanWidgetIds.isEmpty()) return current
+
+        orphanWidgets.forEach { hw ->
+            hw.slots.forEach { slot -> safeDeleteWidgetId(slot.appWidgetId) }
+        }
+        val removedTokens = buildSet {
+            orphanContainerIds.forEach { add(SmartHubSectionKeys.forContainer(it)) }
+            orphanWidgetIds.forEach { add(SmartHubSectionKeys.forWidget(it)) }
+        }
+        val removedShortcutIds = buildList {
+            current.notificationCardContainers
+                .filter { it.id in orphanContainerIds }
+                .forEach { c ->
+                    c.manualItemTokens.forEach { tok ->
+                        if (tok.startsWith("shortcut:")) add(tok.removePrefix("shortcut:"))
+                    }
+                }
+            orphanWidgets.forEach { hw ->
+                hw.canvasIcons.forEach { ic ->
+                    if (ic.token.startsWith("shortcut:")) add(ic.token.removePrefix("shortcut:"))
+                }
+            }
+        }.distinct()
+
+        val nextContainers = if (orphanContainerIds.isEmpty()) {
+            current.notificationCardContainers
+        } else {
+            current.notificationCardContainers
+                .filterNot { it.id in orphanContainerIds }
+                .map { c ->
+                    if (c.excludedContainerIds.any { it in orphanContainerIds }) {
+                        c.copy(excludedContainerIds = c.excludedContainerIds.filterNot { it in orphanContainerIds })
+                    } else {
+                        c
+                    }
+                }
+        }
+        val nextWidgets = if (orphanWidgetIds.isEmpty()) {
+            current.smartHubWidgets
+        } else {
+            current.smartHubWidgets.filterNot { it.id in orphanWidgetIds }
+        }
+        val nextGlobalOrder = current.settings.smartHubSectionOrder.filterNot { it in removedTokens }
+        val nextPages = current.pages.map { page ->
+            val needsCleanup = page.items.any {
+                it is HomeItem.NotificationCard && (
+                    it.enabledContainerIdsOverride?.any { id -> id in orphanContainerIds } == true ||
+                        it.enabledHubWidgetIdsOverride?.any { id -> id in orphanWidgetIds } == true ||
+                        it.sectionOrderOverride?.any { tok -> tok in removedTokens } == true
+                    )
+            }
+            if (!needsCleanup) {
+                page
+            } else {
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.NotificationCard) {
+                            item.copy(
+                                enabledContainerIdsOverride = item.enabledContainerIdsOverride?.filterNot { it in orphanContainerIds },
+                                enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride?.filterNot { it in orphanWidgetIds },
+                                sectionOrderOverride = item.sectionOrderOverride?.filterNot { it in removedTokens }
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+        }
+        val cleaned = current.copy(
+            pages = nextPages,
+            notificationCardContainers = nextContainers,
+            smartHubWidgets = nextWidgets,
+            settings = current.settings.copy(smartHubSectionOrder = nextGlobalOrder)
+        )
+        return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
     }
 
     fun updateWeatherCalendarWidgetOverrides(

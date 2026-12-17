@@ -1091,9 +1091,15 @@ private fun LauncherNotificationDialogsHost(
                 launcherState.notificationCardContainers
             }
         }
-        val reusableContainers = remember(scopedHubCard, launcherState.notificationCardContainers, effEnabledContainerIds) {
+        val reusableContainers = remember(scopedHubCard, allHubCards, launcherState.notificationCardContainers, effEnabledContainerIds) {
             if (scopedHubCard != null) {
-                launcherState.notificationCardContainers.filterNot { it.id in effEnabledContainerIds }
+                launcherState.notificationCardContainers.filter { c ->
+                    c.id !in effEnabledContainerIds && allHubCards.any { other ->
+                        other.id != scopedHubCard.id && (
+                            other.enabledContainerIdsOverride?.contains(c.id) ?: c.enabled
+                            )
+                    }
+                }
             } else {
                 emptyList()
             }
@@ -1107,9 +1113,15 @@ private fun LauncherNotificationDialogsHost(
                 launcherState.smartHubWidgets
             }
         }
-        val reusableHubWidgets = remember(scopedHubCard, launcherState.smartHubWidgets, effEnabledHubWidgetIds) {
+        val reusableHubWidgets = remember(scopedHubCard, allHubCards, launcherState.smartHubWidgets, effEnabledHubWidgetIds) {
             if (scopedHubCard != null) {
-                launcherState.smartHubWidgets.filterNot { it.id in effEnabledHubWidgetIds }
+                launcherState.smartHubWidgets.filter { hw ->
+                    hw.id !in effEnabledHubWidgetIds && allHubCards.any { other ->
+                        other.id != scopedHubCard.id && (
+                            other.enabledHubWidgetIdsOverride?.contains(hw.id) ?: hw.enabled
+                            )
+                    }
+                }
             } else {
                 emptyList()
             }
@@ -2152,7 +2164,7 @@ private fun LauncherItemPickerDialogsHost(
                 LauncherBuiltinWidgetOption(
                     id = "launcher_weather_calendar_widget",
                     label = "Weather & Calendar",
-                    subtitle = "4×1.5 cells • Standalone live weather & upcoming events",
+                    subtitle = "5×2 cells • Standalone live weather & upcoming events",
                     iconRes = R.drawable.ic_weather,
                     searchKeywords = "weather forecast temperature calendar events schedule agenda date",
                     onSelect = {
@@ -2210,47 +2222,55 @@ private fun LauncherItemPickerDialogsHost(
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
             is PinDestination.GestureTarget -> "Shortcut for ${dest.slot.label}"
         }
-        val builtInShortcuts = listOf(
-            LauncherBuiltinShortcutOption(
-                id = "launcher_popup_widget",
-                label = "Popup Widget",
-                subtitle = "Launch any 3rd-party widget inside a floating popup",
-                iconRes = R.drawable.ic_widgets,
-                searchKeywords = "popup widget floating 3rd party third party appwidget",
-                onSelect = {
-                    ui.shortcutPickerDestination = null
-                    ui.widgetPickerDestination = WidgetDestination.PopupWidgetShortcutTarget(dest)
-                }
-            ),
-            LauncherBuiltinShortcutOption(
-                id = "launcher_action_picker",
-                label = "Launcher Action",
-                subtitle = "Lock Screen, App Drawer, Settings, Search, Notifications, Recents & more",
-                iconRes = R.drawable.ic_star,
-                searchKeywords = "launcher action lock screen app drawer settings pull notification status bar quick settings recents search notifications",
-                onSelect = {
-                    ui.shortcutPickerDestination = null
-                    ui.launcherActionPickerDestination = dest
-                }
-            ),
-            LauncherBuiltinShortcutOption(
-                id = "launcher_notification_history",
-                label = "Notification History",
-                subtitle = "Search and review past notifications",
-                iconRes = R.drawable.ic_history,
-                searchKeywords = "notification history log past dismissed alerts",
-                onSelect = {
-                    ui.shortcutPickerDestination = null
-                    placeShortcutAtDestination(
-                        shortcut = LauncherBuiltinShortcuts.notificationHistoryShortcut(),
-                        dest = dest,
-                        ui = ui,
-                        stateHolder = stateHolder,
-                        onShowToast = callbacks.onShowToast
-                    )
-                }
+        val builtInShortcuts = buildList {
+            add(
+                LauncherBuiltinShortcutOption(
+                    id = "launcher_popup_widget",
+                    label = "Popup Widget",
+                    subtitle = "Launch any 3rd-party widget inside a floating popup",
+                    iconRes = R.drawable.ic_widgets,
+                    searchKeywords = "popup widget floating 3rd party third party appwidget",
+                    onSelect = {
+                        ui.shortcutPickerDestination = null
+                        ui.widgetPickerDestination = WidgetDestination.PopupWidgetShortcutTarget(dest)
+                    }
+                )
             )
-        )
+            if (dest !is PinDestination.GestureTarget) {
+                add(
+                    LauncherBuiltinShortcutOption(
+                        id = "launcher_action_picker",
+                        label = "Launcher Action",
+                        subtitle = "Lock Screen, App Drawer, Settings, Search, Notifications, Recents & more",
+                        iconRes = R.drawable.ic_star,
+                        searchKeywords = "launcher action lock screen app drawer settings pull notification status bar quick settings recents search notifications",
+                        onSelect = {
+                            ui.shortcutPickerDestination = null
+                            ui.launcherActionPickerDestination = dest
+                        }
+                    )
+                )
+            }
+            add(
+                LauncherBuiltinShortcutOption(
+                    id = "launcher_notification_history",
+                    label = "Notification History",
+                    subtitle = "Search and review past notifications",
+                    iconRes = R.drawable.ic_history,
+                    searchKeywords = "notification history log past dismissed alerts",
+                    onSelect = {
+                        ui.shortcutPickerDestination = null
+                        placeShortcutAtDestination(
+                            shortcut = LauncherBuiltinShortcuts.notificationHistoryShortcut(),
+                            dest = dest,
+                            ui = ui,
+                            stateHolder = stateHolder,
+                            onShowToast = callbacks.onShowToast
+                        )
+                    }
+                )
+            )
+        }
         ShortcutPickerDialog(
             title = pickerTitle,
             builtInShortcuts = builtInShortcuts,

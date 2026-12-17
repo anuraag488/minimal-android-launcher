@@ -873,8 +873,19 @@ internal fun LauncherStateHolder.removeHomeItemImpl(itemId: String) {
                 current.copy(pages = nextPages)
             }
         }
+        is HomeItem.NotificationCard -> {
+            update(pruneEmptyPages = true) { current ->
+                val nextPages = current.pages.map { page ->
+                    page.copy(items = page.items.filterNot { it.id == itemId })
+                }
+                pruneOrphanedDisabledHubSections(
+                    current = current.copy(pages = nextPages),
+                    candidateContainerIds = target.enabledContainerIdsOverride.orEmpty().toSet(),
+                    candidateWidgetIds = target.enabledHubWidgetIdsOverride.orEmpty().toSet()
+                )
+            }
+        }
         is HomeItem.AppShortcut,
-        is HomeItem.NotificationCard,
         is HomeItem.WeatherCalendarWidget,
         is HomeItem.NotificationsWidget,
         is HomeItem.AppDrawerWidget,
@@ -1022,11 +1033,12 @@ internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
 
 internal fun LauncherStateHolder.addWeatherCalendarWidgetToHomeImpl(pageIndex: Int) {
     update { current ->
-        val defaultRowSpan = 3.coerceIn(2, current.subRows)
+        val defaultColSpan = (5 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subColumns)
+        val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
             targetPageIndex = pageIndex,
-            colSpan = current.subColumns,
+            colSpan = defaultColSpan,
             rowSpan = defaultRowSpan,
             preferred = null
         ) { rect ->

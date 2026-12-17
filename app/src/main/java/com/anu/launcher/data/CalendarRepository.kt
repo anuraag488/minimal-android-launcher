@@ -86,7 +86,7 @@ object CalendarRepository {
 
     suspend fun loadUpcomingEvents(
         context: Context,
-        limit: Int = 6,
+        limit: Int = 4,
         nowMillis: Long = System.currentTimeMillis()
     ): List<UpcomingCalendarEvent> = withContext(Dispatchers.IO) {
         if (!hasCalendarPermission(context) || limit <= 0) return@withContext emptyList()

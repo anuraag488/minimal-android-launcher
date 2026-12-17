@@ -1468,9 +1468,22 @@ private fun LauncherInWindowOverlaysPart3(
                             {
                                 val cid = pressedQuickContainer.id
                                 if (item.enabledContainerIdsOverride != null || hubCount > 1) {
+                                    val usedByOtherHub = launcherState.pages
+                                        .asSequence()
+                                        .flatMap { it.items.asSequence() }
+                                        .filterIsInstance<HomeItem.NotificationCard>()
+                                        .any { other ->
+                                            other.id != item.id && (
+                                                other.enabledContainerIdsOverride?.contains(cid)
+                                                    ?: pressedQuickContainer.enabled
+                                                )
+                                        }
                                     val baseIds = item.enabledContainerIdsOverride
                                         ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }
                                     applyHubOverride(containerIds = baseIds.filterNot { it == cid })
+                                    if (!usedByOtherHub) {
+                                        stateHolder.deleteNotificationCardContainer(cid)
+                                    }
                                     callbacks.onShowToast("Removed '${pressedQuickContainer.title}' from this Smart Hub")
                                 } else {
                                     stateHolder.deleteNotificationCardContainer(cid)
@@ -1485,9 +1498,22 @@ private fun LauncherInWindowOverlaysPart3(
                                     ui.editingSmartHubWidgetId = null
                                 }
                                 if (item.enabledHubWidgetIdsOverride != null || hubCount > 1) {
+                                    val usedByOtherHub = launcherState.pages
+                                        .asSequence()
+                                        .flatMap { it.items.asSequence() }
+                                        .filterIsInstance<HomeItem.NotificationCard>()
+                                        .any { other ->
+                                            other.id != item.id && (
+                                                other.enabledHubWidgetIdsOverride?.contains(wid)
+                                                    ?: pressedCanvasWidget.enabled
+                                                )
+                                        }
                                     val baseIds = item.enabledHubWidgetIdsOverride
                                         ?: launcherState.smartHubWidgets.filter { it.enabled }.map { it.id }
                                     applyHubOverride(hubWidgetIds = baseIds.filterNot { it == wid })
+                                    if (!usedByOtherHub) {
+                                        stateHolder.deleteSmartHubWidget(wid)
+                                    }
                                     callbacks.onShowToast("Removed '${pressedCanvasWidget.title}' from this Smart Hub")
                                 } else {
                                     stateHolder.deleteSmartHubWidget(wid)

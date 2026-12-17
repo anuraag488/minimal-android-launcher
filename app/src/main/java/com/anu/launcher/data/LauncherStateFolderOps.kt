@@ -106,6 +106,20 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
                     current.folders[delId]?.shortcutIds?.forEach { add(it) }
                 }
             }.distinct()
+            val removedHubCards = targetPage.items.filterIsInstance<HomeItem.NotificationCard>()
+            if (removedHubCards.isNotEmpty()) {
+                val removedHubContainerIds = removedHubCards
+                    .flatMap { it.enabledContainerIdsOverride.orEmpty() }
+                    .toSet()
+                val removedHubWidgetIds = removedHubCards
+                    .flatMap { it.enabledHubWidgetIdsOverride.orEmpty() }
+                    .toSet()
+                cleaned = pruneOrphanedDisabledHubSections(
+                    current = cleaned,
+                    candidateContainerIds = removedHubContainerIds,
+                    candidateWidgetIds = removedHubWidgetIds
+                )
+            }
             cleaned = pruneOrphanShortcutStats(cleaned, removedShortcutIds)
             cleaned
         } else {
