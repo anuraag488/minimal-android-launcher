@@ -107,6 +107,7 @@ fun NotificationCardContainersSheetDialog(
     val sortedUserFolders = remember(allFolders) {
         allFolders.values.sortedBy { it.name.lowercase() }
     }
+    var showBuiltInPicker by remember { mutableStateOf(false) }
     var showQuickFolderPicker by remember { mutableStateOf(false) }
     var showExistingPicker by remember { mutableStateOf(false) }
     var editingHubWidgetId by remember { mutableStateOf<String?>(null) }
@@ -208,24 +209,23 @@ fun NotificationCardContainersSheetDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            val missingBuiltInCount = listOf(!showWeatherCalendar, !showNotifications, !showAppDrawer).count { it }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (!showWeatherCalendar) {
-                    QuickContainerPresetChip("+ Weather & Calendar", highlighted = true) {
-                        onToggleWeatherCalendar(true)
-                    }
-                }
-                if (!showNotifications) {
-                    QuickContainerPresetChip("+ Notifications", highlighted = true) {
-                        onToggleNotifications(true)
-                    }
-                }
-                if (!showAppDrawer) {
-                    QuickContainerPresetChip("+ App Drawer", highlighted = true) {
-                        onToggleAppDrawer(true)
+                if (missingBuiltInCount > 0) {
+                    QuickContainerPresetChip(
+                        label = if (showBuiltInPicker) "✕ Built-in" else "+ Built-in ($missingBuiltInCount)",
+                        highlighted = true
+                    ) {
+                        val next = !showBuiltInPicker
+                        showBuiltInPicker = next
+                        if (next) {
+                            showQuickFolderPicker = false
+                            showExistingPicker = false
+                        }
                     }
                 }
                 QuickContainerPresetChip("+ Pinned") {
@@ -276,7 +276,12 @@ fun NotificationCardContainersSheetDialog(
                         label = if (showQuickFolderPicker) "✕ Pick folder" else "+ Folder contents",
                         highlighted = showQuickFolderPicker
                     ) {
-                        showQuickFolderPicker = !showQuickFolderPicker
+                        val next = !showQuickFolderPicker
+                        showQuickFolderPicker = next
+                        if (next) {
+                            showBuiltInPicker = false
+                            showExistingPicker = false
+                        }
                     }
                 }
                 QuickContainerPresetChip("+ Pinned Strip") {
@@ -316,7 +321,55 @@ fun NotificationCardContainersSheetDialog(
                         label = if (showExistingPicker) "✕ Existing" else "+ Existing ($reusableCount)",
                         highlighted = showExistingPicker
                     ) {
-                        showExistingPicker = !showExistingPicker
+                        val next = !showExistingPicker
+                        showExistingPicker = next
+                        if (next) {
+                            showBuiltInPicker = false
+                            showQuickFolderPicker = false
+                        }
+                    }
+                }
+            }
+
+            if (showBuiltInPicker && missingBuiltInCount > 0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Add a built-in widget section:",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (!showWeatherCalendar) {
+                            QuickContainerPresetChip("+ Weather & Calendar", highlighted = true) {
+                                onToggleWeatherCalendar(true)
+                                if (missingBuiltInCount <= 1) showBuiltInPicker = false
+                            }
+                        }
+                        if (!showNotifications) {
+                            QuickContainerPresetChip("+ Notifications", highlighted = true) {
+                                onToggleNotifications(true)
+                                if (missingBuiltInCount <= 1) showBuiltInPicker = false
+                            }
+                        }
+                        if (!showAppDrawer) {
+                            QuickContainerPresetChip("+ App Drawer", highlighted = true) {
+                                onToggleAppDrawer(true)
+                                if (missingBuiltInCount <= 1) showBuiltInPicker = false
+                            }
+                        }
                     }
                 }
             }
@@ -1411,18 +1464,20 @@ private fun QuickContainerPresetChip(
             .clip(RoundedCornerShape(999.dp))
             .background(if (highlighted) palette.primaryContainer else palette.cardSurfaceSubtle)
             .border(
-                width = 1.dp,
+                width = 0.75.dp,
                 color = if (highlighted) palette.primary else palette.borderSubtle,
                 shape = RoundedCornerShape(999.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (highlighted) palette.onPrimaryContainer else palette.textPrimary
+            color = if (highlighted) palette.onPrimaryContainer else palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

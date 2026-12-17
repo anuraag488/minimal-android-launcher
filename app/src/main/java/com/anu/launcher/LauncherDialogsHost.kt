@@ -592,6 +592,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onCustomizeSmartHubCard = { cardId -> ui.configuringNotificationCardId = cardId },
                 onOpenNotificationsContainerSettings = { ui.openNotificationsSectionSettings(null) },
                 onOpenWeatherCalendarContainerSettings = { ui.openWeatherCalendarSectionSettings(null) },
+                onPickGestureShortcut = { slot -> ui.shortcutPickerDestination = PinDestination.GestureTarget(slot) },
                 onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
                 onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
@@ -621,6 +622,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
             uiCallbacks = settingsUiCallbacks,
+            allApps = ui.allApps,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
             onDismiss = {
                 ui.isSettingsOpen = false
                 ui.initialSettingsSection = null
@@ -2198,6 +2202,7 @@ private fun LauncherItemPickerDialogsHost(
             is PinDestination.HomePageTarget -> "Add Shortcut to Page ${dest.pageIndex + 1}"
             is PinDestination.FolderTarget -> "Add Shortcut to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             PinDestination.DrawerTarget -> "Add Shortcut to App Drawer"
+            is PinDestination.GestureTarget -> "Shortcut for ${dest.slot.label}"
         }
         val builtInShortcuts = listOf(
             LauncherBuiltinShortcutOption(
@@ -2355,6 +2360,7 @@ private fun LauncherItemPickerDialogsHost(
             is PinDestination.HomePageTarget -> "Add Contact to Page ${dest.pageIndex + 1}"
             is PinDestination.FolderTarget -> "Add Contact to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
             PinDestination.DrawerTarget -> "Add Contact to App Drawer"
+            is PinDestination.GestureTarget -> "Contact"
         }
         ContactPickerDialog(
             title = pickerTitle,
@@ -2392,6 +2398,7 @@ private fun LauncherItemPickerDialogsHost(
                             else "'${cached.displayName}' is already in App Drawer"
                         )
                     }
+                    is PinDestination.GestureTarget -> Unit
                 }
             }
         )
@@ -2422,6 +2429,10 @@ private fun placeShortcutAtDestination(
                 if (added) "Shortcut '${shortcut.label}' added to App Drawer"
                 else "'${shortcut.label}' is already in App Drawer"
             )
+        }
+        is PinDestination.GestureTarget -> {
+            stateHolder.assignPinnedShortcutToGesture(dest.slot, shortcut)
+            onShowToast("Shortcut '${shortcut.label}' set for ${dest.slot.label}")
         }
     }
 }

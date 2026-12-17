@@ -677,6 +677,9 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     maxAvailableHeightDp: Dp = Dp.Unspecified
 ) {
     val palette = LocalLauncherPalette.current
+    val drawerContext = LocalContext.current
+    val drawerCardKey = "hub_drawer_$hubCardId"
+    val expanded = NotificationUiRuntimeStore.isCardExpanded(drawerContext, drawerCardKey)
     val safeHeightDp = heightDp.coerceIn(
         NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
         NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
@@ -692,7 +695,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(effectiveHeightDp)
+            .then(if (expanded) Modifier.height(effectiveHeightDp) else Modifier)
             .wallpaperBlurBackdrop(shape = sectionShape)
             .then(
                 if (palette.isTransparentTheme) {
@@ -715,11 +718,14 @@ internal fun SmartHubEmbeddedAppDrawerSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
                 .combinedClickable(
-                    onClick = {},
+                    onClick = {
+                        NotificationUiRuntimeStore.setCardExpanded(drawerContext, drawerCardKey, !expanded)
+                    },
                     onLongClick = onLongPressSection
                 )
-                .padding(start = 6.dp, end = 2.dp, top = 1.dp, bottom = 2.dp),
+                .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -751,29 +757,39 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                     )
                 }
             }
+            Icon(
+                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expanded) "Collapse App Drawer" else "Expand App Drawer",
+                tint = palette.textMuted,
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .size(16.dp)
+            )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
-                EmbeddedAppDrawerHost(
-                    widgetId = "hub_drawer_$hubCardId",
-                    state = quickHub.launcherState,
-                    allApps = quickHub.allApps,
-                    appsByKey = quickHub.appsByKey,
-                    shortcutIcons = quickHub.shortcutIcons,
-                    cachedContactPhotos = quickHub.cachedContactPhotos,
-                    notifications = quickHub.notifications,
-                    isResizing = isResizingHub,
-                    enableBoundarySwipes = false,
-                    onFallbackLaunchApp = quickHub.onLaunchApp,
-                    onFallbackLaunchShortcut = quickHub.onLaunchShortcut,
-                    onFallbackOpenContact = quickHub.onOpenContact,
-                    onFallbackFolderClick = { folder -> quickHub.onOpenFolder(folder, null) },
-                    onWidgetOptionsClick = onLongPressSection
-                )
+        if (expanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
+                    EmbeddedAppDrawerHost(
+                        widgetId = drawerCardKey,
+                        state = quickHub.launcherState,
+                        allApps = quickHub.allApps,
+                        appsByKey = quickHub.appsByKey,
+                        shortcutIcons = quickHub.shortcutIcons,
+                        cachedContactPhotos = quickHub.cachedContactPhotos,
+                        notifications = quickHub.notifications,
+                        isResizing = isResizingHub,
+                        enableBoundarySwipes = false,
+                        onFallbackLaunchApp = quickHub.onLaunchApp,
+                        onFallbackLaunchShortcut = quickHub.onLaunchShortcut,
+                        onFallbackOpenContact = quickHub.onOpenContact,
+                        onFallbackFolderClick = { folder -> quickHub.onOpenFolder(folder, null) },
+                        onWidgetOptionsClick = onLongPressSection
+                    )
+                }
             }
         }
     }

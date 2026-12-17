@@ -732,19 +732,72 @@ internal fun LauncherRoot(
         }
     }
 
-    val triggerHomeGestureAction: (HomeGestureAction) -> Unit = { gestureAction ->
-        gestureAction.launcherAction?.let(executeLauncherAction)
+    val executePinnedShortcut: (PinnedShortcut) -> Unit = { sc ->
+        stateHolder.recordShortcutLaunch(sc.id)
+        val action = LauncherBuiltinShortcuts.resolveAction(sc)
+        when {
+            LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                ui.activePopupWidgetShortcutId = sc.id
+            }
+            action != null -> executeLauncherAction(action)
+            LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                ui.isNotificationHistoryOpen = true
+            }
+            else -> callbacks.onLaunchPinnedShortcut(sc)
+        }
+    }
+
+    val triggerHomeGestureAction: (HomeGestureAction, String) -> Unit = { gestureAction, target ->
+        when (gestureAction) {
+            HomeGestureAction.NONE -> Unit
+            HomeGestureAction.LAUNCH_APP -> {
+                val app = appsByKey[target]
+                if (app != null) {
+                    stateHolder.recordAppLaunch(app.key)
+                    callbacks.onLaunchApp(app)
+                } else {
+                    callbacks.onShowToast("Assigned app is unavailable")
+                }
+            }
+            HomeGestureAction.LAUNCH_SHORTCUT -> {
+                val sc = launcherState.pinnedShortcuts[target]
+                if (sc != null) {
+                    executePinnedShortcut(sc)
+                } else {
+                    callbacks.onShowToast("Assigned shortcut is unavailable")
+                }
+            }
+            else -> gestureAction.launcherAction?.let(executeLauncherAction)
+        }
     }
 
     val homeSwipeUpCallback: (() -> Unit)? =
         if (launcherState.settings.swipeUpHomeAction != HomeGestureAction.NONE) {
-            { triggerHomeGestureAction(launcherState.settings.swipeUpHomeAction) }
+            {
+                triggerHomeGestureAction(
+                    launcherState.settings.swipeUpHomeAction,
+                    launcherState.settings.swipeUpHomeTarget
+                )
+            }
         } else {
             null
         }
     val homeSwipeDownCallback: (() -> Unit)? =
         if (launcherState.settings.swipeDownHomeAction != HomeGestureAction.NONE) {
-            { triggerHomeGestureAction(launcherState.settings.swipeDownHomeAction) }
+            {
+                triggerHomeGestureAction(
+                    launcherState.settings.swipeDownHomeAction,
+                    launcherState.settings.swipeDownHomeTarget
+                )
+            }
         } else {
             null
         }
@@ -760,7 +813,9 @@ internal fun LauncherRoot(
         launcherState.settings.notificationSwipeRightAction,
         launcherState.settings.notificationSnoozeMinutes,
         launcherState.settings.swipeUpHomeAction,
+        launcherState.settings.swipeUpHomeTarget,
         launcherState.settings.swipeDownHomeAction,
+        launcherState.settings.swipeDownHomeTarget,
         launcherState.settings.showWidgetBorders,
         launcherState.settings.notificationTextScalePercent,
         launcherState.settings.notificationHeaderTextScalePercent,
@@ -930,29 +985,6 @@ internal fun LauncherRoot(
     val latestDraggedShortcutIdState = rememberUpdatedState(draggedDrawerShortcutId)
     val latestDraggedContactKeyState = rememberUpdatedState(draggedDrawerContactLookupKey)
     val latestHoverTargetState = rememberUpdatedState(hoverTarget)
-
-    val executePinnedShortcut: (PinnedShortcut) -> Unit = { sc ->
-        stateHolder.recordShortcutLaunch(sc.id)
-        val action = LauncherBuiltinShortcuts.resolveAction(sc)
-        when {
-            LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
-                ui.openFolderTarget = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                ui.activePopupWidgetShortcutId = sc.id
-            }
-            action != null -> executeLauncherAction(action)
-            LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                ui.openFolderTarget = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                ui.isNotificationHistoryOpen = true
-            }
-            else -> callbacks.onLaunchPinnedShortcut(sc)
-        }
-    }
 
     val requestBackupLayout: () -> Unit = {
         val s = stateHolder.state.settings
@@ -1630,10 +1662,25 @@ internal fun LauncherRoot(
             },
             onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
             onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
-            onDoubleTapEmptySpace = { triggerHomeGestureAction(launcherState.settings.doubleTapHomeAction) },
+            onDoubleTapEmptySpace = {
+                triggerHomeGestureAction(
+                    launcherState.settings.doubleTapHomeAction,
+                    launcherState.settings.doubleTapHomeTarget
+                )
+            },
             onLongPressEmptySpace = { ui.isHomeMenuOpen = true },
-            onSwipeUpHome = { triggerHomeGestureAction(launcherState.settings.swipeUpHomeAction) },
-            onSwipeDownHome = { triggerHomeGestureAction(launcherState.settings.swipeDownHomeAction) },
+            onSwipeUpHome = {
+                triggerHomeGestureAction(
+                    launcherState.settings.swipeUpHomeAction,
+                    launcherState.settings.swipeUpHomeTarget
+                )
+            },
+            onSwipeDownHome = {
+                triggerHomeGestureAction(
+                    launcherState.settings.swipeDownHomeAction,
+                    launcherState.settings.swipeDownHomeTarget
+                )
+            },
             onLaunchApp = { app ->
                 launchOrPreviewApp(app)
             },

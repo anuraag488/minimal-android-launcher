@@ -218,7 +218,9 @@ enum class HomeGestureAction(
     PULL_NOTIFICATIONS("pull_notifications", "Pull Notification", LauncherActionType.PULL_NOTIFICATIONS),
     PULL_STATUS_BAR("pull_status_bar", "Pull Status Bar", LauncherActionType.PULL_STATUS_BAR),
     RECENTS("recents", "Recents", LauncherActionType.RECENTS),
-    NOTIFICATIONS("notifications", "Notifications", LauncherActionType.NOTIFICATIONS);
+    NOTIFICATIONS("notifications", "Notifications", LauncherActionType.NOTIFICATIONS),
+    LAUNCH_APP("launch_app", "App", null),
+    LAUNCH_SHORTCUT("launch_shortcut", "Shortcut", null);
 
     val needsAccessibility: Boolean
         get() = launcherAction?.needsAccessibility == true
@@ -231,6 +233,12 @@ enum class HomeGestureAction(
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: default
         }
     }
+}
+
+enum class HomeGestureSlot(val label: String) {
+    DOUBLE_TAP("Double-tap empty area"),
+    SWIPE_UP("Swipe up on Home"),
+    SWIPE_DOWN("Swipe down on Home")
 }
 
 enum class HideFolderAppsMode(
@@ -2553,8 +2561,11 @@ data class LauncherSettings(
     val showCalendarInNotificationCard: Boolean = true,
     val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT,
     val doubleTapHomeAction: HomeGestureAction = HomeGestureAction.LOCK_SCREEN,
+    val doubleTapHomeTarget: String = "",
     val swipeUpHomeAction: HomeGestureAction = HomeGestureAction.OPEN_DRAWER,
+    val swipeUpHomeTarget: String = "",
     val swipeDownHomeAction: HomeGestureAction = HomeGestureAction.OPEN_SEARCH,
+    val swipeDownHomeTarget: String = "",
     val drawerSwipeDownToClose: Boolean = true,
     val enableDebugLogging: Boolean = false
 ) {
@@ -2995,6 +3006,7 @@ sealed interface PinDestination {
     data class HomePageTarget(val pageIndex: Int) : PinDestination
     data class FolderTarget(val folderId: String) : PinDestination
     data object DrawerTarget : PinDestination
+    data class GestureTarget(val slot: HomeGestureSlot) : PinDestination
 }
 
 sealed interface HoverTarget {

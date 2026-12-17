@@ -7,6 +7,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
+import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherBuiltinShortcuts
@@ -102,6 +103,16 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
                     if (sid.isNotBlank()) add(sid)
                 }
             }
+        }
+        val gs = current.settings
+        if (gs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.doubleTapHomeTarget.isNotBlank()) {
+            add(gs.doubleTapHomeTarget)
+        }
+        if (gs.swipeUpHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.swipeUpHomeTarget.isNotBlank()) {
+            add(gs.swipeUpHomeTarget)
+        }
+        if (gs.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.swipeDownHomeTarget.isNotBlank()) {
+            add(gs.swipeDownHomeTarget)
         }
     }
     val nextPinned = if (

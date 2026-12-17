@@ -28,6 +28,7 @@ import com.anu.launcher.model.GridCell
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.HomeGestureSlot
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
@@ -2464,16 +2465,90 @@ class LauncherStateHolder(
         return nowHidden
     }
 
-    fun setDoubleTapHomeAction(action: HomeGestureAction) {
-        update { it.copy(settings = it.settings.copy(doubleTapHomeAction = action)) }
+    fun setHomeGesture(
+        slot: HomeGestureSlot,
+        action: HomeGestureAction,
+        target: String = ""
+    ) {
+        val cleanTarget = if (
+            action == HomeGestureAction.LAUNCH_APP ||
+            action == HomeGestureAction.LAUNCH_SHORTCUT
+        ) {
+            target.trim()
+        } else {
+            ""
+        }
+        update { current ->
+            val s = current.settings
+            val nextSettings = when (slot) {
+                HomeGestureSlot.DOUBLE_TAP -> s.copy(
+                    doubleTapHomeAction = action,
+                    doubleTapHomeTarget = cleanTarget
+                )
+                HomeGestureSlot.SWIPE_UP -> s.copy(
+                    swipeUpHomeAction = action,
+                    swipeUpHomeTarget = cleanTarget
+                )
+                HomeGestureSlot.SWIPE_DOWN -> s.copy(
+                    swipeDownHomeAction = action,
+                    swipeDownHomeTarget = cleanTarget
+                )
+            }
+            pruneOrphanPinnedShortcuts(current.copy(settings = nextSettings))
+        }
     }
 
-    fun setSwipeUpHomeAction(action: HomeGestureAction) {
-        update { it.copy(settings = it.settings.copy(swipeUpHomeAction = action)) }
+    fun assignPinnedShortcutToGesture(
+        slot: HomeGestureSlot,
+        shortcut: PinnedShortcut
+    ): String {
+        var resolvedId = shortcut.id
+        update { current ->
+            val liveExisting = findExistingMatchingShortcut(current, shortcut)
+            resolvedId = liveExisting?.id ?: shortcut.id
+            val merged = if (liveExisting != null) {
+                liveExisting.copy(
+                    label = shortcut.label.ifBlank { liveExisting.label },
+                    iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
+                )
+            } else {
+                shortcut
+            }
+            val s = current.settings
+            val nextSettings = when (slot) {
+                HomeGestureSlot.DOUBLE_TAP -> s.copy(
+                    doubleTapHomeAction = HomeGestureAction.LAUNCH_SHORTCUT,
+                    doubleTapHomeTarget = resolvedId
+                )
+                HomeGestureSlot.SWIPE_UP -> s.copy(
+                    swipeUpHomeAction = HomeGestureAction.LAUNCH_SHORTCUT,
+                    swipeUpHomeTarget = resolvedId
+                )
+                HomeGestureSlot.SWIPE_DOWN -> s.copy(
+                    swipeDownHomeAction = HomeGestureAction.LAUNCH_SHORTCUT,
+                    swipeDownHomeTarget = resolvedId
+                )
+            }
+            pruneOrphanPinnedShortcuts(
+                current.copy(
+                    pinnedShortcuts = current.pinnedShortcuts + (resolvedId to merged),
+                    settings = nextSettings
+                )
+            )
+        }
+        return resolvedId
     }
 
-    fun setSwipeDownHomeAction(action: HomeGestureAction) {
-        update { it.copy(settings = it.settings.copy(swipeDownHomeAction = action)) }
+    fun setDoubleTapHomeAction(action: HomeGestureAction, target: String = "") {
+        setHomeGesture(HomeGestureSlot.DOUBLE_TAP, action, target)
+    }
+
+    fun setSwipeUpHomeAction(action: HomeGestureAction, target: String = "") {
+        setHomeGesture(HomeGestureSlot.SWIPE_UP, action, target)
+    }
+
+    fun setSwipeDownHomeAction(action: HomeGestureAction, target: String = "") {
+        setHomeGesture(HomeGestureSlot.SWIPE_DOWN, action, target)
     }
 
     fun setDrawerSwipeDownToClose(enabled: Boolean) {
@@ -2481,13 +2556,18 @@ class LauncherStateHolder(
     }
 
     fun resetGesturesToDefaults() {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    doubleTapHomeAction = HomeGestureAction.LOCK_SCREEN,
-                    swipeUpHomeAction = HomeGestureAction.OPEN_DRAWER,
-                    swipeDownHomeAction = HomeGestureAction.OPEN_SEARCH,
-                    drawerSwipeDownToClose = true
+        update { current ->
+            pruneOrphanPinnedShortcuts(
+                current.copy(
+                    settings = current.settings.copy(
+                        doubleTapHomeAction = HomeGestureAction.LOCK_SCREEN,
+                        doubleTapHomeTarget = "",
+                        swipeUpHomeAction = HomeGestureAction.OPEN_DRAWER,
+                        swipeUpHomeTarget = "",
+                        swipeDownHomeAction = HomeGestureAction.OPEN_SEARCH,
+                        swipeDownHomeTarget = "",
+                        drawerSwipeDownToClose = true
+                    )
                 )
             )
         }

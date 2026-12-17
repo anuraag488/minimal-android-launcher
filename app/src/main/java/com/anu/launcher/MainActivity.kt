@@ -165,6 +165,10 @@ class MainActivity : ComponentActivity() {
                             else "'${pinned.label}' is already in App Drawer"
                         )
                     }
+                    is PinDestination.GestureTarget -> {
+                        stateHolder.assignPinnedShortcutToGesture(dest.slot, pinned)
+                        showToast("Shortcut '${pinned.label}' set for ${dest.slot.label}")
+                    }
                 }
             } else {
                 showToast("No shortcut returned")
@@ -384,6 +388,7 @@ class MainActivity : ComponentActivity() {
                                     else "'${created.displayName}' is already in App Drawer"
                                 )
                             }
+                            is PinDestination.GestureTarget -> Unit
                         }
                     }
                 }
@@ -588,6 +593,10 @@ class MainActivity : ComponentActivity() {
                             else "'${pinned.label}' is already in App Drawer"
                         )
                     }
+                    is PinDestination.GestureTarget -> {
+                        stateHolder.assignPinnedShortcutToGesture(destination.slot, pinned)
+                        showToast("Shortcut '${pinned.label}' set for ${destination.slot.label}")
+                    }
                 }
                 AppRepository.syncSystemPinnedShortcutsForPackage(
                     this,
@@ -618,7 +627,8 @@ class MainActivity : ComponentActivity() {
                 val widgetDest = when (destination) {
                     is PinDestination.HomePageTarget -> WidgetDestination.HomePageTarget(destination.pageIndex)
                     is PinDestination.FolderTarget -> WidgetDestination.FolderTarget(destination.folderId)
-                    PinDestination.DrawerTarget -> WidgetDestination.HomePageTarget(stateHolder.state.safePrimaryPageIndex)
+                    PinDestination.DrawerTarget,
+                    is PinDestination.GestureTarget -> WidgetDestination.HomePageTarget(stateHolder.state.safePrimaryPageIndex)
                 }
                 commitWidget(
                     widgetId = widgetId,
@@ -957,6 +967,10 @@ class MainActivity : ComponentActivity() {
                     PinDestination.DrawerTarget -> {
                         stateHolder.addPinnedShortcutToDrawer(popupSc)
                         showToast("Popup widget '${popupSc.label}' added to App Drawer")
+                    }
+                    is PinDestination.GestureTarget -> {
+                        stateHolder.assignPinnedShortcutToGesture(pinDest.slot, popupSc)
+                        showToast("Popup widget '${popupSc.label}' set for ${pinDest.slot.label}")
                     }
                 }
             }

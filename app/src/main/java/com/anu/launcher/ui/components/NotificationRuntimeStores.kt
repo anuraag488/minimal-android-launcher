@@ -62,7 +62,9 @@ object NotificationUiRuntimeStore {
 
     fun clearCard(context: Context, cardId: String) {
         ensureLoaded(context)
+        val drawerKey = "hub_drawer_$cardId"
         cardExpandedMap.remove(cardId)
+        cardExpandedMap.remove(drawerKey)
         val groupPrefix = "$cardId|"
         appGroupExpandedMap.keys.toList().forEach { k ->
             if (k.startsWith(groupPrefix)) appGroupExpandedMap.remove(k)
@@ -72,6 +74,7 @@ object NotificationUiRuntimeStore {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .remove("$KEY_CARD_PREFIX$cardId")
+                .remove("$KEY_CARD_PREFIX$drawerKey")
                 .apply()
         }
     }

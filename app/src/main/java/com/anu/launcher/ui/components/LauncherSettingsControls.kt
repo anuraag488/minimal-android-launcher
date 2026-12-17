@@ -73,7 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.anu.launcher.R
+import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeAccentOption
@@ -1560,41 +1562,171 @@ fun WeatherConfigDialog(
     }
 }
 
+internal fun formatHomeGestureLabel(
+    action: HomeGestureAction,
+    target: String,
+    appsByKey: Map<String, AppInfo>,
+    pinnedShortcuts: Map<String, PinnedShortcut>
+): String = when (action) {
+    HomeGestureAction.NONE -> "Off"
+    HomeGestureAction.LAUNCH_APP -> {
+        val label = appsByKey[target]?.label
+        if (!label.isNullOrBlank()) "App: $label" else "App"
+    }
+    HomeGestureAction.LAUNCH_SHORTCUT -> {
+        val label = pinnedShortcuts[target]?.label
+        if (!label.isNullOrBlank()) "Shortcut: $label" else "Shortcut"
+    }
+    else -> action.label
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GestureActionPickerSection(
     title: String,
     subtitle: String,
     selectedAction: HomeGestureAction,
-    options: List<HomeGestureAction>,
-    onSelectAction: (HomeGestureAction) -> Unit
+    currentValueLabel: String,
+    launcherActions: List<HomeGestureAction>,
+    onSelectOff: () -> Unit,
+    onPickApp: () -> Unit,
+    onPickShortcut: () -> Unit,
+    onSelectLauncherAction: (HomeGestureAction) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    var showLauncherActions by remember { mutableStateOf(false) }
+    val isLauncherActionSelected = selectedAction != HomeGestureAction.NONE &&
+        selectedAction != HomeGestureAction.LAUNCH_APP &&
+        selectedAction != HomeGestureAction.LAUNCH_SHORTCUT
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textMuted
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (selectedAction == HomeGestureAction.NONE) palette.cardSurfaceSubtle
+                        else palette.primaryContainer
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = if (selectedAction == HomeGestureAction.NONE) palette.borderSubtle else palette.primary.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = currentValueLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selectedAction == HomeGestureAction.NONE) palette.textMuted else palette.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(6.dp))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            options.forEach { action ->
-                ExpressiveOptionChip(
-                    label = action.label,
-                    selected = action == selectedAction,
-                    onClick = { onSelectAction(action) },
-                    unselectedSurface = palette.cardSurfaceElevated,
-                    horizontalPadding = 12.dp
+            ExpressiveOptionChip(
+                label = "Off",
+                selected = selectedAction == HomeGestureAction.NONE,
+                onClick = {
+                    showLauncherActions = false
+                    onSelectOff()
+                },
+                unselectedSurface = palette.cardSurfaceElevated,
+                horizontalPadding = 10.dp
+            )
+            ExpressiveOptionChip(
+                label = "App",
+                selected = selectedAction == HomeGestureAction.LAUNCH_APP,
+                onClick = {
+                    showLauncherActions = false
+                    onPickApp()
+                },
+                unselectedSurface = palette.cardSurfaceElevated,
+                horizontalPadding = 10.dp
+            )
+            ExpressiveOptionChip(
+                label = "Shortcut",
+                selected = selectedAction == HomeGestureAction.LAUNCH_SHORTCUT,
+                onClick = {
+                    showLauncherActions = false
+                    onPickShortcut()
+                },
+                unselectedSurface = palette.cardSurfaceElevated,
+                horizontalPadding = 10.dp
+            )
+            ExpressiveOptionChip(
+                label = if (showLauncherActions) "Launcher action ▴" else "Launcher action",
+                selected = isLauncherActionSelected || showLauncherActions,
+                onClick = { showLauncherActions = !showLauncherActions },
+                unselectedSurface = palette.cardSurfaceElevated,
+                horizontalPadding = 10.dp
+            )
+        }
+        AnimatedVisibility(
+            visible = showLauncherActions,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Choose launcher action:",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
                 )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    launcherActions.forEach { action ->
+                        ExpressiveOptionChip(
+                            label = action.label,
+                            selected = action == selectedAction,
+                            onClick = {
+                                onSelectLauncherAction(action)
+                                showLauncherActions = false
+                            },
+                            unselectedSurface = palette.cardSurfaceElevated,
+                            horizontalPadding = 10.dp,
+                            verticalPadding = 5.dp,
+                            compactText = true
+                        )
+                    }
+                }
             }
         }
     }

@@ -11,6 +11,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.GridCell
 import com.anu.launcher.model.GridRect
+import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.MostUsedKeys
@@ -295,8 +296,18 @@ internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String
                 f
             }
         }
+        val curSettings = current.settings
+        val nextSettings = curSettings.copy(
+            doubleTapHomeAction = if (curSettings.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.doubleTapHomeTarget == shortcutId) HomeGestureAction.NONE else curSettings.doubleTapHomeAction,
+            doubleTapHomeTarget = if (curSettings.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.doubleTapHomeTarget == shortcutId) "" else curSettings.doubleTapHomeTarget,
+            swipeUpHomeAction = if (curSettings.swipeUpHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.swipeUpHomeTarget == shortcutId) HomeGestureAction.NONE else curSettings.swipeUpHomeAction,
+            swipeUpHomeTarget = if (curSettings.swipeUpHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.swipeUpHomeTarget == shortcutId) "" else curSettings.swipeUpHomeTarget,
+            swipeDownHomeAction = if (curSettings.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.swipeDownHomeTarget == shortcutId) HomeGestureAction.NONE else curSettings.swipeDownHomeAction,
+            swipeDownHomeTarget = if (curSettings.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.swipeDownHomeTarget == shortcutId) "" else curSettings.swipeDownHomeTarget
+        )
         pruneDeletedTokensFromHubs(
             current.copy(
+                settings = nextSettings,
                 pages = nextPages,
                 folders = nextFolders,
                 drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },

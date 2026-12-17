@@ -48,10 +48,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.R
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.model.HomeGestureSlot
 import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutStyle
@@ -97,6 +100,7 @@ class LauncherSettingsUiCallbacks(
     val onCustomizeSmartHubCard: (String) -> Unit = {},
     val onOpenNotificationsContainerSettings: () -> Unit = {},
     val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
+    val onPickGestureShortcut: (HomeGestureSlot) -> Unit = {},
     val onConfigureWeatherClick: () -> Unit,
     val onOpenNotificationAccessSettings: () -> Unit,
     val onOpenAccessibilitySettings: () -> Unit,
@@ -229,6 +233,9 @@ fun LauncherSettingsDialog(
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
     uiCallbacks: LauncherSettingsUiCallbacks,
+    allApps: List<AppInfo> = emptyList(),
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -441,7 +448,8 @@ fun LauncherSettingsDialog(
     var hasSavedErrorLog by remember { mutableStateOf(DebugLogExporter.hasSavedErrorLog(context)) }
     var showResetAllSettingsConfirm by remember { mutableStateOf(false) }
     var keepWeatherKeysOnReset by remember { mutableStateOf(true) }
-    val gesturesSummary = "2×tap ${settings.doubleTapHomeAction.label} • ↑ ${settings.swipeUpHomeAction.label} • ↓ ${settings.swipeDownHomeAction.label}"
+    val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
+    val gesturesSummary = "2×tap ${formatHomeGestureLabel(settings.doubleTapHomeAction, settings.doubleTapHomeTarget, appsByKey, launcherState.pinnedShortcuts)} • ↑ ${formatHomeGestureLabel(settings.swipeUpHomeAction, settings.swipeUpHomeTarget, appsByKey, launcherState.pinnedShortcuts)} • ↓ ${formatHomeGestureLabel(settings.swipeDownHomeAction, settings.swipeDownHomeTarget, appsByKey, launcherState.pinnedShortcuts)}"
     val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Logs"
 
     LauncherBottomSheetDialog(
@@ -777,6 +785,9 @@ fun LauncherSettingsDialog(
                     GesturesSettingsSection(
                         stateHolder = stateHolder,
                         uiCallbacks = uiCallbacks,
+                        allApps = allApps,
+                        appIconByPackage = appIconByPackage,
+                        shortcutIcons = shortcutIcons,
                         hasLockAccessibility = hasLockAccessibility,
                         hasNotificationAccess = hasNotificationAccess,
                         summary = effectiveSummary(LauncherSettingsSection.GESTURES, gesturesSummary),

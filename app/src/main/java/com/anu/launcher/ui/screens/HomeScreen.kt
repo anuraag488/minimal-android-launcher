@@ -661,14 +661,19 @@ fun HomeScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = buildList {
+                                            fun resolveGestureLabel(act: HomeGestureAction, target: String): String = when (act) {
+                                                HomeGestureAction.LAUNCH_APP -> appsByKey[target]?.label ?: "App"
+                                                HomeGestureAction.LAUNCH_SHORTCUT -> state.pinnedShortcuts[target]?.label ?: "Shortcut"
+                                                else -> act.label
+                                            }
                                             if (state.settings.swipeUpHomeAction != HomeGestureAction.NONE) {
-                                                add("Swipe up: ${state.settings.swipeUpHomeAction.label}")
+                                                add("Swipe up: ${resolveGestureLabel(state.settings.swipeUpHomeAction, state.settings.swipeUpHomeTarget)}")
                                             }
                                             if (state.settings.swipeDownHomeAction != HomeGestureAction.NONE) {
-                                                add("Swipe down: ${state.settings.swipeDownHomeAction.label}")
+                                                add("Swipe down: ${resolveGestureLabel(state.settings.swipeDownHomeAction, state.settings.swipeDownHomeTarget)}")
                                             }
                                             if (state.settings.doubleTapHomeAction != HomeGestureAction.NONE) {
-                                                add("Double-tap: ${state.settings.doubleTapHomeAction.label}")
+                                                add("Double-tap: ${resolveGestureLabel(state.settings.doubleTapHomeAction, state.settings.doubleTapHomeTarget)}")
                                             }
                                             if (isEmpty()) add("Long-press icons for options")
                                         }.joinToString(" • "),

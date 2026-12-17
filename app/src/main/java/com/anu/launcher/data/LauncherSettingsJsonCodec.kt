@@ -536,14 +536,17 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optString("doubleTapHomeAction"),
             HomeGestureAction.LOCK_SCREEN
         ),
+        doubleTapHomeTarget = settingsObj?.optString("doubleTapHomeTarget", "")?.trim().orEmpty(),
         swipeUpHomeAction = HomeGestureAction.fromStorageKey(
             settingsObj?.optString("swipeUpHomeAction"),
             HomeGestureAction.OPEN_DRAWER
         ),
+        swipeUpHomeTarget = settingsObj?.optString("swipeUpHomeTarget", "")?.trim().orEmpty(),
         swipeDownHomeAction = HomeGestureAction.fromStorageKey(
             settingsObj?.optString("swipeDownHomeAction"),
             HomeGestureAction.OPEN_SEARCH
         ),
+        swipeDownHomeTarget = settingsObj?.optString("swipeDownHomeTarget", "")?.trim().orEmpty(),
         drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true,
         enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
@@ -744,8 +747,11 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("showCalendarInNotificationCard", settings.showCalendarInNotificationCard)
         put("calendarEventCount", settings.calendarEventCount)
         put("doubleTapHomeAction", settings.doubleTapHomeAction.storageKey)
+        put("doubleTapHomeTarget", settings.doubleTapHomeTarget)
         put("swipeUpHomeAction", settings.swipeUpHomeAction.storageKey)
+        put("swipeUpHomeTarget", settings.swipeUpHomeTarget)
         put("swipeDownHomeAction", settings.swipeDownHomeAction.storageKey)
+        put("swipeDownHomeTarget", settings.swipeDownHomeTarget)
         put("drawerSwipeDownToClose", settings.drawerSwipeDownToClose)
     }
 }

@@ -40,11 +40,24 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.BadgeCornerPosition
+import com.anu.launcher.model.HomeGestureSlot
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.CompactChipConfig
+import com.anu.launcher.model.PinnedShortcut
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -866,6 +879,9 @@ private fun FloatingSearchGestureRow(
 internal fun GesturesSettingsSection(
     stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
+    allApps: List<AppInfo> = emptyList(),
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     hasLockAccessibility: Boolean,
     hasNotificationAccess: Boolean,
     summary: String,
@@ -873,9 +889,11 @@ internal fun GesturesSettingsSection(
     onToggle: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val settings = stateHolder.state.settings
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
     val palette = LocalLauncherPalette.current
-    val allGestureActions = remember {
+    val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
+    val launcherOnlyActions = remember {
         listOf(
             HomeGestureAction.LOCK_SCREEN,
             HomeGestureAction.OPEN_DRAWER,
@@ -884,10 +902,12 @@ internal fun GesturesSettingsSection(
             HomeGestureAction.PULL_NOTIFICATIONS,
             HomeGestureAction.PULL_STATUS_BAR,
             HomeGestureAction.RECENTS,
-            HomeGestureAction.NOTIFICATIONS,
-            HomeGestureAction.NONE
+            HomeGestureAction.NOTIFICATIONS
         )
     }
+    var pickingAppForSlot by remember { mutableStateOf<HomeGestureSlot?>(null) }
+    var pickingShortcutForSlot by remember { mutableStateOf<HomeGestureSlot?>(null) }
+
     val usesAccessibilityGesture = settings.doubleTapHomeAction.needsAccessibility ||
         settings.swipeUpHomeAction.needsAccessibility ||
         settings.swipeDownHomeAction.needsAccessibility
@@ -895,9 +915,20 @@ internal fun GesturesSettingsSection(
         settings.swipeUpHomeAction.needsNotificationAccess ||
         settings.swipeDownHomeAction.needsNotificationAccess
     val isCustomGestures = settings.doubleTapHomeAction != HomeGestureAction.LOCK_SCREEN ||
+        settings.doubleTapHomeTarget.isNotEmpty() ||
         settings.swipeUpHomeAction != HomeGestureAction.OPEN_DRAWER ||
+        settings.swipeUpHomeTarget.isNotEmpty() ||
         settings.swipeDownHomeAction != HomeGestureAction.OPEN_SEARCH ||
+        settings.swipeDownHomeTarget.isNotEmpty() ||
         !settings.drawerSwipeDownToClose
+
+    fun onPickShortcutForSlot(slot: HomeGestureSlot) {
+        if (launcherState.pinnedShortcuts.isEmpty()) {
+            uiCallbacks.onPickGestureShortcut(slot)
+        } else {
+            pickingShortcutForSlot = slot
+        }
+    }
 
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_arrow_up,
@@ -911,8 +942,17 @@ internal fun GesturesSettingsSection(
             title = "Double-tap empty area",
             subtitle = "Action when double-tapping empty wallpaper on any Home page",
             selectedAction = settings.doubleTapHomeAction,
-            options = allGestureActions,
-            onSelectAction = { stateHolder.setDoubleTapHomeAction(it) }
+            currentValueLabel = formatHomeGestureLabel(
+                settings.doubleTapHomeAction,
+                settings.doubleTapHomeTarget,
+                appsByKey,
+                launcherState.pinnedShortcuts
+            ),
+            launcherActions = launcherOnlyActions,
+            onSelectOff = { stateHolder.setHomeGesture(HomeGestureSlot.DOUBLE_TAP, HomeGestureAction.NONE) },
+            onPickApp = { pickingAppForSlot = HomeGestureSlot.DOUBLE_TAP },
+            onPickShortcut = { onPickShortcutForSlot(HomeGestureSlot.DOUBLE_TAP) },
+            onSelectLauncherAction = { stateHolder.setHomeGesture(HomeGestureSlot.DOUBLE_TAP, it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -921,8 +961,17 @@ internal fun GesturesSettingsSection(
             title = "Swipe up on Home",
             subtitle = "Action when swiping upward on the Home Screen",
             selectedAction = settings.swipeUpHomeAction,
-            options = allGestureActions,
-            onSelectAction = { stateHolder.setSwipeUpHomeAction(it) }
+            currentValueLabel = formatHomeGestureLabel(
+                settings.swipeUpHomeAction,
+                settings.swipeUpHomeTarget,
+                appsByKey,
+                launcherState.pinnedShortcuts
+            ),
+            launcherActions = launcherOnlyActions,
+            onSelectOff = { stateHolder.setHomeGesture(HomeGestureSlot.SWIPE_UP, HomeGestureAction.NONE) },
+            onPickApp = { pickingAppForSlot = HomeGestureSlot.SWIPE_UP },
+            onPickShortcut = { onPickShortcutForSlot(HomeGestureSlot.SWIPE_UP) },
+            onSelectLauncherAction = { stateHolder.setHomeGesture(HomeGestureSlot.SWIPE_UP, it) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -931,8 +980,17 @@ internal fun GesturesSettingsSection(
             title = "Swipe down on Home",
             subtitle = "Action when swiping downward on the Home Screen",
             selectedAction = settings.swipeDownHomeAction,
-            options = allGestureActions,
-            onSelectAction = { stateHolder.setSwipeDownHomeAction(it) }
+            currentValueLabel = formatHomeGestureLabel(
+                settings.swipeDownHomeAction,
+                settings.swipeDownHomeTarget,
+                appsByKey,
+                launcherState.pinnedShortcuts
+            ),
+            launcherActions = launcherOnlyActions,
+            onSelectOff = { stateHolder.setHomeGesture(HomeGestureSlot.SWIPE_DOWN, HomeGestureAction.NONE) },
+            onPickApp = { pickingAppForSlot = HomeGestureSlot.SWIPE_DOWN },
+            onPickShortcut = { onPickShortcutForSlot(HomeGestureSlot.SWIPE_DOWN) },
+            onSelectLauncherAction = { stateHolder.setHomeGesture(HomeGestureSlot.SWIPE_DOWN, it) }
         )
 
         if (usesAccessibilityGesture) {
@@ -1024,6 +1082,236 @@ internal fun GesturesSettingsSection(
                     uiCallbacks.onShowToast("Gestures reset to defaults")
                 }) {
                     Text("Reset gestures to defaults", color = palette.primary)
+                }
+            }
+        }
+    }
+
+    pickingAppForSlot?.let { slot ->
+        GestureAppPickerDialog(
+            title = "App for ${slot.label}",
+            allApps = allApps,
+            iconShape = settings.iconShape,
+            onDismiss = { pickingAppForSlot = null },
+            onSelectApp = { app ->
+                stateHolder.setHomeGesture(slot, HomeGestureAction.LAUNCH_APP, app.key)
+                pickingAppForSlot = null
+                uiCallbacks.onShowToast("${app.label} set for ${slot.label}")
+            }
+        )
+    }
+
+    pickingShortcutForSlot?.let { slot ->
+        GestureSavedShortcutPickerDialog(
+            title = "Shortcut for ${slot.label}",
+            shortcuts = launcherState.pinnedShortcuts.values.sortedBy { it.label.lowercase() },
+            shortcutIcons = shortcutIcons,
+            appIconByPackage = appIconByPackage,
+            iconShape = settings.iconShape,
+            onBrowseAllShortcuts = {
+                pickingShortcutForSlot = null
+                uiCallbacks.onPickGestureShortcut(slot)
+            },
+            onDismiss = { pickingShortcutForSlot = null },
+            onSelectShortcut = { sc ->
+                stateHolder.setHomeGesture(slot, HomeGestureAction.LAUNCH_SHORTCUT, sc.id)
+                pickingShortcutForSlot = null
+                uiCallbacks.onShowToast("Shortcut '${sc.label}' set for ${slot.label}")
+            }
+        )
+    }
+}
+
+@Composable
+private fun GestureAppPickerDialog(
+    title: String,
+    allApps: List<AppInfo>,
+    iconShape: com.anu.launcher.model.IconShapeOption,
+    onDismiss: () -> Unit,
+    onSelectApp: (AppInfo) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var query by remember { mutableStateOf("") }
+    val filteredApps = remember(allApps, query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            allApps
+        } else {
+            allApps
+                .mapNotNull { app ->
+                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+                    if (rank >= 0) rank to app else null
+                }
+                .sortedWith(compareBy<Pair<Int, AppInfo>> { it.first }.thenBy { it.second.label.lowercase() })
+                .map { it.second }
+        }
+    }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.82f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search apps…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(filteredApps, key = { it.key }) { app ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectApp(app) }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIconImage(app = app, size = 32.dp, iconShape = iconShape)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GestureSavedShortcutPickerDialog(
+    title: String,
+    shortcuts: List<PinnedShortcut>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    iconShape: com.anu.launcher.model.IconShapeOption,
+    onBrowseAllShortcuts: () -> Unit,
+    onDismiss: () -> Unit,
+    onSelectShortcut: (PinnedShortcut) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(shortcuts, query) {
+        val q = query.trim()
+        if (q.isEmpty()) shortcuts
+        else shortcuts.filter {
+            it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+        }
+    }
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+        maxHeightFraction = 0.80f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            ActionMenuRow(
+                iconRes = R.drawable.ic_add,
+                label = "Pick or create new shortcut…",
+                tint = palette.primary,
+                onClick = onBrowseAllShortcuts
+            )
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search saved shortcuts…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(filtered, key = { it.id }) { sc ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectShortcut(sc) }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PinnedShortcutIcon(
+                            shortcut = sc,
+                            icon = shortcutIcons[sc.id],
+                            parentAppIcon = appIconByPackage[sc.packageName],
+                            size = 32.dp,
+                            iconShape = iconShape
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = sc.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
