@@ -482,7 +482,12 @@ fun SmartHubNotificationsSettingsDialog(
                     title = "Auto-collapse container",
                     subtitle = "Start collapsed and automatically collapse after opening a notification, on Back press, or returning Home",
                     checked = settings.autoCollapseEmptyNotifications && effShowHeader,
-                    onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
+                    onCheckedChange = { enabled ->
+                        stateHolder.setAutoCollapseEmptyNotifications(enabled)
+                        if (enabled && isHubScoped && !effShowHeader) {
+                            updateScoped(showHeader = true)
+                        }
+                    }
                 )
 
                 SettingToggleRow(

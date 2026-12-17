@@ -61,6 +61,7 @@ import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Immutable
@@ -1471,6 +1472,9 @@ fun MinimalLauncherTheme(
             WallpaperBlurRepository.invalidateCache()
             widgetBlurStatus = WallpaperBlurStatus.DISABLED
             return@LaunchedEffect
+        }
+        if (widgetBlurBackdrop != null) {
+            delay(80L)
         }
         val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(
             context = context,

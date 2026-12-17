@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1180,7 +1181,17 @@ private fun SmartHubWidgetEditorDialog(
 ) {
     val palette = LocalLauncherPalette.current
     var title by remember(widget.id) { mutableStateOf(widget.title) }
-    var slots by remember(widget.id, widget.slots) { mutableStateOf(widget.slots) }
+    var slots by remember(widget.id) { mutableStateOf(widget.slots) }
+    LaunchedEffect(widget.slots) {
+        val incomingById = widget.slots.associateBy { it.id }
+        val keptInLocalOrder = slots.mapNotNull { incomingById[it.id] }
+        val keptIds = keptInLocalOrder.mapTo(HashSet()) { it.id }
+        val newlyAdded = widget.slots.filter { it.id !in keptIds }
+        val merged = keptInLocalOrder + newlyAdded
+        if (merged != slots) {
+            slots = merged
+        }
+    }
     var dynamicCanvasHeight by remember(widget.id) { mutableStateOf(widget.dynamicCanvasHeight) }
     var gridColumns by remember(widget.id) { mutableIntStateOf(widget.gridColumns) }
     var gridRows by remember(widget.id) { mutableIntStateOf(widget.gridRows) }

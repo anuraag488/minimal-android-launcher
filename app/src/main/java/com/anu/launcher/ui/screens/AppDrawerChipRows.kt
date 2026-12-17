@@ -124,12 +124,15 @@ private fun <T> packDrawerChipsIntoRows(
     var currentRowWidthPx = 0f
 
     items.forEach { item ->
-        val measuredTextPx = env.chipTextMeasurer.measure(
-            text = labelOf(item),
-            style = env.chipTextStyle,
-            maxLines = 1,
-            softWrap = false
-        ).size.width.toFloat()
+        val label = labelOf(item)
+        val measuredTextPx = env.chipTextWidthCache.getOrPut(label) {
+            env.chipTextMeasurer.measure(
+                text = label,
+                style = env.chipTextStyle,
+                maxLines = 1,
+                softWrap = false
+            ).size.width.toFloat()
+        }
         val itemWidthPx = (fixedChromePx + measuredTextPx + (extraWidthDpOf(item) * density))
             .coerceAtMost(maxChipWidthPx)
         if (currentRow.isNotEmpty() && currentRowWidthPx + spacingPx + itemWidthPx > maxWidthPx) {

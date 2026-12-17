@@ -575,7 +575,6 @@ fun Modifier.wallpaperBlurBackdrop(
     enabled: Boolean = true,
     ignoreParentBlur: Boolean = false
 ): Modifier {
-    if (!enabled) return this
     if (!ignoreParentBlur && LocalParentHasWallpaperBlur.current) return this
     val renderState = LocalWallpaperBlurRenderState.current
     if (renderState.current == null && renderState.previous == null) return this
@@ -602,9 +601,10 @@ fun Modifier.wallpaperBlurBackdrop(
     }
 
     return this
-        .onGloballyPositioned { coords -> syncScreenPosition(coords) }
+        .onGloballyPositioned { coords -> if (enabled) syncScreenPosition(coords) }
         .clip(shape)
         .drawBehind {
+            if (!enabled) return@drawBehind
             val topLeft = screenPosState.value
             if (topLeft == Offset.Unspecified) return@drawBehind
             val prev = renderState.previous

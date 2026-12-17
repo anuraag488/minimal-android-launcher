@@ -89,6 +89,9 @@ fun NotificationCardHubConfigDialog(
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
+    var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
+    var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
     var pinNotifOv by remember(card.id) { mutableStateOf(card.pinNotificationsOverride) }
     var showHeaderOv by remember(card.id) { mutableStateOf(card.showCardHeaderOverride) }
     var groupNotifOv by remember(card.id) { mutableStateOf(card.groupNotificationsOverride) }
@@ -152,9 +155,9 @@ fun NotificationCardHubConfigDialog(
         if (useCustomWidgets) selectedHubWidgetIds.toSet()
         else allHubWidgets.filter { it.enabled }.mapTo(HashSet()) { it.id }
     }
-    val effectiveShowNotif = card.showNotificationsOverride ?: globalShowNotifications
-    val effectiveShowWc = card.showWeatherCalendarOverride ?: globalShowWeatherCalendar
-    val effectiveShowAppDrawer = card.showAppDrawerOverride ?: globalShowAppDrawer
+    val effectiveShowNotif = showNotifOv ?: globalShowNotifications
+    val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
+    val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
 
     val visibleOrderedTokens = remember(
         customSectionOrder,
@@ -719,6 +722,9 @@ fun NotificationCardHubConfigDialog(
             ) {
                 TextButton(
                     onClick = {
+                        showNotifOv = null
+                        showWcOv = null
+                        showAppDrawerOv = null
                         pinNotifOv = null
                         showHeaderOv = null
                         pinWcOv = null
@@ -752,12 +758,12 @@ fun NotificationCardHubConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                card.showNotificationsOverride,
+                                showNotifOv,
                                 pinNotifOv,
                                 showHeaderOv,
-                                card.showWeatherCalendarOverride,
+                                showWcOv,
                                 pinWcOv,
-                                card.showAppDrawerOverride,
+                                showAppDrawerOv,
                                 hideBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,

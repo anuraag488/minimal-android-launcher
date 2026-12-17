@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -824,13 +825,19 @@ internal fun SmartHubCanvasCard(
                                     }
                                     .clip(RoundedCornerShape(12.dp))
                                     .then(
-                                        when {
-                                            isThisSelected -> Modifier
-                                                .background(palette.primaryContainer.copy(alpha = 0.35f))
-                                                .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
-                                            isCanvasEditing -> Modifier
-                                                .border(0.75.dp, palette.borderSubtle.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                                            else -> Modifier
+                                        if (isCanvasEditing) {
+                                            Modifier
+                                                .background(
+                                                    if (isThisSelected) palette.primaryContainer.copy(alpha = 0.35f)
+                                                    else Color.Transparent
+                                                )
+                                                .border(
+                                                    width = if (isThisSelected) 1.5.dp else 0.75.dp,
+                                                    color = if (isThisSelected) palette.primary else palette.borderSubtle.copy(alpha = 0.65f),
+                                                    shape = RoundedCornerShape(12.dp)
+                                                )
+                                        } else {
+                                            Modifier
                                         }
                                     )
                                     .then(

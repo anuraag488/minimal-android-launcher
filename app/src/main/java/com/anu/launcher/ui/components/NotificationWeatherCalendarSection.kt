@@ -870,9 +870,15 @@ private fun CalendarSidePane(
     val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
     var todayDate by remember { mutableStateOf(LocalDate.now()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(todayDate) {
+    LaunchedEffect(isLauncherStarted, todayDate) {
+        val currentDay = LocalDate.now()
+        if (currentDay != todayDate) {
+            todayDate = currentDay
+            nowMillis = System.currentTimeMillis()
+        }
+        if (!isLauncherStarted) return@LaunchedEffect
         val now = LocalDateTime.now()
-        val nextMidnight = todayDate.plusDays(1).atStartOfDay()
+        val nextMidnight = currentDay.plusDays(1).atStartOfDay()
         val millisUntilMidnight = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
         delay(millisUntilMidnight + 500L)
         todayDate = LocalDate.now()
@@ -880,11 +886,15 @@ private fun CalendarSidePane(
     }
     LaunchedEffect(isLauncherStarted, events.isNotEmpty()) {
         nowMillis = System.currentTimeMillis()
+        val currentDay = LocalDate.now()
+        if (currentDay != todayDate) todayDate = currentDay
         if (!isLauncherStarted || events.isEmpty()) return@LaunchedEffect
         while (true) {
             val msToNextMinute = (60_000L - (nowMillis % 60_000L)).coerceIn(1_000L, 60_000L)
             delay(msToNextMinute + 250L)
             nowMillis = System.currentTimeMillis()
+            val tickDay = LocalDate.now()
+            if (tickDay != todayDate) todayDate = tickDay
         }
     }
     val todayDateLabel = remember(todayDate) {

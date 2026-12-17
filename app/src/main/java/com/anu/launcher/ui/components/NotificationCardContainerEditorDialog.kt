@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1197,13 +1199,15 @@ fun NotificationCardContainerEditorDialog(
                                 }
                             }
                         }
-                        Column(
+                        LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 160.dp)
-                                .verticalScroll(rememberScrollState())
                         ) {
-                            filteredExcludeCandidates.take(60).forEach { (tok, lbl, kind) ->
+                            itemsIndexed(
+                                items = filteredExcludeCandidates,
+                                key = { idx, item -> "${item.first}_$idx" }
+                            ) { _, (tok, lbl, kind) ->
                                 val isHidden = tok in excludedItemTokens
                                 Row(
                                     modifier = Modifier

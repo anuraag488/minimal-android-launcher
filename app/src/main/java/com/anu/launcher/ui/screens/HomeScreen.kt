@@ -52,8 +52,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -601,29 +605,46 @@ fun HomeScreen(
                         ) {
                         // Subtle grid cell guides while dragging over this page
                         if (isDropTargetActive && pagerState.currentPage == pageIndex) {
-                            for (r in 0 until canvasFullRows) {
-                                for (c in 0 until fullCols) {
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = cellWidthDp * c, y = cellHeightDp * r)
-                                            .width(cellWidthDp)
-                                            .height(cellHeightDp)
-                                            .padding(4.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .border(0.5.dp, palette.homeTextPrimary.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (state.settings.subGridPositioning) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(3.dp)
-                                                    .clip(CircleShape)
-                                                    .background(palette.homeTextPrimary.copy(alpha = 0.24f))
-                                            )
+                            val showSubDots = state.settings.subGridPositioning
+                            val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
+                            val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .drawBehind {
+                                        val cellW = size.width / fullCols
+                                        val cellH = size.height / canvasFullRows
+                                        val padPx = 4.dp.toPx()
+                                        val cornerPx = 14.dp.toPx()
+                                        val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                                        val stroke = Stroke(width = 0.5.dp.toPx())
+                                        val dotRadius = 1.5.dp.toPx()
+                                        val boxSize = Size(
+                                            (cellW - padPx * 2f).coerceAtLeast(1f),
+                                            (cellH - padPx * 2f).coerceAtLeast(1f)
+                                        )
+                                        for (r in 0 until canvasFullRows) {
+                                            val topY = r * cellH
+                                            for (c in 0 until fullCols) {
+                                                val leftX = c * cellW
+                                                drawRoundRect(
+                                                    color = guideBorderColor,
+                                                    topLeft = Offset(leftX + padPx, topY + padPx),
+                                                    size = boxSize,
+                                                    cornerRadius = cornerRadius,
+                                                    style = stroke
+                                                )
+                                                if (showSubDots) {
+                                                    drawCircle(
+                                                        color = guideDotColor,
+                                                        radius = dotRadius,
+                                                        center = Offset(leftX + cellW * 0.5f, topY + cellH * 0.5f)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                            }
+                            )
                         }
 
                         // Highlighted target drop ghost snapped to sub-grid / grid cells

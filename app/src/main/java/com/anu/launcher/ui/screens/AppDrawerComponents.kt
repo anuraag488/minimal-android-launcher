@@ -1324,8 +1324,13 @@ internal fun DrawerAzPadOverlay(
     val padCellInactiveTextColor = palette.textHint.copy(alpha = 0.32f)
     val padIdlePillTextColor = palette.textSecondary
 
-    DisposableEffect(rows, boundsHolder) {
-        boundsHolder.cellRects.clear()
+    LaunchedEffect(rows, boundsHolder) {
+        val validLabels = HashSet<String>()
+        rows.forEach { row -> row.forEach { validLabels.add(it.label) } }
+        boundsHolder.cellRects.keys.retainAll(validLabels)
+    }
+
+    DisposableEffect(boundsHolder) {
         onDispose {
             boundsHolder.clear()
         }

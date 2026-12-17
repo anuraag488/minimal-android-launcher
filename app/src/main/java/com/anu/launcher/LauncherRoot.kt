@@ -1304,7 +1304,6 @@ internal fun LauncherRoot(
         }
     }
 
-    val latestVisibleNotificationsState = rememberUpdatedState(visibleNotifications)
     val notificationCardQuickHubBridge = remember(
         launcherState,
         ui.allApps,
@@ -1326,7 +1325,6 @@ internal fun LauncherRoot(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            notificationsProvider = { latestVisibleNotificationsState.value },
             notifiedAppKeys = notifiedAppKeys,
             searchPosition = launcherState.settings.notificationCardSearchPosition,
             containers = launcherState.notificationCardContainers,

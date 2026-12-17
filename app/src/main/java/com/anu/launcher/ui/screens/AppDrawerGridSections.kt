@@ -109,6 +109,7 @@ internal class DrawerGridRenderEnv(
     val drawerDensity: Float,
     val chipTextMeasurer: TextMeasurer,
     val chipTextStyle: TextStyle,
+    val chipTextWidthCache: MutableMap<String, Float>,
     val notificationBadgesByPackage: Map<String, NotificationBadgeInfo>,
     val badgeAppearance: IconBadgeAppearance,
     val iconShape: IconShapeOption,
@@ -279,6 +280,9 @@ internal fun AppDrawerGridViewport(
                     fontSize = chipMetrics.textSizeSp.sp,
                     lineHeight = (chipMetrics.textSizeSp + 3f).sp
                 )
+                val chipTextWidthCache = remember(chipTextStyle, density.density, density.fontScale) {
+                    HashMap<String, Float>(128)
+                }
                 val notificationBadgesByPackage = LocalNotificationBadgesByPackage.current
                 val badgeAppearance = LocalIconBadgeAppearance.current
                 val drawerWidthPx = with(density) { maxWidth.toPx() }
@@ -334,6 +338,7 @@ internal fun AppDrawerGridViewport(
                     drawerDensity = density.density,
                     chipTextMeasurer = chipTextMeasurer,
                     chipTextStyle = chipTextStyle,
+                    chipTextWidthCache = chipTextWidthCache,
                     notificationBadgesByPackage = notificationBadgesByPackage,
                     badgeAppearance = badgeAppearance,
                     iconShape = iconShape,

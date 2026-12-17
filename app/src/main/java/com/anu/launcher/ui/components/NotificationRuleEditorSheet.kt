@@ -441,8 +441,9 @@ fun NotificationRuleEditorSheetDialog(
         }
     }
 
+    val ruleId = remember(seed) { existing?.id ?: UUID.randomUUID().toString() }
     val draftRule = NotificationRule(
-        id = existing?.id ?: UUID.randomUUID().toString(),
+        id = ruleId,
         name = name.trim().ifEmpty { "Notification Rule" },
         enabled = enabled,
         packageNames = selectedPackages.toList(),

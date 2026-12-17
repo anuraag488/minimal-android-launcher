@@ -85,7 +85,6 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.screens.AZ_PAD_ALL_SENTINEL
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AzPadHitResult
@@ -120,7 +119,6 @@ class NotificationCardQuickHubBridge(
     val appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
-    private val notificationsProvider: () -> List<ActiveNotificationItem> = { emptyList() },
     val notifiedAppKeys: List<String> = emptyList(),
     val searchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
     val containers: List<NotificationCardItemContainer> = emptyList(),
@@ -169,10 +167,7 @@ class NotificationCardQuickHubBridge(
     val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
     val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },
     val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> }
-) {
-    val notifications: List<ActiveNotificationItem>
-        get() = notificationsProvider()
-}
+)
 
 val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }
 
@@ -246,11 +241,7 @@ internal fun resolveQuickHubItems(
         ).forEach { excludedKeys.add(it.uniqueKey) }
     }
 
-    val notifiedAppKeys: List<String> = if (bridge.notifiedAppKeys.isNotEmpty() || bridge.notifications.isEmpty()) {
-        bridge.notifiedAppKeys
-    } else {
-        computeNotifiedAppKeys(bridge.notifications, bridge.allApps)
-    }
+    val notifiedAppKeys: List<String> = bridge.notifiedAppKeys
 
     val useSourceSplit = applyMaxLimit && container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()
 

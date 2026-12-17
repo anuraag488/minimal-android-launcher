@@ -100,6 +100,24 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         hasPerformedLongPress = false
     }
 
+    override fun onViewAdded(child: View?) {
+        super.onViewAdded(child)
+        if (child != null) {
+            enableNestedScrollingRecursively(child)
+        }
+    }
+
+    private fun enableNestedScrollingRecursively(view: View) {
+        if (view is android.widget.AbsListView || view is android.widget.ScrollView) {
+            view.isNestedScrollingEnabled = true
+        }
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) {
+                enableNestedScrollingRecursively(view.getChildAt(i))
+            }
+        }
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(longPressRunnable)
         hasPerformedLongPress = false

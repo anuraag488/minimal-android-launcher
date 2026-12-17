@@ -3,7 +3,9 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
-import android.text.format.DateUtils
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.data.CalendarRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -896,14 +898,11 @@ private fun GroupedAppNotificationCard(
     val clearableKeys = remember(items) {
         items.filter { it.isClearable && !it.isMedia && !it.isOngoing }.map { it.key }
     }
-    val relTime = remember(latest.postTime) {
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
+    val relTime = remember(latest.postTime, is24Hour) {
         if (latest.postTime > 0L) {
-            DateUtils.getRelativeTimeSpanString(
-                latest.postTime,
-                System.currentTimeMillis(),
-                DateUtils.MINUTE_IN_MILLIS,
-                DateUtils.FORMAT_ABBREV_RELATIVE
-            ).toString()
+            CalendarRepository.formatLocalTime(latest.postTime, is24Hour)
         } else ""
     }
     val previewLine = remember(items) {
