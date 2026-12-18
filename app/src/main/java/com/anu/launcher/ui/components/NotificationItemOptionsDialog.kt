@@ -281,7 +281,6 @@ internal fun NotificationOptionsSheetBase(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.78f,
         borderColor = borderColor,
         borderWidth = borderWidth
     ) {

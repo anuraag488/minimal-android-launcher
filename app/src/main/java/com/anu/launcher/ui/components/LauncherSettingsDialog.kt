@@ -472,7 +472,6 @@ fun LauncherSettingsDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.88f
     ) {
         // Sticky top header
         Row(
@@ -870,7 +869,6 @@ fun LauncherSettingsDialog(
                 currentSettings.openWeatherApiKey.isNotBlank()
             LauncherBottomSheetDialog(
                 onDismiss = { showResetAllSettingsConfirm = false },
-                maxHeightFraction = 0.58f
             ) {
                 Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Text(

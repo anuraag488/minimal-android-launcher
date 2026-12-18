@@ -88,7 +88,6 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerLayoutConfig
-import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HoverTarget

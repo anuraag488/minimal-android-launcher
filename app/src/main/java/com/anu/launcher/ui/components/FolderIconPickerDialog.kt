@@ -221,7 +221,6 @@ fun FolderIconPickerDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.90f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(

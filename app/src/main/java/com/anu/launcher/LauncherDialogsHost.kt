@@ -662,7 +662,6 @@ private fun LauncherHomeAndSettingsDialogsHost(
         }
         LauncherBottomSheetDialog(
             onDismiss = { ui.isBackupExportConfirmOpen = false },
-            maxHeightFraction = 0.56f
         ) {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
@@ -1542,45 +1541,22 @@ private fun LauncherNotificationDialogsHost(
                 stateHolder = stateHolder,
                 allContainers = launcherState.notificationCardContainers,
                 allHubWidgets = launcherState.smartHubWidgets,
-                allApps = ui.allApps,
-                iconShape = launcherState.settings.iconShape,
                 globalShowNotifications = launcherState.settings.showNotificationsInNotificationCard,
-                globalPinNotifications = launcherState.settings.pinNotificationsInSmartHub,
-                globalShowCardHeader = launcherState.settings.showNotificationCardHeader,
                 globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
                 globalShowAppDrawer = launcherState.settings.showAppDrawerInSmartHub,
-                globalPinWeatherCalendar = launcherState.settings.pinWeatherCalendarInNotificationCard,
                 globalHideCardBackground = launcherState.settings.hideNotificationCardBackground,
-                globalSearchPosition = launcherState.settings.notificationCardSearchPosition,
                 globalSectionOrder = launcherState.settings.smartHubSectionOrder,
-                globalIncludePackages = launcherState.settings.notificationIncludePackages,
-                globalExcludePackages = launcherState.settings.notificationExcludePackages,
-                globalGroupByApp = launcherState.settings.groupNotificationsByApp,
-                globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
                 onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
-                onOpenWeatherCalendarSettings = { ui.openWeatherCalendarSectionSettings(null) },
-                onOpenNotificationsSettings = { ui.openNotificationsSectionSettings(null) },
-                onOpenAppDrawerSettings = { ui.openAppDrawerSectionSettings(null) },
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.openNotificationContainers(card.id) },
-                onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv, groupNotifOv, maxVisOv ->
+                onSave = { hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
                     stateHolder.updateNotificationCard(card.id) { currentCard ->
                         currentCard.copy(
-                            showNotificationsOverride = showNotifOv,
-                            showWeatherCalendarOverride = showWcOv,
-                            pinWeatherCalendarOverride = pinWcOv,
+                            hideCardBackgroundOverride = hideBgOv,
                             searchPositionOverride = searchPosOv,
                             enabledContainerIdsOverride = containerIdsOv,
                             enabledHubWidgetIdsOverride = hubWidgetIdsOv,
-                            pinNotificationsOverride = pinNotifOv,
-                            showCardHeaderOverride = showHeaderOv,
-                            hideCardBackgroundOverride = hideBgOv,
-                            sectionOrderOverride = sectionOrderOv,
-                            notificationIncludePackagesOverride = includePkgsOv,
-                            notificationExcludePackagesOverride = excludePkgsOv,
-                            showAppDrawerOverride = showAppDrawerOv,
-                            groupNotificationsOverride = groupNotifOv,
-                            maxVisibleCountOverride = maxVisOv
+                            sectionOrderOverride = sectionOrderOv
                         )
                     }
                     ui.configuringNotificationCardId = null
@@ -2290,7 +2266,6 @@ private fun LauncherItemPickerDialogsHost(
         }
         LauncherBottomSheetDialog(
             onDismiss = { ui.launcherActionPickerDestination = null },
-            maxHeightFraction = 0.72f
         ) {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier

@@ -69,7 +69,6 @@ fun SmartHubWeatherCalendarSettingsDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.85f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -334,7 +333,6 @@ fun SmartHubNotificationsSettingsDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.90f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -773,7 +771,6 @@ fun SmartHubAppDrawerSettingsDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.85f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(

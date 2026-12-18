@@ -79,7 +79,6 @@ fun AppNotificationsPreviewDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.82f
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Header

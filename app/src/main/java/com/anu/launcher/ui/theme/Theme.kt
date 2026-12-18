@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.theme
 
+import androidx.compose.ui.platform.LocalWindowInfo
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
@@ -35,7 +36,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1302,7 +1302,7 @@ fun MinimalLauncherTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
+    val containerSize = LocalWindowInfo.current.containerSize
     val systemDark = isSystemInDarkTheme()
     var wallpaperTick by remember { mutableIntStateOf(0) }
 
@@ -1463,8 +1463,8 @@ fun MinimalLauncherTheme(
         widgetBlurGrainEnabled,
         wallpaperTick,
         refreshTick,
-        configuration.screenWidthDp,
-        configuration.screenHeightDp
+        containerSize.width,
+        containerSize.height
     ) {
         if (!widgetBlurEnabled) {
             blurRenderState.isEnabled = false

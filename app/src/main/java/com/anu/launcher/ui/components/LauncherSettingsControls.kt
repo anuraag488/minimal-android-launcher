@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
@@ -1273,7 +1272,6 @@ fun WeatherConfigDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.84f
     ) {
         Column(
             modifier = Modifier
@@ -1593,7 +1591,6 @@ internal fun formatHomeGestureLabel(
     else -> action.label
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GestureActionPickerSection(
     title: String,

@@ -1098,7 +1098,6 @@ internal fun NotificationAppearancePreviewStudioDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.92f
     ) {
         Column(
             modifier = Modifier

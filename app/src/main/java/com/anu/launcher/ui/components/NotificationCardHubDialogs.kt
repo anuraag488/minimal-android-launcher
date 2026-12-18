@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +54,6 @@ import com.anu.launcher.model.SmartHubCanvasConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubWidget
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationCardContainersSheetDialog(
     containers: List<NotificationCardItemContainer>,
@@ -159,7 +157,6 @@ fun NotificationCardContainersSheetDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.88f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -1201,7 +1198,6 @@ private fun SmartHubWidgetEditorDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.88f
     ) {
         Column(
             modifier = Modifier

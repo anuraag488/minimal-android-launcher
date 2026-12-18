@@ -997,7 +997,6 @@ fun HomeBackgroundMenuDialog(
 ) {
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.78f
     ) {
         Column(
             modifier = Modifier
@@ -2033,7 +2032,6 @@ fun ReorderPinnedDrawerItemsDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.78f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(

@@ -9,7 +9,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -86,7 +85,6 @@ private fun formatMinuteOfDay(minuteOfDay: Int): String {
     return String.format(Locale.getDefault(), "%02d:%02d", h, m)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationRulesSheetDialog(
     rules: List<NotificationRule>,
@@ -100,7 +98,6 @@ fun NotificationRulesSheetDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.88f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -489,7 +486,6 @@ fun NotificationRuleEditorSheetDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.92f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(

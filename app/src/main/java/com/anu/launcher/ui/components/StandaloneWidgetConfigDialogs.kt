@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,7 +116,6 @@ internal fun WidgetConfigEditorBottomBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsWidgetConfigDialog(
     widget: HomeItem.NotificationsWidget,
@@ -177,7 +175,6 @@ fun NotificationsWidgetConfigDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -587,7 +584,6 @@ fun NotificationsWidgetConfigDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppDrawerWidgetConfigDialog(
     widget: HomeItem.AppDrawerWidget,
@@ -630,7 +626,6 @@ fun AppDrawerWidgetConfigDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -1021,7 +1016,6 @@ internal fun StandaloneTriStateRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> StandaloneChoiceRow(
     title: String,

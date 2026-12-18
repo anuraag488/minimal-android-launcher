@@ -72,7 +72,6 @@ fun PickFolderForWidgetDialog(
     val palette = LocalLauncherPalette.current
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.70f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(
@@ -117,7 +116,6 @@ fun PickExistingFolderDialog(
     val palette = LocalLauncherPalette.current
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.68f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(
@@ -238,7 +236,6 @@ fun FolderSettingsDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.84f
     ) {
         Column(
             modifier = Modifier
@@ -725,7 +722,6 @@ fun RenameFolderDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.44f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(

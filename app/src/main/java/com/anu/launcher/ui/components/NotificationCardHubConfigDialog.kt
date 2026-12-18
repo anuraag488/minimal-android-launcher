@@ -38,11 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -56,43 +54,20 @@ fun NotificationCardHubConfigDialog(
     stateHolder: LauncherStateHolder,
     allContainers: List<NotificationCardItemContainer>,
     allHubWidgets: List<SmartHubWidget> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") allApps: List<AppInfo> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     globalShowNotifications: Boolean,
-    @Suppress("UNUSED_PARAMETER") globalPinNotifications: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") globalShowCardHeader: Boolean = true,
     globalShowWeatherCalendar: Boolean,
     globalShowAppDrawer: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") globalPinWeatherCalendar: Boolean,
     globalHideCardBackground: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") globalSearchPosition: NotificationCardSearchPosition,
     globalSectionOrder: List<String> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") globalIncludePackages: List<String> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") globalExcludePackages: List<String> = emptyList(),
-    @Suppress("UNUSED_PARAMETER") globalGroupByApp: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") globalMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     onOpenAllSmartHubSettings: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenWeatherCalendarSettings: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenNotificationsSettings: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenAppDrawerSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onManageGlobalContainers: () -> Unit,
     onSave: (
-        showNotificationsOverride: Boolean?,
-        pinNotificationsOverride: Boolean?,
-        showCardHeaderOverride: Boolean?,
-        showWeatherCalendarOverride: Boolean?,
-        pinWeatherCalendarOverride: Boolean?,
-        showAppDrawerOverride: Boolean?,
         hideCardBackgroundOverride: Boolean?,
         searchPositionOverride: NotificationCardSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
         enabledHubWidgetIdsOverride: List<String>?,
-        sectionOrderOverride: List<String>?,
-        notificationIncludePackagesOverride: List<String>?,
-        notificationExcludePackagesOverride: List<String>?,
-        groupNotificationsOverride: Boolean?,
-        maxVisibleCountOverride: Int?
+        sectionOrderOverride: List<String>?
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -189,7 +164,6 @@ fun NotificationCardHubConfigDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.88f
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
@@ -835,21 +809,11 @@ fun NotificationCardHubConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                card.showNotificationsOverride,
-                                card.pinNotificationsOverride,
-                                card.showCardHeaderOverride,
-                                card.showWeatherCalendarOverride,
-                                card.pinWeatherCalendarOverride,
-                                card.showAppDrawerOverride,
                                 hideBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,
                                 if (useCustomWidgets) selectedHubWidgetIds else null,
-                                if (useCustomOrder) customSectionOrder else null,
-                                card.notificationIncludePackagesOverride,
-                                card.notificationExcludePackagesOverride,
-                                card.groupNotificationsOverride,
-                                card.maxVisibleCountOverride
+                                if (useCustomOrder) customSectionOrder else null
                             )
                         }
                     ) {

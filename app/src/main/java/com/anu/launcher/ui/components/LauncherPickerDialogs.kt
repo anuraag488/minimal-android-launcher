@@ -156,7 +156,6 @@ fun WidgetPickerDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = { hideImeAnd(onDismiss) },
-        maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(
@@ -443,7 +442,6 @@ fun ConfirmExternalPinDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
-        maxHeightFraction = 0.72f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Text(
@@ -696,7 +694,6 @@ fun ShortcutPickerDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = { hideImeAnd(onDismiss) },
-        maxHeightFraction = 0.86f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(
@@ -1141,7 +1138,6 @@ fun ContactPickerDialog(
 
     LauncherBottomSheetDialog(
         onDismiss = { hideImeAnd(onDismiss) },
-        maxHeightFraction = 0.84f
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row(
