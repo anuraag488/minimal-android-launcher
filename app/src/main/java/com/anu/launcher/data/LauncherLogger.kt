@@ -7,8 +7,6 @@ import java.io.File
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 enum class LauncherLogLevel(val code: String, val label: String) {
     CRASH("C", "Crash"),
@@ -68,9 +66,7 @@ object LauncherLogger {
     private val recentEvents = ArrayDeque<String>(MAX_MEMORY_EVENTS)
     private var recentEventsChars = 0
 
-    private val writerExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "LauncherLogWriter").apply { isDaemon = true }
-    }
+    private val writerQueue = SerializedIoQueue()
 
     @Volatile
     private var appContext: Context? = null
@@ -149,10 +145,7 @@ object LauncherLogger {
     }
 
     fun flush(timeoutMs: Long = 350L) {
-        runCatching {
-            val barrier = writerExecutor.submit {}
-            barrier.get(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
-        }
+        writerQueue.flush(timeoutMs)
     }
 
     fun readRecentEvents(): String {
@@ -452,7 +445,7 @@ object LauncherLogger {
             }
         }
         runCatching {
-            writerExecutor.execute {
+            writerQueue.execute {
                 if (toErrorLog) {
                     appendWithRotationLocked(
                         activeFile = errorLogFile(ctx),

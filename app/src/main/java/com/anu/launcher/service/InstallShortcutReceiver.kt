@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.AtomicJsonFileStore
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.findExistingMatchingShortcut
@@ -14,6 +15,7 @@ import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 data class LegacyShortcutRequest(
@@ -82,7 +84,7 @@ class InstallShortcutReceiver : BroadcastReceiver() {
         // Offload storage read/write off the main thread and find a free slot (with overflow page if full)
         val pendingResult = goAsync()
         val appContext = context.applicationContext
-        Thread({
+        AtomicJsonFileStore.ioScope.launch {
             try {
                 // Ensure any queued in-memory save from a live activity reaches disk before our atomic read-modify-write
                 runCatching { LegacyPinShortcutHub.flushPendingStateSave?.invoke() }
@@ -139,7 +141,7 @@ class InstallShortcutReceiver : BroadcastReceiver() {
             } finally {
                 pendingResult.finish()
             }
-        }, "InstallShortcutPersist").start()
+        }
     }
 
     companion object {

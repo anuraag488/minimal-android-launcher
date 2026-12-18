@@ -20,7 +20,6 @@ import com.anu.launcher.model.SmartFolders
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 
 class LauncherStorage(context: Context) {
@@ -33,50 +32,87 @@ class LauncherStorage(context: Context) {
     }
     private val backupFile = File(appContext.filesDir, "launcher_state.json.bak")
     private val tempFile = File(appContext.filesDir, "launcher_state.json.tmp")
+    private val telemetryFile = File(appContext.filesDir, "launcher_telemetry.json")
+    private val telemetryTempFile = File(appContext.filesDir, "launcher_telemetry.json.tmp")
 
     fun lastModifiedMillis(): Long = synchronized(ioLock) {
         if (stateFile.exists()) stateFile.lastModified() else 0L
     }
 
     fun load(): LauncherState = synchronized(ioLock) {
-        if (stateFile.exists()) {
-            val primary = runCatching {
-                parseJson(stateFile.readText(Charsets.UTF_8)).getOrThrow()
-            }.onFailure { err ->
+        val baseState = AtomicJsonFileStore.readParsedWithBackup(
+            primaryFile = stateFile,
+            backupFile = backupFile,
+            onPrimaryError = { err ->
                 LauncherLogger.e(TAG, "Failed to load primary launcher_state.json; trying backup", err)
-            }.getOrNull()
-            if (primary != null) return@synchronized primary
-        }
-        if (backupFile.exists()) {
-            val fallback = runCatching {
-                parseJson(backupFile.readText(Charsets.UTF_8)).getOrThrow()
-            }.onFailure { err ->
+            },
+            onBackupError = { err ->
                 LauncherLogger.e(TAG, "Failed to load backup launcher_state.json.bak; falling back to default state", err)
-            }.getOrNull()
-            if (fallback != null) return@synchronized fallback
-        }
-        LauncherState()
+            }
+        ) { raw ->
+            parseJson(raw).getOrThrow()
+        } ?: LauncherState()
+
+        val telemetry = loadTelemetryIfPresent(baseState) ?: return@synchronized baseState
+        baseState.copy(
+            appUsageStats = telemetry.first,
+            recentSearchItems = telemetry.second
+        )
     }
 
     fun save(state: LauncherState): Long = synchronized(ioLock) {
+        if (!telemetryFile.exists() && (state.appUsageStats.isNotEmpty() || state.recentSearchItems.isNotEmpty())) {
+            saveTelemetry(state)
+        }
         runCatching {
-            val payload = toJsonObject(state, resolveProvider = null).toString().toByteArray(Charsets.UTF_8)
-            FileOutputStream(tempFile).use { fos ->
-                fos.write(payload)
-                fos.flush()
-                runCatching { fos.fd.sync() }
-            }
-            if (stateFile.exists() && stateFile.length() > 0L) {
-                runCatching { stateFile.copyTo(backupFile, overwrite = true) }
-            }
-            if (!tempFile.renameTo(stateFile)) {
-                tempFile.copyTo(stateFile, overwrite = true)
-                runCatching { tempFile.delete() }
-            }
-            stateFile.lastModified()
+            AtomicJsonFileStore.writeAtomicUtf8(
+                targetFile = stateFile,
+                tempFile = tempFile,
+                payload = toJsonObject(state, resolveProvider = null, includeTelemetry = false).toString(),
+                backupFile = backupFile
+            )
         }.onFailure { err ->
             LauncherLogger.e(TAG, "Failed to save launcher_state.json", err)
         }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
+    }
+
+    /**
+     * Persists volatile launch-usage stats and recent searches into a dedicated lightweight file
+     * without rewriting or backing up the full launcher_state.json layout.
+     */
+    fun saveTelemetry(state: LauncherState) = synchronized(telemetryLock) {
+        runCatching {
+            val root = JSONObject().apply {
+                put("appUsageStats", usageStatsToJson(state.appUsageStats))
+                put("recentSearchItems", recentSearchItemsToJson(state.recentSearchItems))
+            }
+            AtomicJsonFileStore.writeAtomicUtf8(
+                targetFile = telemetryFile,
+                tempFile = telemetryTempFile,
+                payload = root.toString()
+            )
+        }.onFailure { err ->
+            LauncherLogger.e(TAG, "Failed to save launcher_telemetry.json", err)
+        }
+    }
+
+    private fun loadTelemetryIfPresent(
+        baseState: LauncherState
+    ): Pair<Map<String, AppUsageStats>, List<RecentSearchItem>>? = synchronized(telemetryLock) {
+        if (!telemetryFile.exists()) return@synchronized null
+        runCatching {
+            val root = JSONObject(telemetryFile.readText(Charsets.UTF_8))
+            val stats = parseUsageStatsJson(root.optJSONObject("appUsageStats"))
+            val recents = parseRecentSearchItemsJson(
+                rArr = root.optJSONArray("recentSearchItems"),
+                shortcutsMap = baseState.pinnedShortcuts,
+                foldersMap = baseState.folders,
+                contactsMap = baseState.cachedContacts
+            )
+            stats to recents
+        }.onFailure { err ->
+            LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json; using fallback telemetry", err)
+        }.getOrNull()
     }
 
     /**
@@ -98,7 +134,7 @@ class LauncherStorage(context: Context) {
         resolveProvider: (Int) -> String?,
         includeApiKeys: Boolean = false
     ): String {
-        val root = toJsonObject(state, resolveProvider = resolveProvider)
+        val root = toJsonObject(state, resolveProvider = resolveProvider, includeTelemetry = true)
         if (!includeApiKeys) {
             root.optJSONObject("settings")?.apply {
                 remove("weatherApiKey")
@@ -368,47 +404,13 @@ class LauncherStorage(context: Context) {
 
         val pages = parseHomePagesJson(root.optJSONArray("pages"), foldersMap, shortcutsMap, contactsMap, settings)
 
-        val usageStats = linkedMapOf<String, AppUsageStats>()
-        val nowMillis = System.currentTimeMillis()
-        val statsObj = root.optJSONObject("appUsageStats")
-        if (statsObj != null) {
-            val keys = statsObj.keys()
-            while (keys.hasNext()) {
-                val appKey = keys.next()
-                val entry = statsObj.optJSONObject(appKey) ?: continue
-                val score = entry.optDouble("score", 0.0)
-                val lastLaunch = entry.optLong("lastLaunchMillis", nowMillis).coerceAtLeast(0L)
-                val total = entry.optInt("totalLaunches", 1).coerceAtLeast(1)
-                if (appKey.isNotBlank() && score.isFinite() && score > 0.0) {
-                    usageStats[appKey] = AppUsageStats(
-                        score = score,
-                        lastLaunchMillis = lastLaunch,
-                        totalLaunches = total
-                    )
-                }
-            }
-        }
-
-        val recentSearchItems = buildList {
-            val rArr = root.optJSONArray("recentSearchItems") ?: JSONArray()
-            val seen = HashSet<String>()
-            for (i in 0 until rArr.length()) {
-                val rObj = rArr.optJSONObject(i) ?: continue
-                val type = rObj.optString("type")
-                val ref = rObj.optString("ref")
-                if (ref.isBlank()) continue
-                val parsed: RecentSearchItem? = when (type) {
-                    "app" -> RecentSearchItem.App(ref)
-                    "shortcut" -> if (ref in shortcutsMap) RecentSearchItem.Shortcut(ref) else null
-                    "folder" -> if (ref in foldersMap || SmartFolders.isSmartFolder(ref)) RecentSearchItem.Folder(ref) else null
-                    "contact" -> if (ref in contactsMap) RecentSearchItem.Contact(ref) else null
-                    else -> null
-                }
-                if (parsed != null && seen.add(parsed.id) && size < RecentSearchConfig.STORAGE_MAX_ITEMS) {
-                    add(parsed)
-                }
-            }
-        }
+        val usageStats = parseUsageStatsJson(root.optJSONObject("appUsageStats"))
+        val recentSearchItems = parseRecentSearchItemsJson(
+            rArr = root.optJSONArray("recentSearchItems"),
+            shortcutsMap = shortcutsMap,
+            foldersMap = foldersMap,
+            contactsMap = contactsMap
+        )
 
         val notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
         val notificationCardContainers = parseNotificationCardContainersJson(root.optJSONArray("notificationCardContainers"))
@@ -448,9 +450,102 @@ class LauncherStorage(context: Context) {
         )
     }
 
+    private fun parseUsageStatsJson(statsObj: JSONObject?): Map<String, AppUsageStats> {
+        if (statsObj == null) return emptyMap()
+        val usageStats = linkedMapOf<String, AppUsageStats>()
+        val nowMillis = System.currentTimeMillis()
+        val keys = statsObj.keys()
+        while (keys.hasNext()) {
+            val appKey = keys.next()
+            val entry = statsObj.optJSONObject(appKey) ?: continue
+            val score = entry.optDouble("score", 0.0)
+            val lastLaunch = entry.optLong("lastLaunchMillis", nowMillis).coerceAtLeast(0L)
+            val total = entry.optInt("totalLaunches", 1).coerceAtLeast(1)
+            if (appKey.isNotBlank() && score.isFinite() && score > 0.0) {
+                usageStats[appKey] = AppUsageStats(
+                    score = score,
+                    lastLaunchMillis = lastLaunch,
+                    totalLaunches = total
+                )
+            }
+        }
+        return usageStats
+    }
+
+    private fun parseRecentSearchItemsJson(
+        rArr: JSONArray?,
+        shortcutsMap: Map<String, PinnedShortcut>,
+        foldersMap: Map<String, LauncherFolder>,
+        contactsMap: Map<String, CachedContact>
+    ): List<RecentSearchItem> {
+        if (rArr == null) return emptyList()
+        return buildList {
+            val seen = HashSet<String>()
+            for (i in 0 until rArr.length()) {
+                val rObj = rArr.optJSONObject(i) ?: continue
+                val type = rObj.optString("type")
+                val ref = rObj.optString("ref")
+                if (ref.isBlank()) continue
+                val parsed: RecentSearchItem? = when (type) {
+                    "app" -> RecentSearchItem.App(ref)
+                    "shortcut" -> if (ref in shortcutsMap) RecentSearchItem.Shortcut(ref) else null
+                    "folder" -> if (ref in foldersMap || SmartFolders.isSmartFolder(ref)) RecentSearchItem.Folder(ref) else null
+                    "contact" -> if (ref in contactsMap) RecentSearchItem.Contact(ref) else null
+                    else -> null
+                }
+                if (parsed != null && seen.add(parsed.id) && size < RecentSearchConfig.STORAGE_MAX_ITEMS) {
+                    add(parsed)
+                }
+            }
+        }
+    }
+
+    private fun usageStatsToJson(appUsageStats: Map<String, AppUsageStats>): JSONObject {
+        val statsObj = JSONObject()
+        appUsageStats.forEach { (appKey, stats) ->
+            if (appKey.isNotBlank() && stats.score.isFinite() && stats.score > 0.0) {
+                val entry = JSONObject().apply {
+                    put("score", stats.score)
+                    put("lastLaunchMillis", stats.lastLaunchMillis)
+                    put("totalLaunches", stats.totalLaunches)
+                }
+                statsObj.put(appKey, entry)
+            }
+        }
+        return statsObj
+    }
+
+    private fun recentSearchItemsToJson(recentSearchItems: List<RecentSearchItem>): JSONArray {
+        val recentArr = JSONArray()
+        recentSearchItems.take(RecentSearchConfig.STORAGE_MAX_ITEMS).forEach { item ->
+            val rObj = JSONObject()
+            when (item) {
+                is RecentSearchItem.App -> {
+                    rObj.put("type", "app")
+                    rObj.put("ref", item.appKey)
+                }
+                is RecentSearchItem.Shortcut -> {
+                    rObj.put("type", "shortcut")
+                    rObj.put("ref", item.shortcutId)
+                }
+                is RecentSearchItem.Folder -> {
+                    rObj.put("type", "folder")
+                    rObj.put("ref", item.folderId)
+                }
+                is RecentSearchItem.Contact -> {
+                    rObj.put("type", "contact")
+                    rObj.put("ref", item.lookupKey)
+                }
+            }
+            recentArr.put(rObj)
+        }
+        return recentArr
+    }
+
     private fun toJsonObject(
         state: LauncherState,
-        resolveProvider: ((Int) -> String?)?
+        resolveProvider: ((Int) -> String?)?,
+        includeTelemetry: Boolean = true
     ): JSONObject {
         val root = JSONObject()
 
@@ -521,18 +616,9 @@ class LauncherStorage(context: Context) {
         root.put("pages", homePagesToJson(state.pages, resolveProvider))
         root.put("primaryPageIndex", state.safePrimaryPageIndex)
 
-        val statsObj = JSONObject()
-        state.appUsageStats.forEach { (appKey, stats) ->
-            if (appKey.isNotBlank() && stats.score.isFinite() && stats.score > 0.0) {
-                val entry = JSONObject().apply {
-                    put("score", stats.score)
-                    put("lastLaunchMillis", stats.lastLaunchMillis)
-                    put("totalLaunches", stats.totalLaunches)
-                }
-                statsObj.put(appKey, entry)
-            }
+        if (includeTelemetry) {
+            root.put("appUsageStats", usageStatsToJson(state.appUsageStats))
         }
-        root.put("appUsageStats", statsObj)
 
         val shortcutsArr = JSONArray()
         state.pinnedShortcuts.values.forEach { sc ->
@@ -584,30 +670,9 @@ class LauncherStorage(context: Context) {
             root.put("rememberedAppLabels", remLabelsObj)
         }
 
-        val recentArr = JSONArray()
-        state.recentSearchItems.take(RecentSearchConfig.STORAGE_MAX_ITEMS).forEach { item ->
-            val rObj = JSONObject()
-            when (item) {
-                is RecentSearchItem.App -> {
-                    rObj.put("type", "app")
-                    rObj.put("ref", item.appKey)
-                }
-                is RecentSearchItem.Shortcut -> {
-                    rObj.put("type", "shortcut")
-                    rObj.put("ref", item.shortcutId)
-                }
-                is RecentSearchItem.Folder -> {
-                    rObj.put("type", "folder")
-                    rObj.put("ref", item.folderId)
-                }
-                is RecentSearchItem.Contact -> {
-                    rObj.put("type", "contact")
-                    rObj.put("ref", item.lookupKey)
-                }
-            }
-            recentArr.put(rObj)
+        if (includeTelemetry) {
+            root.put("recentSearchItems", recentSearchItemsToJson(state.recentSearchItems))
         }
-        root.put("recentSearchItems", recentArr)
 
         root.put("notificationRules", notificationRulesToJson(state.notificationRules))
         root.put("notificationCardContainers", notificationCardContainersToJson(state.notificationCardContainers))
@@ -621,6 +686,7 @@ class LauncherStorage(context: Context) {
     companion object {
         private const val TAG = "LauncherStorage"
         private val ioLock = Any()
+        private val telemetryLock = Any()
         const val BACKUP_FORMAT = "minimal-launcher-backup"
         const val BACKUP_VERSION = 4
     }

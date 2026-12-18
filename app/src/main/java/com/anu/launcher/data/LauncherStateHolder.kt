@@ -1,6 +1,7 @@
 package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationCardItemContainer
@@ -63,11 +65,6 @@ import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
 import java.util.UUID
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
@@ -90,103 +87,69 @@ class LauncherStateHolder(
     var state by mutableStateOf(storage.load())
         private set
 
-    private val saveExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
-        Thread(runnable, "LauncherStateSaveThread").apply { isDaemon = true }
-    }
-    private val pendingSaveState = AtomicReference<LauncherState?>(null)
-    private val saveScheduled = AtomicBoolean(false)
-    private val pendingDebounceFuture = AtomicReference<ScheduledFuture<*>?>(null)
-    private val saveWriteLock = Any()
+    val themeSlice: LauncherThemeSlice by derivedStateOf { state.toThemeSlice() }
+    val notificationConfigSlice: NotificationConfigSlice by derivedStateOf { state.toNotificationConfigSlice() }
+    val weatherEffectsSlice: WeatherEffectsSlice by derivedStateOf { state.toWeatherEffectsSlice() }
+    val calendarEffectsSlice: CalendarEffectsSlice by derivedStateOf { state.toCalendarEffectsSlice() }
+    val iconStyleSlice: IconStyleSlice by derivedStateOf { state.toIconStyleSlice() }
+    val systemBarSlice: SystemBarSlice by derivedStateOf { state.toSystemBarSlice() }
+    val pinnedShortcutsSlice: Map<String, PinnedShortcut> by derivedStateOf { state.pinnedShortcuts }
+    val cachedContactsSlice: Map<String, CachedContact> by derivedStateOf { state.cachedContacts }
 
     @Volatile
     private var lastKnownDiskTimestamp: Long = storage.lastModifiedMillis()
 
-    private fun commitNextPendingSave(): Boolean = synchronized(saveWriteLock) {
-        val snapshot = pendingSaveState.getAndSet(null) ?: return false
-        lastKnownDiskTimestamp = storage.save(snapshot)
-        true
-    }
-
-    private fun triggerImmediateDrain() {
-        if (saveScheduled.compareAndSet(false, true)) {
-            runCatching {
-                saveExecutor.execute { drainPendingSaves() }
-            }.onFailure { err ->
-                LauncherLogger.e("LauncherStateHolder", "Async save scheduling failed; falling back to sync save", err)
-                saveScheduled.set(false)
-                commitNextPendingSave()
-            }
+    private val diskWriter = CoalescingDiskWriter<LauncherState>(
+        onWrite = { snapshot ->
+            lastKnownDiskTimestamp = storage.save(snapshot)
+        },
+        onError = { err ->
+            LauncherLogger.e("LauncherStateHolder", "Async state save failed", err)
         }
-    }
+    )
 
-    private fun enqueueSave(nextState: LauncherState, debounceMs: Long = 0L) {
-        pendingSaveState.set(nextState)
-        if (debounceMs > 0L) {
-            pendingDebounceFuture.getAndSet(null)?.cancel(false)
-            runCatching {
-                val future = saveExecutor.schedule(
-                    { triggerImmediateDrain() },
-                    debounceMs,
-                    TimeUnit.MILLISECONDS
-                )
-                pendingDebounceFuture.getAndSet(future)?.cancel(false)
-            }.onFailure { err ->
-                LauncherLogger.e("LauncherStateHolder", "Debounced save scheduling failed; draining immediately", err)
-                triggerImmediateDrain()
-            }
-            return
+    private val telemetryWriter = CoalescingDiskWriter<LauncherState>(
+        onWrite = { snapshot ->
+            storage.saveTelemetry(snapshot)
+        },
+        onError = { err ->
+            LauncherLogger.e("LauncherStateHolder", "Async telemetry save failed", err)
         }
-        pendingDebounceFuture.getAndSet(null)?.cancel(false)
-        triggerImmediateDrain()
-    }
+    )
 
-    private fun drainPendingSaves() {
-        try {
-            while (commitNextPendingSave()) {
-                // Continue until no newer state snapshot is queued.
-            }
-        } finally {
-            saveScheduled.set(false)
-            if (pendingSaveState.get() != null && saveScheduled.compareAndSet(false, true)) {
-                runCatching { saveExecutor.execute { drainPendingSaves() } }.onFailure { err ->
-                    LauncherLogger.e("LauncherStateHolder", "Failed to re-enqueue pending state save", err)
-                    saveScheduled.set(false)
-                }
-            }
+    private fun enqueueSave(
+        nextState: LauncherState,
+        debounceMs: Long = 0L,
+        saveLayout: Boolean = true,
+        saveTelemetry: Boolean = true
+    ) {
+        if (saveLayout) {
+            diskWriter.enqueue(nextState, debounceMs = debounceMs)
+        }
+        if (saveTelemetry) {
+            telemetryWriter.enqueue(nextState, debounceMs = debounceMs)
         }
     }
 
     fun flushPendingSave(awaitCompletion: Boolean = false) {
-        pendingDebounceFuture.getAndSet(null)?.cancel(false)
-        if (!awaitCompletion) {
-            if (pendingSaveState.get() != null) {
-                triggerImmediateDrain()
-            }
-            return
-        }
-        val barrier = runCatching {
-            saveExecutor.submit {
-                while (commitNextPendingSave()) {
-                    // Drain all pending state writes in order.
-                }
-            }
-        }.getOrNull()
-        if (barrier != null) {
-            runCatching { barrier.get(1500L, TimeUnit.MILLISECONDS) }.onFailure {
-                while (commitNextPendingSave()) {
-                    // Fallback if awaiting executor timed out or was interrupted.
-                }
-            }
-        } else {
-            while (commitNextPendingSave()) {
-                // Executor already shut down; commit synchronously.
-            }
-        }
+        diskWriter.flush(awaitCompletion = awaitCompletion)
+        telemetryWriter.flush(awaitCompletion = awaitCompletion)
     }
 
     fun shutdown() {
-        flushPendingSave(awaitCompletion = true)
-        runCatching { saveExecutor.shutdown() }
+        diskWriter.shutdown()
+        telemetryWriter.shutdown()
+    }
+
+    fun updateSettings(
+        pruneEmptyPages: Boolean = false,
+        debounceSaveMs: Long = 0L,
+        transform: LauncherSettings.() -> LauncherSettings
+    ) {
+        update(pruneEmptyPages = pruneEmptyPages, debounceSaveMs = debounceSaveMs) { current ->
+            val nextSettings = current.settings.transform()
+            if (nextSettings == current.settings) current else current.copy(settings = nextSettings)
+        }
     }
 
     internal fun update(
@@ -241,8 +204,21 @@ class LauncherStateHolder(
         if (next === previousState || next == previousState) {
             return
         }
+        val telemetryChanged =
+            next.appUsageStats != previousState.appUsageStats ||
+                next.recentSearchItems != previousState.recentSearchItems
+        val layoutChanged = !telemetryChanged ||
+            next.copy(
+                appUsageStats = previousState.appUsageStats,
+                recentSearchItems = previousState.recentSearchItems
+            ) != previousState
         state = next
-        enqueueSave(next, debounceMs = debounceSaveMs)
+        enqueueSave(
+            nextState = next,
+            debounceMs = debounceSaveMs,
+            saveLayout = layoutChanged,
+            saveTelemetry = telemetryChanged
+        )
     }
 
     fun pruneEmptyPagesIfEnabled() {
@@ -253,11 +229,20 @@ class LauncherStateHolder(
 
     fun reloadFromStorage() {
         // Avoid main-thread disk reads when no external modification occurred or a save is queued
-        if (pendingSaveState.get() != null || saveScheduled.get()) return
+        if (diskWriter.hasPendingWork()) return
         val diskMod = storage.lastModifiedMillis()
         if (diskMod <= 0L || diskMod == lastKnownDiskTimestamp) return
         LauncherLogger.d("LauncherStateHolder", "Reloading state from disk (diskMod=$diskMod)")
-        state = storage.load()
+        val reloaded = storage.load()
+        state = if (telemetryWriter.hasPendingWork()) {
+            val current = state
+            reloaded.copy(
+                appUsageStats = current.appUsageStats,
+                recentSearchItems = current.recentSearchItems
+            )
+        } else {
+            reloaded
+        }
         lastKnownDiskTimestamp = storage.lastModifiedMillis()
     }
 
@@ -378,14 +363,10 @@ class LauncherStateHolder(
     // Settings & Configurable Grid Size
     // -----------------------------------------------------------------------
 
-    fun setShowPageIndicator(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showPageIndicator = show)) }
-    }
+    fun setShowPageIndicator(show: Boolean) = updateSettings { copy(showPageIndicator = show) }
 
     fun setAutoRemoveEmptyPages(enabled: Boolean) {
-        update(pruneEmptyPages = enabled) {
-            it.copy(settings = it.settings.copy(autoRemoveEmptyPages = enabled))
-        }
+        updateSettings(pruneEmptyPages = enabled) { copy(autoRemoveEmptyPages = enabled) }
     }
 
     fun setHomeHorizontalMarginDp(marginDp: Int) {
@@ -393,7 +374,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
             LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(homeHorizontalMarginDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(homeHorizontalMarginDp = clamped) }
     }
 
     fun setHomeVerticalMarginDp(marginDp: Int) {
@@ -401,7 +382,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
             LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(homeVerticalMarginDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(homeVerticalMarginDp = clamped) }
     }
 
     fun setIconTilePaddingDp(paddingDp: Int) {
@@ -409,7 +390,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
             LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(iconTilePaddingDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(iconTilePaddingDp = clamped) }
     }
 
     fun setWidgetPaddingDp(paddingDp: Int) {
@@ -417,108 +398,76 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) {
-            it.copy(
-                settings = it.settings.copy(
-                    widgetPaddingDp = clamped
-                )
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) {
+            copy(
+                widgetPaddingDp = clamped
             )
         }
     }
 
     fun resetLayoutSpacing() {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
-                    homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
-                    iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
-                    widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-                )
+        updateSettings {
+            copy(
+                homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
+                homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
+                iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
+                widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
             )
         }
     }
 
-    fun setHideFolderAppsMode(mode: HideFolderAppsMode) {
-        update { it.copy(settings = it.settings.copy(hideFolderAppsMode = mode)) }
-    }
+    fun setHideFolderAppsMode(mode: HideFolderAppsMode) = updateSettings { copy(hideFolderAppsMode = mode) }
 
-    fun setHideHomeAppsInDrawer(hide: Boolean) {
-        update { it.copy(settings = it.settings.copy(hideHomeAppsInDrawer = hide)) }
-    }
+    fun setHideHomeAppsInDrawer(hide: Boolean) = updateSettings { copy(hideHomeAppsInDrawer = hide) }
 
-    fun setHideFolderAppsInDrawerHighlights(hide: Boolean) {
-        update { it.copy(settings = it.settings.copy(hideFolderAppsInDrawerHighlights = hide)) }
-    }
+    fun setHideFolderAppsInDrawerHighlights(hide: Boolean) = updateSettings { copy(hideFolderAppsInDrawerHighlights = hide) }
 
-    fun setShowFolderSections(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showFolderSections = show)) }
-    }
+    fun setShowFolderSections(show: Boolean) = updateSettings { copy(showFolderSections = show) }
 
     fun setFolderColumns(columns: Int) {
         val sanitized = FolderGridConfig.sanitizeColumns(columns)
-        update { it.copy(settings = it.settings.copy(folderColumns = sanitized)) }
+        updateSettings { copy(folderColumns = sanitized) }
     }
 
     fun setFolderRows(rows: Int) {
         val sanitized = FolderGridConfig.sanitizeRows(rows)
-        update { it.copy(settings = it.settings.copy(folderRows = sanitized)) }
+        updateSettings { copy(folderRows = sanitized) }
     }
 
-    fun setFolderSortMode(mode: FolderSortMode) {
-        update { it.copy(settings = it.settings.copy(folderSortMode = mode)) }
-    }
+    fun setFolderSortMode(mode: FolderSortMode) = updateSettings { copy(folderSortMode = mode) }
 
-    fun setSubGridPositioning(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(subGridPositioning = enabled)) }
-    }
+    fun setSubGridPositioning(enabled: Boolean) = updateSettings { copy(subGridPositioning = enabled) }
 
-    fun setLockLayoutEditing(locked: Boolean) {
-        update { it.copy(settings = it.settings.copy(lockLayoutEditing = locked)) }
-    }
+    fun setLockLayoutEditing(locked: Boolean) = updateSettings { copy(lockLayoutEditing = locked) }
 
-    fun setHideOngoingNotifications(hide: Boolean) {
-        update { it.copy(settings = it.settings.copy(hideOngoingNotifications = hide)) }
-    }
+    fun setHideOngoingNotifications(hide: Boolean) = updateSettings { copy(hideOngoingNotifications = hide) }
 
-    fun setShowNotificationsInNotificationCard(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showNotificationsInNotificationCard = show)) }
-    }
+    fun setShowNotificationsInNotificationCard(show: Boolean) = updateSettings { copy(showNotificationsInNotificationCard = show) }
 
-    fun setShowWeatherCalendarCard(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showWeatherCalendarCard = show)) }
-    }
+    fun setShowWeatherCalendarCard(show: Boolean) = updateSettings { copy(showWeatherCalendarCard = show) }
 
-    fun setShowAppDrawerInSmartHub(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showAppDrawerInSmartHub = show)) }
-    }
+    fun setShowAppDrawerInSmartHub(show: Boolean) = updateSettings { copy(showAppDrawerInSmartHub = show) }
 
     fun setSmartHubAppDrawerHeightDp(heightDp: Int) {
         val clamped = heightDp.coerceIn(
             NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
             NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
         )
-        update { it.copy(settings = it.settings.copy(smartHubAppDrawerHeightDp = clamped)) }
+        updateSettings { copy(smartHubAppDrawerHeightDp = clamped) }
     }
 
-    fun setPinWeatherCalendarInNotificationCard(pin: Boolean) {
-        update { it.copy(settings = it.settings.copy(pinWeatherCalendarInNotificationCard = pin)) }
-    }
+    fun setPinWeatherCalendarInNotificationCard(pin: Boolean) = updateSettings { copy(pinWeatherCalendarInNotificationCard = pin) }
 
-    fun setPinNotificationsInSmartHub(pin: Boolean) {
-        update { it.copy(settings = it.settings.copy(pinNotificationsInSmartHub = pin)) }
-    }
+    fun setPinNotificationsInSmartHub(pin: Boolean) = updateSettings { copy(pinNotificationsInSmartHub = pin) }
 
     fun setCollapseAutoCollapseContainersOnBack(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(collapseAutoCollapseContainersOnBack = enabled)) }
+        updateSettings { copy(collapseAutoCollapseContainersOnBack = enabled) }
     }
 
-    fun setSmartHubStickyContainerHeaders(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(smartHubStickyContainerHeaders = enabled)) }
-    }
+    fun setSmartHubStickyContainerHeaders(enabled: Boolean) = updateSettings { copy(smartHubStickyContainerHeaders = enabled) }
 
     fun setSmartHubPinCollapsedScrolledHeaders(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(smartHubPinCollapsedScrolledHeaders = enabled)) }
+        updateSettings { copy(smartHubPinCollapsedScrolledHeaders = enabled) }
     }
 
     fun setNotificationIncludePackages(packages: List<String>) {
@@ -547,24 +496,16 @@ class LauncherStateHolder(
         }
     }
 
-    fun setShowNotificationBadges(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showNotificationBadges = show)) }
-    }
+    fun setShowNotificationBadges(show: Boolean) = updateSettings { copy(showNotificationBadges = show) }
 
-    fun setOpenNotificationDialogOnAppTap(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(openNotificationDialogOnAppTap = enabled)) }
-    }
+    fun setOpenNotificationDialogOnAppTap(enabled: Boolean) = updateSettings { copy(openNotificationDialogOnAppTap = enabled) }
 
     fun setNotificationSwipeLeftAction(action: NotificationSwipeAction) {
-        update {
-            it.copy(settings = it.settings.copy(notificationSwipeLeftAction = action))
-        }
+        updateSettings { copy(notificationSwipeLeftAction = action) }
     }
 
     fun setNotificationSwipeRightAction(action: NotificationSwipeAction) {
-        update {
-            it.copy(settings = it.settings.copy(notificationSwipeRightAction = action))
-        }
+        updateSettings { copy(notificationSwipeRightAction = action) }
     }
 
     fun setNotificationSnoozeMinutes(minutes: Int) {
@@ -572,30 +513,26 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_SNOOZE_MINUTES,
             NotificationWidgetConfig.MAX_SNOOZE_MINUTES
         )
-        update { it.copy(settings = it.settings.copy(notificationSnoozeMinutes = clamped)) }
+        updateSettings { copy(notificationSnoozeMinutes = clamped) }
     }
 
     fun setNotificationCloseButtonMode(show: Boolean, onLeft: Boolean) {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    showNotificationCloseButton = show,
-                    notificationCloseButtonOnLeft = onLeft
-                )
+        updateSettings {
+            copy(
+                showNotificationCloseButton = show,
+                notificationCloseButtonOnLeft = onLeft
             )
         }
     }
 
-    fun setShowNotificationSnoozeButton(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showNotificationSnoozeButton = show)) }
-    }
+    fun setShowNotificationSnoozeButton(show: Boolean) = updateSettings { copy(showNotificationSnoozeButton = show) }
 
     fun setNotificationControlButtonScalePercent(percent: Int) {
         val clamped = percent.coerceIn(
             NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationControlButtonScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationControlButtonScalePercent = clamped) }
     }
 
     fun setNotificationActionButtonScalePercent(percent: Int) {
@@ -603,7 +540,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationActionButtonScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationActionButtonScalePercent = clamped) }
     }
 
     fun setNotificationCornerRadiusDp(radiusDp: Int) {
@@ -611,7 +548,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationCornerRadiusDp = clamped) }
     }
 
     fun setNotificationTextScalePercent(percent: Int) {
@@ -619,7 +556,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationTextScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationTextScalePercent = clamped) }
     }
 
     fun setNotificationHeaderTextScalePercent(percent: Int) {
@@ -627,7 +564,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationHeaderTextScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationHeaderTextScalePercent = clamped) }
     }
 
     fun setNotificationTitleTextScalePercent(percent: Int) {
@@ -635,7 +572,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationTitleTextScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationTitleTextScalePercent = clamped) }
     }
 
     fun setNotificationBodyTextScalePercent(percent: Int) {
@@ -643,17 +580,15 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationBodyTextScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBodyTextScalePercent = clamped) }
     }
 
     fun resetNotificationElementTextSizes() {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    notificationHeaderTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
-                    notificationTitleTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
-                    notificationBodyTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
-                )
+        updateSettings {
+            copy(
+                notificationHeaderTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+                notificationTitleTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
+                notificationBodyTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
             )
         }
     }
@@ -663,7 +598,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationImageScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationImageScalePercent = clamped) }
     }
 
     fun setNotificationAppIconScalePercent(percent: Int) {
@@ -671,7 +606,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationAppIconScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationAppIconScalePercent = clamped) }
     }
 
     fun setNotificationThumbScalePercent(percent: Int) {
@@ -679,7 +614,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationThumbScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationThumbScalePercent = clamped) }
     }
 
     fun setNotificationBigPictureScalePercent(percent: Int) {
@@ -687,7 +622,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationBigPictureScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBigPictureScalePercent = clamped) }
     }
 
     fun setNotificationChatPhotoScalePercent(percent: Int) {
@@ -695,18 +630,16 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationChatPhotoScalePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationChatPhotoScalePercent = clamped) }
     }
 
     fun resetNotificationElementImageSizes() {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    notificationAppIconScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-                    notificationThumbScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-                    notificationBigPictureScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-                    notificationChatPhotoScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
-                )
+        updateSettings {
+            copy(
+                notificationAppIconScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+                notificationThumbScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+                notificationBigPictureScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
+                notificationChatPhotoScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
             )
         }
     }
@@ -716,7 +649,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
             NotificationWidgetConfig.MAX_ITEM_SPACING_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationItemSpacingDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationItemSpacingDp = clamped) }
     }
 
     fun setSmartHubContainerSpacingDp(spacingDp: Int) {
@@ -724,7 +657,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
             NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(smartHubContainerSpacingDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(smartHubContainerSpacingDp = clamped) }
     }
 
     fun setNotificationCardPaddingDp(paddingDp: Int) {
@@ -732,20 +665,16 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CARD_PADDING_DP,
             NotificationWidgetConfig.MAX_CARD_PADDING_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationCardPaddingDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationCardPaddingDp = clamped) }
     }
 
-    fun setHideNotificationCardBackground(hide: Boolean) {
-        update { it.copy(settings = it.settings.copy(hideNotificationCardBackground = hide)) }
-    }
+    fun setHideNotificationCardBackground(hide: Boolean) = updateSettings { copy(hideNotificationCardBackground = hide) }
 
     fun setShowNotificationCardHeader(show: Boolean) {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    showNotificationCardHeader = show,
-                    autoCollapseEmptyNotifications = if (!show) false else it.settings.autoCollapseEmptyNotifications
-                )
+        updateSettings {
+            copy(
+                showNotificationCardHeader = show,
+                autoCollapseEmptyNotifications = if (!show) false else it.settings.autoCollapseEmptyNotifications
             )
         }
     }
@@ -755,34 +684,28 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
             NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
         )
-        update { it.copy(settings = it.settings.copy(notificationMaxVisibleCount = clamped)) }
+        updateSettings { copy(notificationMaxVisibleCount = clamped) }
     }
 
     fun setAutoCollapseEmptyNotifications(enabled: Boolean) {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    autoCollapseEmptyNotifications = enabled,
-                    showNotificationCardHeader = if (enabled) true else it.settings.showNotificationCardHeader
-                )
+        updateSettings {
+            copy(
+                autoCollapseEmptyNotifications = enabled,
+                showNotificationCardHeader = if (enabled) true else it.settings.showNotificationCardHeader
             )
         }
     }
 
-    fun setGroupNotificationsByApp(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(groupNotificationsByApp = enabled)) }
-    }
+    fun setGroupNotificationsByApp(enabled: Boolean) = updateSettings { copy(groupNotificationsByApp = enabled) }
 
-    fun setNotificationHistoryEnabled(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(notificationHistoryEnabled = enabled)) }
-    }
+    fun setNotificationHistoryEnabled(enabled: Boolean) = updateSettings { copy(notificationHistoryEnabled = enabled) }
 
     fun setNotificationHistoryLimit(limit: Int) {
         val clamped = limit.coerceIn(
             NotificationWidgetConfig.MIN_HISTORY_LIMIT,
             NotificationWidgetConfig.MAX_HISTORY_LIMIT
         )
-        update { it.copy(settings = it.settings.copy(notificationHistoryLimit = clamped)) }
+        updateSettings { copy(notificationHistoryLimit = clamped) }
     }
 
 
@@ -818,23 +741,21 @@ class LauncherStateHolder(
     }
 
     fun setNotificationCardSearchPosition(position: NotificationCardSearchPosition) {
-        update { it.copy(settings = it.settings.copy(notificationCardSearchPosition = position)) }
+        updateSettings { copy(notificationCardSearchPosition = position) }
     }
 
-    fun setFloatingSearchTapAction(action: FloatingSearchGestureAction) {
-        update { it.copy(settings = it.settings.copy(floatingSearchTapAction = action)) }
-    }
+    fun setFloatingSearchTapAction(action: FloatingSearchGestureAction) = updateSettings { copy(floatingSearchTapAction = action) }
 
     fun setFloatingSearchLongPressAction(action: FloatingSearchGestureAction) {
-        update { it.copy(settings = it.settings.copy(floatingSearchLongPressAction = action)) }
+        updateSettings { copy(floatingSearchLongPressAction = action) }
     }
 
     fun setFloatingSearchSwipeUpAction(action: FloatingSearchGestureAction) {
-        update { it.copy(settings = it.settings.copy(floatingSearchSwipeUpAction = action)) }
+        updateSettings { copy(floatingSearchSwipeUpAction = action) }
     }
 
     fun setFloatingSearchSlideAction(action: FloatingSearchGestureAction) {
-        update { it.copy(settings = it.settings.copy(floatingSearchSlideAction = action)) }
+        updateSettings { copy(floatingSearchSlideAction = action) }
     }
 
     fun moveFloatingSearchButtonOrder(button: FloatingSearchExtraButton, delta: Int) {
@@ -1299,21 +1220,15 @@ class LauncherStateHolder(
 
     fun deleteSmartHubWidget(hubWidgetId: String) = deleteSmartHubWidgetImpl(hubWidgetId)
 
-    fun setShowMostUsedFolderInDrawer(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showMostUsedFolderInDrawer = show)) }
-    }
+    fun setShowMostUsedFolderInDrawer(show: Boolean) = updateSettings { copy(showMostUsedFolderInDrawer = show) }
 
-    fun setShowNotificationsFolderInDrawer(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showNotificationsFolderInDrawer = show)) }
-    }
+    fun setShowNotificationsFolderInDrawer(show: Boolean) = updateSettings { copy(showNotificationsFolderInDrawer = show) }
 
-    fun setShowDrawerSections(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showDrawerSections = show)) }
-    }
+    fun setShowDrawerSections(show: Boolean) = updateSettings { copy(showDrawerSections = show) }
 
     fun setDrawerSectionOrder(order: List<DrawerSectionOption>) {
         val sanitized = DrawerSectionOption.sanitizeOrder(order)
-        update { it.copy(settings = it.settings.copy(drawerSectionOrder = sanitized)) }
+        updateSettings { copy(drawerSectionOrder = sanitized) }
     }
 
     fun toggleDrawerSectionVisibility(section: DrawerSectionOption) {
@@ -1342,63 +1257,45 @@ class LauncherStateHolder(
         }
     }
 
-    fun setShowMostUsedFolderSections(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showMostUsedFolderSections = show)) }
-    }
+    fun setShowMostUsedFolderSections(show: Boolean) = updateSettings { copy(showMostUsedFolderSections = show) }
 
-    fun setMostUsedIncludeApps(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(mostUsedIncludeApps = include)) }
-    }
+    fun setMostUsedIncludeApps(include: Boolean) = updateSettings { copy(mostUsedIncludeApps = include) }
 
-    fun setMostUsedIncludeShortcuts(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(mostUsedIncludeShortcuts = include)) }
-    }
+    fun setMostUsedIncludeShortcuts(include: Boolean) = updateSettings { copy(mostUsedIncludeShortcuts = include) }
 
-    fun setMostUsedIncludeContacts(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(mostUsedIncludeContacts = include)) }
-    }
+    fun setMostUsedIncludeContacts(include: Boolean) = updateSettings { copy(mostUsedIncludeContacts = include) }
 
     fun setMostUsedDrawerLimit(limit: Int) {
         val sanitized = MostUsedConfig.sanitizeDrawerLimit(limit)
-        update { it.copy(settings = it.settings.copy(mostUsedDrawerLimit = sanitized)) }
+        updateSettings { copy(mostUsedDrawerLimit = sanitized) }
     }
 
     fun setMostUsedFolderLimit(limit: Int) {
         val clamped = limit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT)
-        update { it.copy(settings = it.settings.copy(mostUsedFolderLimit = clamped)) }
+        updateSettings { copy(mostUsedFolderLimit = clamped) }
     }
 
-    fun setRecentSearchIncludeApps(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(recentSearchIncludeApps = include)) }
-    }
+    fun setRecentSearchIncludeApps(include: Boolean) = updateSettings { copy(recentSearchIncludeApps = include) }
 
-    fun setRecentSearchIncludeShortcuts(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(recentSearchIncludeShortcuts = include)) }
-    }
+    fun setRecentSearchIncludeShortcuts(include: Boolean) = updateSettings { copy(recentSearchIncludeShortcuts = include) }
 
-    fun setRecentSearchIncludeContacts(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(recentSearchIncludeContacts = include)) }
-    }
+    fun setRecentSearchIncludeContacts(include: Boolean) = updateSettings { copy(recentSearchIncludeContacts = include) }
 
-    fun setRecentSearchIncludeFolders(include: Boolean) {
-        update { it.copy(settings = it.settings.copy(recentSearchIncludeFolders = include)) }
-    }
+    fun setRecentSearchIncludeFolders(include: Boolean) = updateSettings { copy(recentSearchIncludeFolders = include) }
 
     fun setRecentSearchLimit(limit: Int) {
         val clamped = limit.coerceIn(
             RecentSearchConfig.MIN_LIMIT,
             RecentSearchConfig.MAX_LIMIT
         )
-        update { it.copy(settings = it.settings.copy(recentSearchLimit = clamped)) }
+        updateSettings { copy(recentSearchLimit = clamped) }
     }
 
-    fun setRecentSearchStyle(style: RecentSearchStyleOption) {
-        update { it.copy(settings = it.settings.copy(recentSearchStyle = style)) }
-    }
+    fun setRecentSearchStyle(style: RecentSearchStyleOption) = updateSettings { copy(recentSearchStyle = style) }
 
     fun setCompactChipCornerRadiusDp(radiusDp: Int) {
         val clamped = CompactChipConfig.sanitizeCornerRadiusDp(radiusDp)
-        update { it.copy(settings = it.settings.copy(compactChipCornerRadiusDp = clamped)) }
+        updateSettings { copy(compactChipCornerRadiusDp = clamped) }
     }
 
     fun recordRecentSearchItem(item: RecentSearchItem) {
@@ -1427,7 +1324,7 @@ class LauncherStateHolder(
             IconAppearanceConfig.MIN_SIZE_PERCENT,
             IconAppearanceConfig.MAX_SIZE_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(iconSizePercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(iconSizePercent = clamped) }
     }
 
     fun setIconLabelSizeSp(sizeSp: Int) {
@@ -1435,28 +1332,20 @@ class LauncherStateHolder(
             IconAppearanceConfig.MIN_LABEL_SIZE_SP,
             IconAppearanceConfig.MAX_LABEL_SIZE_SP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(iconLabelSizeSp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(iconLabelSizeSp = clamped) }
     }
 
-    fun setShowIconLabelBackground(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showIconLabelBackground = show)) }
-    }
+    fun setShowIconLabelBackground(show: Boolean) = updateSettings { copy(showIconLabelBackground = show) }
 
-    fun setIconShape(shape: IconShapeOption) {
-        update { it.copy(settings = it.settings.copy(iconShape = shape)) }
-    }
+    fun setIconShape(shape: IconShapeOption) = updateSettings { copy(iconShape = shape) }
 
-    fun setNormalizeIconSizes(normalize: Boolean) {
-        update { it.copy(settings = it.settings.copy(normalizeIconSizes = normalize)) }
-    }
+    fun setNormalizeIconSizes(normalize: Boolean) = updateSettings { copy(normalizeIconSizes = normalize) }
 
-    fun setReshapeLegacyIcons(reshape: Boolean) {
-        update { it.copy(settings = it.settings.copy(reshapeLegacyIcons = reshape)) }
-    }
+    fun setReshapeLegacyIcons(reshape: Boolean) = updateSettings { copy(reshapeLegacyIcons = reshape) }
 
     fun setIconBadgeSizePercent(percent: Int) {
         val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
-        update { it.copy(settings = it.settings.copy(iconBadgeSizePercent = clamped)) }
+        updateSettings { copy(iconBadgeSizePercent = clamped) }
     }
 
     fun moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
@@ -1466,7 +1355,7 @@ class LauncherStateHolder(
         if (idx < 0 || idx == targetIdx) return
         val moved = currentOrder.removeAt(idx)
         currentOrder.add(targetIdx, moved)
-        update { it.copy(settings = it.settings.copy(iconBadgeOrder = currentOrder)) }
+        updateSettings { copy(iconBadgeOrder = currentOrder) }
     }
 
     fun setBadgeCorner(badge: IconBadgeType, corner: BadgeCornerPosition) {
@@ -1482,76 +1371,50 @@ class LauncherStateHolder(
         }
     }
 
-    fun setShowShortcutOwnerBadge(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showShortcutOwnerBadge = show)) }
-    }
+    fun setShowShortcutOwnerBadge(show: Boolean) = updateSettings { copy(showShortcutOwnerBadge = show) }
 
     fun resetIconBadgesToDefaults() {
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    iconBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-                    iconBadgeOrder = IconBadgeType.DEFAULT_ORDER,
-                    pinBadgeCorner = IconBadgeConfig.DEFAULT_PIN_CORNER,
-                    countBadgeCorner = IconBadgeConfig.DEFAULT_COUNT_CORNER,
-                    linkBadgeCorner = IconBadgeConfig.DEFAULT_LINK_CORNER,
-                    shortcutBadgeCorner = IconBadgeConfig.DEFAULT_SHORTCUT_CORNER,
-                    showShortcutOwnerBadge = true
-                )
+        updateSettings {
+            copy(
+                iconBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
+                iconBadgeOrder = IconBadgeType.DEFAULT_ORDER,
+                pinBadgeCorner = IconBadgeConfig.DEFAULT_PIN_CORNER,
+                countBadgeCorner = IconBadgeConfig.DEFAULT_COUNT_CORNER,
+                linkBadgeCorner = IconBadgeConfig.DEFAULT_LINK_CORNER,
+                shortcutBadgeCorner = IconBadgeConfig.DEFAULT_SHORTCUT_CORNER,
+                showShortcutOwnerBadge = true
             )
         }
     }
 
-    fun setTransparentStatusBar(transparent: Boolean) {
-        update { it.copy(settings = it.settings.copy(transparentStatusBar = transparent)) }
-    }
+    fun setTransparentStatusBar(transparent: Boolean) = updateSettings { copy(transparentStatusBar = transparent) }
 
-    fun setTransparentNavigationBar(transparent: Boolean) {
-        update { it.copy(settings = it.settings.copy(transparentNavigationBar = transparent)) }
-    }
+    fun setTransparentNavigationBar(transparent: Boolean) = updateSettings { copy(transparentNavigationBar = transparent) }
 
-    fun setThemeMode(mode: ThemeModeOption) {
-        update { it.copy(settings = it.settings.copy(themeMode = mode)) }
-    }
+    fun setThemeMode(mode: ThemeModeOption) = updateSettings { copy(themeMode = mode) }
 
-    fun setWallpaperThemeVariant(variant: WallpaperThemeVariant) {
-        update { it.copy(settings = it.settings.copy(wallpaperThemeVariant = variant)) }
-    }
+    fun setWallpaperThemeVariant(variant: WallpaperThemeVariant) = updateSettings { copy(wallpaperThemeVariant = variant) }
 
-    fun setUseAmoledInSystemDark(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(useAmoledInSystemDark = enabled)) }
-    }
+    fun setUseAmoledInSystemDark(enabled: Boolean) = updateSettings { copy(useAmoledInSystemDark = enabled) }
 
-    fun setWallpaperColorSource(source: WallpaperColorSource) {
-        update { it.copy(settings = it.settings.copy(wallpaperColorSource = source)) }
-    }
+    fun setWallpaperColorSource(source: WallpaperColorSource) = updateSettings { copy(wallpaperColorSource = source) }
 
-    fun setThemeAccent(accent: ThemeAccentOption) {
-        update { it.copy(settings = it.settings.copy(themeAccent = accent)) }
-    }
+    fun setThemeAccent(accent: ThemeAccentOption) = updateSettings { copy(themeAccent = accent) }
 
-    fun setThemeContrast(contrast: ThemeContrastOption) {
-        update { it.copy(settings = it.settings.copy(themeContrast = contrast)) }
-    }
+    fun setThemeContrast(contrast: ThemeContrastOption) = updateSettings { copy(themeContrast = contrast) }
 
-    fun setThemeSurfaceTint(tint: ThemeSurfaceTintOption) {
-        update { it.copy(settings = it.settings.copy(themeSurfaceTint = tint)) }
-    }
+    fun setThemeSurfaceTint(tint: ThemeSurfaceTintOption) = updateSettings { copy(themeSurfaceTint = tint) }
 
-    fun setThemeMotionStyle(motionStyle: ThemeMotionStyleOption) {
-        update { it.copy(settings = it.settings.copy(themeMotionStyle = motionStyle)) }
-    }
+    fun setThemeMotionStyle(motionStyle: ThemeMotionStyleOption) = updateSettings { copy(themeMotionStyle = motionStyle) }
 
-    fun setThemeFontStyle(fontStyle: ThemeFontStyleOption) {
-        update { it.copy(settings = it.settings.copy(themeFontStyle = fontStyle)) }
-    }
+    fun setThemeFontStyle(fontStyle: ThemeFontStyleOption) = updateSettings { copy(themeFontStyle = fontStyle) }
 
     fun setSurfaceOpacityPercent(percent: Int) {
         val clamped = percent.coerceIn(
             ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
             ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(surfaceOpacityPercent = clamped) }
     }
 
     fun setGlassBlurRadiusDp(radiusDp: Int) {
@@ -1559,19 +1422,17 @@ class LauncherStateHolder(
             ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
             ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(glassBlurRadiusDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(glassBlurRadiusDp = clamped) }
     }
 
-    fun setWidgetBlurEnabled(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(widgetBlurEnabled = enabled)) }
-    }
+    fun setWidgetBlurEnabled(enabled: Boolean) = updateSettings { copy(widgetBlurEnabled = enabled) }
 
     fun setWidgetBlurRadiusDp(radiusDp: Int) {
         val clamped = radiusDp.coerceIn(
             ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
             ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(widgetBlurRadiusDp = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurRadiusDp = clamped) }
     }
 
     fun setWidgetBlurVibrancyPercent(percent: Int) {
@@ -1579,22 +1440,16 @@ class LauncherStateHolder(
             ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
             ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
         )
-        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(widgetBlurVibrancyPercent = clamped)) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurVibrancyPercent = clamped) }
     }
 
-    fun setWidgetBlurGrainEnabled(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(widgetBlurGrainEnabled = enabled)) }
-    }
+    fun setWidgetBlurGrainEnabled(enabled: Boolean) = updateSettings { copy(widgetBlurGrainEnabled = enabled) }
 
-    fun setShowWidgetBorders(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showWidgetBorders = show)) }
-    }
+    fun setShowWidgetBorders(show: Boolean) = updateSettings { copy(showWidgetBorders = show) }
 
 
 
-    fun setShowWeatherInNotificationCard(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showWeatherInNotificationCard = show)) }
-    }
+    fun setShowWeatherInNotificationCard(show: Boolean) = updateSettings { copy(showWeatherInNotificationCard = show) }
 
     fun setWeatherConfig(
         provider: WeatherProviderOption = state.settings.weatherProvider,
@@ -1615,38 +1470,34 @@ class LauncherStateHolder(
             WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
             WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
         )
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    weatherProvider = provider,
-                    weatherApiKey = apiKey.trim(),
-                    openWeatherApiKey = openWeatherApiKey.trim(),
-                    weatherManualLocation = manualLocation.trim(),
-                    weatherUseFahrenheit = useFahrenheit,
-                    weatherUpdateIntervalMinutes = clampedInterval,
-                    weatherShowFeelsLike = showFeelsLike,
-                    weatherShowHighLow = showHighLow,
-                    weatherShowHumidity = showHumidity,
-                    weatherShowPrecipitation = showPrecipitation,
-                    weatherShowWind = showWind,
-                    weatherShowSunrise = showSunrise,
-                    weatherShowSunset = showSunset
-                )
+        updateSettings {
+            copy(
+                weatherProvider = provider,
+                weatherApiKey = apiKey.trim(),
+                openWeatherApiKey = openWeatherApiKey.trim(),
+                weatherManualLocation = manualLocation.trim(),
+                weatherUseFahrenheit = useFahrenheit,
+                weatherUpdateIntervalMinutes = clampedInterval,
+                weatherShowFeelsLike = showFeelsLike,
+                weatherShowHighLow = showHighLow,
+                weatherShowHumidity = showHumidity,
+                weatherShowPrecipitation = showPrecipitation,
+                weatherShowWind = showWind,
+                weatherShowSunrise = showSunrise,
+                weatherShowSunset = showSunset
             )
         }
     }
 
 
-    fun setShowCalendarInNotificationCard(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showCalendarInNotificationCard = show)) }
-    }
+    fun setShowCalendarInNotificationCard(show: Boolean) = updateSettings { copy(showCalendarInNotificationCard = show) }
 
     fun setCalendarEventCount(count: Int) {
         val clamped = count.coerceIn(
             CalendarWidgetConfig.MIN_EVENT_COUNT,
             CalendarWidgetConfig.MAX_EVENT_COUNT
         )
-        update { it.copy(settings = it.settings.copy(calendarEventCount = clamped)) }
+        updateSettings { copy(calendarEventCount = clamped) }
     }
 
     fun toggleHomeWidgetPadding(itemId: String) {
@@ -1800,21 +1651,19 @@ class LauncherStateHolder(
 
     fun setDrawerColumns(columns: Int) {
         val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
-        update { it.copy(settings = it.settings.copy(drawerColumns = clamped)) }
+        updateSettings { copy(drawerColumns = clamped) }
     }
 
-    fun setDrawerLayoutStyle(style: DrawerLayoutStyle) {
-        update { it.copy(settings = it.settings.copy(drawerLayoutStyle = style)) }
-    }
+    fun setDrawerLayoutStyle(style: DrawerLayoutStyle) = updateSettings { copy(drawerLayoutStyle = style) }
 
     fun setCompactChipSizePercent(percent: Int) {
         val clamped = CompactChipConfig.sanitizeSizePercent(percent)
-        update { it.copy(settings = it.settings.copy(compactChipSizePercent = clamped)) }
+        updateSettings { copy(compactChipSizePercent = clamped) }
     }
 
     fun setDrawerCompactChipColumns(columns: Int) {
         val sanitized = CompactChipConfig.sanitizeColumns(columns)
-        update { it.copy(settings = it.settings.copy(drawerCompactChipColumns = sanitized)) }
+        updateSettings { copy(drawerCompactChipColumns = sanitized) }
     }
 
     fun setDrawerHeightPercent(percent: Int) {
@@ -1822,28 +1671,20 @@ class LauncherStateHolder(
             DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
             DrawerLayoutConfig.MAX_HEIGHT_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(drawerHeightPercent = clamped)) }
+        updateSettings { copy(drawerHeightPercent = clamped) }
     }
 
-    fun setDrawerScrollToExpandHeight(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(drawerScrollToExpandHeight = enabled)) }
-    }
+    fun setDrawerScrollToExpandHeight(enabled: Boolean) = updateSettings { copy(drawerScrollToExpandHeight = enabled) }
 
-    fun setDrawerScrollMode(mode: DrawerScrollMode) {
-        update { it.copy(settings = it.settings.copy(drawerScrollMode = mode)) }
-    }
+    fun setDrawerScrollMode(mode: DrawerScrollMode) = updateSettings { copy(drawerScrollMode = mode) }
 
-    fun setDrawerSearchBarPosition(position: DrawerSearchBarPosition) {
-        update { it.copy(settings = it.settings.copy(drawerSearchBarPosition = position)) }
-    }
+    fun setDrawerSearchBarPosition(position: DrawerSearchBarPosition) = updateSettings { copy(drawerSearchBarPosition = position) }
 
-    fun setShowDrawerBottomBar(show: Boolean) {
-        update { it.copy(settings = it.settings.copy(showDrawerBottomBar = show)) }
-    }
+    fun setShowDrawerBottomBar(show: Boolean) = updateSettings { copy(showDrawerBottomBar = show) }
 
     fun setDrawerBottomBarOrder(order: List<DrawerControlBarButton>) {
         val sanitized = DrawerControlBarButton.sanitizeOrder(order)
-        update { it.copy(settings = it.settings.copy(drawerBottomBarOrder = sanitized)) }
+        updateSettings { copy(drawerBottomBarOrder = sanitized) }
     }
 
     fun toggleDrawerBottomBarButtonVisibility(button: DrawerControlBarButton) {
@@ -1868,41 +1709,27 @@ class LauncherStateHolder(
         }
     }
 
-    fun setDrawerKeyboardMode(mode: DrawerKeyboardMode) {
-        update { it.copy(settings = it.settings.copy(drawerKeyboardMode = mode)) }
-    }
+    fun setDrawerKeyboardMode(mode: DrawerKeyboardMode) = updateSettings { copy(drawerKeyboardMode = mode) }
 
-    fun setDrawerAzRailPosition(position: DrawerAzRailPosition) {
-        update { it.copy(settings = it.settings.copy(drawerAzRailPosition = position)) }
-    }
+    fun setDrawerAzRailPosition(position: DrawerAzRailPosition) = updateSettings { copy(drawerAzRailPosition = position) }
 
-    fun setDrawerAzPadPosition(position: DrawerAzPadPosition) {
-        update { it.copy(settings = it.settings.copy(drawerAzPadPosition = position)) }
-    }
+    fun setDrawerAzPadPosition(position: DrawerAzPadPosition) = updateSettings { copy(drawerAzPadPosition = position) }
 
     fun setDrawerAzPadWidthPercent(percent: Int) {
         val clamped = percent.coerceIn(
             DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
             DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(drawerAzPadWidthPercent = clamped)) }
+        updateSettings { copy(drawerAzPadWidthPercent = clamped) }
     }
 
-    fun setDrawerAzPadDimBackground(dim: Boolean) {
-        update { it.copy(settings = it.settings.copy(drawerAzPadDimBackground = dim)) }
-    }
+    fun setDrawerAzPadDimBackground(dim: Boolean) = updateSettings { copy(drawerAzPadDimBackground = dim) }
 
-    fun setDrawerScrollTopPosition(position: DrawerScrollTopPosition) {
-        update { it.copy(settings = it.settings.copy(drawerScrollTopPosition = position)) }
-    }
+    fun setDrawerScrollTopPosition(position: DrawerScrollTopPosition) = updateSettings { copy(drawerScrollTopPosition = position) }
 
-    fun setDrawerSortMode(mode: DrawerSortMode) {
-        update { it.copy(settings = it.settings.copy(drawerSortMode = mode)) }
-    }
+    fun setDrawerSortMode(mode: DrawerSortMode) = updateSettings { copy(drawerSortMode = mode) }
 
-    fun setResetDrawerSortOnBack(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(resetDrawerSortOnBack = enabled)) }
-    }
+    fun setResetDrawerSortOnBack(enabled: Boolean) = updateSettings { copy(resetDrawerSortOnBack = enabled) }
 
     fun togglePinAppInDrawer(appKey: String): Boolean {
         if (appKey.isBlank()) return false
@@ -2055,9 +1882,7 @@ class LauncherStateHolder(
         return resolvedId
     }
 
-    fun setDrawerSwipeDownToClose(enabled: Boolean) {
-        update { it.copy(settings = it.settings.copy(drawerSwipeDownToClose = enabled)) }
-    }
+    fun setDrawerSwipeDownToClose(enabled: Boolean) = updateSettings { copy(drawerSwipeDownToClose = enabled) }
 
     fun resetGesturesToDefaults() {
         update { current ->
@@ -2079,7 +1904,7 @@ class LauncherStateHolder(
 
     fun setEnableDebugLogging(enabled: Boolean) {
         LauncherLogger.mirrorDebugToLogcat = enabled
-        update { it.copy(settings = it.settings.copy(enableDebugLogging = enabled)) }
+        updateSettings { copy(enableDebugLogging = enabled) }
         if (enabled) {
             LauncherLogger.i("LauncherSettings", "Verbose debug logging enabled")
         }
@@ -2087,29 +1912,27 @@ class LauncherStateHolder(
 
     fun resetThemeAndSurfacesToDefaults() {
         val defaults = com.anu.launcher.model.LauncherSettings()
-        update {
-            it.copy(
-                settings = it.settings.copy(
-                    themeMode = defaults.themeMode,
-                    wallpaperThemeVariant = defaults.wallpaperThemeVariant,
-                    useAmoledInSystemDark = defaults.useAmoledInSystemDark,
-                    wallpaperColorSource = defaults.wallpaperColorSource,
-                    themeAccent = defaults.themeAccent,
-                    themeContrast = defaults.themeContrast,
-                    themeSurfaceTint = defaults.themeSurfaceTint,
-                    themeMotionStyle = defaults.themeMotionStyle,
-                    themeFontStyle = defaults.themeFontStyle,
-                    surfaceOpacityPercent = defaults.surfaceOpacityPercent,
-                    glassBlurRadiusDp = defaults.glassBlurRadiusDp,
-                    notificationCornerRadiusDp = defaults.notificationCornerRadiusDp,
-                    showWidgetBorders = defaults.showWidgetBorders,
-                    widgetBlurEnabled = defaults.widgetBlurEnabled,
-                    widgetBlurRadiusDp = defaults.widgetBlurRadiusDp,
-                    widgetBlurVibrancyPercent = defaults.widgetBlurVibrancyPercent,
-                    widgetBlurGrainEnabled = defaults.widgetBlurGrainEnabled,
-                    transparentStatusBar = defaults.transparentStatusBar,
-                    transparentNavigationBar = defaults.transparentNavigationBar
-                )
+        updateSettings {
+            copy(
+                themeMode = defaults.themeMode,
+                wallpaperThemeVariant = defaults.wallpaperThemeVariant,
+                useAmoledInSystemDark = defaults.useAmoledInSystemDark,
+                wallpaperColorSource = defaults.wallpaperColorSource,
+                themeAccent = defaults.themeAccent,
+                themeContrast = defaults.themeContrast,
+                themeSurfaceTint = defaults.themeSurfaceTint,
+                themeMotionStyle = defaults.themeMotionStyle,
+                themeFontStyle = defaults.themeFontStyle,
+                surfaceOpacityPercent = defaults.surfaceOpacityPercent,
+                glassBlurRadiusDp = defaults.glassBlurRadiusDp,
+                notificationCornerRadiusDp = defaults.notificationCornerRadiusDp,
+                showWidgetBorders = defaults.showWidgetBorders,
+                widgetBlurEnabled = defaults.widgetBlurEnabled,
+                widgetBlurRadiusDp = defaults.widgetBlurRadiusDp,
+                widgetBlurVibrancyPercent = defaults.widgetBlurVibrancyPercent,
+                widgetBlurGrainEnabled = defaults.widgetBlurGrainEnabled,
+                transparentStatusBar = defaults.transparentStatusBar,
+                transparentNavigationBar = defaults.transparentNavigationBar
             )
         }
     }

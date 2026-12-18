@@ -36,26 +36,6 @@ import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
 
 
-internal fun JSONObject.optBooleanOrNull(key: String): Boolean? =
-    if (has(key) && !isNull(key)) optBoolean(key) else null
-
-internal fun JSONObject.optIntOrNull(key: String): Int? =
-    if (has(key) && !isNull(key)) optInt(key) else null
-
-internal fun JSONObject.optStringOrNull(key: String): String? =
-    if (has(key) && !isNull(key)) optString(key).takeIf { it.isNotBlank() } else null
-
-internal fun JSONObject.optStringListOrNull(key: String): List<String>? {
-    if (!has(key) || isNull(key)) return null
-    val arr = optJSONArray(key) ?: return emptyList()
-    return buildList {
-        for (i in 0 until arr.length()) {
-            val s = arr.optString(i)
-            if (s.isNotBlank()) add(s)
-        }
-    }.distinct()
-}
-
 internal fun parseHomePagesJson(
     pagesArray: JSONArray?,
     foldersMap: Map<String, LauncherFolder>,
@@ -284,38 +264,19 @@ internal fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val layoutStyleOv = if (obj.has("layoutStyleOverride") && !obj.isNull("layoutStyleOverride")) {
-                    DrawerLayoutStyle.fromStorageKey(obj.optString("layoutStyleOverride"))
-                } else null
-                val columnsOv = if (obj.has("columnsOverride") && !obj.isNull("columnsOverride")) {
-                    obj.optInt("columnsOverride", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
-                        .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
-                } else null
-                val searchPosOv = if (obj.has("searchBarPositionOverride") && !obj.isNull("searchBarPositionOverride")) {
-                    DrawerSearchBarPosition.fromStorageKey(obj.optString("searchBarPositionOverride"))
-                } else null
-                val showBottomBarOv = if (obj.has("showBottomBarOverride") && !obj.isNull("showBottomBarOverride")) {
-                    obj.optBoolean("showBottomBarOverride")
-                } else null
-                val showSectionsOv = if (obj.has("showSectionsOverride") && !obj.isNull("showSectionsOverride")) {
-                    obj.optBoolean("showSectionsOverride")
-                } else null
-                val hiddenSectionsOv = if (obj.has("hiddenSectionsOverride") && !obj.isNull("hiddenSectionsOverride")) {
-                    val secArr = obj.optJSONArray("hiddenSectionsOverride")
-                    buildSet<DrawerSectionOption> {
-                        if (secArr != null) {
-                            for (k in 0 until secArr.length()) {
-                                DrawerSectionOption.fromStorageKeyOrNull(secArr.optString(k))?.let { add(it) }
-                            }
-                        }
-                    }
-                } else null
-                val hideHomeAppsOv = if (obj.has("hideHomeAppsOverride") && !obj.isNull("hideHomeAppsOverride")) {
-                    obj.optBoolean("hideHomeAppsOverride")
-                } else null
-                val azRailOv = if (obj.has("azRailPositionOverride") && !obj.isNull("azRailPositionOverride")) {
-                    DrawerAzRailPosition.fromStorageKey(obj.optString("azRailPositionOverride"))
-                } else null
+                val layoutStyleOv = obj.optStringOrNull("layoutStyleOverride")
+                    ?.let { DrawerLayoutStyle.fromStorageKey(it) }
+                val columnsOv = obj.optIntOrNull("columnsOverride")
+                    ?.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
+                val searchPosOv = obj.optStringOrNull("searchBarPositionOverride")
+                    ?.let { DrawerSearchBarPosition.fromStorageKey(it) }
+                val showBottomBarOv = obj.optBooleanOrNull("showBottomBarOverride")
+                val showSectionsOv = obj.optBooleanOrNull("showSectionsOverride")
+                val hiddenSectionsOv = obj.optStringListOrNull("hiddenSectionsOverride")
+                    ?.mapNotNullTo(linkedSetOf()) { DrawerSectionOption.fromStorageKeyOrNull(it) }
+                val hideHomeAppsOv = obj.optBooleanOrNull("hideHomeAppsOverride")
+                val azRailOv = obj.optStringOrNull("azRailPositionOverride")
+                    ?.let { DrawerAzRailPosition.fromStorageKey(it) }
                 placed.add(
                     HomeItem.AppDrawerWidget(
                         id = id,
@@ -481,24 +442,8 @@ internal fun parseNotificationRulesJson(arr: JSONArray?): List<NotificationRule>
             val obj = rulesArr.optJSONObject(i) ?: continue
             val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
             val name = obj.optString("name").ifBlank { "Rule" }
-            val parsedPkgs = buildList {
-                val arr = obj.optJSONArray("packageNames")
-                if (arr != null) {
-                    for (j in 0 until arr.length()) {
-                        val p = arr.optString(j)
-                        if (p.isNotBlank()) add(p)
-                    }
-                }
-            }.distinct()
-            val parsedLabels = buildList {
-                val arr = obj.optJSONArray("appLabels")
-                if (arr != null) {
-                    for (j in 0 until arr.length()) {
-                        val lbl = arr.optString(j)
-                        if (lbl.isNotBlank()) add(lbl)
-                    }
-                }
-            }
+            val parsedPkgs = obj.optNonBlankStringList("packageNames")
+            val parsedLabels = obj.optNonBlankStringList("appLabels", distinct = false)
             add(
                 NotificationRule(
                     id = id,
@@ -603,61 +548,19 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                     maxItems = obj.optInt("maxItems", NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
                         .coerceIn(NotificationCardContainerConfig.MIN_MAX_ITEMS, NotificationCardContainerConfig.MAX_MAX_ITEMS),
                     showHeader = obj.optBoolean("showHeader", true),
-                    manualItemTokens = buildList {
-                        val tokArr = obj.optJSONArray("manualItemTokens")
-                        if (tokArr != null) {
-                            for (j in 0 until tokArr.length()) {
-                                val tok = tokArr.optString(j)
-                                if (tok.isNotBlank()) add(tok)
-                            }
-                        }
-                    }.distinct(),
+                    manualItemTokens = obj.optNonBlankStringList("manualItemTokens"),
                     sortMode = NotificationCardContainerSortMode.fromStorageKey(obj.optString("sortMode")),
-                    customItemOrder = buildList {
-                        val ordArr = obj.optJSONArray("customItemOrder")
-                        if (ordArr != null) {
-                            for (j in 0 until ordArr.length()) {
-                                val tok = ordArr.optString(j)
-                                if (tok.isNotBlank()) add(tok)
-                            }
-                        }
-                    }.distinct(),
+                    customItemOrder = obj.optNonBlankStringList("customItemOrder"),
                     excludeShownAbove = obj.optBoolean("excludeShownAbove", false),
-                    excludedContainerIds = buildList {
-                        val exArr = obj.optJSONArray("excludedContainerIds")
-                        if (exArr != null) {
-                            for (j in 0 until exArr.length()) {
-                                val cid = exArr.optString(j)
-                                if (cid.isNotBlank() && cid != id) add(cid)
-                            }
-                        }
-                    }.distinct(),
-                    excludedSources = buildList {
-                        val exSrcArr = obj.optJSONArray("excludedSources")
-                        if (exSrcArr != null) {
-                            for (j in 0 until exSrcArr.length()) {
-                                NotificationCardContainerSource.fromStorageKeyOrNull(exSrcArr.optString(j))?.let { add(it) }
-                            }
-                        }
-                    }.distinct(),
+                    excludedContainerIds = obj.optNonBlankStringList("excludedContainerIds").filter { it != id },
+                    excludedSources = obj.optNonBlankStringList("excludedSources")
+                        .mapNotNull { NotificationCardContainerSource.fromStorageKeyOrNull(it) }
+                        .distinct(),
                     excludeHomeApps = obj.optBoolean("excludeHomeApps", false),
                     excludeFolderItems = obj.optBoolean("excludeFolderItems", false),
-                    excludedItemTokens = buildList {
-                        val exTokArr = obj.optJSONArray("excludedItemTokens")
-                        if (exTokArr != null) {
-                            for (j in 0 until exTokArr.length()) {
-                                val tok = exTokArr.optString(j)
-                                if (tok.isNotBlank()) add(tok)
-                            }
-                        }
-                    }.distinct(),
-                    chipSizePercent = if (obj.has("chipSizePercent") && !obj.isNull("chipSizePercent")) {
-                        CompactChipConfig.sanitizeSizePercent(
-                            obj.optInt("chipSizePercent", CompactChipConfig.DEFAULT_SIZE_PERCENT)
-                        )
-                    } else {
-                        null
-                    },
+                    excludedItemTokens = obj.optNonBlankStringList("excludedItemTokens"),
+                    chipSizePercent = obj.optIntOrNull("chipSizePercent")
+                        ?.let { CompactChipConfig.sanitizeSizePercent(it) },
                     chipColumns = CompactChipConfig.sanitizeColumns(
                         obj.optInt("chipColumns", CompactChipConfig.DEFAULT_COLUMNS)
                     ),
@@ -682,15 +585,7 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                             parsedMap
                         }
                     },
-                    sourceFolderIds = buildList {
-                        val fArr = obj.optJSONArray("sourceFolderIds")
-                        if (fArr != null) {
-                            for (j in 0 until fArr.length()) {
-                                val fid = fArr.optString(j)
-                                if (fid.isNotBlank()) add(fid)
-                            }
-                        }
-                    }.distinct(),
+                    sourceFolderIds = obj.optNonBlankStringList("sourceFolderIds"),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
                     pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
                     includeApps = obj.optBoolean("includeApps", true),
@@ -816,11 +711,7 @@ internal fun parseSmartHubWidgetsJson(arr: JSONArray?): List<SmartHubWidget> {
                         val label = sObj.optString("label").ifBlank {
                             providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "Widget"
                         }
-                        val slotRemovePadding = if (sObj.has("removePadding") && !sObj.isNull("removePadding")) {
-                            sObj.optBoolean("removePadding")
-                        } else {
-                            null
-                        }
+                        val slotRemovePadding = sObj.optBooleanOrNull("removePadding")
                         val cSpan = sObj.optInt("colSpan", SmartHubCanvasConfig.SUBGRID_SCALE * 2)
                             .coerceIn(SmartHubCanvasConfig.MIN_WIDGET_SUB_SPAN, maxSubCols)
                         val rSpan = sObj.optInt("rowSpan", SmartHubCanvasConfig.SUBGRID_SCALE * 2)

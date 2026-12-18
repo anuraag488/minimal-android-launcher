@@ -5,17 +5,14 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 data class NotificationHistoryEntry(
     val id: String,
@@ -55,11 +52,10 @@ object NotificationHistoryStore {
     private val _entries = MutableStateFlow<List<NotificationHistoryEntry>>(emptyList())
     val entries: StateFlow<List<NotificationHistoryEntry>> = _entries.asStateFlow()
 
-    private val saveExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "NotifHistorySaveThread").apply { isDaemon = true }
-    }
-    private val pendingWrite = AtomicReference<Pair<Context, List<NotificationHistoryEntry>>?>(null)
-    private val saveScheduled = AtomicBoolean(false)
+    private val diskWriter = CoalescingDiskWriter<Pair<Context, List<NotificationHistoryEntry>>>(
+        onWrite = { (appCtx, list) -> writeToDisk(appCtx, list) },
+        onError = { err -> LauncherLogger.e(TAG, "Failed to write notification_history.json", err) }
+    )
 
     suspend fun ensureLoadedAsync(context: Context) {
         if (loaded) return
@@ -203,7 +199,7 @@ object NotificationHistoryStore {
         if (loaded) {
             applyTrim()
         } else {
-            runCatching { saveExecutor.execute { applyTrim() } }
+            AtomicJsonFileStore.ioScope.launch { applyTrim() }
         }
     }
 
@@ -222,7 +218,7 @@ object NotificationHistoryStore {
         if (loaded) {
             applyDelete()
         } else {
-            runCatching { saveExecutor.execute { applyDelete() } }
+            AtomicJsonFileStore.ioScope.launch { applyDelete() }
         }
     }
 
@@ -236,28 +232,7 @@ object NotificationHistoryStore {
     }
 
     private fun enqueueSave(appCtx: Context, list: List<NotificationHistoryEntry>) {
-        pendingWrite.set(appCtx to list)
-        if (saveScheduled.compareAndSet(false, true)) {
-            runCatching {
-                saveExecutor.execute { drainSaves() }
-            }.onFailure {
-                saveScheduled.set(false)
-            }
-        }
-    }
-
-    private fun drainSaves() {
-        try {
-            while (true) {
-                val job = pendingWrite.getAndSet(null) ?: break
-                writeToDisk(job.first, job.second)
-            }
-        } finally {
-            saveScheduled.set(false)
-            if (pendingWrite.get() != null && saveScheduled.compareAndSet(false, true)) {
-                runCatching { saveExecutor.execute { drainSaves() } }
-            }
-        }
+        diskWriter.enqueue(appCtx to list)
     }
 
     private fun writeToDisk(appCtx: Context, list: List<NotificationHistoryEntry>) {
@@ -283,17 +258,11 @@ object NotificationHistoryStore {
                 )
             }
             val root = JSONObject().put("entries", arr)
-            val tmp = File(appCtx.filesDir, TEMP_FILE_NAME)
-            val target = File(appCtx.filesDir, FILE_NAME)
-            FileOutputStream(tmp).use { fos ->
-                fos.write(root.toString().toByteArray(Charsets.UTF_8))
-                fos.flush()
-                runCatching { fos.fd.sync() }
-            }
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                runCatching { tmp.delete() }
-            }
+            AtomicJsonFileStore.writeAtomicUtf8(
+                targetFile = File(appCtx.filesDir, FILE_NAME),
+                tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
+                payload = root.toString()
+            )
         }.onFailure { LauncherLogger.e(TAG, "Failed to write notification_history.json", it) }
     }
 
@@ -316,15 +285,11 @@ object NotificationHistoryStore {
                         text = obj.optString("text", ""),
                         postTime = obj.optLong("postTime", 0L),
                         dismissed = obj.optBoolean("dismissed", true),
-                        dismissedAtMillis = if (obj.has("dismissedAtMillis") && !obj.isNull("dismissedAtMillis")) {
-                            obj.optLong("dismissedAtMillis")
-                        } else {
-                            null
-                        },
-                        matchedRuleName = obj.optString("matchedRuleName").takeIf { it.isNotBlank() },
-                        matchedRuleActions = obj.optString("matchedRuleActions").takeIf { it.isNotBlank() },
-                        channelId = obj.optString("channelId").takeIf { it.isNotBlank() },
-                        channelName = obj.optString("channelName").takeIf { it.isNotBlank() }
+                        dismissedAtMillis = obj.optLongOrNull("dismissedAtMillis"),
+                        matchedRuleName = obj.optStringOrNull("matchedRuleName"),
+                        matchedRuleActions = obj.optStringOrNull("matchedRuleActions"),
+                        channelId = obj.optStringOrNull("channelId"),
+                        channelName = obj.optStringOrNull("channelName")
                     )
                 )
             }

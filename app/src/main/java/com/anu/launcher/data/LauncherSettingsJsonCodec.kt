@@ -322,59 +322,22 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 }
             }
         ),
-        smartHubSectionOrder = buildList {
-            val arr = settingsObj?.optJSONArray("smartHubSectionOrder")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val tok = arr.optString(i)
-                    if (tok.isNotBlank()) add(tok)
-                }
-            }
-        }.distinct(),
+        smartHubSectionOrder = settingsObj?.optNonBlankStringList("smartHubSectionOrder").orEmpty(),
         collapseAutoCollapseContainersOnBack = settingsObj?.optBoolean("collapseAutoCollapseContainersOnBack", true) ?: true,
         smartHubStickyContainerHeaders = settingsObj?.optBoolean("smartHubStickyContainerHeaders", true) ?: true,
         smartHubPinCollapsedScrolledHeaders = settingsObj?.optBoolean("smartHubPinCollapsedScrolledHeaders", false) ?: false,
         pinNotificationsInSmartHub = settingsObj?.optBoolean("pinNotificationsInSmartHub", false) ?: false,
-        notificationIncludePackages = buildList {
-            val arr = settingsObj?.optJSONArray("notificationIncludePackages")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val pkg = arr.optString(i)
-                    if (pkg.isNotBlank()) add(pkg)
-                }
-            }
-        }.distinct(),
-        notificationExcludePackages = buildList {
-            val arr = settingsObj?.optJSONArray("notificationExcludePackages")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val pkg = arr.optString(i)
-                    if (pkg.isNotBlank()) add(pkg)
-                }
-            }
-        }.distinct(),
+        notificationIncludePackages = settingsObj?.optNonBlankStringList("notificationIncludePackages").orEmpty(),
+        notificationExcludePackages = settingsObj?.optNonBlankStringList("notificationExcludePackages").orEmpty(),
         showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
         showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
-        notificationsFolderSortMode = if (settingsObj != null && settingsObj.has("notificationsFolderSortMode") && !settingsObj.isNull("notificationsFolderSortMode")) {
-            FolderSortMode.fromStorageKeyOrNull(settingsObj.optString("notificationsFolderSortMode"))
-                ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
-        } else {
-            null
-        },
-        notificationsFolderGridColumns = if (settingsObj != null && settingsObj.has("notificationsFolderGridColumns") && !settingsObj.isNull("notificationsFolderGridColumns")) {
-            FolderGridConfig.sanitizeColumns(
-                settingsObj.optInt("notificationsFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
-            )
-        } else {
-            null
-        },
-        notificationsFolderGridRows = if (settingsObj != null && settingsObj.has("notificationsFolderGridRows") && !settingsObj.isNull("notificationsFolderGridRows")) {
-            FolderGridConfig.sanitizeRows(
-                settingsObj.optInt("notificationsFolderGridRows", FolderGridConfig.DEFAULT_ROWS)
-            )
-        } else {
-            null
-        },
+        notificationsFolderSortMode = settingsObj?.optStringOrNull("notificationsFolderSortMode")
+            ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
+            ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE },
+        notificationsFolderGridColumns = settingsObj?.optIntOrNull("notificationsFolderGridColumns")
+            ?.let { FolderGridConfig.sanitizeColumns(it) },
+        notificationsFolderGridRows = settingsObj?.optIntOrNull("notificationsFolderGridRows")
+            ?.let { FolderGridConfig.sanitizeRows(it) },
         showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
         drawerSectionOrder = DrawerSectionOption.sanitizeOrder(
             settingsObj?.optJSONArray("drawerSectionOrder")?.let { arr ->
@@ -387,26 +350,13 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         ),
         hiddenDrawerSections = parsedHiddenDrawerSections,
         showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
-        mostUsedFolderSortMode = if (settingsObj != null && settingsObj.has("mostUsedFolderSortMode") && !settingsObj.isNull("mostUsedFolderSortMode")) {
-            FolderSortMode.fromStorageKeyOrNull(settingsObj.optString("mostUsedFolderSortMode"))
-                ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
-        } else {
-            null
-        },
-        mostUsedFolderGridColumns = if (settingsObj != null && settingsObj.has("mostUsedFolderGridColumns") && !settingsObj.isNull("mostUsedFolderGridColumns")) {
-            FolderGridConfig.sanitizeColumns(
-                settingsObj.optInt("mostUsedFolderGridColumns", FolderGridConfig.DEFAULT_COLUMNS)
-            )
-        } else {
-            null
-        },
-        mostUsedFolderGridRows = if (settingsObj != null && settingsObj.has("mostUsedFolderGridRows") && !settingsObj.isNull("mostUsedFolderGridRows")) {
-            FolderGridConfig.sanitizeRows(
-                settingsObj.optInt("mostUsedFolderGridRows", FolderGridConfig.DEFAULT_ROWS)
-            )
-        } else {
-            null
-        },
+        mostUsedFolderSortMode = settingsObj?.optStringOrNull("mostUsedFolderSortMode")
+            ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
+            ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE },
+        mostUsedFolderGridColumns = settingsObj?.optIntOrNull("mostUsedFolderGridColumns")
+            ?.let { FolderGridConfig.sanitizeColumns(it) },
+        mostUsedFolderGridRows = settingsObj?.optIntOrNull("mostUsedFolderGridRows")
+            ?.let { FolderGridConfig.sanitizeRows(it) },
         mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
         mostUsedIncludeShortcuts = settingsObj?.optBoolean("mostUsedIncludeShortcuts", true) ?: true,
         mostUsedIncludeContacts = settingsObj?.optBoolean("mostUsedIncludeContacts", true) ?: true,

@@ -58,9 +58,13 @@ import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.WidgetRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
@@ -86,14 +90,13 @@ class MainActivity : ComponentActivity() {
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
     private var legacyShortcutFlushHook: (() -> Unit)? = null
-    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "MainActivityIo").apply { isDaemon = true }
-    }
+    private val activityIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun runIoTask(task: () -> Unit) {
-        if (ioExecutor.isShutdown) return
-        runCatching { ioExecutor.execute(task) }.onFailure { err ->
-            LauncherLogger.e(ERROR_TAG, "Failed to schedule IO task", err)
+        activityIoScope.launch {
+            runCatching(task).onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "IO task failed", err)
+            }
         }
     }
 
@@ -364,24 +367,24 @@ class MainActivity : ComponentActivity() {
         handleIncomingPinIntent(intent)
 
         setContent {
-            val currentSettings = stateHolder.state.settings
+            val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(
-                themeMode = currentSettings.themeMode,
-                wallpaperVariant = currentSettings.wallpaperThemeVariant,
-                useAmoledInSystemDark = currentSettings.useAmoledInSystemDark,
-                wallpaperColorSource = currentSettings.wallpaperColorSource,
-                themeAccent = currentSettings.themeAccent,
-                themeContrast = currentSettings.themeContrast,
-                themeSurfaceTint = currentSettings.themeSurfaceTint,
-                themeMotionStyle = currentSettings.themeMotionStyle,
-                themeFontStyle = currentSettings.themeFontStyle,
-                surfaceOpacityPercent = currentSettings.surfaceOpacityPercent,
-                widgetBlurEnabled = currentSettings.widgetBlurEnabled,
-                widgetBlurRadiusDp = currentSettings.widgetBlurRadiusDp,
-                widgetBlurVibrancyPercent = currentSettings.widgetBlurVibrancyPercent,
-                widgetBlurGrainEnabled = currentSettings.widgetBlurGrainEnabled,
-                cornerRadiusDp = currentSettings.notificationCornerRadiusDp,
-                iconShape = currentSettings.iconShape,
+                themeMode = themeSlice.themeMode,
+                wallpaperVariant = themeSlice.wallpaperThemeVariant,
+                useAmoledInSystemDark = themeSlice.useAmoledInSystemDark,
+                wallpaperColorSource = themeSlice.wallpaperColorSource,
+                themeAccent = themeSlice.themeAccent,
+                themeContrast = themeSlice.themeContrast,
+                themeSurfaceTint = themeSlice.themeSurfaceTint,
+                themeMotionStyle = themeSlice.themeMotionStyle,
+                themeFontStyle = themeSlice.themeFontStyle,
+                surfaceOpacityPercent = themeSlice.surfaceOpacityPercent,
+                widgetBlurEnabled = themeSlice.widgetBlurEnabled,
+                widgetBlurRadiusDp = themeSlice.widgetBlurRadiusDp,
+                widgetBlurVibrancyPercent = themeSlice.widgetBlurVibrancyPercent,
+                widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
+                cornerRadiusDp = themeSlice.notificationCornerRadiusDp,
+                iconShape = themeSlice.iconShape,
                 refreshTick = resumeTick + themeConfigTick + permissionTick
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {
@@ -559,7 +562,7 @@ class MainActivity : ComponentActivity() {
         legacyShortcutFlushHook = null
         cleanupPendingWidget()
         stateHolder.shutdown()
-        runCatching { ioExecutor.shutdown() }
+        activityIoScope.cancel()
         super.onDestroy()
     }
 

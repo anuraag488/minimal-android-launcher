@@ -299,7 +299,6 @@ internal fun LauncherRoot(
     LauncherDataEffects(
         ui = ui,
         stateHolder = stateHolder,
-        launcherState = launcherState,
         appWidgetManager = appWidgetManager,
         callbacks = callbacks,
         isActivityStarted = isActivityStarted,

@@ -161,25 +161,13 @@ object WeatherRepository {
 
     private val iconCache = LruCache<String, ImageBitmap>(32)
     private val reverseGeocodeCache = LruCache<String, String>(24)
-    private val legacyGeocoderExecutor by lazy {
-        java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
-            Thread(r, "WeatherGeocoder").apply { isDaemon = true }
-        }
-    }
-
     private suspend fun runLegacyGeocodeWithTimeout(
         timeoutMs: Long,
         block: () -> Address?
     ): Address? = withTimeoutOrNull(timeoutMs) {
-        val deferred = CompletableDeferred<Address?>()
-        runCatching {
-            legacyGeocoderExecutor.execute {
-                deferred.complete(runCatching(block).getOrNull())
-            }
-        }.onFailure {
-            deferred.complete(null)
-        }
-        deferred.await()
+        AtomicJsonFileStore.ioScope.async {
+            runCatching(block).getOrNull()
+        }.await()
     }
 
     private data class HttpResponse(

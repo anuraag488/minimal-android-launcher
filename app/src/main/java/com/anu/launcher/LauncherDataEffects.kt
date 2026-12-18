@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.LauncherState
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.WidgetRepository
@@ -58,7 +57,6 @@ private sealed interface PendingPackageEvent {
 internal fun LauncherDataEffects(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    launcherState: LauncherState,
     appWidgetManager: AppWidgetManager,
     callbacks: LauncherActivityCallbacks,
     isActivityStarted: Boolean,
@@ -70,60 +68,28 @@ internal fun LauncherDataEffects(
 ) {
     val context = LocalContext.current
     val palette = LocalLauncherPalette.current
+    val notifConfig = stateHolder.notificationConfigSlice
+    val weatherSlice = stateHolder.weatherEffectsSlice
+    val calendarSlice = stateHolder.calendarEffectsSlice
+    val iconStyle = stateHolder.iconStyleSlice
+    val systemBarSlice = stateHolder.systemBarSlice
+    val pinnedShortcuts = stateHolder.pinnedShortcutsSlice
+    val cachedContacts = stateHolder.cachedContactsSlice
 
-    LaunchedEffect(
-        launcherState.notificationRules,
-        launcherState.settings.notificationHistoryEnabled,
-        launcherState.settings.notificationHistoryLimit,
-        launcherState.settings.hideOngoingNotifications
-    ) {
+    LaunchedEffect(notifConfig) {
         NotificationHub.updateConfig(
-            newRules = launcherState.notificationRules,
-            historyEnabled = launcherState.settings.notificationHistoryEnabled,
-            historyLimit = launcherState.settings.notificationHistoryLimit,
-            hideOngoing = launcherState.settings.hideOngoingNotifications
+            newRules = notifConfig.rules,
+            historyEnabled = notifConfig.historyEnabled,
+            historyLimit = notifConfig.historyLimit,
+            hideOngoing = notifConfig.hideOngoingNotifications
         )
     }
 
-    val anyHomeWidgetNeedsWeather = remember(
-        launcherState.pages,
-        launcherState.settings.showWeatherCalendarCard,
-        launcherState.settings.showWeatherInNotificationCard
-    ) {
-        launcherState.pages.any { page ->
-            page.items.any { item ->
-                when (item) {
-                    is HomeItem.WeatherCalendarWidget ->
-                        item.showWeatherOverride ?: launcherState.settings.showWeatherInNotificationCard
-                    is HomeItem.NotificationCard ->
-                        (item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard) &&
-                            launcherState.settings.showWeatherInNotificationCard
-                    else -> false
-                }
-            }
-        }
-    }
-    val anyHomeWidgetNeedsCalendar = remember(
-        launcherState.pages,
-        launcherState.settings.showWeatherCalendarCard,
-        launcherState.settings.showCalendarInNotificationCard
-    ) {
-        launcherState.pages.any { page ->
-            page.items.any { item ->
-                when (item) {
-                    is HomeItem.WeatherCalendarWidget ->
-                        item.showCalendarOverride ?: launcherState.settings.showCalendarInNotificationCard
-                    is HomeItem.NotificationCard ->
-                        (item.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard) &&
-                            launcherState.settings.showCalendarInNotificationCard
-                    else -> false
-                }
-            }
-        }
-    }
+    val anyHomeWidgetNeedsWeather = weatherSlice.anyHomeWidgetNeedsWeather
+    val anyHomeWidgetNeedsCalendar = calendarSlice.anyHomeWidgetNeedsCalendar
 
     val weatherRefreshIntervalMs = WeatherRepository.refreshIntervalMillis(
-        launcherState.settings.weatherUpdateIntervalMinutes
+        weatherSlice.updateIntervalMinutes
     )
 
     val powerManager = remember(context) {
@@ -145,9 +111,9 @@ internal fun LauncherDataEffects(
     LaunchedEffect(
         isActivityStarted,
         anyHomeWidgetNeedsWeather,
-        launcherState.settings.weatherProvider,
-        launcherState.settings.activeWeatherApiKey,
-        launcherState.settings.weatherManualLocation,
+        weatherSlice.provider,
+        weatherSlice.activeApiKey,
+        weatherSlice.manualLocation,
         hasLocationPermission,
         weatherRefreshIntervalMs,
         ui.weatherState
@@ -155,8 +121,8 @@ internal fun LauncherDataEffects(
         if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsWeather) {
             return@LaunchedEffect
         }
-        if (launcherState.settings.activeWeatherApiKey.isBlank()) return@LaunchedEffect
-        if (launcherState.settings.weatherManualLocation.isBlank() && !hasLocationPermission) return@LaunchedEffect
+        if (weatherSlice.activeApiKey.isBlank()) return@LaunchedEffect
+        if (weatherSlice.manualLocation.isBlank() && !hasLocationPermission) return@LaunchedEffect
 
         when (val currentWeather = ui.weatherState) {
             is WeatherUiState.Loaded -> {
@@ -250,8 +216,8 @@ internal fun LauncherDataEffects(
         }
     }
 
-    val includeSunTimes = launcherState.settings.weatherShowSunrise || launcherState.settings.weatherShowSunset
-    val includeOwmForecast = launcherState.settings.weatherShowHighLow || launcherState.settings.weatherShowPrecipitation
+    val includeSunTimes = weatherSlice.includeSunTimes
+    val includeOwmForecast = weatherSlice.includeOwmForecast
 
     val weatherFetchScope = rememberCoroutineScope()
     var activeWeatherDeferred by remember { mutableStateOf<Deferred<WeatherUiState>?>(null) }
@@ -266,26 +232,19 @@ internal fun LauncherDataEffects(
     }
     LaunchedEffect(
         isActivityStarted,
-        anyHomeWidgetNeedsWeather,
-        launcherState.settings.weatherProvider,
-        launcherState.settings.activeWeatherApiKey,
-        launcherState.settings.weatherUseFahrenheit,
-        launcherState.settings.weatherManualLocation,
-        includeSunTimes,
-        includeOwmForecast,
+        weatherSlice,
         weatherRefreshIntervalMs,
         hasLocationPermission,
         ui.weatherRefreshTick,
         ui.weatherScheduleTick,
         resumeTick
     ) {
-        val settings = launcherState.settings
         if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsWeather) {
             return@LaunchedEffect
         }
 
-        val activeKey = settings.activeWeatherApiKey
-        val coreConfigKey = "${settings.weatherProvider.storageKey}|$activeKey|${settings.weatherUseFahrenheit}|${settings.weatherManualLocation}|$hasLocationPermission"
+        val activeKey = weatherSlice.activeApiKey
+        val coreConfigKey = "${weatherSlice.provider.storageKey}|$activeKey|${weatherSlice.useFahrenheit}|${weatherSlice.manualLocation}|$hasLocationPermission"
         val configKey = "$coreConfigKey|$includeSunTimes|$includeOwmForecast"
         val prevSnapshot = when (val cur = ui.weatherState) {
             is WeatherUiState.Loaded -> cur.snapshot
@@ -315,7 +274,7 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
 
-        if (settings.weatherManualLocation.isBlank() && !hasLocationPermission) {
+        if (weatherSlice.manualLocation.isBlank() && !hasLocationPermission) {
             ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
             lastHandledWeatherScheduleTick = ui.weatherScheduleTick
             activeWeatherDeferred?.cancel()
@@ -330,9 +289,9 @@ internal fun LauncherDataEffects(
         val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch && !inFlightSameConfig) {
             WeatherRepository.loadCachedSnapshot(
                 context = context,
-                provider = settings.weatherProvider,
-                useFahrenheit = settings.weatherUseFahrenheit,
-                manualLocation = settings.weatherManualLocation
+                provider = weatherSlice.provider,
+                useFahrenheit = weatherSlice.useFahrenheit,
+                manualLocation = weatherSlice.manualLocation
             )
         } else {
             null
@@ -401,7 +360,7 @@ internal fun LauncherDataEffects(
             ui.lastWeatherFetchKey = configKey
             LauncherLogger.d(
                 "WeatherSync",
-                "Fetching weather provider=${settings.weatherProvider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${settings.weatherManualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
+                "Fetching weather provider=${weatherSlice.provider.storageKey} manual=$isManualRefresh cfgChanged=$isConfigChanged stale=$isStale sunBoundary=$crossedSunBoundary hasManualLoc=${weatherSlice.manualLocation.isNotBlank()} hydratedCache=${hydratedSnapshot != null}"
             )
             ui.weatherState = WeatherUiState.Loading(previous = effectivePrevious)
             val created = weatherFetchScope.async {
@@ -409,12 +368,12 @@ internal fun LauncherDataEffects(
                     val rawFetched = WeatherRepository.fetchCurrentWeather(
                         context = context,
                         apiKey = activeKey,
-                        useFahrenheit = settings.weatherUseFahrenheit,
-                        manualLocation = settings.weatherManualLocation,
+                        useFahrenheit = weatherSlice.useFahrenheit,
+                        manualLocation = weatherSlice.manualLocation,
                         previous = effectivePrevious,
                         forceFreshLocation = isManualRefresh || isCachedFallbackRecheck,
                         includeSunTimes = includeSunTimes,
-                        provider = settings.weatherProvider,
+                        provider = weatherSlice.provider,
                         includeForecastDetails = includeOwmForecast
                     )
                     val fetched = if (isManualRefresh && rawFetched is WeatherUiState.Error && rawFetched.isTransientNetworkError) {
@@ -512,30 +471,29 @@ internal fun LauncherDataEffects(
     }
 
     LaunchedEffect(
-        anyHomeWidgetNeedsCalendar,
-        launcherState.settings.calendarEventCount,
+        calendarSlice,
         hasCalendarPermission,
         resumeTick,
         permissionTick,
         calendarScheduleTick
     ) {
-        if (!anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
+        if (!calendarSlice.anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             ui.upcomingCalendarEvents = emptyList()
             return@LaunchedEffect
         }
         ui.upcomingCalendarEvents = CalendarRepository.loadUpcomingEvents(
             context = context,
-            limit = launcherState.settings.calendarEventCount
+            limit = calendarSlice.eventCount
         )
     }
 
     val lightStatusBarIcons = when {
-        !launcherState.settings.transparentStatusBar -> false
-        ui.isDrawerOpen && launcherState.settings.drawerHeightPercent >= 100 -> !palette.isDark
+        !systemBarSlice.transparentStatusBar -> false
+        ui.isDrawerOpen && systemBarSlice.drawerHeightPercent >= 100 -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
     val lightNavBarIcons = when {
-        !launcherState.settings.transparentNavigationBar -> false
+        !systemBarSlice.transparentNavigationBar -> false
         ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
@@ -624,15 +582,16 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
 
+        val currentSnapshot = stateHolder.state
         fun hasWidgetForPackage(pkg: String): Boolean {
             val prefix = "$pkg/"
-            return launcherState.pages.any { page ->
+            return currentSnapshot.pages.any { page ->
                 page.items.any { it is HomeItem.Widget && it.providerComponent?.startsWith(prefix) == true }
-            } || launcherState.folders.values.any { folder ->
+            } || currentSnapshot.folders.values.any { folder ->
                 folder.widgets.any { it.providerComponent?.startsWith(prefix) == true }
-            } || launcherState.smartHubWidgets.any { hw ->
+            } || currentSnapshot.smartHubWidgets.any { hw ->
                 hw.slots.any { it.providerComponent?.startsWith(prefix) == true }
-            } || launcherState.pinnedShortcuts.values.any { sc ->
+            } || currentSnapshot.pinnedShortcuts.values.any { sc ->
                 sc.popupWidgetProvider?.startsWith(prefix) == true
             }
         }
@@ -662,9 +621,9 @@ internal fun LauncherDataEffects(
                     val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
                         context = context,
                         packageName = pkg,
-                        iconShape = launcherState.settings.iconShape,
-                        reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                        normalizeIconSizes = launcherState.settings.normalizeIconSizes,
+                        iconShape = iconStyle.iconShape,
+                        reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                        normalizeIconSizes = iconStyle.normalizeIconSizes,
                         changedComponents = null,
                         existingPackageApps = existingForPkg
                     )
@@ -684,9 +643,9 @@ internal fun LauncherDataEffects(
                     val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
                         context = context,
                         packageName = pkg,
-                        iconShape = launcherState.settings.iconShape,
-                        reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                        normalizeIconSizes = launcherState.settings.normalizeIconSizes,
+                        iconShape = iconStyle.iconShape,
+                        reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                        normalizeIconSizes = iconStyle.normalizeIconSizes,
                         changedComponents = event.components,
                         existingPackageApps = existingForPkg
                     )
@@ -713,13 +672,14 @@ internal fun LauncherDataEffects(
             ui.allApps = currentApps
             stateHolder.reconcileInstalledApps(currentApps)
         }
-        if (updatedPackages.isNotEmpty() && launcherState.pinnedShortcuts.values.any { it.packageName in updatedPackages }) {
+        val latestShortcuts = stateHolder.state.pinnedShortcuts
+        if (updatedPackages.isNotEmpty() && latestShortcuts.values.any { it.packageName in updatedPackages }) {
             ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
                 context = context,
-                shortcuts = launcherState.pinnedShortcuts,
-                iconShape = launcherState.settings.iconShape,
-                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                shortcuts = latestShortcuts,
+                iconShape = iconStyle.iconShape,
+                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                normalizeIconSizes = iconStyle.normalizeIconSizes
             )
         }
         if (shouldRefreshWidgets) {
@@ -729,62 +689,56 @@ internal fun LauncherDataEffects(
 
     LaunchedEffect(
         ui.refreshTrigger,
-        launcherState.settings.iconShape,
-        launcherState.settings.reshapeLegacyIcons,
-        launcherState.settings.normalizeIconSizes
+        iconStyle
     ) {
         if (ui.refreshTrigger > 0) {
             delay(150L)
         }
         val loadedApps = AppRepository.loadLaunchableApps(
             context = context,
-            iconShape = launcherState.settings.iconShape,
-            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-            normalizeIconSizes = launcherState.settings.normalizeIconSizes
+            iconShape = iconStyle.iconShape,
+            reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+            normalizeIconSizes = iconStyle.normalizeIconSizes
         )
         ui.allApps = loadedApps
         stateHolder.reconcileInstalledApps(loadedApps)
         LauncherLogger.d(
             "LauncherData",
-            "Loaded ${loadedApps.size} apps (shape=${launcherState.settings.iconShape.storageKey} reshape=${launcherState.settings.reshapeLegacyIcons} norm=${launcherState.settings.normalizeIconSizes})"
+            "Loaded ${loadedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes})"
         )
     }
 
     LaunchedEffect(
         ui.refreshTrigger,
-        launcherState.pinnedShortcuts,
-        launcherState.settings.iconShape,
-        launcherState.settings.reshapeLegacyIcons,
-        launcherState.settings.normalizeIconSizes
+        pinnedShortcuts,
+        iconStyle
     ) {
         ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
             context = context,
-            shortcuts = launcherState.pinnedShortcuts,
-            iconShape = launcherState.settings.iconShape,
-            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-            normalizeIconSizes = launcherState.settings.normalizeIconSizes
+            shortcuts = pinnedShortcuts,
+            iconShape = iconStyle.iconShape,
+            reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+            normalizeIconSizes = iconStyle.normalizeIconSizes
         )
     }
 
     LaunchedEffect(
-        launcherState.cachedContacts,
+        cachedContacts,
         hasContactsPermission,
-        launcherState.settings.iconShape,
+        iconStyle.iconShape,
         permissionTick
     ) {
         ui.cachedContactPhotos = ContactsRepository.loadContactPhotos(
             context = context,
-            contacts = launcherState.cachedContacts,
-            iconShape = launcherState.settings.iconShape
+            contacts = cachedContacts,
+            iconShape = iconStyle.iconShape
         )
     }
 
     LaunchedEffect(
         ui.isDrawerOpen,
         ui.drawerSearchQuery,
-        launcherState.settings.iconShape,
-        launcherState.settings.reshapeLegacyIcons,
-        launcherState.settings.normalizeIconSizes,
+        iconStyle,
         ui.refreshTrigger,
         ui.widgetPackageRefreshEpoch,
         resumeTick
@@ -798,9 +752,9 @@ internal fun LauncherDataEffects(
         ui.appShortcutSearchResults = AppRepository.searchAppShortcuts(
             context = context,
             query = q,
-            iconShape = launcherState.settings.iconShape,
-            reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-            normalizeIconSizes = launcherState.settings.normalizeIconSizes
+            iconShape = iconStyle.iconShape,
+            reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+            normalizeIconSizes = iconStyle.normalizeIconSizes
         )
     }
 
@@ -808,7 +762,7 @@ internal fun LauncherDataEffects(
         ui.isDrawerOpen,
         ui.drawerSearchQuery,
         hasContactsPermission,
-        launcherState.settings.iconShape,
+        iconStyle.iconShape,
         permissionTick
     ) {
         val q = ui.drawerSearchQuery.trim()
@@ -820,7 +774,7 @@ internal fun LauncherDataEffects(
         ui.contactSearchResults = ContactsRepository.searchContacts(
             context = context,
             query = q,
-            iconShape = launcherState.settings.iconShape
+            iconShape = iconStyle.iconShape
         )
     }
 
@@ -836,16 +790,16 @@ internal fun LauncherDataEffects(
                 val sc = AppRepository.loadAppShortcuts(
                     context = context,
                     app = target.app,
-                    iconShape = launcherState.settings.iconShape,
-                    reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                    normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                    iconShape = iconStyle.iconShape,
+                    reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                    normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
                 val createSc = AppRepository.loadCreateShortcutsForPackage(
                     context = context,
                     packageName = target.app.packageName,
-                    iconShape = launcherState.settings.iconShape,
-                    reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                    normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                    iconShape = iconStyle.iconShape,
+                    reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                    normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
                 val w = WidgetRepository.loadWidgetsForPackage(context, appWidgetManager, target.app.packageName)
                 Triple(sc, createSc, w)
@@ -877,15 +831,15 @@ internal fun LauncherDataEffects(
             ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(context)
             ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
                 context = context,
-                iconShape = launcherState.settings.iconShape,
-                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                iconShape = iconStyle.iconShape,
+                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                normalizeIconSizes = iconStyle.normalizeIconSizes
             )
             ui.availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
                 context = context,
-                iconShape = launcherState.settings.iconShape,
-                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                iconShape = iconStyle.iconShape,
+                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                normalizeIconSizes = iconStyle.normalizeIconSizes
             )
             ui.isLoadingShortcuts = false
         } else {
@@ -904,13 +858,13 @@ internal fun LauncherDataEffects(
         hasContactsPermission,
         permissionTick,
         resumeTick,
-        launcherState.settings.iconShape
+        iconStyle.iconShape
     ) {
         if (ui.contactPickerDestination != null && hasContactsPermission) {
             ui.isLoadingContacts = true
             ui.availableContacts = ContactsRepository.loadAllContacts(
                 context = context,
-                iconShape = launcherState.settings.iconShape
+                iconShape = iconStyle.iconShape
             )
             ui.isLoadingContacts = false
         } else if (ui.contactPickerDestination == null) {
