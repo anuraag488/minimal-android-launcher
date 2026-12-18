@@ -298,10 +298,21 @@ internal fun MessagingConversationSection(
     bubbleCornerRadius: Dp = 14.dp
 ) {
     val palette = LocalLauncherPalette.current
+    val behavior = LocalNotificationCardBehavior.current
     val mainBubbleRadius = bubbleCornerRadius.coerceIn(0.dp, 22.dp)
     val contBubbleRadius = (mainBubbleRadius * 0.5f).coerceAtLeast(0.dp)
     val tailBubbleRadius = (mainBubbleRadius * 0.33f).coerceAtLeast(0.dp)
-    val toggleShape = RoundedCornerShape(mainBubbleRadius)
+    val attachmentCornerRadius = (mainBubbleRadius * 0.7f).coerceAtLeast(0.dp)
+    val headerScale = behavior.headerTextScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+    ) / 100f
+    val senderAvatarDp = (
+        18f *
+            (behavior.imageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f) *
+            (behavior.appIconScalePercent.coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT) / 100f)
+        ).coerceIn(14f, 32f).dp
+
     val expanded = NotificationUiRuntimeStore.isConversationExpanded(notificationKey)
     val hiddenCount = (messages.size - COLLAPSED_MESSAGE_LIMIT).coerceAtLeast(0)
     val visibleMessages = if (expanded || hiddenCount == 0) {
@@ -317,29 +328,14 @@ internal fun MessagingConversationSection(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (hiddenCount > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(toggleShape)
-                    .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.primary.copy(alpha = 0.45f), toggleShape)
-                    .clickable { NotificationUiRuntimeStore.setConversationExpanded(notificationKey, !expanded) }
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            ) {
-                val msgBehavior = LocalNotificationCardBehavior.current
-                val msgHeaderScale = msgBehavior.headerTextScalePercent.coerceIn(
-                    NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-                    NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-                ) / 100f
-                Text(
-                    text = if (expanded) {
-                        "Show fewer messages"
-                    } else {
-                        "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}"
-                    },
-                    style = MaterialTheme.typography.labelSmall.scaledBy(msgHeaderScale),
-                    color = palette.primary
-                )
-            }
+            ConversationExpandToggleChip(
+                notificationKey = notificationKey,
+                expanded = expanded,
+                hiddenCount = hiddenCount,
+                shape = RoundedCornerShape(mainBubbleRadius),
+                headerScale = headerScale,
+                palette = palette
+            )
         }
 
         visibleMessages.forEachIndexed { index, msg ->
@@ -362,7 +358,11 @@ internal fun MessagingConversationSection(
                     val ts = next?.timestamp ?: 0L
                     if (ts > 0L) CalendarRepository.formatLocalTime(ts, is24Hour) else ""
                 }
-                val showTimestamp = msgTimeText.isNotEmpty() && (isLastInRun || msgTimeText != nextTimeText)
+                val timestampText = if (msgTimeText.isNotEmpty() && (isLastInRun || msgTimeText != nextTimeText)) {
+                    msgTimeText
+                } else {
+                    null
+                }
 
                 val showSenderHeader = !isContinuation && when {
                     msg.isFromSelf -> true
@@ -372,151 +372,241 @@ internal fun MessagingConversationSection(
                 }
 
                 if (msg.isFromSelf) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 24.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        val outShape = RoundedCornerShape(
-                            topStart = mainBubbleRadius,
-                            topEnd = if (isContinuation) contBubbleRadius else mainBubbleRadius,
-                            bottomStart = mainBubbleRadius,
-                            bottomEnd = tailBubbleRadius
-                        )
-                        Column(
-                            modifier = Modifier
-                                .clip(outShape)
-                                .background(palette.outgoingBubbleSurface)
-                                .border(0.75.dp, palette.outgoingBubbleBorder, outShape)
-                                .padding(horizontal = 9.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            if (showSenderHeader) {
-                                val senderHeaderScale = LocalNotificationCardBehavior.current.headerTextScalePercent.coerceIn(
-                                    NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-                                    NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-                                ) / 100f
-                                Text(
-                                    text = "You",
-                                    style = MaterialTheme.typography.labelSmall.scaledBy(senderHeaderScale),
-                                    color = palette.onPrimaryContainer,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(1.dp))
-                            }
-                            MessageBubbleBody(
-                                message = msg,
-                                timestampText = if (showTimestamp) msgTimeText else null,
-                                alignEnd = true,
-                                textColor = palette.onPrimaryContainer,
-                                attachmentCornerRadius = (mainBubbleRadius * 0.7f).coerceAtLeast(0.dp)
-                            )
-                        }
-                    }
-                } else {
-                    val accent = remember(msg.senderName, palette.isDark, palette.cardSurfaceSubtle, palette.contrastLevel) {
-                        val base = senderAccentColor(msg.senderName, palette.isDark)
-                        val minRatio = when (palette.contrastLevel) {
-                            ThemeContrastOption.STANDARD -> 4.5f
-                            ThemeContrastOption.MEDIUM -> 5.6f
-                            ThemeContrastOption.HIGH -> 7.0f
-                        }
-                        ColorMath.ensureContrast(
-                            foreground = base,
-                            background = palette.cardSurfaceSubtle,
-                            minRatio = minRatio,
-                            preferLighter = palette.isDark
-                        )
-                    }
-                    val bubbleShape = RoundedCornerShape(
-                        topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
-                        topEnd = mainBubbleRadius,
-                        bottomStart = mainBubbleRadius,
-                        bottomEnd = mainBubbleRadius
+                    OutgoingMessageBubbleRow(
+                        msg = msg,
+                        showSenderHeader = showSenderHeader,
+                        isContinuation = isContinuation,
+                        timestampText = timestampText,
+                        mainBubbleRadius = mainBubbleRadius,
+                        contBubbleRadius = contBubbleRadius,
+                        tailBubbleRadius = tailBubbleRadius,
+                        attachmentCornerRadius = attachmentCornerRadius,
+                        headerScale = headerScale,
+                        palette = palette
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = 14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        val msgRowBehavior = LocalNotificationCardBehavior.current
-                        val msgHeaderScale = msgRowBehavior.headerTextScalePercent.coerceIn(
-                            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-                            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-                        ) / 100f
-                        val senderAvatarDp = (
-                            18f *
-                                (msgRowBehavior.imageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f) *
-                                (msgRowBehavior.appIconScalePercent.coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT) / 100f)
-                            ).coerceIn(14f, 32f).dp
-                        if (isGroupConversation) {
-                            if (!isContinuation) {
-                                if (msg.senderAvatar != null) {
-                                    Image(
-                                        bitmap = msg.senderAvatar,
-                                        contentDescription = msg.senderName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .size(senderAvatarDp)
-                                            .clip(CircleShape)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 2.dp)
-                                            .size(senderAvatarDp)
-                                            .clip(CircleShape)
-                                            .background(accent.copy(alpha = 0.20f))
-                                            .border(0.75.dp, accent.copy(alpha = 0.7f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = msg.senderName.take(1).uppercase().ifEmpty { "?" },
-                                            style = MaterialTheme.typography.labelSmall.scaledBy(msgHeaderScale),
-                                            color = accent,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            } else {
-                                Spacer(modifier = Modifier.width(senderAvatarDp))
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .clip(bubbleShape)
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, bubbleShape)
-                                .padding(horizontal = 9.dp, vertical = 6.dp)
-                        ) {
-                            if (showSenderHeader) {
-                                Text(
-                                    text = msg.senderName,
-                                    style = MaterialTheme.typography.labelSmall.scaledBy(msgHeaderScale),
-                                    color = accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(1.dp))
-                            }
-                            MessageBubbleBody(
-                                message = msg,
-                                timestampText = if (showTimestamp) msgTimeText else null,
-                                alignEnd = false,
-                                textColor = palette.textPrimary,
-                                attachmentCornerRadius = (mainBubbleRadius * 0.7f).coerceAtLeast(0.dp)
-                            )
-                        }
-                    }
+                } else {
+                    IncomingMessageBubbleRow(
+                        msg = msg,
+                        isGroupConversation = isGroupConversation,
+                        showSenderHeader = showSenderHeader,
+                        isContinuation = isContinuation,
+                        timestampText = timestampText,
+                        mainBubbleRadius = mainBubbleRadius,
+                        contBubbleRadius = contBubbleRadius,
+                        tailBubbleRadius = tailBubbleRadius,
+                        attachmentCornerRadius = attachmentCornerRadius,
+                        headerScale = headerScale,
+                        senderAvatarDp = senderAvatarDp,
+                        palette = palette
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ConversationExpandToggleChip(
+    notificationKey: String,
+    expanded: Boolean,
+    hiddenCount: Int,
+    shape: RoundedCornerShape,
+    headerScale: Float,
+    palette: LauncherPalette
+) {
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(palette.cardSurfaceSubtle)
+            .border(0.75.dp, palette.primary.copy(alpha = 0.45f), shape)
+            .clickable { NotificationUiRuntimeStore.setConversationExpanded(notificationKey, !expanded) }
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = if (expanded) {
+                "Show fewer messages"
+            } else {
+                "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}"
+            },
+            style = MaterialTheme.typography.labelSmall.scaledBy(headerScale),
+            color = palette.primary
+        )
+    }
+}
+
+@Composable
+private fun OutgoingMessageBubbleRow(
+    msg: NotificationMessageItem,
+    showSenderHeader: Boolean,
+    isContinuation: Boolean,
+    timestampText: String?,
+    mainBubbleRadius: Dp,
+    contBubbleRadius: Dp,
+    tailBubbleRadius: Dp,
+    attachmentCornerRadius: Dp,
+    headerScale: Float,
+    palette: LauncherPalette
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp),
+        horizontalArrangement = Arrangement.End
+    ) {
+        val outShape = RoundedCornerShape(
+            topStart = mainBubbleRadius,
+            topEnd = if (isContinuation) contBubbleRadius else mainBubbleRadius,
+            bottomStart = mainBubbleRadius,
+            bottomEnd = tailBubbleRadius
+        )
+        Column(
+            modifier = Modifier
+                .clip(outShape)
+                .background(palette.outgoingBubbleSurface)
+                .border(0.75.dp, palette.outgoingBubbleBorder, outShape)
+                .padding(horizontal = 9.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            if (showSenderHeader) {
+                Text(
+                    text = "You",
+                    style = MaterialTheme.typography.labelSmall.scaledBy(headerScale),
+                    color = palette.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+            }
+            MessageBubbleBody(
+                message = msg,
+                timestampText = timestampText,
+                alignEnd = true,
+                textColor = palette.onPrimaryContainer,
+                attachmentCornerRadius = attachmentCornerRadius
+            )
+        }
+    }
+}
+
+@Composable
+private fun IncomingMessageBubbleRow(
+    msg: NotificationMessageItem,
+    isGroupConversation: Boolean,
+    showSenderHeader: Boolean,
+    isContinuation: Boolean,
+    timestampText: String?,
+    mainBubbleRadius: Dp,
+    contBubbleRadius: Dp,
+    tailBubbleRadius: Dp,
+    attachmentCornerRadius: Dp,
+    headerScale: Float,
+    senderAvatarDp: Dp,
+    palette: LauncherPalette
+) {
+    val accent = remember(msg.senderName, palette.isDark, palette.cardSurfaceSubtle, palette.contrastLevel) {
+        val base = senderAccentColor(msg.senderName, palette.isDark)
+        val minRatio = when (palette.contrastLevel) {
+            ThemeContrastOption.STANDARD -> 4.5f
+            ThemeContrastOption.MEDIUM -> 5.6f
+            ThemeContrastOption.HIGH -> 7.0f
+        }
+        ColorMath.ensureContrast(
+            foreground = base,
+            background = palette.cardSurfaceSubtle,
+            minRatio = minRatio,
+            preferLighter = palette.isDark
+        )
+    }
+    val bubbleShape = RoundedCornerShape(
+        topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
+        topEnd = mainBubbleRadius,
+        bottomStart = mainBubbleRadius,
+        bottomEnd = mainBubbleRadius
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = 14.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (isGroupConversation) {
+            GroupMessageSenderAvatar(
+                msg = msg,
+                isContinuation = isContinuation,
+                senderAvatarDp = senderAvatarDp,
+                accent = accent,
+                headerScale = headerScale
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .clip(bubbleShape)
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, bubbleShape)
+                .padding(horizontal = 9.dp, vertical = 6.dp)
+        ) {
+            if (showSenderHeader) {
+                Text(
+                    text = msg.senderName,
+                    style = MaterialTheme.typography.labelSmall.scaledBy(headerScale),
+                    color = accent,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+            }
+            MessageBubbleBody(
+                message = msg,
+                timestampText = timestampText,
+                alignEnd = false,
+                textColor = palette.textPrimary,
+                attachmentCornerRadius = attachmentCornerRadius
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupMessageSenderAvatar(
+    msg: NotificationMessageItem,
+    isContinuation: Boolean,
+    senderAvatarDp: Dp,
+    accent: Color,
+    headerScale: Float
+) {
+    if (isContinuation) {
+        Spacer(modifier = Modifier.width(senderAvatarDp))
+        return
+    }
+    if (msg.senderAvatar != null) {
+        Image(
+            bitmap = msg.senderAvatar,
+            contentDescription = msg.senderName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(senderAvatarDp)
+                .clip(CircleShape)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(senderAvatarDp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.20f))
+                .border(0.75.dp, accent.copy(alpha = 0.7f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = msg.senderName.take(1).uppercase().ifEmpty { "?" },
+                style = MaterialTheme.typography.labelSmall.scaledBy(headerScale),
+                color = accent,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

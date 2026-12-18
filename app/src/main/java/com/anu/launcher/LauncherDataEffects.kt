@@ -607,10 +607,12 @@ internal fun LauncherDataEffects(
                 PendingPackageEvent.Removed -> {
                     AppRepository.evictPackageCache(pkg)
                     updatedPackages.add(pkg)
-                    shouldRefreshWidgets = true
                     if (existingForPkg.isNotEmpty()) {
                         currentApps = currentApps.filterNot { it.packageName == pkg }
                         anyAppsChanged = true
+                        shouldRefreshWidgets = true
+                    } else if (hasWidgetForPackage(pkg)) {
+                        shouldRefreshWidgets = true
                     }
                     LauncherLogger.d(
                         "LauncherData",
@@ -628,11 +630,15 @@ internal fun LauncherDataEffects(
                         existingPackageApps = existingForPkg
                     )
                     updatedPackages.add(pkg)
-                    shouldRefreshWidgets = true
-                    if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
-                        currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
+                    val hasLaunchableChange = reloadedForPkg != null &&
+                        (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())
+                    if (hasLaunchableChange) {
+                        currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg!!)
                             .sortedBy { it.label.lowercase() }
                         anyAppsChanged = true
+                        shouldRefreshWidgets = true
+                    } else if (hasWidgetForPackage(pkg)) {
+                        shouldRefreshWidgets = true
                     }
                     LauncherLogger.d(
                         "LauncherData",

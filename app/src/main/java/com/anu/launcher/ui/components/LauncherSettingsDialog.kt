@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -62,6 +64,7 @@ import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
@@ -227,94 +230,25 @@ private fun matchSettingsSearch(query: String): List<SettingsSearchEntry> {
         .map { it.second }
 }
 
-@Composable
-fun LauncherSettingsDialog(
-    stateHolder: LauncherStateHolder,
-    initialExpandedSection: LauncherSettingsSection? = null,
-    hasNotificationAccess: Boolean,
-    hasLockAccessibility: Boolean,
-    hasContactsPermission: Boolean,
-    uiCallbacks: LauncherSettingsUiCallbacks,
-    allApps: List<AppInfo> = emptyList(),
-    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
-    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
-    onDismiss: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val scope = rememberCoroutineScope()
-    val launcherState = stateHolder.state
+private data class LauncherSettingsSummaries(
+    val theme: String,
+    val icons: String,
+    val home: String,
+    val appDrawer: String,
+    val folders: String,
+    val smartHub: String,
+    val notifications: String,
+    val gestures: String,
+    val system: String
+)
+
+private fun buildLauncherSettingsSummaries(
+    launcherState: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    enabledPermissionsCount: Int
+): LauncherSettingsSummaries {
     val settings = launcherState.settings
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
-
-    val searchState = rememberTextFieldState()
-    val searchQuery = searchState.text.toString()
-    var debouncedSettingsSearchQuery by remember { mutableStateOf("") }
-    LaunchedEffect(searchQuery) {
-        if (searchQuery.isBlank()) {
-            debouncedSettingsSearchQuery = ""
-        } else {
-            delay(200L)
-            debouncedSettingsSearchQuery = searchQuery
-        }
-    }
-    var expandedSections by remember(initialExpandedSection) {
-        mutableStateOf(
-            if (initialExpandedSection != null) setOf(initialExpandedSection) else emptySet()
-        )
-    }
-    val allExpanded = expandedSections.size == LauncherSettingsSection.entries.size
-    val settingsScrollState = rememberScrollState()
-    val sectionOffsetsY = remember { HashMap<LauncherSettingsSection, Int>() }
-
-    val isSearching = debouncedSettingsSearchQuery.isNotBlank()
-    val searchMatches = remember(debouncedSettingsSearchQuery) { matchSettingsSearch(debouncedSettingsSearchQuery) }
-    val matchingSections = remember(searchMatches) {
-        searchMatches.mapTo(LinkedHashSet()) { it.section }
-    }
-    val matchLabelsBySection = remember(searchMatches) {
-        searchMatches.groupBy({ it.section }, { it.label })
-    }
-
-    LaunchedEffect(initialExpandedSection) {
-        val target = initialExpandedSection ?: return@LaunchedEffect
-        delay(40L)
-        val y = sectionOffsetsY[target]
-        if (y != null && y > 0) {
-            settingsScrollState.animateScrollTo(y)
-        }
-    }
-
-    fun toggleSection(id: LauncherSettingsSection) {
-        expandedSections = if (id in expandedSections) {
-            expandedSections - id
-        } else {
-            expandedSections + id
-        }
-    }
-
-    fun jumpToSection(target: LauncherSettingsSection) {
-        searchState.clearText()
-        expandedSections = expandedSections + target
-        scope.launch {
-            delay(50L)
-            val y = sectionOffsetsY[target]
-            if (y != null) {
-                settingsScrollState.animateScrollTo(y.coerceAtLeast(0))
-            }
-        }
-    }
-
-    fun isSectionVisible(id: LauncherSettingsSection): Boolean =
-        !isSearching || id in matchingSections
-
-    fun isSectionExpanded(id: LauncherSettingsSection): Boolean =
-        if (isSearching) id in matchingSections else id in expandedSections
-
-    fun effectiveSummary(id: LauncherSettingsSection, baseSummary: String): String {
-        if (!isSearching) return baseSummary
-        val labels = matchLabelsBySection[id].orEmpty()
-        return if (labels.isEmpty()) baseSummary else "Matches: ${labels.take(3).joinToString(" • ")}"
-    }
 
     val themeSummary = buildString {
         append(settings.themeMode.label)
@@ -440,12 +374,82 @@ fun LauncherSettingsDialog(
         }
     }.joinToString(" • ").ifEmpty { "Filters, rules, badges, Weather & Calendar" }
 
-    val enabledPermissionsCount = listOf(
-        hasNotificationAccess,
-        hasLockAccessibility,
-        hasContactsPermission
-    ).count { it }
+    val gesturesSummary =
+        "2×tap ${formatHomeGestureLabel(settings.doubleTapHomeAction, settings.doubleTapHomeTarget, appsByKey, launcherState.pinnedShortcuts)} • " +
+            "↑ ${formatHomeGestureLabel(settings.swipeUpHomeAction, settings.swipeUpHomeTarget, appsByKey, launcherState.pinnedShortcuts)} • " +
+            "↓ ${formatHomeGestureLabel(settings.swipeDownHomeAction, settings.swipeDownHomeTarget, appsByKey, launcherState.pinnedShortcuts)}"
+    val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Logs"
+
+    return LauncherSettingsSummaries(
+        theme = themeSummary,
+        icons = iconsSummary,
+        home = homeSummary,
+        appDrawer = appDrawerSummary,
+        folders = foldersSummary,
+        smartHub = smartHubSummary,
+        notifications = notifSummary,
+        gestures = gesturesSummary,
+        system = systemSummary
+    )
+}
+
+@Composable
+fun LauncherSettingsDialog(
+    stateHolder: LauncherStateHolder,
+    initialExpandedSection: LauncherSettingsSection? = null,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasContactsPermission: Boolean,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    allApps: List<AppInfo> = emptyList(),
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val launcherState = stateHolder.state
+    val settings = launcherState.settings
+
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString()
+    var debouncedSettingsSearchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            debouncedSettingsSearchQuery = ""
+        } else {
+            delay(200L)
+            debouncedSettingsSearchQuery = searchQuery
+        }
+    }
+    var expandedSections by remember(initialExpandedSection) {
+        mutableStateOf(
+            if (initialExpandedSection != null) setOf(initialExpandedSection) else emptySet()
+        )
+    }
+    val allExpanded = expandedSections.size == LauncherSettingsSection.entries.size
+    val settingsScrollState = rememberScrollState()
+    val sectionOffsetsY = remember { HashMap<LauncherSettingsSection, Int>() }
+
+    val isSearching = debouncedSettingsSearchQuery.isNotBlank()
+    val searchMatches = remember(debouncedSettingsSearchQuery) { matchSettingsSearch(debouncedSettingsSearchQuery) }
+    val matchingSections = remember(searchMatches) {
+        searchMatches.mapTo(LinkedHashSet()) { it.section }
+    }
+    val matchLabelsBySection = remember(searchMatches) {
+        searchMatches.groupBy({ it.section }, { it.label })
+    }
+
+    LaunchedEffect(initialExpandedSection) {
+        val target = initialExpandedSection ?: return@LaunchedEffect
+        delay(40L)
+        val y = sectionOffsetsY[target]
+        if (y != null && y > 0) {
+            settingsScrollState.animateScrollTo(y)
+        }
+    }
+
     var hasSavedCrashLog by remember { mutableStateOf(false) }
     var hasSavedErrorLog by remember { mutableStateOf(false) }
     var hasSavedDebugLog by remember { mutableStateOf(false) }
@@ -464,394 +468,102 @@ fun LauncherSettingsDialog(
         hasSavedErrorLog = err
         hasSavedDebugLog = dbg
     }
+
     var showResetAllSettingsConfirm by remember { mutableStateOf(false) }
     var keepWeatherKeysOnReset by remember { mutableStateOf(true) }
+
+    val enabledPermissionsCount = (if (hasNotificationAccess) 1 else 0) +
+        (if (hasLockAccessibility) 1 else 0) +
+        (if (hasContactsPermission) 1 else 0)
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
-    val gesturesSummary = "2×tap ${formatHomeGestureLabel(settings.doubleTapHomeAction, settings.doubleTapHomeTarget, appsByKey, launcherState.pinnedShortcuts)} • ↑ ${formatHomeGestureLabel(settings.swipeUpHomeAction, settings.swipeUpHomeTarget, appsByKey, launcherState.pinnedShortcuts)} • ↓ ${formatHomeGestureLabel(settings.swipeDownHomeAction, settings.swipeDownHomeTarget, appsByKey, launcherState.pinnedShortcuts)}"
-    val systemSummary = "$enabledPermissionsCount/3 permissions • Backup & Logs"
+    val summaries = remember(launcherState, appsByKey, enabledPermissionsCount) {
+        buildLauncherSettingsSummaries(
+            launcherState = launcherState,
+            appsByKey = appsByKey,
+            enabledPermissionsCount = enabledPermissionsCount
+        )
+    }
 
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-    ) {
-        // Sticky top header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
+        LauncherSettingsHeaderBar(
+            isSearching = isSearching,
+            allExpanded = allExpanded,
+            onToggleExpandAll = {
+                expandedSections = if (allExpanded) {
+                    emptySet()
+                } else {
+                    LauncherSettingsSection.entries.toSet()
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Launcher Settings",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            },
+            onDismiss = onDismiss
+        )
 
-            if (!isSearching) {
-                TextButton(
-                    onClick = {
-                        expandedSections = if (allExpanded) {
-                            emptySet()
-                        } else {
-                            LauncherSettingsSection.entries.toSet()
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (allExpanded) "Collapse all" else "Expand all",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.done),
-                    tint = palette.textSecondary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-        }
-
-        // Sticky Settings Search bar
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val settingsSearchShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 21).dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .clip(settingsSearchShape)
-                    .background(palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (isSearching) 1.5.dp else 1.dp,
-                        color = if (isSearching) palette.primary else palette.borderSubtle,
-                        shape = settingsSearchShape
-                    )
-                    .padding(start = 12.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = if (isSearching) palette.primary else palette.textMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "Search settings (blur, snooze, pad, swipe…)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textHint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    BasicTextField(
-                        state = searchState,
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
-                        cursorBrush = SolidColor(palette.primary),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = { searchState.clearText() },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(palette.borderSubtle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Clear search",
-                                tint = palette.textPrimary,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
+        LauncherSettingsSearchBar(
+            searchState = searchState,
+            searchQuery = searchQuery,
+            isSearching = isSearching,
+            searchMatches = searchMatches,
+            onJumpToSection = { target ->
+                searchState.clearText()
+                expandedSections = expandedSections + target
+                scope.launch {
+                    delay(50L)
+                    val y = sectionOffsetsY[target]
+                    if (y != null) {
+                        settingsScrollState.animateScrollTo(y.coerceAtLeast(0))
                     }
                 }
             }
-
-            if (isSearching && searchMatches.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    searchMatches.take(8).forEach { match ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.primaryContainer.copy(alpha = 0.85f))
-                                .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                                .clickable { jumpToSection(match.section) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = match.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        )
 
         HorizontalDivider(color = palette.divider)
 
-        // Collapsible settings sections
-        Column(
+        LauncherSettingsSectionsList(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(settingsScrollState)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (isSearching && matchingSections.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 36.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No settings match \"${debouncedSettingsSearchQuery.trim()}\"",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TextButton(onClick = { searchState.clearText() }) {
-                            Text("Clear search", color = palette.primary)
-                        }
-                    }
+                .weight(1f, fill = false),
+            stateHolder = stateHolder,
+            uiCallbacks = uiCallbacks,
+            allApps = allApps,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = shortcutIcons,
+            hasNotificationAccess = hasNotificationAccess,
+            hasLockAccessibility = hasLockAccessibility,
+            hasContactsPermission = hasContactsPermission,
+            hasSavedCrashLog = hasSavedCrashLog,
+            hasSavedErrorLog = hasSavedErrorLog,
+            hasSavedDebugLog = hasSavedDebugLog,
+            summaries = summaries,
+            isSearching = isSearching,
+            debouncedSearchQuery = debouncedSettingsSearchQuery,
+            matchingSections = matchingSections,
+            matchLabelsBySection = matchLabelsBySection,
+            expandedSections = expandedSections,
+            scrollState = settingsScrollState,
+            sectionOffsetsY = sectionOffsetsY,
+            onClearSearch = { searchState.clearText() },
+            onToggleSection = { id ->
+                expandedSections = if (id in expandedSections) {
+                    expandedSections - id
+                } else {
+                    expandedSections + id
                 }
+            },
+            onDismiss = onDismiss,
+            onClearSavedLogs = {
+                hasSavedCrashLog = false
+                hasSavedErrorLog = false
+                hasSavedDebugLog = false
+                uiCallbacks.onClearCrashLog()
+            },
+            onRequestResetAllSettings = {
+                keepWeatherKeysOnReset = true
+                showResetAllSettingsConfirm = true
             }
-
-            if (isSectionVisible(LauncherSettingsSection.THEME)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.THEME] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    ThemeAndSystemBarsSettingsSection(
-                        stateHolder = stateHolder,
-                        summary = effectiveSummary(LauncherSettingsSection.THEME, themeSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.THEME),
-                        onToggle = { toggleSection(LauncherSettingsSection.THEME) },
-                        onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission,
-                        onShowToast = uiCallbacks.onShowToast
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.ICONS)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.ICONS] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    IconsAppearanceSettingsSection(
-                        stateHolder = stateHolder,
-                        summary = effectiveSummary(LauncherSettingsSection.ICONS, iconsSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.ICONS),
-                        onToggle = { toggleSection(LauncherSettingsSection.ICONS) }
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.HOME)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.HOME] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    HomeGridSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        summary = effectiveSummary(LauncherSettingsSection.HOME, homeSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.HOME),
-                        onToggle = { toggleSection(LauncherSettingsSection.HOME) }
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.APP_DRAWER)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    AppDrawerSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        summary = effectiveSummary(LauncherSettingsSection.APP_DRAWER, appDrawerSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.APP_DRAWER),
-                        onToggle = { toggleSection(LauncherSettingsSection.APP_DRAWER) },
-                        onDismiss = onDismiss
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.FOLDERS)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.FOLDERS] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    FoldersSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        summary = effectiveSummary(LauncherSettingsSection.FOLDERS, foldersSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.FOLDERS),
-                        onToggle = { toggleSection(LauncherSettingsSection.FOLDERS) }
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.SMART_HUB)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.SMART_HUB] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    SmartHubSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        hasLockAccessibility = hasLockAccessibility,
-                        summary = effectiveSummary(LauncherSettingsSection.SMART_HUB, smartHubSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.SMART_HUB),
-                        onToggle = { toggleSection(LauncherSettingsSection.SMART_HUB) },
-                        onDismiss = onDismiss
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.NOTIFICATIONS)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.NOTIFICATIONS] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    NotificationsSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, notifSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
-                        onToggle = { toggleSection(LauncherSettingsSection.NOTIFICATIONS) },
-                        onDismiss = onDismiss
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.GESTURES)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.GESTURES] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    GesturesSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        allApps = allApps,
-                        appIconByPackage = appIconByPackage,
-                        shortcutIcons = shortcutIcons,
-                        hasLockAccessibility = hasLockAccessibility,
-                        hasNotificationAccess = hasNotificationAccess,
-                        summary = effectiveSummary(LauncherSettingsSection.GESTURES, gesturesSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.GESTURES),
-                        onToggle = { toggleSection(LauncherSettingsSection.GESTURES) },
-                        onDismiss = onDismiss
-                    )
-                }
-            }
-
-            if (isSectionVisible(LauncherSettingsSection.SYSTEM)) {
-                Box(
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        sectionOffsetsY[LauncherSettingsSection.SYSTEM] = coords.positionInParent().y.roundToInt()
-                    }
-                ) {
-                    SystemPermissionsSettingsSection(
-                        stateHolder = stateHolder,
-                        uiCallbacks = uiCallbacks,
-                        hasNotificationAccess = hasNotificationAccess,
-                        hasLockAccessibility = hasLockAccessibility,
-                        hasContactsPermission = hasContactsPermission,
-                        hasSavedCrashLog = hasSavedCrashLog,
-                        hasSavedErrorLog = hasSavedErrorLog,
-                        hasSavedDebugLog = hasSavedDebugLog,
-                        summary = effectiveSummary(LauncherSettingsSection.SYSTEM, systemSummary),
-                        expanded = isSectionExpanded(LauncherSettingsSection.SYSTEM),
-                        onToggle = { toggleSection(LauncherSettingsSection.SYSTEM) },
-                        onDismiss = onDismiss,
-                        onClearSavedLogs = {
-                            hasSavedCrashLog = false
-                            hasSavedErrorLog = false
-                            hasSavedDebugLog = false
-                            uiCallbacks.onClearCrashLog()
-                        },
-                        onRequestResetAllSettings = {
-                            keepWeatherKeysOnReset = true
-                            showResetAllSettingsConfirm = true
-                        }
-                    )
-                }
-            }
-        }
+        )
 
         HorizontalDivider(color = palette.divider)
 
-        // Sticky bottom footer
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -867,55 +579,486 @@ fun LauncherSettingsDialog(
             val currentSettings = stateHolder.state.settings
             val hasWeatherKeys = currentSettings.weatherApiKey.isNotBlank() ||
                 currentSettings.openWeatherApiKey.isNotBlank()
-            LauncherBottomSheetDialog(
+            ResetAllSettingsConfirmDialog(
+                hasWeatherKeys = hasWeatherKeys,
+                keepWeatherKeysOnReset = keepWeatherKeysOnReset,
+                onKeepWeatherKeysChange = { keepWeatherKeysOnReset = it },
                 onDismiss = { showResetAllSettingsConfirm = false },
+                onConfirmReset = {
+                    showResetAllSettingsConfirm = false
+                    stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
+                    uiCallbacks.onShowToast("All settings reset to defaults")
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LauncherSettingsHeaderBar(
+    isSearching: Boolean,
+    allExpanded: Boolean,
+    onToggleExpandAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.primaryContainer),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Launcher Settings",
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (!isSearching) {
+            TextButton(
+                onClick = onToggleExpandAll,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (allExpanded) "Collapse all" else "Expand all",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.primary
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.done),
+                tint = palette.textSecondary,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LauncherSettingsSearchBar(
+    searchState: TextFieldState,
+    searchQuery: String,
+    isSearching: Boolean,
+    searchMatches: List<SettingsSearchEntry>,
+    onJumpToSection: (LauncherSettingsSection) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val settingsSearchShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 21).dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .clip(settingsSearchShape)
+                .background(palette.cardSurfaceSubtle)
+                .border(
+                    width = if (isSearching) 1.5.dp else 1.dp,
+                    color = if (isSearching) palette.primary else palette.borderSubtle,
+                    shape = settingsSearchShape
+                )
+                .padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = if (isSearching) palette.primary else palette.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (searchQuery.isEmpty()) {
                     Text(
-                        text = "Reset all settings?",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Resets all launcher settings (theme, icons, grid, drawer, folders, Smart Hub, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
+                        text = "Search settings (blur, snooze, pad, swipe…)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
+                        color = palette.textHint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (hasWeatherKeys) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SettingToggleRow(
-                            title = "Keep saved Weather API keys",
-                            subtitle = "Preserve your Google Weather / OpenWeatherMap API keys",
-                            checked = keepWeatherKeysOnReset,
-                            onCheckedChange = { keepWeatherKeysOnReset = it }
+                }
+                BasicTextField(
+                    state = searchState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
+                    cursorBrush = SolidColor(palette.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (searchQuery.isNotEmpty()) {
+                IconButton(
+                    onClick = { searchState.clearText() },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(palette.borderSubtle),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = "Clear search",
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(12.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = palette.divider)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                }
+            }
+        }
+
+        if (isSearching && searchMatches.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                searchMatches.take(8).forEach { match ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.primaryContainer.copy(alpha = 0.85f))
+                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                            .clickable { onJumpToSection(match.section) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        TextButton(onClick = { showResetAllSettingsConfirm = false }) {
-                            Text("Cancel", color = palette.textSecondary)
-                        }
-                        TextButton(
-                            onClick = {
-                                showResetAllSettingsConfirm = false
-                                stateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys = keepWeatherKeysOnReset)
-                                uiCallbacks.onShowToast("All settings reset to defaults")
-                            }
-                        ) {
-                            Text(
-                                text = "Reset settings",
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.danger
-                            )
-                        }
+                        Text(
+                            text = match.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LauncherSettingsSectionsList(
+    modifier: Modifier,
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    allApps: List<AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasContactsPermission: Boolean,
+    hasSavedCrashLog: Boolean,
+    hasSavedErrorLog: Boolean,
+    hasSavedDebugLog: Boolean,
+    summaries: LauncherSettingsSummaries,
+    isSearching: Boolean,
+    debouncedSearchQuery: String,
+    matchingSections: Set<LauncherSettingsSection>,
+    matchLabelsBySection: Map<LauncherSettingsSection, List<String>>,
+    expandedSections: Set<LauncherSettingsSection>,
+    scrollState: ScrollState,
+    sectionOffsetsY: MutableMap<LauncherSettingsSection, Int>,
+    onClearSearch: () -> Unit,
+    onToggleSection: (LauncherSettingsSection) -> Unit,
+    onDismiss: () -> Unit,
+    onClearSavedLogs: () -> Unit,
+    onRequestResetAllSettings: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+
+    fun isSectionVisible(id: LauncherSettingsSection): Boolean =
+        !isSearching || id in matchingSections
+
+    fun isSectionExpanded(id: LauncherSettingsSection): Boolean =
+        if (isSearching) id in matchingSections else id in expandedSections
+
+    fun effectiveSummary(id: LauncherSettingsSection, baseSummary: String): String {
+        if (!isSearching) return baseSummary
+        val labels = matchLabelsBySection[id].orEmpty()
+        return if (labels.isEmpty()) baseSummary else "Matches: ${labels.take(3).joinToString(" • ")}"
+    }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (isSearching && matchingSections.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 36.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "No settings match \"${debouncedSearchQuery.trim()}\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textMuted
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(onClick = onClearSearch) {
+                        Text("Clear search", color = palette.primary)
+                    }
+                }
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.THEME)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.THEME] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                ThemeAndSystemBarsSettingsSection(
+                    stateHolder = stateHolder,
+                    summary = effectiveSummary(LauncherSettingsSection.THEME, summaries.theme),
+                    expanded = isSectionExpanded(LauncherSettingsSection.THEME),
+                    onToggle = { onToggleSection(LauncherSettingsSection.THEME) },
+                    onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission,
+                    onShowToast = uiCallbacks.onShowToast
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.ICONS)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.ICONS] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                IconsAppearanceSettingsSection(
+                    stateHolder = stateHolder,
+                    summary = effectiveSummary(LauncherSettingsSection.ICONS, summaries.icons),
+                    expanded = isSectionExpanded(LauncherSettingsSection.ICONS),
+                    onToggle = { onToggleSection(LauncherSettingsSection.ICONS) }
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.HOME)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.HOME] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                HomeGridSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    summary = effectiveSummary(LauncherSettingsSection.HOME, summaries.home),
+                    expanded = isSectionExpanded(LauncherSettingsSection.HOME),
+                    onToggle = { onToggleSection(LauncherSettingsSection.HOME) }
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.APP_DRAWER)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                AppDrawerSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    summary = effectiveSummary(LauncherSettingsSection.APP_DRAWER, summaries.appDrawer),
+                    expanded = isSectionExpanded(LauncherSettingsSection.APP_DRAWER),
+                    onToggle = { onToggleSection(LauncherSettingsSection.APP_DRAWER) },
+                    onDismiss = onDismiss
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.FOLDERS)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.FOLDERS] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                FoldersSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    summary = effectiveSummary(LauncherSettingsSection.FOLDERS, summaries.folders),
+                    expanded = isSectionExpanded(LauncherSettingsSection.FOLDERS),
+                    onToggle = { onToggleSection(LauncherSettingsSection.FOLDERS) }
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.SMART_HUB)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.SMART_HUB] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                SmartHubSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    hasLockAccessibility = hasLockAccessibility,
+                    summary = effectiveSummary(LauncherSettingsSection.SMART_HUB, summaries.smartHub),
+                    expanded = isSectionExpanded(LauncherSettingsSection.SMART_HUB),
+                    onToggle = { onToggleSection(LauncherSettingsSection.SMART_HUB) },
+                    onDismiss = onDismiss
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.NOTIFICATIONS)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.NOTIFICATIONS] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                NotificationsSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    summary = effectiveSummary(LauncherSettingsSection.NOTIFICATIONS, summaries.notifications),
+                    expanded = isSectionExpanded(LauncherSettingsSection.NOTIFICATIONS),
+                    onToggle = { onToggleSection(LauncherSettingsSection.NOTIFICATIONS) },
+                    onDismiss = onDismiss
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.GESTURES)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.GESTURES] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                GesturesSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    allApps = allApps,
+                    appIconByPackage = appIconByPackage,
+                    shortcutIcons = shortcutIcons,
+                    hasLockAccessibility = hasLockAccessibility,
+                    hasNotificationAccess = hasNotificationAccess,
+                    summary = effectiveSummary(LauncherSettingsSection.GESTURES, summaries.gestures),
+                    expanded = isSectionExpanded(LauncherSettingsSection.GESTURES),
+                    onToggle = { onToggleSection(LauncherSettingsSection.GESTURES) },
+                    onDismiss = onDismiss
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.SYSTEM)) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.SYSTEM] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                SystemPermissionsSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    hasNotificationAccess = hasNotificationAccess,
+                    hasLockAccessibility = hasLockAccessibility,
+                    hasContactsPermission = hasContactsPermission,
+                    hasSavedCrashLog = hasSavedCrashLog,
+                    hasSavedErrorLog = hasSavedErrorLog,
+                    hasSavedDebugLog = hasSavedDebugLog,
+                    summary = effectiveSummary(LauncherSettingsSection.SYSTEM, summaries.system),
+                    expanded = isSectionExpanded(LauncherSettingsSection.SYSTEM),
+                    onToggle = { onToggleSection(LauncherSettingsSection.SYSTEM) },
+                    onDismiss = onDismiss,
+                    onClearSavedLogs = onClearSavedLogs,
+                    onRequestResetAllSettings = onRequestResetAllSettings
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResetAllSettingsConfirmDialog(
+    hasWeatherKeys: Boolean,
+    keepWeatherKeysOnReset: Boolean,
+    onKeepWeatherKeysChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirmReset: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(
+                text = "Reset all settings?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Resets all launcher settings (theme, icons, grid, drawer, folders, Smart Hub, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+            if (hasWeatherKeys) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingToggleRow(
+                    title = "Keep saved Weather API keys",
+                    subtitle = "Preserve your Google Weather / OpenWeatherMap API keys",
+                    checked = keepWeatherKeysOnReset,
+                    onCheckedChange = onKeepWeatherKeysChange
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = palette.textSecondary)
+                }
+                TextButton(onClick = onConfirmReset) {
+                    Text(
+                        text = "Reset settings",
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.danger
+                    )
                 }
             }
         }
