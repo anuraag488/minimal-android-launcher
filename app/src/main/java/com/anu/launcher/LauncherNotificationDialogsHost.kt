@@ -20,6 +20,7 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.NotificationWidgetConfig

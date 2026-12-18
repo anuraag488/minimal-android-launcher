@@ -41,6 +41,7 @@ import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAppearanceConfig

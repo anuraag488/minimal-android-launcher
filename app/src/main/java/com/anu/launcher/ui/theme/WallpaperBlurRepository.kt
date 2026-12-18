@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -709,7 +710,7 @@ private class WallpaperBlurBackdropNode(
         return created
     }
 
-    private fun ContentDrawScope.drawCroppedBackdrop(
+    private fun DrawScope.drawCroppedBackdrop(
         backdrop: WallpaperBlurBackdrop,
         topLeft: Offset,
         layerAlpha: Float
@@ -770,7 +771,7 @@ private class WallpaperBlurBackdropNode(
                     val grainBrush = if (showGrain) WallpaperBlurRepository.getFrostGrainBrush() else null
                     val isDark = if (grainBrush != null) currentValueOf(LocalLauncherPalette).isDark else false
 
-                    val drawLayers: ContentDrawScope.() -> Unit = {
+                    val drawLayers: DrawScope.() -> Unit = {
                         if (prev != null && progress < 0.999f) {
                             drawCroppedBackdrop(prev, topLeft, 1f)
                         }
