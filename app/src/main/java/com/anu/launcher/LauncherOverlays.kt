@@ -1544,6 +1544,11 @@ private fun LauncherInWindowOverlaysPart3(
                         else -> null
                     }
 
+                    val showsNotificationsInThisHub =
+                        item.showNotificationsOverride ?: launcherState.settings.showNotificationsInNotificationCard
+                    val showNotificationHistoryAction = showsNotificationsInThisHub &&
+                        (pressedToken == null || pressedToken == SmartHubSectionKeys.NOTIFICATIONS)
+
                     WidgetOptionsOverlay(
                         title = pressedQuickContainer?.title
                             ?: pressedCanvasWidget?.title
@@ -1567,7 +1572,8 @@ private fun LauncherInWindowOverlaysPart3(
                             pressedToken == SmartHubSectionKeys.APP_DRAWER -> R.drawable.ic_apps
                             pressedCanvasWidget != null -> R.drawable.ic_widgets
                             pressedQuickContainer != null -> R.drawable.ic_apps
-                            else -> R.drawable.ic_notifications
+                            showsNotificationsInThisHub -> R.drawable.ic_notifications
+                            else -> R.drawable.ic_widgets
                         },
                         onDismiss = {
                             ui.widgetMenuTargetId = null
@@ -1580,7 +1586,11 @@ private fun LauncherInWindowOverlaysPart3(
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
                         widgetSettingsLabel = "Smart Hub settings",
                         onManageQuickContainers = { ui.openNotificationContainers(item.id) },
-                        onNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                        onNotificationHistory = if (showNotificationHistoryAction) {
+                            { ui.isNotificationHistoryOpen = true }
+                        } else {
+                            null
+                        },
                         removeContainerLabel = removeContainerLabel,
                         onRemoveContainer = onRemoveContainerAction,
                         onRemove = {

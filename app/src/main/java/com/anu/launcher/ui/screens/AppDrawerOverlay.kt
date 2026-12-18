@@ -1398,20 +1398,11 @@ private fun DrawerTopHeaderSection(
             }
     ) {
         if (!data.isEmbeddedWidget) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = if (isBottomSearch && !isDraggingDrawerAppInDrawer) 4.dp else 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.borderStrong)
+            Spacer(
+                modifier = Modifier.height(
+                    if (isBottomSearch && !isDraggingDrawerAppInDrawer) 4.dp else 8.dp
                 )
-            }
+            )
         }
 
         if (isDraggingDrawerAppInDrawer) {

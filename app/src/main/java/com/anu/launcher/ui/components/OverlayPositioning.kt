@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -195,13 +197,11 @@ internal fun LauncherBottomSheetDialog(
     maxHeightFraction: Float = 0.86f,
     borderColor: Color? = null,
     borderWidth: Dp = 1.dp,
-    showHandle: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") showHandle: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val config = LocalConfiguration.current
     val density = LocalDensity.current
-    val maxSheetHeight = (config.screenHeightDp * maxHeightFraction).dp.coerceIn(280.dp, 740.dp)
     val sheetShape = MaterialTheme.shapes.extraLarge
 
     val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -221,7 +221,7 @@ internal fun LauncherBottomSheetDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
@@ -229,12 +229,15 @@ internal fun LauncherBottomSheetDialog(
                     indication = null,
                     onClick = onDismiss
                 )
-                .padding(horizontal = 10.dp)
+                .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(bottom = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
+            val safeMaxHeight = maxHeight.coerceAtLeast(180.dp)
+            val maxSheetHeight = (safeMaxHeight * maxHeightFraction)
+                .coerceIn(minOf(280.dp, safeMaxHeight), safeMaxHeight)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -271,22 +274,6 @@ internal fun LauncherBottomSheetDialog(
                             }
                         )
                 ) {
-                    if (showHandle) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp, bottom = 2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(36.dp)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.borderStrong.copy(alpha = 0.55f))
-                            )
-                        }
-                    }
                     CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
                         content()
                     }

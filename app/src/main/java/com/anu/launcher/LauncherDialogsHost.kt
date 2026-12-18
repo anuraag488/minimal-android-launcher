@@ -1539,6 +1539,7 @@ private fun LauncherNotificationDialogsHost(
         } else {
             NotificationCardHubConfigDialog(
                 card = card,
+                stateHolder = stateHolder,
                 allContainers = launcherState.notificationCardContainers,
                 allHubWidgets = launcherState.smartHubWidgets,
                 allApps = ui.allApps,
@@ -1556,6 +1557,10 @@ private fun LauncherNotificationDialogsHost(
                 globalExcludePackages = launcherState.settings.notificationExcludePackages,
                 globalGroupByApp = launcherState.settings.groupNotificationsByApp,
                 globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
+                onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
+                onOpenWeatherCalendarSettings = { ui.openWeatherCalendarSectionSettings(null) },
+                onOpenNotificationsSettings = { ui.openNotificationsSectionSettings(null) },
+                onOpenAppDrawerSettings = { ui.openAppDrawerSectionSettings(null) },
                 onDismiss = { ui.configuringNotificationCardId = null },
                 onManageGlobalContainers = { ui.openNotificationContainers(card.id) },
                 onSave = { showNotifOv, pinNotifOv, showHeaderOv, showWcOv, pinWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv, includePkgsOv, excludePkgsOv, groupNotifOv, maxVisOv ->
@@ -1596,6 +1601,7 @@ private fun LauncherNotificationDialogsHost(
         } else {
             NotificationsWidgetConfigDialog(
                 widget = notifWidget,
+                stateHolder = stateHolder,
                 allApps = ui.allApps,
                 iconShape = launcherState.settings.iconShape,
                 globalShowCardHeader = launcherState.settings.showNotificationCardHeader,
@@ -1604,6 +1610,8 @@ private fun LauncherNotificationDialogsHost(
                 globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
                 globalIncludePackages = launcherState.settings.notificationIncludePackages,
                 globalExcludePackages = launcherState.settings.notificationExcludePackages,
+                onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                onOpenAllNotificationSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
                 onDismiss = { ui.configuringNotificationsWidgetId = null },
                 onSave = { showHeaderOv, hideBgOv, groupOv, maxVisOv, includePkgsOv, excludePkgsOv ->
                     stateHolder.updateNotificationsWidgetOverrides(
@@ -1633,6 +1641,7 @@ private fun LauncherNotificationDialogsHost(
         } else {
             AppDrawerWidgetConfigDialog(
                 widget = drawerWidget,
+                stateHolder = stateHolder,
                 globalLayoutStyle = launcherState.settings.drawerLayoutStyle,
                 globalColumns = launcherState.settings.drawerColumns,
                 globalSearchBarPosition = launcherState.settings.drawerSearchBarPosition,
@@ -1641,6 +1650,7 @@ private fun LauncherNotificationDialogsHost(
                 globalHiddenSections = launcherState.settings.hiddenDrawerSections,
                 globalHideHomeApps = launcherState.settings.hideHomeAppsInDrawer,
                 globalAzRailPosition = launcherState.settings.drawerAzRailPosition,
+                onOpenAllDrawerSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
                 onDismiss = { ui.configuringAppDrawerWidgetId = null },
                 onSave = { layoutStyleOv, columnsOv, searchPosOv, showBottomBarOv, showSectionsOv, hiddenSectionsOv, hideHomeAppsOv, azRailOv ->
                     stateHolder.updateAppDrawerWidgetOverrides(

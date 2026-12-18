@@ -1,5 +1,8 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.data.NotificationHistoryStore
+import com.anu.launcher.data.LauncherStateHolder
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,10 +58,70 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
+internal enum class WidgetConfigEditorTab(val label: String, val iconRes: Int) {
+    THIS_WIDGET("This Widget", R.drawable.ic_edit),
+    SHARED_SETTINGS("Shared Settings", R.drawable.ic_settings)
+}
+
+@Composable
+internal fun WidgetConfigEditorBottomBar(
+    selectedTab: WidgetConfigEditorTab,
+    onSelectTab: (WidgetConfigEditorTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WidgetConfigEditorTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) palette.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .border(
+                        width = if (selected) 1.dp else 0.dp,
+                        color = if (selected) palette.primary else androidx.compose.ui.graphics.Color.Transparent,
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable { onSelectTab(tab) }
+                    .padding(vertical = 8.dp, horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(tab.iconRes),
+                    contentDescription = null,
+                    tint = if (selected) palette.onPrimaryContainer else palette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = tab.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsWidgetConfigDialog(
     widget: HomeItem.NotificationsWidget,
+    stateHolder: LauncherStateHolder,
     allApps: List<AppInfo>,
     iconShape: IconShapeOption,
     globalShowCardHeader: Boolean,
@@ -67,6 +130,8 @@ fun NotificationsWidgetConfigDialog(
     globalMaxVisibleCount: Int,
     globalIncludePackages: List<String>,
     globalExcludePackages: List<String>,
+    onOpenNotificationHistory: () -> Unit = {},
+    onOpenAllNotificationSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (
         showCardHeaderOverride: Boolean?,
@@ -78,6 +143,10 @@ fun NotificationsWidgetConfigDialog(
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
+    val sharedSettings = stateHolder.state.settings
+    var activeTab by remember(widget.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
+    var showPreviewStudio by remember(widget.id) { mutableStateOf(false) }
     var showHeaderOv by remember(widget.id) { mutableStateOf(widget.showCardHeaderOverride) }
     var hideBgOv by remember(widget.id) { mutableStateOf(widget.hideCardBackgroundOverride) }
     var groupOv by remember(widget.id) { mutableStateOf(widget.groupNotificationsOverride) }
@@ -163,6 +232,176 @@ fun NotificationsWidgetConfigDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Applies across Smart Hub and all Notifications widgets (saves immediately)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary
+                    )
+
+                    SettingToggleRow(
+                        title = "Hide ongoing & non-clearable notifications",
+                        subtitle = "Hide persistent & foreground items (media stays visible)",
+                        checked = sharedSettings.hideOngoingNotifications,
+                        onCheckedChange = { stateHolder.setHideOngoingNotifications(it) }
+                    )
+
+                    SettingToggleRow(
+                        title = "Show Notifications header bar (default)",
+                        subtitle = "Global default when a widget does not override it",
+                        checked = sharedSettings.showNotificationCardHeader,
+                        onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
+                    )
+
+                    SettingToggleRow(
+                        title = "Auto-collapse container",
+                        subtitle = "Start collapsed and fold back after opening or returning Home",
+                        checked = sharedSettings.autoCollapseEmptyNotifications && sharedSettings.showNotificationCardHeader,
+                        onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
+                    )
+
+                    SettingToggleRow(
+                        title = "Group notifications by app (default)",
+                        subtitle = "Combine multiple alerts from the same app into a group card",
+                        checked = sharedSettings.groupNotificationsByApp,
+                        onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
+                    )
+
+                    SettingSliderRow(
+                        title = "Max visible notifications (default)",
+                        subtitle = "0 = unlimited; extra items show a View all button",
+                        value = sharedSettings.notificationMaxVisibleCount,
+                        min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+                        max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
+                        step = 1,
+                        valueSuffix = "",
+                        onValueChange = { stateHolder.setNotificationMaxVisibleCount(it) }
+                    )
+
+                    HorizontalDivider(color = palette.divider)
+
+                    Text(
+                        text = "Swipe left action",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    NotificationSwipeActionRow(
+                        selected = sharedSettings.notificationSwipeLeftAction,
+                        onSelect = { stateHolder.setNotificationSwipeLeftAction(it) }
+                    )
+
+                    Text(
+                        text = "Swipe right action",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    NotificationSwipeActionRow(
+                        selected = sharedSettings.notificationSwipeRightAction,
+                        onSelect = { stateHolder.setNotificationSwipeRightAction(it) }
+                    )
+
+                    Text(
+                        text = "Default snooze duration",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES.forEach { mins ->
+                            val isSelected = sharedSettings.notificationSnoozeMinutes == mins
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { stateHolder.setNotificationSnoozeMinutes(mins) }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = NotificationWidgetConfig.formatSnoozeLabel(mins),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = palette.divider)
+
+                    NotificationAppearanceLivePreviewCard(
+                        settings = sharedSettings,
+                        showPinStudioButton = true,
+                        onOpenPreviewStudio = { showPreviewStudio = true }
+                    )
+
+                    NotificationAppearanceControls(
+                        stateHolder = stateHolder,
+                        includeHeaderToggle = false
+                    )
+
+                    HorizontalDivider(color = palette.divider)
+
+                    SettingToggleRow(
+                        title = "Record notification history",
+                        subtitle = "Keep a local searchable log of received and dismissed alerts",
+                        checked = sharedSettings.notificationHistoryEnabled,
+                        onCheckedChange = { stateHolder.setNotificationHistoryEnabled(it) }
+                    )
+
+                    if (sharedSettings.notificationHistoryEnabled) {
+                        SettingSliderRow(
+                            title = "History retention limit",
+                            subtitle = "Maximum saved notification history entries",
+                            value = sharedSettings.notificationHistoryLimit,
+                            min = NotificationWidgetConfig.MIN_HISTORY_LIMIT,
+                            max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
+                            step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
+                            valueSuffix = "",
+                            onValueChange = { limit ->
+                                stateHolder.setNotificationHistoryLimit(limit)
+                                NotificationHistoryStore.trimToLimit(context, limit)
+                            }
+                        )
+                    }
+
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_history,
+                        label = "View notification history",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onOpenNotificationHistory()
+                    }
+
+                    if (onOpenAllNotificationSettings != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_settings,
+                            label = "All Notifications & Weather settings",
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onOpenAllNotificationSettings()
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -279,6 +518,7 @@ fun NotificationsWidgetConfigDialog(
                     )
                 }
             }
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
@@ -288,19 +528,23 @@ fun NotificationsWidgetConfigDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = {
-                        showHeaderOv = null
-                        hideBgOv = null
-                        groupOv = null
-                        useCustomMaxVisible = false
-                        customMaxVisible = globalMaxVisibleCount
-                        useCustomAppFilters = false
-                        customIncludePkgs = globalIncludePackages
-                        customExcludePkgs = globalExcludePackages
+                if (activeTab == WidgetConfigEditorTab.THIS_WIDGET) {
+                    TextButton(
+                        onClick = {
+                            showHeaderOv = null
+                            hideBgOv = null
+                            groupOv = null
+                            useCustomMaxVisible = false
+                            customMaxVisible = globalMaxVisibleCount
+                            useCustomAppFilters = false
+                            customIncludePkgs = globalIncludePackages
+                            customExcludePkgs = globalExcludePackages
+                        }
+                    ) {
+                        Text("Reset to global", color = palette.textSecondary)
                     }
-                ) {
-                    Text("Reset to global", color = palette.textSecondary)
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) {
@@ -327,7 +571,19 @@ fun NotificationsWidgetConfigDialog(
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(6.dp))
+            WidgetConfigEditorBottomBar(
+                selectedTab = activeTab,
+                onSelectTab = { activeTab = it }
+            )
         }
+    }
+
+    if (showPreviewStudio) {
+        NotificationAppearancePreviewStudioDialog(
+            stateHolder = stateHolder,
+            onDismiss = { showPreviewStudio = false }
+        )
     }
 }
 
@@ -335,6 +591,7 @@ fun NotificationsWidgetConfigDialog(
 @Composable
 fun AppDrawerWidgetConfigDialog(
     widget: HomeItem.AppDrawerWidget,
+    stateHolder: LauncherStateHolder,
     globalLayoutStyle: DrawerLayoutStyle,
     globalColumns: Int,
     globalSearchBarPosition: DrawerSearchBarPosition,
@@ -343,6 +600,7 @@ fun AppDrawerWidgetConfigDialog(
     globalHiddenSections: Set<DrawerSectionOption>,
     globalHideHomeApps: Boolean,
     globalAzRailPosition: DrawerAzRailPosition,
+    onOpenAllDrawerSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (
         layoutStyleOverride: DrawerLayoutStyle?,
@@ -356,6 +614,8 @@ fun AppDrawerWidgetConfigDialog(
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val sharedSettings = stateHolder.state.settings
+    var activeTab by remember(widget.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
     var layoutStyleOv by remember(widget.id) { mutableStateOf(widget.layoutStyleOverride) }
     var columnsOv by remember(widget.id) { mutableStateOf(widget.columnsOverride) }
     var searchPosOv by remember(widget.id) { mutableStateOf(widget.searchBarPositionOverride) }
@@ -425,6 +685,101 @@ fun AppDrawerWidgetConfigDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Applies across main App Drawer, Smart Hub App Drawer, and App Drawer widgets (saves immediately)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary
+                    )
+
+                    StandaloneChoiceRow(
+                        title = "Layout style (default)",
+                        selected = sharedSettings.drawerLayoutStyle,
+                        options = listOf(
+                            DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
+                            DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
+                        ),
+                        onSelect = { stateHolder.setDrawerLayoutStyle(it) }
+                    )
+
+                    StandaloneChoiceRow(
+                        title = "Grid columns (default)",
+                        selected = sharedSettings.drawerColumns,
+                        options = (HomeGridConfig.MIN_DRAWER_COLUMNS..HomeGridConfig.MAX_DRAWER_COLUMNS).map { it to "$it" },
+                        onSelect = { stateHolder.setDrawerColumns(it) }
+                    )
+
+                    SettingToggleRow(
+                        title = "Show control bar (default)",
+                        subtitle = "Display Search, Sort, Filter & Menu controls in App Drawer",
+                        checked = sharedSettings.showDrawerBottomBar,
+                        onCheckedChange = { stateHolder.setShowDrawerBottomBar(it) }
+                    )
+
+                    if (sharedSettings.showDrawerBottomBar) {
+                        StandaloneChoiceRow(
+                            title = "Search & bar position (default)",
+                            selected = sharedSettings.drawerSearchBarPosition,
+                            options = listOf(
+                                DrawerSearchBarPosition.TOP to DrawerSearchBarPosition.TOP.label,
+                                DrawerSearchBarPosition.BOTTOM to DrawerSearchBarPosition.BOTTOM.label
+                            ),
+                            onSelect = { stateHolder.setDrawerSearchBarPosition(it) }
+                        )
+                    }
+
+                    StandaloneChoiceRow(
+                        title = "A–Z fast-scroll rail / pad (default)",
+                        selected = sharedSettings.drawerAzRailPosition,
+                        options = DrawerAzRailPosition.entries.map { it to it.label },
+                        onSelect = { stateHolder.setDrawerAzRailPosition(it) }
+                    )
+
+                    SettingToggleRow(
+                        title = "Show section headers (default)",
+                        subtitle = "Display Pinned, Folders, Most Used & All Apps headers",
+                        checked = sharedSettings.showDrawerSections,
+                        onCheckedChange = { stateHolder.setShowDrawerSections(it) }
+                    )
+
+                    SettingToggleRow(
+                        title = "Hide Home screen apps (default)",
+                        subtitle = "Hide apps already placed on Home from App Drawer",
+                        checked = sharedSettings.hideHomeAppsInDrawer,
+                        onCheckedChange = { stateHolder.setHideHomeAppsInDrawer(it) }
+                    )
+
+                    SettingSliderRow(
+                        title = "Smart Hub App Drawer height",
+                        subtitle = "Height of the embedded App Drawer section inside Smart Hub",
+                        value = sharedSettings.smartHubAppDrawerHeightDp,
+                        min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+                        max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
+                        step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
+                        valueSuffix = "dp",
+                        onValueChange = { stateHolder.setSmartHubAppDrawerHeightDp(it) }
+                    )
+
+                    if (onOpenAllDrawerSettings != null) {
+                        HorizontalDivider(color = palette.divider)
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_settings,
+                            label = "All App Drawer settings",
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onOpenAllDrawerSettings()
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -546,6 +901,8 @@ fun AppDrawerWidgetConfigDialog(
                 }
             }
 
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(6.dp))
@@ -554,20 +911,24 @@ fun AppDrawerWidgetConfigDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = {
-                        layoutStyleOv = null
-                        columnsOv = null
-                        searchPosOv = null
-                        showBottomBarOv = null
-                        showSectionsOv = null
-                        useCustomHiddenSections = false
-                        customHiddenSections = globalHiddenSections
-                        hideHomeAppsOv = null
-                        azRailOv = null
+                if (activeTab == WidgetConfigEditorTab.THIS_WIDGET) {
+                    TextButton(
+                        onClick = {
+                            layoutStyleOv = null
+                            columnsOv = null
+                            searchPosOv = null
+                            showBottomBarOv = null
+                            showSectionsOv = null
+                            useCustomHiddenSections = false
+                            customHiddenSections = globalHiddenSections
+                            hideHomeAppsOv = null
+                            azRailOv = null
+                        }
+                    ) {
+                        Text("Reset to global", color = palette.textSecondary)
                     }
-                ) {
-                    Text("Reset to global", color = palette.textSecondary)
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) {
@@ -596,6 +957,11 @@ fun AppDrawerWidgetConfigDialog(
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(6.dp))
+            WidgetConfigEditorBottomBar(
+                selectedTab = activeTab,
+                onSelectTab = { activeTab = it }
+            )
         }
     }
 }
