@@ -1207,51 +1207,7 @@ internal fun LauncherRoot(
         )
     }
 
-    val isAnyGlassOverlayOpen = ui.isDrawerOpen ||
-        ui.openFolderTarget != null ||
-        ui.activeWidgetAzPadOverlay != null ||
-        ui.isHomeMenuOpen ||
-        ui.isPagesOverviewOpen ||
-        ui.activePopupWidgetShortcutId != null ||
-        ui.launcherActionPickerDestination != null ||
-        ui.isBackupExportConfirmOpen ||
-        ui.isHomeAddItemPickerOpen ||
-        ui.pickingCanvasIconsContainerId != null ||
-        ui.isSettingsOpen ||
-        ui.isWeatherConfigOpen ||
-        ui.isNotificationRulesOpen ||
-        ui.notificationRuleEditorSeed != null ||
-        ui.isNotificationContainersOpen ||
-        ui.isEditingWeatherCalendarContainer ||
-        ui.isEditingNotificationsContainer ||
-        ui.isEditingAppDrawerContainer ||
-        ui.editingNotificationContainer != null ||
-        ui.isCreatingNotificationContainer ||
-        ui.configuringNotificationCardId != null ||
-        ui.configuringNotificationsWidgetId != null ||
-        ui.configuringAppDrawerWidgetId != null ||
-        ui.isSnoozedQueueOpen ||
-        ui.appNotificationDialogTarget != null ||
-        ui.isAllNotificationsDialogOpen ||
-        ui.isNotificationHistoryOpen ||
-        ui.isLogViewerOpen ||
-        ui.isReorderPinnedDrawerOpen ||
-        ui.renameFolderId != null ||
-        ui.manageAppsFolderId != null ||
-        ui.folderSettingsFolderId != null ||
-        ui.folderIconPickerFolderId != null ||
-        ui.creatingFolderLocation != null ||
-        ui.creatingSubfolderParentId != null ||
-        ui.movingFolderToParentId != null ||
-        ui.movingWidgetToFolderId != null ||
-        ui.widgetPickerDestination != null ||
-        ui.shortcutPickerDestination != null ||
-        ui.contactPickerDestination != null ||
-        ui.pendingPinSearchShortcut != null ||
-        ui.pendingDeleteFolderId != null ||
-        ui.pendingDeleteShortcutId != null ||
-        ui.pendingDeleteContactLookupKey != null ||
-        ui.pendingRemovePageIndex != null ||
+    val isAnyGlassOverlayOpen = ui.hasAnyGlassBackdropOverlayOpen() ||
         pendingSystemPinRequest != null ||
         pendingLegacyPinRequest != null
 
@@ -1387,9 +1343,10 @@ internal fun LauncherRoot(
             },
             onOpenFolder = { folder, anchor ->
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+                val folderLoc = if (stateHolder.state.isFolderInDrawer(folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
-                    location = FolderLocation.DRAWER,
+                    location = folderLoc,
                     anchorRect = anchor,
                     touchPosition = ui.lastTouchRootPos
                 )
@@ -1398,9 +1355,10 @@ internal fun LauncherRoot(
                 val recentId = stateHolder.state.recentSearchItems.firstOrNull {
                     it is RecentSearchItem.Folder && it.folderId == folder.id
                 }?.id
+                val folderLoc = if (stateHolder.state.isFolderInDrawer(folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
                 ui.folderOptionsTarget = FolderContextTarget(
                     folderId = folder.id,
-                    location = FolderLocation.DRAWER,
+                    location = folderLoc,
                     anchorRect = anchor,
                     recentSearchItemId = recentId
                 )
@@ -1538,9 +1496,10 @@ internal fun LauncherRoot(
                         )
                     }
                     is com.anu.launcher.ui.components.QuickHubTileItem.FolderTile -> {
+                        val folderLoc = if (stateHolder.state.isFolderInDrawer(tile.folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
                         ui.folderOptionsTarget = FolderContextTarget(
                             folderId = tile.folder.id,
-                            location = FolderLocation.DRAWER,
+                            location = folderLoc,
                             anchorRect = anchor,
                             canvasContainerId = containerId,
                             canvasIconId = iconId
@@ -2139,7 +2098,10 @@ internal fun LauncherRoot(
                 },
                 onAddPageLeft = {
                     if (stateHolder.addHomePageAtLeft()) {
-                        scope.launch { pagerState.scrollToPage(0) }
+                        scope.launch {
+                            delay(16L)
+                            pagerState.scrollToPage(0)
+                        }
                         callbacks.onShowToast("Added page on left")
                     }
                 },

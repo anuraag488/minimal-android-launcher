@@ -314,13 +314,14 @@ internal fun LauncherStateHolder.dropAppIntoFolderImpl(
     draggedHomeItemId: String?
 ) {
     if (SmartFolders.isSmartFolder(folderId)) return
-    val existing = state.folders[folderId] ?: return
-    val updatedFolder = if (appKey in existing.appKeys) {
-        existing
-    } else {
-        existing.copy(appKeys = existing.appKeys + appKey)
-    }
+    if (folderId !in state.folders) return
     update(pruneEmptyPages = draggedHomeItemId != null) { current ->
+        val cur = current.folders[folderId] ?: return@update current
+        val updatedFolder = if (appKey in cur.appKeys) {
+            cur
+        } else {
+            cur.copy(appKeys = cur.appKeys + appKey)
+        }
         val nextPages = if (draggedHomeItemId != null) {
             current.pages.map { page ->
                 page.copy(items = page.items.filterNot { it.id == draggedHomeItemId })

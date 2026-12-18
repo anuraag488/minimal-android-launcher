@@ -295,6 +295,14 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     val manualToken = "shortcut:$shortcutId"
     if (current.notificationCardContainers.any { manualToken in it.manualItemTokens }) return true
     if (current.smartHubWidgets.any { hw -> hw.canvasIcons.any { it.token == manualToken } }) return true
+    val gs = current.settings
+    if (
+        (gs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.doubleTapHomeTarget == shortcutId) ||
+        (gs.swipeUpHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.swipeUpHomeTarget == shortcutId) ||
+        (gs.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.swipeDownHomeTarget == shortcutId)
+    ) {
+        return true
+    }
     return current.pages.any { page ->
         page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
     }

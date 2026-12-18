@@ -17,7 +17,13 @@ import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.WidgetProviderItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.hypot
 
@@ -243,28 +249,34 @@ object WidgetRepository {
         val pm = context.packageManager
         val density = context.resources.displayMetrics.density
         val previewMaxPx = (112 * density).toInt().coerceAtLeast(96)
-        val appNameCache = HashMap<String, String>()
+        val appNameCache = ConcurrentHashMap<String, String>()
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val limiter = Semaphore(workerCount)
 
-        appWidgetManager.installedProviders
-            .asSequence()
-            .mapNotNull { info ->
-                runCatching {
-                    val pkg = info.provider.packageName
-                    val appName = appNameCache.getOrPut(pkg) {
+        coroutineScope {
+            appWidgetManager.installedProviders.map { info ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit {
                         runCatching {
-                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                        }.getOrDefault(pkg)
+                            val pkg = info.provider.packageName
+                            val appName = appNameCache.computeIfAbsent(pkg) {
+                                runCatching {
+                                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                                }.getOrDefault(pkg)
+                            }
+                            buildWidgetProviderItem(
+                                context = context,
+                                info = info,
+                                appName = appName,
+                                density = density,
+                                previewMaxPx = previewMaxPx
+                            )
+                        }.getOrNull()
                     }
-                    buildWidgetProviderItem(
-                        context = context,
-                        info = info,
-                        appName = appName,
-                        density = density,
-                        previewMaxPx = previewMaxPx
-                    )
-                }.getOrNull()
-            }
+                }
+            }.awaitAll()
+        }
+            .filterNotNull()
             .sortedWith(compareBy<WidgetProviderItem> { it.appName.lowercase() }.thenBy { it.label.lowercase() })
-            .toList()
     }
 }

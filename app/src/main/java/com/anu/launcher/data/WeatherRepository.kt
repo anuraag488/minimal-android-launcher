@@ -144,8 +144,10 @@ object WeatherRepository {
 
     private val iconCache = LruCache<String, ImageBitmap>(32)
     private val reverseGeocodeCache = LruCache<String, String>(24)
-    private val legacyGeocoderExecutor = java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
-        Thread(r, "WeatherGeocoder").apply { isDaemon = true }
+    private val legacyGeocoderExecutor by lazy {
+        java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "WeatherGeocoder").apply { isDaemon = true }
+        }
     }
 
     private suspend fun runLegacyGeocodeWithTimeout(

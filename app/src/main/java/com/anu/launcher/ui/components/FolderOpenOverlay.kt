@@ -244,11 +244,17 @@ fun FolderOpenOverlay(
 
     var editingWidgetId by remember(folder.id) { mutableStateOf<String?>(null) }
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
-    var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart) }
+    var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart && !isEditLocked) }
     var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(folder.id, initialReorderMode) {
+    LaunchedEffect(isEditLocked) {
+        if (isEditLocked) {
+            isReordering = false
+            selectedReorderToken = null
+        }
+    }
+    LaunchedEffect(folder.id, initialReorderMode, isEditLocked) {
         if (initialReorderMode) {
-            if (!isSmart) {
+            if (!isSmart && !isEditLocked) {
                 isReordering = true
             }
             onReorderModeConsumed()

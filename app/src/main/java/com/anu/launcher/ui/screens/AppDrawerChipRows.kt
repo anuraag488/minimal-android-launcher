@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +88,6 @@ private fun drawerShortcutBadgeInfo(
 internal fun drawerRecentSearchBadgeInfo(
     recent: ResolvedRecentSearch,
     state: LauncherState,
-    appsByKey: Map<String, AppInfo>,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? = when (recent) {
     is ResolvedRecentSearch.AppItem -> badgesByPackage[recent.app.packageName]
@@ -308,12 +307,12 @@ private fun <T> LazyGridScope.drawerPackedChipRows(
     with(env) {
         val isFixedCols = drawerChipColumns > CompactChipConfig.AUTO_COLUMNS
         val maxChipWidth = ((drawerWidthPx / drawerDensity) * 0.96f).coerceAtLeast(120f).dp
-        items(
-            items = rows.withIndex().toList(),
-            key = { (idx, row) -> "${rowKeyPrefix}_${idx}_${keyOf(row.first())}" },
-            span = { GridItemSpan(drawerCols) },
-            contentType = { "chip_row" }
-        ) { (_, rowItems) ->
+        itemsIndexed(
+            items = rows,
+            key = { idx, row -> "${rowKeyPrefix}_${idx}_${keyOf(row.first())}" },
+            span = { _, _ -> GridItemSpan(drawerCols) },
+            contentType = { _, _ -> "chip_row" }
+        ) { _, rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
@@ -730,7 +729,7 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
         keyOf = { it.itemId },
         labelOf = { it.label },
         extraWidthDpOf = { recent ->
-            val count = drawerRecentSearchBadgeInfo(recent, env.state, env.appsByKey, env.notificationBadgesByPackage)?.count ?: 0
+            val count = drawerRecentSearchBadgeInfo(recent, env.state, env.notificationBadgesByPackage)?.count ?: 0
             val isLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { env.state.isFolderLinked(it.folder.id) } == true
             val showOwner = (recent as? ResolvedRecentSearch.ShortcutItem)?.let { !LauncherBuiltinShortcuts.isBuiltin(it.shortcut) } == true
             estimateCompactChipTrailingBadgesWidthDp(
@@ -744,7 +743,7 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
     ) { recent, maxChipWidth, isFixedCols, cellModifier ->
         with(env) {
             val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
-            val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
+            val recentBadge = drawerRecentSearchBadgeInfo(recent, state, notificationBadgesByPackage)
             val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
             val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
             val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)

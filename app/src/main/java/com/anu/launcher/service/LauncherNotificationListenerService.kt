@@ -101,7 +101,6 @@ data class NotificationChronometerInfo(
 
 data class NotificationCallInfo(
     val isVideo: Boolean = false,
-    val isIncoming: Boolean = false,
     val answerIntent: PendingIntent? = null,
     val declineIntent: PendingIntent? = null,
     val hangUpIntent: PendingIntent? = null,
@@ -409,7 +408,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun scheduleIncrementalFlush(delayMs: Long = 35L) {
         val handler = ensureSyncHandler() ?: return
-        if (syncPending || incrementalFlushPending) return
+        if (syncPending || incrementalFlushPending || isHydrationInProgress) return
         incrementalFlushPending = true
         val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
         val effectiveDelay = if (elapsed in 0L until MIN_SYNC_INTERVAL_MS) {
@@ -552,9 +551,14 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private fun clearIncrementalState() {
         pendingDeltas.clear()
         pendingMediaKeys.clear()
-        ensureSyncHandler()?.post {
-            rawActiveByKey.clear()
-            parsedByKey.clear()
+        val handler = syncHandler
+        if (handler != null) {
+            handler.post {
+                rawActiveByKey.clear()
+                parsedByKey.clear()
+                initialSyncDone = false
+            }
+        } else {
             initialSyncDone = false
         }
     }
@@ -599,6 +603,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             } finally {
                 isHydrationInProgress = false
                 lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
+                if (pendingDeltas.isNotEmpty() || pendingMediaKeys.isNotEmpty()) {
+                    scheduleIncrementalFlush(35L)
+                }
             }
         }
     }
@@ -797,12 +804,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             val hangUp = getPendingIntentFromBundle(extras, Notification.EXTRA_HANG_UP_INTENT)
             val callPerson = getPersonFromBundle(extras, Notification.EXTRA_CALL_PERSON)
             val isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO, false)
-            val callType = extras.getInt("android.callType", 0)
             val hasCallIntents = answer != null || decline != null || hangUp != null
             if (isCallStyle || hasCallIntents || isCallCategory) {
                 val info = NotificationCallInfo(
                     isVideo = isVideo,
-                    isIncoming = callType == 1 || (answer != null && hangUp == null),
                     answerIntent = answer,
                     declineIntent = decline,
                     hangUpIntent = hangUp,
@@ -1568,10 +1573,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             if (drainedPosted.isNotEmpty()) {
                 val appCtx = applicationContext
                 val nowSyncMs = System.currentTimeMillis()
-                mainHandler.post {
-                    NotificationSnoozeStore.ensureLoaded(appCtx)
-                    NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowSyncMs, appCtx)
-                }
+                NotificationSnoozeStore.preloadFromBackground(appCtx)
+                NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowSyncMs, appCtx)
             }
         }
     }
@@ -1675,10 +1678,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         )
         val appCtx = applicationContext
         val nowSyncMs = System.currentTimeMillis()
-        mainHandler.post {
-            NotificationSnoozeStore.ensureLoaded(appCtx)
-            NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowSyncMs, appCtx)
-        }
+        NotificationSnoozeStore.preloadFromBackground(appCtx)
+        NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeySet, nowSyncMs, appCtx)
     }
 
     private fun resolveChannelInfo(sbn: StatusBarNotification): Pair<String?, String?> {

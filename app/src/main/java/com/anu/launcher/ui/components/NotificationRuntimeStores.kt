@@ -259,6 +259,27 @@ object NotificationSnoozeStore {
         }
     }
 
+    fun preloadFromBackground(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
+        runOnMain {
+            if (loadedFromPrefs) return@runOnMain
+            loadedFromPrefs = true
+            if (parsed.isNotEmpty()) {
+                val existingKeys = entries.mapTo(HashSet()) { it.key }
+                parsed.forEach { entry ->
+                    if (entry.key !in existingKeys) {
+                        entries.add(entry)
+                    }
+                }
+            }
+            if (prunedExpired) {
+                persist(appCtx)
+            }
+        }
+    }
+
     fun ensureLoaded(context: Context) {
         if (loadedFromPrefs) return
         val appCtx = context.applicationContext

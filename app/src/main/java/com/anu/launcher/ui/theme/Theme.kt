@@ -116,8 +116,6 @@ data class LauncherPalette(
     // Folder icon, lock icon & widget chrome
     val folderIconSurface: Color,
     val folderIconBorder: Color,
-    val widgetIdleSurface: Color,
-    val widgetIdleBorder: Color,
     val pillBackground: Color,
     // Refined tonal & glass metadata
     val contrastLevel: ThemeContrastOption = ThemeContrastOption.STANDARD,
@@ -1131,8 +1129,6 @@ private fun buildPaletteFromColorScheme(
             } else {
                 Color.White.copy(alpha = (0.64f + contrastBoost * 0.6f).coerceAtMost(0.86f))
             },
-            widgetIdleSurface = Color.Transparent,
-            widgetIdleBorder = Color.Transparent,
             pillBackground = glassAnchor.copy(alpha = pillGlassAlpha),
             contrastLevel = contrast,
             glassSpecularTop = specularTop,
@@ -1251,8 +1247,6 @@ private fun buildPaletteFromColorScheme(
         divider = onSurf.copy(alpha = dividerAlpha),
         folderIconSurface = surfaceBase.copy(alpha = folderAlpha),
         folderIconBorder = onSurf.copy(alpha = (borderSubtleAlpha + 0.12f).coerceAtMost(0.54f)),
-        widgetIdleSurface = Color.Transparent,
-        widgetIdleBorder = Color.Transparent,
         pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
         contrastLevel = contrast
     )

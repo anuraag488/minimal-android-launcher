@@ -96,6 +96,7 @@ import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.anu.launcher.ui.components.SmartHubAppDrawerSettingsDialog
 import com.anu.launcher.ui.components.SmartHubNotificationsSettingsDialog
@@ -467,8 +468,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onAddFolder = { ui.creatingFolderLocation = FolderLocation.HOME },
             onAddPageLeft = {
                 if (stateHolder.addHomePageAtLeft()) {
-                    if (pagerState.currentPage != 0) {
-                        scope.launch { pagerState.animateScrollToPage(0) }
+                    scope.launch {
+                        delay(16L)
+                        pagerState.animateScrollToPage(0)
                     }
                     callbacks.onShowToast("Added page on left")
                 }
@@ -1086,15 +1088,9 @@ private fun LauncherNotificationDialogsHost(
                 launcherState.notificationCardContainers
             }
         }
-        val reusableContainers = remember(scopedHubCard, allHubCards, launcherState.notificationCardContainers, effEnabledContainerIds) {
+        val reusableContainers = remember(scopedHubCard, launcherState.notificationCardContainers, effEnabledContainerIds) {
             if (scopedHubCard != null) {
-                launcherState.notificationCardContainers.filter { c ->
-                    c.id !in effEnabledContainerIds && allHubCards.any { other ->
-                        other.id != scopedHubCard.id && (
-                            other.enabledContainerIdsOverride?.contains(c.id) ?: c.enabled
-                            )
-                    }
-                }
+                launcherState.notificationCardContainers.filter { c -> c.id !in effEnabledContainerIds }
             } else {
                 emptyList()
             }
@@ -1108,15 +1104,9 @@ private fun LauncherNotificationDialogsHost(
                 launcherState.smartHubWidgets
             }
         }
-        val reusableHubWidgets = remember(scopedHubCard, allHubCards, launcherState.smartHubWidgets, effEnabledHubWidgetIds) {
+        val reusableHubWidgets = remember(scopedHubCard, launcherState.smartHubWidgets, effEnabledHubWidgetIds) {
             if (scopedHubCard != null) {
-                launcherState.smartHubWidgets.filter { hw ->
-                    hw.id !in effEnabledHubWidgetIds && allHubCards.any { other ->
-                        other.id != scopedHubCard.id && (
-                            other.enabledHubWidgetIdsOverride?.contains(hw.id) ?: hw.enabled
-                            )
-                    }
-                }
+                launcherState.smartHubWidgets.filter { hw -> hw.id !in effEnabledHubWidgetIds }
             } else {
                 emptyList()
             }

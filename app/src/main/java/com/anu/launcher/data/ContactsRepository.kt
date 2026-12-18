@@ -228,14 +228,17 @@ object ContactsRepository {
         }
 
         if (matched.isEmpty()) return@withContext emptyList()
-        val photoSizePx = (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
+        val photoSizePx = pickerPhotoSizePx(context)
 
         matched
             .sortedWith(compareBy<Pair<Int, CachedContact>> { it.first }.thenBy { it.second.displayName.lowercase() })
             .take(limit)
             .map { (_, cached) ->
-                val photo = cached.photoUri?.let { uri ->
-                    decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)
+                val photo = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                    val cacheKey = "$uri|${iconShape.storageKey}|$photoSizePx"
+                    pickerPhotoCache.get(cacheKey) ?: decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)?.also { bmp ->
+                        pickerPhotoCache.put(cacheKey, bmp)
+                    }
                 }
                 ContactInfo(
                     lookupKey = cached.lookupKey,

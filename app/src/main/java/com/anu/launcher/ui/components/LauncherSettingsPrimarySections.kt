@@ -64,6 +64,8 @@ import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
 
+private val DefaultLauncherSettings = com.anu.launcher.model.LauncherSettings()
+
 @Composable
 internal fun SettingsGroupSubheader(
     title: String,
@@ -439,7 +441,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onCheckedChange = { stateHolder.setTransparentNavigationBar(it) }
         )
 
-        val themeDefaults = com.anu.launcher.model.LauncherSettings()
+        val themeDefaults = DefaultLauncherSettings
         val isCustomThemeAndSurfaces = settings.themeMode != themeDefaults.themeMode ||
             settings.wallpaperThemeVariant != themeDefaults.wallpaperThemeVariant ||
             settings.useAmoledInSystemDark != themeDefaults.useAmoledInSystemDark ||

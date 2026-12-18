@@ -266,6 +266,42 @@ private fun analyzeIconBitmap(rawBitmap: Bitmap): IconVisualMetrics {
         )
     }
 
+    if (step > 1) {
+        val searchMinX = (minX - (step - 1)).coerceAtLeast(0)
+        val searchMaxX = (maxX + (step - 1)).coerceAtMost(sizePx - 1)
+        val searchMinY = (minY - (step - 1)).coerceAtLeast(0)
+        val searchMaxY = (maxY + (step - 1)).coerceAtMost(heightPx - 1)
+        for (ry in searchMinY..searchMaxY) {
+            val rowOff = ry * sizePx
+            for (rx in searchMinX until minX) {
+                if (AndroidColor.alpha(pixels[rowOff + rx]) >= 64) {
+                    if (rx < minX) minX = rx
+                    break
+                }
+            }
+            for (rx in searchMaxX downTo (maxX + 1)) {
+                if (AndroidColor.alpha(pixels[rowOff + rx]) >= 64) {
+                    if (rx > maxX) maxX = rx
+                    break
+                }
+            }
+        }
+        for (rx in minX..maxX) {
+            for (ry in searchMinY until minY) {
+                if (AndroidColor.alpha(pixels[ry * sizePx + rx]) >= 64) {
+                    if (ry < minY) minY = ry
+                    break
+                }
+            }
+            for (ry in searchMaxY downTo (maxY + 1)) {
+                if (AndroidColor.alpha(pixels[ry * sizePx + rx]) >= 64) {
+                    if (ry > maxY) maxY = ry
+                    break
+                }
+            }
+        }
+    }
+
     val contentW = (maxX - minX + 1).coerceAtLeast(1)
     val contentH = (maxY - minY + 1).coerceAtLeast(1)
     val maxDim = maxOf(contentW, contentH).coerceAtLeast(1)

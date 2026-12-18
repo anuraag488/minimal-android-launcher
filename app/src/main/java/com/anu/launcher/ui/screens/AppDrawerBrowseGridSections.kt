@@ -782,7 +782,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                         key = { "recent_${it.itemId}" }
                     ) { recent ->
                         val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
-                        val recentBadge = drawerRecentSearchBadgeInfo(recent, state, appsByKey, notificationBadgesByPackage)
+                        val recentBadge = drawerRecentSearchBadgeInfo(recent, state, notificationBadgesByPackage)
                         val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
                         val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
                         val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)

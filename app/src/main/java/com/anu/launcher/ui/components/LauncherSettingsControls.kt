@@ -1136,7 +1136,6 @@ internal fun ThemeLivePreviewCard(
 @Composable
 internal fun WallpaperVariantPickerRow(
     selectedVariant: WallpaperThemeVariant,
-    systemLabel: String = WallpaperThemeVariant.SYSTEM.label,
     includeAmoled: Boolean = false,
     onSelectVariant: (WallpaperThemeVariant) -> Unit
 ) {
@@ -1155,7 +1154,7 @@ internal fun WallpaperVariantPickerRow(
     ExpressiveConnectedButtonGroup(
         options = options,
         selected = effectiveSelected,
-        labelOf = { if (it == WallpaperThemeVariant.SYSTEM) systemLabel else it.label },
+        labelOf = { it.label },
         onSelect = onSelectVariant
     )
 }

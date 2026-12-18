@@ -486,43 +486,50 @@ object AppRepository {
 
         val densityDpi = context.resources.displayMetrics.densityDpi
         val iconSizePx = (36 * context.resources.displayMetrics.density).toInt().coerceAtLeast(36)
-        val appLabelCache = HashMap<String, String>()
+        val appLabelCache = ConcurrentHashMap<String, String>()
         val selfPkg = context.packageName
-
-        rawShortcuts
+        val filtered = rawShortcuts
             .asSequence()
             .filter { it.isEnabled && it.`package` != selfPkg }
             .distinctBy { "${it.`package`}/${it.id}" }
-            .map { info ->
-                val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
-                    .ifEmpty { "Shortcut" }
-                val pkg = info.`package`
-                val appName = appLabelCache.getOrPut(pkg) {
-                    runCatching {
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                }
-                val icon = runCatching {
-                    launcherApps.getShortcutIconDrawable(info, densityDpi)?.toShapedIconBitmap(
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
-                }.getOrNull()
-                AvailableAppShortcutItem(
-                    shortcutInfo = info,
-                    label = label,
-                    appName = appName,
-                    packageName = pkg,
-                    icon = icon
-                )
-            }
-            .sortedWith(
-                compareBy<AvailableAppShortcutItem> { it.appName.lowercase() }
-                    .thenBy { it.label.lowercase() }
-            )
             .toList()
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val limiter = Semaphore(workerCount)
+
+        coroutineScope {
+            filtered.map { info ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit {
+                        val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
+                            .ifEmpty { "Shortcut" }
+                        val pkg = info.`package`
+                        val appName = appLabelCache.computeIfAbsent(pkg) {
+                            runCatching {
+                                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                            }.getOrDefault(pkg)
+                        }
+                        val icon = runCatching {
+                            launcherApps.getShortcutIconDrawable(info, densityDpi)?.toShapedIconBitmap(
+                                sizePx = iconSizePx,
+                                iconShape = iconShape,
+                                reshapeLegacy = reshapeLegacyIcons,
+                                normalizeSize = normalizeIconSizes
+                            )
+                        }.getOrNull()
+                        AvailableAppShortcutItem(
+                            shortcutInfo = info,
+                            label = label,
+                            appName = appName,
+                            packageName = pkg,
+                            icon = icon
+                        )
+                    }
+                }
+            }.awaitAll()
+        }.sortedWith(
+            compareBy<AvailableAppShortcutItem> { it.appName.lowercase() }
+                .thenBy { it.label.lowercase() }
+        )
     }
 
     /**
@@ -710,42 +717,49 @@ object AppRepository {
 
         val selfPkg = context.packageName
         val iconSizePx = (40 * context.resources.displayMetrics.density).toInt().coerceAtLeast(40)
-        val appLabelCache = HashMap<String, String>()
-
-        resolveInfos
+        val appLabelCache = ConcurrentHashMap<String, String>()
+        val filtered = resolveInfos
             .asSequence()
             .filter { it.activityInfo != null && it.activityInfo.packageName != selfPkg && it.activityInfo.exported }
-            .map { info ->
-                val pkg = info.activityInfo.packageName
-                val cls = info.activityInfo.name
-                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
-                val appName = appLabelCache.getOrPut(pkg) {
-                    runCatching {
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                }
-                val icon = runCatching {
-                    info.loadIcon(pm)?.toShapedIconBitmap(
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
-                }.getOrNull()
-                CreateShortcutActivityItem(
-                    label = label,
-                    appName = appName,
-                    packageName = pkg,
-                    activityName = cls,
-                    icon = icon
-                )
-            }
-            .distinctBy { "${it.packageName}/${it.activityName}" }
-            .sortedWith(
-                compareBy<CreateShortcutActivityItem> { it.appName.lowercase() }
-                    .thenBy { it.label.lowercase() }
-            )
+            .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
             .toList()
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val limiter = Semaphore(workerCount)
+
+        coroutineScope {
+            filtered.map { info ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit {
+                        val pkg = info.activityInfo.packageName
+                        val cls = info.activityInfo.name
+                        val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                        val appName = appLabelCache.computeIfAbsent(pkg) {
+                            runCatching {
+                                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                            }.getOrDefault(pkg)
+                        }
+                        val icon = runCatching {
+                            info.loadIcon(pm)?.toShapedIconBitmap(
+                                sizePx = iconSizePx,
+                                iconShape = iconShape,
+                                reshapeLegacy = reshapeLegacyIcons,
+                                normalizeSize = normalizeIconSizes
+                            )
+                        }.getOrNull()
+                        CreateShortcutActivityItem(
+                            label = label,
+                            appName = appName,
+                            packageName = pkg,
+                            activityName = cls,
+                            icon = icon
+                        )
+                    }
+                }
+            }.awaitAll()
+        }.sortedWith(
+            compareBy<CreateShortcutActivityItem> { it.appName.lowercase() }
+                .thenBy { it.label.lowercase() }
+        )
     }
 
     @Suppress("DEPRECATION")

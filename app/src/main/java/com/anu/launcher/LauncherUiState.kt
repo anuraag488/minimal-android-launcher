@@ -327,22 +327,17 @@ internal class LauncherUiState {
         canvasWidgetMenuTarget = null
     }
 
-    fun hasAnyModalOverlayOpen(): Boolean =
-        activeDrag != null ||
-            isDrawerOpen ||
+    fun hasAnyGlassBackdropOverlayOpen(): Boolean =
+        isDrawerOpen ||
             openFolderTarget != null ||
+            activeWidgetAzPadOverlay != null ||
+            isHomeMenuOpen ||
             isPagesOverviewOpen ||
             activePopupWidgetShortcutId != null ||
-            resizingWidgetId != null ||
-            editingSmartHubWidgetId != null ||
-            activeWidgetAzPadOverlay != null ||
-            appMenuTarget != null ||
-            folderOptionsTarget != null ||
-            shortcutMenuTarget != null ||
-            contactMenuTarget != null ||
-            widgetMenuTargetId != null ||
-            canvasWidgetMenuTarget != null ||
-            isHomeMenuOpen ||
+            launcherActionPickerDestination != null ||
+            isBackupExportConfirmOpen ||
+            isHomeAddItemPickerOpen ||
+            pickingCanvasIconsContainerId != null ||
             isSettingsOpen ||
             isWeatherConfigOpen ||
             isNotificationRulesOpen ||
@@ -356,33 +351,41 @@ internal class LauncherUiState {
             configuringNotificationCardId != null ||
             configuringNotificationsWidgetId != null ||
             configuringAppDrawerWidgetId != null ||
-            pickingCanvasIconsContainerId != null ||
             isSnoozedQueueOpen ||
             appNotificationDialogTarget != null ||
             isAllNotificationsDialogOpen ||
             isNotificationHistoryOpen ||
             isLogViewerOpen ||
             isReorderPinnedDrawerOpen ||
-            isHomeAddItemPickerOpen ||
-            isBackupExportConfirmOpen ||
-            launcherActionPickerDestination != null ||
             renameFolderId != null ||
             manageAppsFolderId != null ||
             folderSettingsFolderId != null ||
             folderIconPickerFolderId != null ||
-            pendingReorderFolderId != null ||
             creatingFolderLocation != null ||
             creatingSubfolderParentId != null ||
             movingFolderToParentId != null ||
             movingWidgetToFolderId != null ||
+            widgetPickerDestination != null ||
+            shortcutPickerDestination != null ||
+            contactPickerDestination != null ||
+            pendingPinSearchShortcut != null ||
             pendingDeleteFolderId != null ||
             pendingDeleteShortcutId != null ||
             pendingDeleteContactLookupKey != null ||
-            pendingRemovePageIndex != null ||
-            pendingPinSearchShortcut != null ||
-            widgetPickerDestination != null ||
-            shortcutPickerDestination != null ||
-            contactPickerDestination != null
+            pendingRemovePageIndex != null
+
+    fun hasAnyModalOverlayOpen(): Boolean =
+        hasAnyGlassBackdropOverlayOpen() ||
+            activeDrag != null ||
+            resizingWidgetId != null ||
+            editingSmartHubWidgetId != null ||
+            appMenuTarget != null ||
+            folderOptionsTarget != null ||
+            shortcutMenuTarget != null ||
+            contactMenuTarget != null ||
+            widgetMenuTargetId != null ||
+            canvasWidgetMenuTarget != null ||
+            pendingReorderFolderId != null
 
     fun dismissAllModalOverlays() {
         activeDrag = null

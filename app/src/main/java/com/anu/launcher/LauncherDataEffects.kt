@@ -217,17 +217,19 @@ internal fun LauncherDataEffects(
         val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
             ?: return@DisposableEffect onDispose {}
         val mainHandler = Handler(Looper.getMainLooper())
+        val retryRunnable = Runnable {
+            if (isActivityStarted && isScreenInteractive() && ui.weatherState is WeatherUiState.Error) {
+                weatherErrorRetryCount = 0
+                ui.weatherScheduleTick++
+            }
+        }
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
                 val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 if (!online) return
-                mainHandler.post {
-                    if (isActivityStarted && isScreenInteractive() && ui.weatherState is WeatherUiState.Error) {
-                        weatherErrorRetryCount = 0
-                        ui.weatherScheduleTick++
-                    }
-                }
+                mainHandler.removeCallbacks(retryRunnable)
+                mainHandler.postDelayed(retryRunnable, 250L)
             }
         }
         val registered = runCatching {

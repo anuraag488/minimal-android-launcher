@@ -946,7 +946,6 @@ internal const val AZ_PAD_ALL_SENTINEL = "__ALL__"
 
 data class DrawerAzPadCell(
     val label: String,
-    val displayText: String = label,
     val hasMatches: Boolean
 )
 
@@ -1490,7 +1489,7 @@ internal fun DrawerAzPadOverlay(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = cell.displayText,
+                                                    text = cell.label,
                                                     fontSize = when {
                                                         isHovered && isCompactPad -> 15.sp
                                                         isHovered -> 17.sp

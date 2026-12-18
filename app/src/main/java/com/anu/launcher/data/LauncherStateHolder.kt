@@ -196,7 +196,27 @@ class LauncherStateHolder(
     ) {
         val previousState = state
         val transformed = transform(previousState)
-        var next = pruneOrphanPinnedShortcuts(transformed)
+        val referencesUnchanged =
+            transformed.pages === previousState.pages &&
+                transformed.folders === previousState.folders &&
+                transformed.drawerFolderIds === previousState.drawerFolderIds &&
+                transformed.drawerShortcutIds === previousState.drawerShortcutIds &&
+                transformed.drawerContactLookupKeys === previousState.drawerContactLookupKeys &&
+                transformed.pinnedDrawerItemOrder === previousState.pinnedDrawerItemOrder &&
+                transformed.hiddenDrawerItemKeys === previousState.hiddenDrawerItemKeys &&
+                transformed.pinnedShortcuts === previousState.pinnedShortcuts &&
+                transformed.cachedContacts === previousState.cachedContacts &&
+                transformed.notificationCardContainers === previousState.notificationCardContainers &&
+                transformed.smartHubWidgets === previousState.smartHubWidgets &&
+                transformed.recentSearchItems === previousState.recentSearchItems &&
+                transformed.appUsageStats === previousState.appUsageStats &&
+                transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&
+                transformed.settings.doubleTapHomeTarget == previousState.settings.doubleTapHomeTarget &&
+                transformed.settings.swipeUpHomeAction == previousState.settings.swipeUpHomeAction &&
+                transformed.settings.swipeUpHomeTarget == previousState.settings.swipeUpHomeTarget &&
+                transformed.settings.swipeDownHomeAction == previousState.settings.swipeDownHomeAction &&
+                transformed.settings.swipeDownHomeTarget == previousState.settings.swipeDownHomeTarget
+        var next = if (referencesUnchanged) transformed else pruneOrphanPinnedShortcuts(transformed)
         if (previousState.pinnedShortcuts.isNotEmpty()) {
             previousState.pinnedShortcuts.forEach { (scId, sc) ->
                 if (scId !in next.pinnedShortcuts && sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -370,7 +390,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
             LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
         )
-        update { it.copy(settings = it.settings.copy(homeHorizontalMarginDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(homeHorizontalMarginDp = clamped)) }
     }
 
     fun setHomeVerticalMarginDp(marginDp: Int) {
@@ -378,7 +398,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
             LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
         )
-        update { it.copy(settings = it.settings.copy(homeVerticalMarginDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(homeVerticalMarginDp = clamped)) }
     }
 
     fun setIconTilePaddingDp(paddingDp: Int) {
@@ -386,7 +406,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
             LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
         )
-        update { it.copy(settings = it.settings.copy(iconTilePaddingDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(iconTilePaddingDp = clamped)) }
     }
 
     fun setWidgetPaddingDp(paddingDp: Int) {
@@ -394,7 +414,7 @@ class LauncherStateHolder(
             LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
         )
-        update {
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) {
             it.copy(
                 settings = it.settings.copy(
                     widgetPaddingDp = clamped
@@ -572,7 +592,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationControlButtonScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationControlButtonScalePercent = clamped)) }
     }
 
     fun setNotificationActionButtonScalePercent(percent: Int) {
@@ -580,7 +600,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationActionButtonScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationActionButtonScalePercent = clamped)) }
     }
 
     fun setNotificationCornerRadiusDp(radiusDp: Int) {
@@ -588,7 +608,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         )
-        update { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationCornerRadiusDp = clamped)) }
     }
 
     fun setNotificationTextScalePercent(percent: Int) {
@@ -596,7 +616,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationTextScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationTextScalePercent = clamped)) }
     }
 
     fun setNotificationHeaderTextScalePercent(percent: Int) {
@@ -604,7 +624,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationHeaderTextScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationHeaderTextScalePercent = clamped)) }
     }
 
     fun setNotificationTitleTextScalePercent(percent: Int) {
@@ -612,7 +632,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationTitleTextScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationTitleTextScalePercent = clamped)) }
     }
 
     fun setNotificationBodyTextScalePercent(percent: Int) {
@@ -620,7 +640,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationBodyTextScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationBodyTextScalePercent = clamped)) }
     }
 
     fun resetNotificationElementTextSizes() {
@@ -640,7 +660,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationImageScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationImageScalePercent = clamped)) }
     }
 
     fun setNotificationAppIconScalePercent(percent: Int) {
@@ -648,7 +668,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationAppIconScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationAppIconScalePercent = clamped)) }
     }
 
     fun setNotificationThumbScalePercent(percent: Int) {
@@ -656,7 +676,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationThumbScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationThumbScalePercent = clamped)) }
     }
 
     fun setNotificationBigPictureScalePercent(percent: Int) {
@@ -664,7 +684,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationBigPictureScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationBigPictureScalePercent = clamped)) }
     }
 
     fun setNotificationChatPhotoScalePercent(percent: Int) {
@@ -672,7 +692,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(notificationChatPhotoScalePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationChatPhotoScalePercent = clamped)) }
     }
 
     fun resetNotificationElementImageSizes() {
@@ -693,7 +713,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
             NotificationWidgetConfig.MAX_ITEM_SPACING_DP
         )
-        update { it.copy(settings = it.settings.copy(notificationItemSpacingDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationItemSpacingDp = clamped)) }
     }
 
     fun setSmartHubContainerSpacingDp(spacingDp: Int) {
@@ -701,7 +721,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
             NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
         )
-        update { it.copy(settings = it.settings.copy(smartHubContainerSpacingDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(smartHubContainerSpacingDp = clamped)) }
     }
 
     fun setNotificationCardPaddingDp(paddingDp: Int) {
@@ -709,7 +729,7 @@ class LauncherStateHolder(
             NotificationWidgetConfig.MIN_CARD_PADDING_DP,
             NotificationWidgetConfig.MAX_CARD_PADDING_DP
         )
-        update { it.copy(settings = it.settings.copy(notificationCardPaddingDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(notificationCardPaddingDp = clamped)) }
     }
 
     fun setHideNotificationCardBackground(hide: Boolean) {
@@ -1404,7 +1424,7 @@ class LauncherStateHolder(
             IconAppearanceConfig.MIN_SIZE_PERCENT,
             IconAppearanceConfig.MAX_SIZE_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(iconSizePercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(iconSizePercent = clamped)) }
     }
 
     fun setIconLabelSizeSp(sizeSp: Int) {
@@ -1412,7 +1432,7 @@ class LauncherStateHolder(
             IconAppearanceConfig.MIN_LABEL_SIZE_SP,
             IconAppearanceConfig.MAX_LABEL_SIZE_SP
         )
-        update { it.copy(settings = it.settings.copy(iconLabelSizeSp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(iconLabelSizeSp = clamped)) }
     }
 
     fun setShowIconLabelBackground(show: Boolean) {
@@ -1528,7 +1548,7 @@ class LauncherStateHolder(
             ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
             ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(surfaceOpacityPercent = clamped)) }
     }
 
     fun setGlassBlurRadiusDp(radiusDp: Int) {
@@ -1536,7 +1556,7 @@ class LauncherStateHolder(
             ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
             ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
         )
-        update { it.copy(settings = it.settings.copy(glassBlurRadiusDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(glassBlurRadiusDp = clamped)) }
     }
 
     fun setWidgetBlurEnabled(enabled: Boolean) {
@@ -1548,7 +1568,7 @@ class LauncherStateHolder(
             ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
             ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
         )
-        update { it.copy(settings = it.settings.copy(widgetBlurRadiusDp = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(widgetBlurRadiusDp = clamped)) }
     }
 
     fun setWidgetBlurVibrancyPercent(percent: Int) {
@@ -1556,7 +1576,7 @@ class LauncherStateHolder(
             ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
             ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
         )
-        update { it.copy(settings = it.settings.copy(widgetBlurVibrancyPercent = clamped)) }
+        update(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { it.copy(settings = it.settings.copy(widgetBlurVibrancyPercent = clamped)) }
     }
 
     fun setWidgetBlurGrainEnabled(enabled: Boolean) {
@@ -2604,6 +2624,7 @@ class LauncherStateHolder(
 
     companion object {
         private const val USAGE_SAVE_DEBOUNCE_MS = 1_000L
+        private const val SLIDER_SAVE_DEBOUNCE_MS = 300L
     }
 
 }

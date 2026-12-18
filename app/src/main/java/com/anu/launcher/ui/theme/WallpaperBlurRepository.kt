@@ -585,6 +585,7 @@ fun Modifier.wallpaperBlurBackdrop(
     enabled: Boolean = true,
     ignoreParentBlur: Boolean = false
 ): Modifier {
+    if (!enabled) return this
     if (!ignoreParentBlur && LocalParentHasWallpaperBlur.current) return this
     val renderState = LocalWallpaperBlurRenderState.current
     if (!renderState.isEnabled) return this
