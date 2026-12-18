@@ -61,11 +61,13 @@ import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.WidgetRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -95,11 +97,35 @@ class MainActivity : ComponentActivity() {
     private var legacyShortcutFlushHook: (() -> Unit)? = null
     private val activityIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun runIoTask(task: () -> Unit) {
+    private fun runIoTask(task: suspend () -> Unit) {
         activityIoScope.launch {
-            runCatching(task).onFailure { err ->
+            try {
+                task()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
                 LauncherLogger.e(ERROR_TAG, "IO task failed", err)
             }
+        }
+    }
+
+    private fun readUriTextBounded(uri: Uri, maxBytes: Int): String {
+        val stream = contentResolver.openInputStream(uri)
+            ?: error("Could not read selected file")
+        return stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Backup file is too large (max ${maxBytes / (1024 * 1024)} MB)")
+                }
+                out.write(buf, 0, read)
+            }
+            out.toString(Charsets.UTF_8.name())
         }
     }
 
@@ -210,7 +236,14 @@ class MainActivity : ComponentActivity() {
                 destination = pendingWidgetDestination
             )
         } else {
+            val extraWidgetId = result.data?.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
             cleanupPendingWidget()
+            if (extraWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && extraWidgetId != widgetId) {
+                runCatching { appWidgetHost.deleteAppWidgetId(extraWidgetId) }
+            }
         }
     }
 
@@ -222,9 +255,9 @@ class MainActivity : ComponentActivity() {
         val includeApiKeys = pendingBackupIncludeApiKeys
         pendingBackupIncludeApiKeys = false
         if (uri == null) return@registerForActivityResult
-        val stateSnapshot = stateHolder.state
         showToast("Saving backup…")
         runIoTask {
+            val stateSnapshot = stateHolder.awaitLoadedSnapshot()
             val exportResult = runCatching {
                 val json = stateHolder.exportBackupJsonSnapshot(
                     snapshot = stateSnapshot,
@@ -259,12 +292,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        val currentSnapshot = stateHolder.state
         showToast("Restoring backup…")
         runIoTask {
+            val currentSnapshot = stateHolder.awaitLoadedSnapshot()
             val prepareResult = runCatching {
-                val rawJson = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: error("Could not read selected file")
+                val rawJson = readUriTextBounded(uri, MAX_BACKUP_FILE_BYTES)
                 val installedProviders = runCatching {
                     appWidgetManager.installedProviders
                         .map { it.provider.flattenToString() }
@@ -311,9 +343,9 @@ class MainActivity : ComponentActivity() {
         val errorsOnly = pendingLogExportErrorsOnly
         pendingLogExportErrorsOnly = false
         if (uri == null) return@registerForActivityResult
-        val stateSnapshot = stateHolder.state
         showToast(if (errorsOnly) "Exporting error logs…" else "Exporting debug logs…")
         runIoTask {
+            val stateSnapshot = stateHolder.awaitLoadedSnapshot()
             val result = runCatching {
                 val report = DebugLogExporter.buildDebugReport(
                     context = this,
@@ -1466,6 +1498,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val LIFECYCLE_TAG = "LauncherLifecycle"
         private const val ERROR_TAG = "MainActivity"
+        private const val MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024
         private const val REQUEST_CONFIGURE_WIDGET = 4001
         private const val REQUEST_RECONFIGURE_WIDGET = 4002
 

@@ -315,18 +315,17 @@ object WallpaperBlurRepository {
         drawable: android.graphics.drawable.Drawable,
         targetW: Int,
         targetH: Int
-    ): Bitmap {
-        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
+    ): Bitmap? {
         if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
             val rawBmp = drawable.bitmap
             val safeBmp = if (rawBmp.config == Bitmap.Config.HARDWARE) {
-                rawBmp.copy(Bitmap.Config.ARGB_8888, false)
+                rawBmp.copy(Bitmap.Config.ARGB_8888, false) ?: return null
             } else {
                 rawBmp
             }
+            val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             try {
                 val srcW = safeBmp.width.coerceAtLeast(1)
                 val srcH = safeBmp.height.coerceAtLeast(1)
@@ -348,6 +347,9 @@ object WallpaperBlurRepository {
             }
             return out
         }
+
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
 
         val intrW = drawable.intrinsicWidth.takeIf { it > 0 } ?: targetW
         val intrH = drawable.intrinsicHeight.takeIf { it > 0 } ?: targetH

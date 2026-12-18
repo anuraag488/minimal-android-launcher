@@ -1453,14 +1453,14 @@ fun MinimalLauncherTheme(
     }
     LaunchedEffect(
         widgetBlurEnabled,
-        widgetBlurRadiusDp,
-        widgetBlurVibrancyPercent,
-        widgetBlurGrainEnabled,
-        wallpaperTick,
-        themeRefreshTick,
-        resumeTick,
-        containerSize.width,
-        containerSize.height
+        if (widgetBlurEnabled) widgetBlurRadiusDp else 0,
+        if (widgetBlurEnabled) widgetBlurVibrancyPercent else 0,
+        if (widgetBlurEnabled) widgetBlurGrainEnabled else false,
+        if (widgetBlurEnabled) wallpaperTick else 0,
+        if (widgetBlurEnabled) themeRefreshTick else 0,
+        if (widgetBlurEnabled) resumeTick else 0,
+        if (widgetBlurEnabled) containerSize.width else 0,
+        if (widgetBlurEnabled) containerSize.height else 0
     ) {
         if (!widgetBlurEnabled) {
             blurRenderState.isEnabled = false

@@ -165,7 +165,7 @@ internal fun LauncherRoot(
     val legacyPersistVersion by LegacyPinShortcutHub.backgroundPersistVersion.collectAsState()
     LaunchedEffect(legacyPersistVersion) {
         if (legacyPersistVersion > 0) {
-            stateHolder.reloadFromStorage()
+            stateHolder.reloadFromStorageSuspending()
             LegacyPinShortcutHub.drainBackgroundPersistedShortcuts().forEach { sc ->
                 stateHolder.ensureBackgroundPersistedShortcut(sc)
             }
