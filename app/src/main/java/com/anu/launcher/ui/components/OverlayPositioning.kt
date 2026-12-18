@@ -194,7 +194,7 @@ internal fun AnchoredOverlayBox(
 @Composable
 internal fun LauncherBottomSheetDialog(
     onDismiss: () -> Unit,
-    maxHeightFraction: Float = 0.86f,
+    @Suppress("UNUSED_PARAMETER") maxHeightFraction: Float = 1f,
     borderColor: Color? = null,
     borderWidth: Dp = 1.dp,
     @Suppress("UNUSED_PARAMETER") showHandle: Boolean = false,
@@ -232,12 +232,10 @@ internal fun LauncherBottomSheetDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
-            val safeMaxHeight = maxHeight.coerceAtLeast(180.dp)
-            val maxSheetHeight = (safeMaxHeight * maxHeightFraction)
-                .coerceIn(minOf(280.dp, safeMaxHeight), safeMaxHeight)
+            val maxSheetHeight = maxHeight.coerceAtLeast(180.dp)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()

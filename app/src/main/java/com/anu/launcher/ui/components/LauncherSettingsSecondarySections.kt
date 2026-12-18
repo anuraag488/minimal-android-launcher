@@ -40,7 +40,6 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
@@ -1187,7 +1186,7 @@ private fun GestureAppPickerDialog(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp),
+                    .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filteredApps, key = { it.key }) { app ->
@@ -1284,7 +1283,7 @@ private fun GestureSavedShortcutPickerDialog(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                    .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filtered, key = { it.id }) { sc ->

@@ -388,7 +388,7 @@ fun LauncherLogViewerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .heightIn(min = 180.dp, max = 460.dp),
+                        .heightIn(min = 180.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(filteredEntries, key = { it.id }) { entry ->

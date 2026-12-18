@@ -2107,7 +2107,6 @@ fun ReorderPinnedDrawerItemsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .heightIn(max = 380.dp)
                         .pointerInput(listState, rowGapPx, handleHitWidthPx, layoutDirection) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)

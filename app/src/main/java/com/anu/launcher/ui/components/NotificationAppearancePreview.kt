@@ -1177,7 +1177,6 @@ internal fun NotificationAppearancePreviewStudioDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 NotificationAppearanceControls(
