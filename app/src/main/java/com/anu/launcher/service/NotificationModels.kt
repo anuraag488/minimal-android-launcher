@@ -145,20 +145,43 @@ object NotificationHub {
     @Volatile
     internal var activeService: LauncherNotificationListenerService? = null
 
+    private val configLock = Any()
+
     @Volatile
     internal var rules: List<NotificationRule> = emptyList()
+        private set
 
     @Volatile
     internal var rulesLoaded: Boolean = false
+        private set
 
     @Volatile
     internal var historyEnabled: Boolean = true
+        private set
 
     @Volatile
     internal var historyLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
+        private set
 
     @Volatile
     internal var hideOngoingNotifications: Boolean = false
+        private set
+
+    internal fun applyInitialConfigIfUnloaded(
+        initialRules: List<NotificationRule>,
+        historyEnabled: Boolean,
+        historyLimit: Int,
+        hideOngoing: Boolean
+    ) {
+        synchronized(configLock) {
+            if (rulesLoaded) return
+            rules = initialRules
+            this.historyEnabled = historyEnabled
+            this.historyLimit = historyLimit
+            this.hideOngoingNotifications = hideOngoing
+            rulesLoaded = true
+        }
+    }
 
     fun updateConfig(
         newRules: List<NotificationRule>,
@@ -166,16 +189,33 @@ object NotificationHub {
         historyLimit: Int,
         hideOngoing: Boolean
     ) {
-        rules = newRules
-        this.historyEnabled = historyEnabled
-        this.historyLimit = historyLimit
-        this.hideOngoingNotifications = hideOngoing
-        rulesLoaded = true
+        val shouldSync: Boolean
+        synchronized(configLock) {
+            val wasLoaded = rulesLoaded
+            val prevActiveRules = rules.filter { it.enabled }
+            val nextActiveRules = newRules.filter { it.enabled }
+            val prevHistoryEnabled = this.historyEnabled
+            val prevHideOngoing = this.hideOngoingNotifications
+
+            rules = newRules
+            this.historyEnabled = historyEnabled
+            this.historyLimit = historyLimit
+            this.hideOngoingNotifications = hideOngoing
+            rulesLoaded = true
+
+            val activeRulesChanged = prevActiveRules != nextActiveRules
+            val historyCaptureExpanded =
+                (!prevHistoryEnabled && historyEnabled) ||
+                    (historyEnabled && prevHideOngoing && !hideOngoing)
+            shouldSync = !wasLoaded || activeRulesChanged || historyCaptureExpanded
+        }
         LauncherLogger.d(
             "NotificationHub",
-            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing"
+            "Config updated: rules=${newRules.size} enabled=${newRules.count { it.enabled }} history=$historyEnabled limit=$historyLimit hideOngoing=$hideOngoing sync=$shouldSync"
         )
-        activeService?.scheduleSync(0L)
+        if (shouldSync) {
+            activeService?.scheduleSync(0L)
+        }
     }
 
     fun hasNotificationAccess(context: Context): Boolean {

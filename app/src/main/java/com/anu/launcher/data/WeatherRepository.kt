@@ -27,7 +27,11 @@ import androidx.core.content.ContextCompat
 import com.anu.launcher.model.WeatherProviderOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -109,6 +113,19 @@ object WeatherRepository {
     private const val CACHED_ICON_FILE_NAME = "weather_cached_icon.png"
     private const val CACHED_SNAPSHOT_MAX_AGE_MS = 24L * 60L * 60L * 1000L // 24 hours
     private val snapshotCacheLock = Any()
+
+    private data class WeatherFetchKey(
+        val provider: WeatherProviderOption,
+        val apiKey: String,
+        val useFahrenheit: Boolean,
+        val manualLocation: String,
+        val includeSunTimes: Boolean,
+        val includeForecastDetails: Boolean
+    )
+
+    private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlightLock = Any()
+    private val inFlightFetches = HashMap<WeatherFetchKey, Deferred<WeatherUiState>>()
 
     private data class CachedSunEvents(
         val sunriseText: String? = null,
@@ -424,6 +441,67 @@ object WeatherRepository {
         includeSunTimes: Boolean = false,
         provider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
         includeForecastDetails: Boolean = false
+    ): WeatherUiState {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return WeatherUiState.MissingApiKey
+        }
+        val trimmedLocation = manualLocation.trim()
+        val requestKey = WeatherFetchKey(
+            provider = provider,
+            apiKey = trimmedKey,
+            useFahrenheit = useFahrenheit,
+            manualLocation = trimmedLocation,
+            includeSunTimes = includeSunTimes,
+            includeForecastDetails = includeForecastDetails
+        )
+        val appContext = context.applicationContext
+        val deferred = synchronized(inFlightLock) {
+            val existing = inFlightFetches[requestKey]
+            if (existing != null && existing.isActive) {
+                LauncherLogger.d(
+                    TAG,
+                    "Joining in-flight weather fetch provider=${provider.storageKey}"
+                )
+                existing
+            } else {
+                val created = fetchScope.async {
+                    fetchCurrentWeatherInternal(
+                        context = appContext,
+                        apiKey = trimmedKey,
+                        useFahrenheit = useFahrenheit,
+                        manualLocation = trimmedLocation,
+                        previous = previous,
+                        forceFreshLocation = forceFreshLocation,
+                        includeSunTimes = includeSunTimes,
+                        provider = provider,
+                        includeForecastDetails = includeForecastDetails
+                    )
+                }
+                inFlightFetches[requestKey] = created
+                created.invokeOnCompletion {
+                    synchronized(inFlightLock) {
+                        if (inFlightFetches[requestKey] === created) {
+                            inFlightFetches.remove(requestKey)
+                        }
+                    }
+                }
+                created
+            }
+        }
+        return deferred.await()
+    }
+
+    private suspend fun fetchCurrentWeatherInternal(
+        context: Context,
+        apiKey: String,
+        useFahrenheit: Boolean,
+        manualLocation: String,
+        previous: WeatherSnapshot?,
+        forceFreshLocation: Boolean,
+        includeSunTimes: Boolean,
+        provider: WeatherProviderOption,
+        includeForecastDetails: Boolean
     ): WeatherUiState = withContext(Dispatchers.IO) {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isEmpty()) {

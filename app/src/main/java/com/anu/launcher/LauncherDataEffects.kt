@@ -251,8 +251,8 @@ internal fun LauncherDataEffects(
     var activeWeatherDeferred by remember { mutableStateOf<Deferred<WeatherUiState>?>(null) }
     var activeWeatherKey by remember { mutableStateOf<Any?>(null) }
     var activeWeatherToken by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isActivityStarted, anyHomeWidgetNeedsWeather) {
-        if (!isActivityStarted || !anyHomeWidgetNeedsWeather) {
+    LaunchedEffect(anyHomeWidgetNeedsWeather) {
+        if (!anyHomeWidgetNeedsWeather) {
             activeWeatherDeferred?.cancel()
             activeWeatherDeferred = null
             activeWeatherKey = null
@@ -320,7 +320,8 @@ internal fun LauncherDataEffects(
             return@LaunchedEffect
         }
 
-        val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch) {
+        val inFlightSameConfig = activeWeatherDeferred?.isActive == true && activeWeatherKey == configKey
+        val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch && !inFlightSameConfig) {
             WeatherRepository.loadCachedSnapshot(
                 context = context,
                 provider = settings.weatherProvider,
@@ -376,14 +377,15 @@ internal fun LauncherDataEffects(
         lastHandledWeatherScheduleTick = ui.weatherScheduleTick
 
         val existingDeferred = activeWeatherDeferred
-        val reuseInFlight = !isManualRefresh &&
-            !isConfigChanged &&
+        val reuseInFlight = !isConfigChanged &&
             existingDeferred?.isActive == true &&
             activeWeatherKey == configKey
         val weatherDeferred = if (reuseInFlight && existingDeferred != null) {
             existingDeferred
         } else {
-            activeWeatherDeferred?.cancel()
+            if (activeWeatherKey != configKey) {
+                activeWeatherDeferred?.cancel()
+            }
             val fetchToken = activeWeatherToken + 1L
             activeWeatherToken = fetchToken
             val previousFetchKey = ui.lastWeatherFetchKey
@@ -397,40 +399,46 @@ internal fun LauncherDataEffects(
             )
             ui.weatherState = WeatherUiState.Loading(previous = effectivePrevious)
             val created = weatherFetchScope.async {
-                val rawFetched = WeatherRepository.fetchCurrentWeather(
-                    context = context,
-                    apiKey = activeKey,
-                    useFahrenheit = settings.weatherUseFahrenheit,
-                    manualLocation = settings.weatherManualLocation,
-                    previous = effectivePrevious,
-                    forceFreshLocation = isManualRefresh || isCachedFallbackRecheck,
-                    includeSunTimes = includeSunTimes,
-                    provider = settings.weatherProvider,
-                    includeForecastDetails = includeOwmForecast
-                )
-                val fetched = if (isManualRefresh && rawFetched is WeatherUiState.Error && rawFetched.isTransientNetworkError) {
-                    rawFetched.copy(isTransientNetworkError = false)
-                } else {
-                    rawFetched
-                }
-                if (isActive && activeWeatherToken == fetchToken) {
-                    if (fetched is WeatherUiState.Loaded) {
-                        weatherErrorRetryCount = 0
-                        if (!fetched.snapshot.usedCachedLocationFallback) {
-                            cachedLocationRecheckCount = 0
+                try {
+                    val rawFetched = WeatherRepository.fetchCurrentWeather(
+                        context = context,
+                        apiKey = activeKey,
+                        useFahrenheit = settings.weatherUseFahrenheit,
+                        manualLocation = settings.weatherManualLocation,
+                        previous = effectivePrevious,
+                        forceFreshLocation = isManualRefresh || isCachedFallbackRecheck,
+                        includeSunTimes = includeSunTimes,
+                        provider = settings.weatherProvider,
+                        includeForecastDetails = includeOwmForecast
+                    )
+                    val fetched = if (isManualRefresh && rawFetched is WeatherUiState.Error && rawFetched.isTransientNetworkError) {
+                        rawFetched.copy(isTransientNetworkError = false)
+                    } else {
+                        rawFetched
+                    }
+                    if (isActive && activeWeatherToken == fetchToken) {
+                        if (fetched is WeatherUiState.Loaded) {
+                            weatherErrorRetryCount = 0
+                            if (!fetched.snapshot.usedCachedLocationFallback) {
+                                cachedLocationRecheckCount = 0
+                            }
                         }
+                        ui.weatherState = fetched
+                        val weatherResultSummary = when (fetched) {
+                            is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, hasIcon=${fetched.snapshot.iconBitmap != null}, cachedLoc=${fetched.snapshot.usedCachedLocationFallback})"
+                            is WeatherUiState.Error -> "Error(${fetched.message})"
+                            WeatherUiState.MissingApiKey -> "MissingApiKey"
+                            WeatherUiState.NeedsLocation -> "NeedsLocation"
+                            is WeatherUiState.Loading -> "Loading"
+                        }
+                        LauncherLogger.d("WeatherSync", "Weather result: $weatherResultSummary")
                     }
-                    ui.weatherState = fetched
-                    val weatherResultSummary = when (fetched) {
-                        is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, hasIcon=${fetched.snapshot.iconBitmap != null}, cachedLoc=${fetched.snapshot.usedCachedLocationFallback})"
-                        is WeatherUiState.Error -> "Error(${fetched.message})"
-                        WeatherUiState.MissingApiKey -> "MissingApiKey"
-                        WeatherUiState.NeedsLocation -> "NeedsLocation"
-                        is WeatherUiState.Loading -> "Loading"
+                    fetched
+                } finally {
+                    if (activeWeatherToken == fetchToken) {
+                        activeWeatherDeferred = null
                     }
-                    LauncherLogger.d("WeatherSync", "Weather result: $weatherResultSummary")
                 }
-                fetched
             }
             activeWeatherDeferred = created
             created
@@ -529,19 +537,44 @@ internal fun LauncherDataEffects(
         callbacks.onUpdateSystemBarAppearance(lightStatusBarIcons, lightNavBarIcons)
     }
 
+    val pendingPackageChanges = remember { LinkedHashMap<String, Set<String>?>() }
+    var packageChangeTick by remember { mutableIntStateOf(0) }
+
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 val action = intent?.action
+                val pkg = intent?.data?.schemeSpecificPart.orEmpty()
+                if (pkg == context.packageName) return
                 if (
                     action == Intent.ACTION_PACKAGE_REMOVED &&
                     intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
                 ) {
                     return
                 }
+                if (action == Intent.ACTION_PACKAGE_CHANGED && pkg.isNotBlank()) {
+                    val changedComponents = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
+                        ?.filter { it.isNotBlank() }
+                        ?.toSet()
+                        ?.takeIf { it.isNotEmpty() }
+                    synchronized(pendingPackageChanges) {
+                        if (pendingPackageChanges.containsKey(pkg)) {
+                            val existing = pendingPackageChanges[pkg]
+                            pendingPackageChanges[pkg] = if (existing == null || changedComponents == null) {
+                                null
+                            } else {
+                                existing + changedComponents
+                            }
+                        } else {
+                            pendingPackageChanges[pkg] = changedComponents
+                        }
+                    }
+                    packageChangeTick++
+                    return
+                }
                 LauncherLogger.d(
                     "LauncherData",
-                    "Package broadcast action=$action pkg=${intent?.data?.schemeSpecificPart ?: "unknown"}"
+                    "Package broadcast action=$action pkg=${pkg.ifBlank { "unknown" }}"
                 )
                 ui.refreshTrigger++
             }
@@ -554,6 +587,58 @@ internal fun LauncherDataEffects(
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    LaunchedEffect(packageChangeTick) {
+        if (packageChangeTick == 0) return@LaunchedEffect
+        delay(150L)
+        val batch = synchronized(pendingPackageChanges) {
+            if (pendingPackageChanges.isEmpty()) {
+                emptyMap()
+            } else {
+                LinkedHashMap(pendingPackageChanges).also { pendingPackageChanges.clear() }
+            }
+        }
+        if (batch.isEmpty() || ui.allApps.isEmpty()) return@LaunchedEffect
+
+        var currentApps = ui.allApps
+        var anyAppsChanged = false
+        val updatedPackages = HashSet<String>()
+        for ((pkg, changedComponents) in batch) {
+            val existingForPkg = currentApps.filter { it.packageName == pkg }
+            val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
+                context = context,
+                packageName = pkg,
+                iconShape = launcherState.settings.iconShape,
+                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                normalizeIconSizes = launcherState.settings.normalizeIconSizes,
+                changedComponents = changedComponents,
+                existingPackageApps = existingForPkg
+            )
+            if (reloadedForPkg != null) {
+                currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
+                    .sortedBy { it.label.lowercase() }
+                anyAppsChanged = true
+                updatedPackages.add(pkg)
+                LauncherLogger.d(
+                    "LauncherData",
+                    "PACKAGE_CHANGED reloaded pkg=$pkg (${reloadedForPkg.size} launcher activities)"
+                )
+            }
+        }
+        if (anyAppsChanged) {
+            ui.allApps = currentApps
+            stateHolder.reconcileInstalledApps(currentApps)
+            if (launcherState.pinnedShortcuts.values.any { it.packageName in updatedPackages }) {
+                ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
+                    context = context,
+                    shortcuts = launcherState.pinnedShortcuts,
+                    iconShape = launcherState.settings.iconShape,
+                    reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                    normalizeIconSizes = launcherState.settings.normalizeIconSizes
+                )
+            }
+        }
     }
 
     LaunchedEffect(

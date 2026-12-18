@@ -352,11 +352,12 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                 if (!NotificationHub.rulesLoaded) {
                     runCatching {
                         val savedState = LauncherStorage(applicationContext).load()
-                        NotificationHub.rules = savedState.notificationRules
-                        NotificationHub.historyEnabled = savedState.settings.notificationHistoryEnabled
-                        NotificationHub.historyLimit = savedState.settings.notificationHistoryLimit
-                        NotificationHub.hideOngoingNotifications = savedState.settings.hideOngoingNotifications
-                        NotificationHub.rulesLoaded = true
+                        NotificationHub.applyInitialConfigIfUnloaded(
+                            initialRules = savedState.notificationRules,
+                            historyEnabled = savedState.settings.notificationHistoryEnabled,
+                            historyLimit = savedState.settings.notificationHistoryLimit,
+                            hideOngoing = savedState.settings.hideOngoingNotifications
+                        )
                     }.onFailure { err ->
                         LauncherLogger.e(TAG, "Failed to load notification rules on listener connect", err)
                     }
@@ -1402,9 +1403,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        if (!fetchFailed) {
-            initialSyncDone = true
-        }
+        initialSyncDone = true
 
         // Unregister callbacks for media sessions whose notifications are gone
         mediaSessions.keys.toList().forEach { key ->

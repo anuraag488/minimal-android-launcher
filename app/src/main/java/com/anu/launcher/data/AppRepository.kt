@@ -221,6 +221,112 @@ object AppRepository {
         apps
     }
 
+    /**
+     * Checks and reloads launcher activities for a single package on ACTION_PACKAGE_CHANGED.
+     * Returns null when the changed component list does not affect this package's launcher
+     * activities (e.g. background services/receivers toggled), avoiding a full app-list reload.
+     */
+    suspend fun loadLaunchableAppsForPackage(
+        context: Context,
+        packageName: String,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        reshapeLegacyIcons: Boolean = false,
+        normalizeIconSizes: Boolean = true,
+        changedComponents: Set<String>? = null,
+        existingPackageApps: List<AppInfo> = emptyList()
+    ): List<AppInfo>? = withContext(Dispatchers.IO) {
+        if (packageName.isBlank() || packageName == context.packageName) return@withContext null
+
+        val pm = context.packageManager
+        val pkgIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            setPackage(packageName)
+        }
+        val resolveInfos = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(pkgIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(pkgIntent, 0)
+            }
+        }.getOrDefault(emptyList())
+            .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
+
+        val oldActivities = existingPackageApps.mapTo(HashSet()) { it.activityName }
+        val newActivities = resolveInfos.mapTo(HashSet()) { it.activityInfo.name }
+        val normalizedChanged = changedComponents?.mapTo(HashSet()) { comp ->
+            if (comp.startsWith(".")) "$packageName$comp" else comp
+        }
+        val wholePackageChanged = normalizedChanged.isNullOrEmpty() || packageName in normalizedChanged
+        val affectsLauncherActivity = wholePackageChanged ||
+            newActivities != oldActivities ||
+            normalizedChanged.any { it in newActivities || it in oldActivities }
+
+        if (!affectsLauncherActivity) {
+            return@withContext null
+        }
+
+        val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val styleKey = AppIconStyleKey(
+            iconShape = iconShape,
+            reshapeLegacyIcons = reshapeLegacyIcons,
+            normalizeIconSizes = normalizeIconSizes,
+            iconSizePx = iconSizePx,
+            systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
+        )
+        invalidateShortcutSearchCache()
+        val pkgPrefix = "$packageName/"
+        synchronized(iconCacheLock) {
+            if (cachedIconStyle != styleKey) {
+                renderedAppIconCache.clear()
+                cachedIconStyle = styleKey
+            } else {
+                renderedAppIconCache.keys.removeAll { it.startsWith(pkgPrefix) }
+            }
+        }
+
+        if (resolveInfos.isEmpty()) {
+            return@withContext emptyList()
+        }
+
+        val (firstInstallTime, lastUpdateTime, versionCode) = readPackageStamp(pm, packageName)
+        resolveInfos.map { info ->
+            val act = info.activityInfo.name
+            val appKey = "$packageName/$act"
+            val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { packageName }
+            val iconBitmap = runCatching {
+                info.loadIcon(pm).toShapedIconBitmap(
+                    sizePx = iconSizePx,
+                    iconShape = iconShape,
+                    reshapeLegacy = reshapeLegacyIcons,
+                    normalizeSize = normalizeIconSizes
+                )
+            }.getOrNull()
+            if (iconBitmap != null && lastUpdateTime > 0L) {
+                synchronized(iconCacheLock) {
+                    if (cachedIconStyle == styleKey) {
+                        renderedAppIconCache[appKey] = CachedRenderedAppIcon(
+                            lastUpdateTime = lastUpdateTime,
+                            versionCode = versionCode,
+                            bitmap = iconBitmap
+                        )
+                    }
+                }
+            }
+            val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
+            val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            AppInfo(
+                label = label,
+                packageName = packageName,
+                activityName = act,
+                icon = iconBitmap,
+                firstInstallTime = firstInstallTime,
+                lastUpdateTime = lastUpdateTime,
+                isSystemApp = isSystemApp
+            )
+        }
+    }
+
     suspend fun loadAppShortcuts(
         context: Context,
         app: AppInfo,
