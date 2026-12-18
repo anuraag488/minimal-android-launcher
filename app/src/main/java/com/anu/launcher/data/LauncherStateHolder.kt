@@ -674,7 +674,7 @@ class LauncherStateHolder(
         updateSettings {
             copy(
                 showNotificationCardHeader = show,
-                autoCollapseEmptyNotifications = if (!show) false else it.settings.autoCollapseEmptyNotifications
+                autoCollapseEmptyNotifications = if (!show) false else autoCollapseEmptyNotifications
             )
         }
     }
@@ -691,7 +691,7 @@ class LauncherStateHolder(
         updateSettings {
             copy(
                 autoCollapseEmptyNotifications = enabled,
-                showNotificationCardHeader = if (enabled) true else it.settings.showNotificationCardHeader
+                showNotificationCardHeader = if (enabled) true else showNotificationCardHeader
             )
         }
     }

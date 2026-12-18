@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -641,53 +640,6 @@ internal fun NotificationsSettingsSection(
         ) {
             onDismiss()
             uiCallbacks.onConfigureWeatherClick()
-        }
-    }
-}
-
-@Composable
-internal fun FloatingSearchGestureRow(
-    label: String,
-    selected: FloatingSearchGestureAction,
-    options: List<FloatingSearchGestureAction>,
-    onSelect: (FloatingSearchGestureAction) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.textSecondary
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            options.forEach { opt ->
-                val isSel = opt == selected
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSel) 1.25.dp else 0.75.dp,
-                            color = if (isSel) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable { onSelect(opt) }
-                        .padding(vertical = 6.dp, horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = opt.shortLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
         }
     }
 }

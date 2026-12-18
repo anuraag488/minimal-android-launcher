@@ -140,7 +140,6 @@ fun NotificationsWidgetConfigDialog(
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val context = LocalContext.current
     val sharedSettings = stateHolder.state.settings
     var activeTab by remember(widget.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
     var showPreviewStudio by remember(widget.id) { mutableStateOf(false) }
