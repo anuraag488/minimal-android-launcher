@@ -329,20 +329,6 @@ class LauncherStorage(context: Context) {
                     add(token)
                 }
             }
-            val legacyApps = root.optJSONArray("pinnedDrawerAppKeys")
-            if (legacyApps != null) {
-                for (i in 0 until legacyApps.length()) {
-                    val key = legacyApps.optString(i)
-                    if (key.isNotBlank()) add(DrawerPinnedItemKeys.forApp(key))
-                }
-            }
-            val legacyShortcuts = root.optJSONArray("pinnedDrawerShortcutIds")
-            if (legacyShortcuts != null) {
-                for (i in 0 until legacyShortcuts.length()) {
-                    val sid = legacyShortcuts.optString(i)
-                    if (sid in shortcutsMap) add(DrawerPinnedItemKeys.forShortcut(sid))
-                }
-            }
         }.distinct()
 
         val drawerFolderSet = drawerFolderIds.toSet()

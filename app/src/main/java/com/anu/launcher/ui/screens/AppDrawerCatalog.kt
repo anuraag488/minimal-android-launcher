@@ -17,7 +17,6 @@ import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerSectionOption
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedConfig
@@ -242,30 +241,8 @@ internal fun rememberAppDrawerCatalogData(
         state.folders,
         state.pages
     ) {
-        val explicitShortcutIds = LinkedHashSet<String>().apply {
-            addAll(state.drawerShortcutIds)
-            addAll(state.pinnedDrawerShortcutIds)
-            state.folders.values.forEach { addAll(it.shortcutIds) }
-            state.pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.PinnedShortcutRef>().forEach { add(it.shortcutId) }
-            }
-        }
-        val explicitContactKeys = LinkedHashSet<String>().apply {
-            addAll(state.drawerContactLookupKeys)
-            state.folders.values.forEach { addAll(it.contactLookupKeys) }
-            state.pages.forEach { page ->
-                page.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) }
-            }
-        }
-        val addedShortcuts = explicitShortcutIds
-            .mapNotNull { state.pinnedShortcuts[it] }
-            .distinctBy { sc ->
-                if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
-            }
-            .map { DrawerUnifiedTile.ShortcutTile(it) }
-        val addedContacts = explicitContactKeys
-            .mapNotNull { state.cachedContacts[it] }
-            .map { DrawerUnifiedTile.ContactTile(it) }
+        val addedShortcuts = state.collectAddedShortcuts().map { DrawerUnifiedTile.ShortcutTile(it) }
+        val addedContacts = state.collectAddedContacts().map { DrawerUnifiedTile.ContactTile(it) }
         (addedShortcuts + addedContacts).sortedBy { it.sortLabel.lowercase() }
     }
     val totalAddedItemsCount = allAddedTiles.size
@@ -1131,21 +1108,9 @@ internal fun rememberAppDrawerAzData(
                 DrawerFilterMode.FOLDERS -> state.folders.values
                     .filterNot { SmartFolders.isSmartFolder(it.id) }
                     .map { it.name }
-                DrawerFilterMode.ADDED -> {
-                    val scIds = LinkedHashSet<String>().apply {
-                        addAll(state.drawerShortcutIds)
-                        addAll(state.pinnedDrawerShortcutIds)
-                        state.folders.values.forEach { addAll(it.shortcutIds) }
-                        state.pages.forEach { p -> p.items.filterIsInstance<HomeItem.PinnedShortcutRef>().forEach { add(it.shortcutId) } }
-                    }
-                    val cKeys = LinkedHashSet<String>().apply {
-                        addAll(state.drawerContactLookupKeys)
-                        state.folders.values.forEach { addAll(it.contactLookupKeys) }
-                        state.pages.forEach { p -> p.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) } }
-                    }
-                    scIds.mapNotNull { state.pinnedShortcuts[it]?.label } +
-                        cKeys.mapNotNull { state.cachedContacts[it]?.displayName }
-                }
+                DrawerFilterMode.ADDED ->
+                    state.collectAddedShortcuts().map { it.label } +
+                        state.collectAddedContacts().map { it.displayName }
                 DrawerFilterMode.HIDDEN -> {
                     val fLabels = state.drawerFolderIds
                         .filter { it in manuallyHiddenFolderIds }

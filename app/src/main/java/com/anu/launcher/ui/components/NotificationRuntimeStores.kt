@@ -23,22 +23,50 @@ object NotificationUiRuntimeStore {
     private const val PREFS_NAME = "notification_runtime_ui_state"
     private const val KEY_CARD_PREFIX = "card_expanded_"
 
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    @Volatile
     private var loadedFromPrefs = false
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
 
-    private fun ensureLoaded(context: Context) {
-        if (loadedFromPrefs) return
-        loadedFromPrefs = true
+    private fun readPrefsMap(appCtx: Context): Map<String, Boolean> {
+        val result = HashMap<String, Boolean>()
         runCatching {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.all.forEach { (k, v) ->
                 if (k.startsWith(KEY_CARD_PREFIX) && v is Boolean) {
                     val cardId = k.removePrefix(KEY_CARD_PREFIX)
                     if (cardId.isNotBlank()) {
-                        cardExpandedMap[cardId] = v
+                        result[cardId] = v
                     }
                 }
+            }
+        }
+        return result
+    }
+
+    fun preloadFromBackground(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val loaded = readPrefsMap(appCtx)
+        mainHandler.post {
+            if (loadedFromPrefs) return@post
+            loadedFromPrefs = true
+            loaded.forEach { (cardId, expanded) ->
+                if (cardId !in cardExpandedMap) {
+                    cardExpandedMap[cardId] = expanded
+                }
+            }
+        }
+    }
+
+    private fun ensureLoaded(context: Context) {
+        if (loadedFromPrefs) return
+        loadedFromPrefs = true
+        readPrefsMap(context.applicationContext).forEach { (cardId, expanded) ->
+            if (cardId !in cardExpandedMap) {
+                cardExpandedMap[cardId] = expanded
             }
         }
     }

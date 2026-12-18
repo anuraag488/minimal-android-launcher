@@ -54,11 +54,13 @@ import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
+import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.WidgetRepository
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
@@ -83,6 +85,16 @@ class MainActivity : ComponentActivity() {
     private var homeButtonPressTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "MainActivityIo").apply { isDaemon = true }
+    }
+
+    private fun runIoTask(task: () -> Unit) {
+        if (ioExecutor.isShutdown) return
+        runCatching { ioExecutor.execute(task) }.onFailure { err ->
+            LauncherLogger.e(ERROR_TAG, "Failed to schedule IO task", err)
+        }
+    }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -205,7 +217,7 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         val stateSnapshot = stateHolder.state
         showToast("Saving backup…")
-        Thread({
+        runIoTask {
             val exportResult = runCatching {
                 val json = stateHolder.exportBackupJsonSnapshot(
                     snapshot = stateSnapshot,
@@ -233,7 +245,7 @@ class MainActivity : ComponentActivity() {
                     showToast("Backup failed: ${err.localizedMessage ?: "unknown error"}")
                 }
             }
-        }, "BackupExport").start()
+        }
     }
 
     private val restoreDocumentLauncher = registerForActivityResult(
@@ -242,7 +254,7 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         val currentSnapshot = stateHolder.state
         showToast("Restoring backup…")
-        Thread({
+        runIoTask {
             val prepareResult = runCatching {
                 val rawJson = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: error("Could not read selected file")
@@ -281,7 +293,7 @@ class MainActivity : ComponentActivity() {
                     showToast("Restore failed: ${err.localizedMessage ?: "invalid backup"}")
                 }
             }
-        }, "BackupImport").start()
+        }
     }
 
     private var pendingLogExportErrorsOnly: Boolean = false
@@ -294,7 +306,7 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         val stateSnapshot = stateHolder.state
         showToast(if (errorsOnly) "Exporting error logs…" else "Exporting debug logs…")
-        Thread({
+        runIoTask {
             val result = runCatching {
                 val report = DebugLogExporter.buildDebugReport(
                     context = this,
@@ -316,7 +328,7 @@ class MainActivity : ComponentActivity() {
                     showToast("Log export failed: ${err.localizedMessage ?: "unknown error"}")
                 }
             }
-        }, "DebugLogExport").start()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -339,6 +351,8 @@ class MainActivity : ComponentActivity() {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             }
         )
+        val appCtx = applicationContext
+        runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
         LauncherLogger.i(LIFECYCLE_TAG, createMsg)
 
@@ -536,6 +550,7 @@ class MainActivity : ComponentActivity() {
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
         cleanupPendingWidget()
         stateHolder.shutdown()
+        runCatching { ioExecutor.shutdown() }
         super.onDestroy()
     }
 
@@ -1148,7 +1163,7 @@ class MainActivity : ComponentActivity() {
 
     private fun clearSavedCrashLog() {
         val appCtx = applicationContext
-        Thread({
+        runIoTask {
             val (crashCleared, logsCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(appCtx)
             val msg = when {
                 crashCleared && logsCleared -> "Saved crash & launcher logs cleared"
@@ -1157,9 +1172,11 @@ class MainActivity : ComponentActivity() {
                 else -> "No saved logs to clear"
             }
             runOnUiThread {
-                showToast(msg)
+                if (!isDestroyed && !isFinishing) {
+                    showToast(msg)
+                }
             }
-        }, "LauncherClearLogs").start()
+        }
     }
 
     private fun openCalendarEvent(event: UpcomingCalendarEvent) {

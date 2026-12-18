@@ -2871,7 +2871,7 @@ data class LauncherState(
     fun countCreatedFolders(): Int =
         folders.values.count { !SmartFolders.isSmartFolder(it.id) }
 
-    fun countAddedShortcutsAndContacts(): Int {
+    fun collectAddedShortcuts(): List<PinnedShortcut> {
         val explicitShortcutIds = LinkedHashSet<String>().apply {
             addAll(drawerShortcutIds)
             addAll(pinnedDrawerShortcutIds)
@@ -2880,12 +2880,14 @@ data class LauncherState(
                 page.items.filterIsInstance<HomeItem.PinnedShortcutRef>().forEach { add(it.shortcutId) }
             }
         }
-        val shortcutCount = explicitShortcutIds
+        return explicitShortcutIds
             .mapNotNull { pinnedShortcuts[it] }
             .distinctBy { sc ->
                 if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
             }
-            .size
+    }
+
+    fun collectAddedContacts(): List<CachedContact> {
         val explicitContactKeys = LinkedHashSet<String>().apply {
             addAll(drawerContactLookupKeys)
             folders.values.forEach { addAll(it.contactLookupKeys) }
@@ -2893,9 +2895,11 @@ data class LauncherState(
                 page.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) }
             }
         }
-        val contactCount = explicitContactKeys.count { it in cachedContacts }
-        return shortcutCount + contactCount
+        return explicitContactKeys.mapNotNull { cachedContacts[it] }
     }
+
+    fun countAddedShortcutsAndContacts(): Int =
+        collectAddedShortcuts().size + collectAddedContacts().size
 
     fun homeScreenAppKeys(): Set<String> = buildSet {
         pages.forEach { page ->

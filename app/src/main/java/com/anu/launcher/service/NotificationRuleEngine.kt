@@ -135,6 +135,38 @@ object NotificationRuleEngine {
         return null
     }
 
+    fun nextTimeWindowBoundaryDelayMillis(
+        rules: List<NotificationRule>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long? {
+        val windowedRules = rules.filter { it.enabled && it.timeWindowEnabled }
+        if (windowedRules.isEmpty()) return null
+        val zone = ZoneId.systemDefault()
+        val nowZdt = Instant.ofEpochMilli(nowMillis).atZone(zone)
+        val today = nowZdt.toLocalDate()
+        var earliestMillis = Long.MAX_VALUE
+
+        fun considerMinute(minuteOfDay: Int) {
+            val clamped = minuteOfDay.coerceIn(0, 1439)
+            val hour = clamped / 60
+            val minute = clamped % 60
+            var candidate = today.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+            if (candidate <= nowMillis) {
+                candidate = today.plusDays(1).atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+            }
+            if (candidate < earliestMillis) {
+                earliestMillis = candidate
+            }
+        }
+
+        windowedRules.forEach { rule ->
+            considerMinute(rule.startMinuteOfDay)
+            considerMinute((rule.endMinuteOfDay + 1) % 1440)
+        }
+        if (earliestMillis == Long.MAX_VALUE) return null
+        return (earliestMillis - nowMillis).coerceAtLeast(1_000L)
+    }
+
     private fun isWithinTimeWindow(startMin: Int, endMin: Int, nowMillis: Long): Boolean {
         val localTime = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalTime()
         val currentMin = localTime.hour * 60 + localTime.minute

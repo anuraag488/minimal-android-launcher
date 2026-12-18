@@ -490,10 +490,22 @@ private fun NotificationHistoryEntryOptionsDialog(
             ""
         }
     }
+    val statusLabel = remember(entry.dismissed, entry.dismissedAtMillis, is24Hour) {
+        if (!entry.dismissed) {
+            "Active"
+        } else {
+            val ts = entry.dismissedAtMillis
+            if (ts != null && ts > 0L) {
+                "Dismissed ${CalendarRepository.formatLocalTime(ts, is24Hour)}"
+            } else {
+                "Dismissed"
+            }
+        }
+    }
     val subtitle = buildList {
         add(entry.appName)
         if (timeLabel.isNotEmpty()) add(timeLabel)
-        add(if (entry.dismissed) "Dismissed" else "Active")
+        add(statusLabel)
     }.joinToString(" • ")
 
     NotificationOptionsSheetBase(

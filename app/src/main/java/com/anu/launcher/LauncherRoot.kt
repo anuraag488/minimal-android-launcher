@@ -30,7 +30,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -214,11 +216,22 @@ internal fun LauncherRoot(
             )
         }
     }
+    var ruleTimeWindowTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isActivityStarted, launcherState.notificationRules, ruleTimeWindowTick) {
+        if (!isActivityStarted) return@LaunchedEffect
+        val waitMs = NotificationRuleEngine.nextTimeWindowBoundaryDelayMillis(launcherState.notificationRules)
+            ?: return@LaunchedEffect
+        delay(waitMs + 500L)
+        if (isActivityStarted) {
+            ruleTimeWindowTick++
+        }
+    }
     val visibleNotifications = remember(
         activeNotifications,
         launcherState.settings.hideOngoingNotifications,
         launcherState.notificationRules,
-        resumeTick
+        resumeTick,
+        ruleTimeWindowTick
     ) {
         val decorated = if (launcherState.notificationRules.isEmpty()) {
             activeNotifications

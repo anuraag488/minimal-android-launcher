@@ -25,7 +25,6 @@ data class NotificationHistoryEntry(
     val title: String,
     val text: String,
     val postTime: Long,
-    val recordedAtMillis: Long,
     val dismissed: Boolean = false,
     val dismissedAtMillis: Long? = null,
     val matchedRuleName: String? = null,
@@ -127,7 +126,6 @@ object NotificationHistoryStore {
                         title = cleanTitle,
                         text = cleanText,
                         postTime = item.postTime,
-                        recordedAtMillis = nowMs,
                         dismissed = markDismissed,
                         dismissedAtMillis = if (markDismissed) nowMs else null,
                         matchedRuleName = ruleMatch?.first,
@@ -253,7 +251,6 @@ object NotificationHistoryStore {
                         put("title", e.title)
                         put("text", e.text)
                         put("postTime", e.postTime)
-                        put("recordedAtMillis", e.recordedAtMillis)
                         put("dismissed", e.dismissed)
                         if (e.dismissedAtMillis != null) put("dismissedAtMillis", e.dismissedAtMillis)
                         if (!e.matchedRuleName.isNullOrBlank()) put("matchedRuleName", e.matchedRuleName)
@@ -296,7 +293,6 @@ object NotificationHistoryStore {
                         title = obj.optString("title", ""),
                         text = obj.optString("text", ""),
                         postTime = obj.optLong("postTime", 0L),
-                        recordedAtMillis = obj.optLong("recordedAtMillis", 0L),
                         dismissed = obj.optBoolean("dismissed", true),
                         dismissedAtMillis = if (obj.has("dismissedAtMillis") && !obj.isNull("dismissedAtMillis")) {
                             obj.optLong("dismissedAtMillis")
