@@ -836,6 +836,7 @@ internal fun LauncherRoot(
         launcherState.settings.autoCollapseEmptyNotifications,
         launcherState.settings.groupNotificationsByApp,
         launcherState.settings.smartHubStickyContainerHeaders,
+        launcherState.settings.smartHubPinCollapsedScrolledHeaders,
         NotificationSnoozeStore.entries.size
     ) {
         NotificationCardBehaviorConfig(
@@ -884,6 +885,7 @@ internal fun LauncherRoot(
             autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
             groupNotificationsByApp = launcherState.settings.groupNotificationsByApp,
             stickyContainerHeaders = launcherState.settings.smartHubStickyContainerHeaders,
+            pinCollapsedScrolledHeaders = launcherState.settings.smartHubPinCollapsedScrolledHeaders,
             snoozedCount = NotificationSnoozeStore.entries.size,
             onOpenSnoozedQueue = {
                 ui.openFolderTarget = null
@@ -1667,7 +1669,27 @@ internal fun LauncherRoot(
                     launcherState.settings.doubleTapHomeTarget
                 )
             },
-            onLongPressEmptySpace = { ui.isHomeMenuOpen = true },
+            onLongPressEmptySpace = {
+                val touch = ui.lastTouchRootPos
+                val hitWidget = if (!isEditLocked && touch != null) {
+                    launcherState.pages.getOrNull(currentPageIndex)?.items
+                        ?.asReversed()
+                        ?.firstOrNull { item ->
+                            item is HomeItem.Resizable &&
+                                ui.homeTileBounds["$currentPageIndex:${item.id}"]?.contains(touch) == true
+                        }
+                } else {
+                    null
+                }
+                if (hitWidget != null) {
+                    ui.dismissImmediateOverlays()
+                    ui.resizingWidgetId = null
+                    ui.widgetMenuSmartHubContainerToken = null
+                    ui.widgetMenuTargetId = hitWidget.id
+                } else {
+                    ui.isHomeMenuOpen = true
+                }
+            },
             onSwipeUpHome = {
                 triggerHomeGestureAction(
                     launcherState.settings.swipeUpHomeAction,

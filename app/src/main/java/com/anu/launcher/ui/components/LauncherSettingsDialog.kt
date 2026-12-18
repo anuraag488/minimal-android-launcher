@@ -177,7 +177,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub sections, built-in widgets, containers & canvases", "smart hub reorder sections weather calendar notifications app drawer third party widgets free grid canvas mix icons resize move auto collapse pinned most used recently used newly installed folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
-    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Stick container headers while scrolling", "smart hub sticky header pin scroll container notification group"),
+    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Stick container headers & pin collapsed scrolled headers", "smart hub sticky header pin collapsed scroll container notification group"),
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub container spacing, padding & hide background", "0dp gap space between containers transparent background"),
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
 

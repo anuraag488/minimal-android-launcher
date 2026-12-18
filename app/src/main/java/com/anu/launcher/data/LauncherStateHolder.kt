@@ -494,6 +494,10 @@ class LauncherStateHolder(
         update { it.copy(settings = it.settings.copy(smartHubStickyContainerHeaders = enabled)) }
     }
 
+    fun setSmartHubPinCollapsedScrolledHeaders(enabled: Boolean) {
+        update { it.copy(settings = it.settings.copy(smartHubPinCollapsedScrolledHeaders = enabled)) }
+    }
+
     fun setNotificationIncludePackages(packages: List<String>) {
         val clean = packages.filter { it.isNotBlank() }.distinct()
         update { current ->

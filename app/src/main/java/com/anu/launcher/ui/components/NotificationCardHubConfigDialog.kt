@@ -250,6 +250,13 @@ fun NotificationCardHubConfigDialog(
                         onCheckedChange = { stateHolder.setSmartHubStickyContainerHeaders(it) }
                     )
 
+                    SettingToggleRow(
+                        title = "Pin scrolled headers collapsed at top",
+                        subtitle = "Keep scrolled-past container headers pinned collapsed at the top of Smart Hub",
+                        checked = sharedSettings.smartHubPinCollapsedScrolledHeaders,
+                        onCheckedChange = { stateHolder.setSmartHubPinCollapsedScrolledHeaders(it) }
+                    )
+
                     SettingSliderRow(
                         title = "Smart Hub container spacing",
                         subtitle = "Vertical gap between sections, Quick Containers & Canvases",

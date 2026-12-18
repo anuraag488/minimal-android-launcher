@@ -1,5 +1,15 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import com.anu.launcher.R
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1133,6 +1143,278 @@ fun BuiltInNotificationCard(
                     }
                 }
 
+                val scrollableHeaderSpecs = remember(
+                    scrollableSectionTokens,
+                    visibleQuickContainersById,
+                    activeHubWidgetsById,
+                    resolvedQuickContainerItems,
+                    showHeaderRow,
+                    hasNotificationAccess,
+                    containerNotifications.size,
+                    unseenContainerCount
+                ) {
+                    buildList {
+                        var idx = 0
+                        scrollableSectionTokens.forEach { tok ->
+                            when {
+                                tok == SmartHubSectionKeys.WEATHER_CALENDAR -> {
+                                    idx++
+                                }
+                                tok == SmartHubSectionKeys.APP_DRAWER -> {
+                                    add(
+                                        SmartHubScrolledCollapsedHeader(
+                                            lazyIndex = idx,
+                                            sectionToken = tok,
+                                            title = "App Drawer",
+                                            iconRes = R.drawable.ic_apps
+                                        )
+                                    )
+                                    idx++
+                                }
+                                tok == SmartHubSectionKeys.NOTIFICATIONS -> {
+                                    if (showHeaderRow) {
+                                        val title = if (hasNotificationAccess && containerNotifications.isNotEmpty()) {
+                                            "Notifications (${containerNotifications.size})"
+                                        } else {
+                                            "Notifications"
+                                        }
+                                        add(
+                                            SmartHubScrolledCollapsedHeader(
+                                                lazyIndex = idx,
+                                                sectionToken = tok,
+                                                title = title,
+                                                iconRes = R.drawable.ic_notifications,
+                                                unseenCount = if (hasNotificationAccess) unseenContainerCount else 0
+                                            )
+                                        )
+                                    }
+                                    idx++
+                                }
+                                else -> {
+                                    SmartHubSectionKeys.containerIdFrom(tok)?.let { cid ->
+                                        visibleQuickContainersById[cid]?.let { container ->
+                                            if (container.showHeader) {
+                                                val count = resolvedQuickContainerItems[container.id]?.size ?: 0
+                                                add(
+                                                    SmartHubScrolledCollapsedHeader(
+                                                        lazyIndex = idx,
+                                                        sectionToken = SmartHubSectionKeys.forContainer(container.id),
+                                                        title = "${container.title} ($count)",
+                                                        iconRes = R.drawable.ic_apps
+                                                    )
+                                                )
+                                            }
+                                            idx++
+                                        }
+                                    }
+                                    SmartHubSectionKeys.widgetIdFrom(tok)?.let { wid ->
+                                        activeHubWidgetsById[wid]?.let { hubWidget ->
+                                            if (hubWidget.showHeader) {
+                                                val totalCount = hubWidget.slots.size + hubWidget.canvasIcons.size
+                                                add(
+                                                    SmartHubScrolledCollapsedHeader(
+                                                        lazyIndex = idx,
+                                                        sectionToken = SmartHubSectionKeys.forWidget(hubWidget.id),
+                                                        title = if (totalCount > 0) "${hubWidget.title} ($totalCount)" else hubWidget.title,
+                                                        iconRes = R.drawable.ic_widgets
+                                                    )
+                                                )
+                                            }
+                                            idx++
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val headerPinTriggerPx = with(baseDensity) { 36.dp.toPx() }.roundToInt()
+                var collapsedTrayHeightPx by remember(item.id) { mutableIntStateOf(0) }
+                val computeCollapsedTrayStickyOffsetPx: () -> Int = {
+                    if (!isOnScrollableHomePage || isResizing) {
+                        0
+                    } else if (pinnedTopBlockTokens.isNotEmpty()) {
+                        computeHeaderStickyOffsetPx()
+                    } else {
+                        val scrolledPast = latestPageScrollOffsetFromCardTopPx()
+                        if (scrolledPast <= 0f) {
+                            0
+                        } else {
+                            val maxTravel = (cardInnerHeightPx - collapsedTrayHeightPx).coerceAtLeast(0)
+                            scrolledPast.roundToInt().coerceIn(0, maxTravel)
+                        }
+                    }
+                }
+                val scrolledCollapsedHeaders by remember(
+                    behavior.pinCollapsedScrolledHeaders,
+                    behavior.stickyContainerHeaders,
+                    scrollableHeaderSpecs,
+                    notifListState,
+                    isOnScrollableHomePage,
+                    isResizing,
+                    headerPinTriggerPx
+                ) {
+                    derivedStateOf {
+                        if (!behavior.pinCollapsedScrolledHeaders || isResizing || scrollableHeaderSpecs.isEmpty()) {
+                            emptyList()
+                        } else {
+                            val firstIdx = notifListState.firstVisibleItemIndex
+                            val firstOffset = notifListState.firstVisibleItemScrollOffset
+                            val visibleByIndex = if (isOnScrollableHomePage) {
+                                notifListState.layoutInfo.visibleItemsInfo.associateBy { it.index }
+                            } else {
+                                emptyMap()
+                            }
+                            val pageStickyPx = if (isOnScrollableHomePage) {
+                                pageStickyIntoNotifListPx().roundToInt()
+                            } else {
+                                0
+                            }
+                            scrollableHeaderSpecs.filter { spec ->
+                                val scrolledInLazy = spec.lazyIndex < firstIdx || (
+                                    !behavior.stickyContainerHeaders &&
+                                        spec.lazyIndex == firstIdx &&
+                                        firstOffset > headerPinTriggerPx
+                                    )
+                                val scrolledByHomePage = isOnScrollableHomePage &&
+                                    pageStickyPx > 0 &&
+                                    visibleByIndex[spec.lazyIndex]?.let { vis ->
+                                        if (behavior.stickyContainerHeaders) {
+                                            (vis.offset + vis.size) <= pageStickyPx
+                                        } else {
+                                            vis.offset + headerPinTriggerPx < pageStickyPx
+                                        }
+                                    } == true
+                                scrolledInLazy || scrolledByHomePage
+                            }
+                        }
+                    }
+                }
+
+                if (scrolledCollapsedHeaders.isNotEmpty()) {
+                    val collapsedTrayShape = RoundedCornerShape(innerRadius)
+                    val trayMaxHeightDp = (effectiveViewportDp * 0.34f).coerceIn(84.dp, 180.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(3.5f)
+                            .offset { IntOffset(0, computeCollapsedTrayStickyOffsetPx()) }
+                            .onSizeChanged { sz ->
+                                if (collapsedTrayHeightPx != sz.height) collapsedTrayHeightPx = sz.height
+                            }
+                            .heightIn(max = trayMaxHeightDp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        scrolledCollapsedHeaders.forEach { headerSpec ->
+                            val showUnseen = headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS &&
+                                headerSpec.unseenCount > 0
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .wallpaperBlurBackdrop(shape = collapsedTrayShape)
+                                    .then(
+                                        if (hubPalette.isTransparentTheme) {
+                                            Modifier.frostedGlassSurface(
+                                                palette = hubPalette,
+                                                shape = collapsedTrayShape,
+                                                surfaceColor = hubPalette.cardSurfaceSubtle,
+                                                borderWidth = if (showUnseen) 1.25.dp else 0.75.dp,
+                                                elevatedSheen = false
+                                            ).then(
+                                                if (showUnseen) {
+                                                    Modifier.border(
+                                                        1.25.dp,
+                                                        hubPalette.success.copy(alpha = 0.75f),
+                                                        collapsedTrayShape
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                        } else {
+                                            Modifier
+                                                .clip(collapsedTrayShape)
+                                                .background(hubPalette.cardSurfaceSubtle)
+                                                .border(
+                                                    width = if (showUnseen) 1.25.dp else 0.75.dp,
+                                                    color = if (showUnseen) {
+                                                        hubPalette.success.copy(alpha = 0.75f)
+                                                    } else {
+                                                        hubPalette.borderSubtle
+                                                    },
+                                                    shape = collapsedTrayShape
+                                                )
+                                        }
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS && !notificationsExpanded) {
+                                                onToggleNotificationsExpanded()
+                                            } else {
+                                                notifListScope.launch {
+                                                    notifListState.animateScrollToItem(headerSpec.lazyIndex)
+                                                }
+                                            }
+                                        },
+                                        onLongClick = { onLongPressSection(headerSpec.sectionToken) }
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(headerSpec.iconRes),
+                                        contentDescription = null,
+                                        tint = hubPalette.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = headerSpec.title,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = hubPalette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (showUnseen) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(hubPalette.successContainer)
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "+${headerSpec.unseenCount} new",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = hubPalette.onSuccessContainer,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                    contentDescription = "Jump to ${headerSpec.title}",
+                                    tint = hubPalette.textMuted,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
                 LazyColumn(
                     state = notifListState,
                     userScrollEnabled = !isResizing && !isEditingSmartHubCanvas,
@@ -1522,6 +1804,14 @@ fun BuiltInNotificationCard(
         }
     }
 }
+
+private data class SmartHubScrolledCollapsedHeader(
+    val lazyIndex: Int,
+    val sectionToken: String,
+    val title: String,
+    val iconRes: Int,
+    val unseenCount: Int = 0
+)
 
 private data class DynamicClippedRoundedRectShape(
     val topPx: Float,

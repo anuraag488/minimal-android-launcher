@@ -64,6 +64,7 @@ fun WidgetOptionsOverlay(
     onEditContainer: (() -> Unit)? = null,
     removeContainerLabel: String? = null,
     onRemoveContainer: (() -> Unit)? = null,
+    onPageOptions: (() -> Unit)? = null,
     onRemove: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -254,6 +255,16 @@ fun WidgetOptionsOverlay(
                     ) {
                         onDismiss()
                         onMoveToFolder()
+                    }
+                }
+
+                if (onPageOptions != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_home,
+                        label = "Page options"
+                    ) {
+                        onDismiss()
+                        onPageOptions()
                     }
                 }
 

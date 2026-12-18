@@ -1362,6 +1362,7 @@ private fun LauncherInWindowOverlaysPart3(
                         } else {
                             null
                         },
+                        onPageOptions = { ui.isHomeMenuOpen = true },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             stateHolder.removeHomeItem(item.id)
@@ -1593,6 +1594,7 @@ private fun LauncherInWindowOverlaysPart3(
                         },
                         removeContainerLabel = removeContainerLabel,
                         onRemoveContainer = onRemoveContainerAction,
+                        onPageOptions = { ui.isHomeMenuOpen = true },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)
@@ -1633,6 +1635,7 @@ private fun LauncherInWindowOverlaysPart3(
                         },
                         onWidgetSettings = { ui.isEditingWeatherCalendarContainer = true },
                         widgetSettingsLabel = "Weather & Calendar settings",
+                        onPageOptions = { ui.isHomeMenuOpen = true },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             stateHolder.removeHomeItem(item.id)
@@ -1682,6 +1685,7 @@ private fun LauncherInWindowOverlaysPart3(
                         onWidgetSettings = { ui.isEditingNotificationsContainer = true },
                         widgetSettingsLabel = "Notifications settings",
                         onNotificationHistory = { ui.isNotificationHistoryOpen = true },
+                        onPageOptions = { ui.isHomeMenuOpen = true },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)
@@ -1703,6 +1707,7 @@ private fun LauncherInWindowOverlaysPart3(
                         onCustomizeHubWidget = { ui.configuringAppDrawerWidgetId = item.id },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
                         widgetSettingsLabel = "App Drawer settings",
+                        onPageOptions = { ui.isHomeMenuOpen = true },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             stateHolder.removeHomeItem(item.id)
@@ -1787,6 +1792,7 @@ private fun LauncherInWindowOverlaysPart3(
                 } else {
                     null
                 },
+                onPageOptions = { ui.isHomeMenuOpen = true },
                 onRemove = {
                     if (ui.editingSmartHubWidgetId == "${canvas.id}:slot:${slot.id}") {
                         ui.editingSmartHubWidgetId = null

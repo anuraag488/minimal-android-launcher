@@ -2526,6 +2526,7 @@ data class LauncherSettings(
     val smartHubSectionOrder: List<String> = emptyList(),
     val collapseAutoCollapseContainersOnBack: Boolean = true,
     val smartHubStickyContainerHeaders: Boolean = true,
+    val smartHubPinCollapsedScrolledHeaders: Boolean = false,
     val pinNotificationsInSmartHub: Boolean = false,
     val notificationIncludePackages: List<String> = emptyList(),
     val notificationExcludePackages: List<String> = emptyList(),

@@ -430,6 +430,7 @@ data class NotificationCardBehaviorConfig(
     val autoCollapseWhenEmpty: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
     val stickyContainerHeaders: Boolean = true,
+    val pinCollapsedScrolledHeaders: Boolean = false,
     val snoozedCount: Int = 0,
     val onOpenSnoozedQueue: (() -> Unit)? = null,
     val onOpenNotificationHistory: (() -> Unit)? = null,

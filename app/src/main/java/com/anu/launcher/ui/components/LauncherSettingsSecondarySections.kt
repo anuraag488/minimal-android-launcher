@@ -471,6 +471,15 @@ internal fun SmartHubSettingsSection(
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        SettingToggleRow(
+            title = "Pin scrolled headers collapsed at top",
+            subtitle = "Keep scrolled-past container headers pinned collapsed at the top of Smart Hub (tap any header to jump back to it)",
+            checked = settings.smartHubPinCollapsedScrolledHeaders,
+            onCheckedChange = { stateHolder.setSmartHubPinCollapsedScrolledHeaders(it) }
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         SettingSliderRow(
             title = "Smart Hub container spacing",
             subtitle = "Vertical gap between Weather/Calendar, Notifications, Quick Containers & Widgets",
