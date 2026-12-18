@@ -38,8 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.model.FloatingSearchExtraButton
-import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.NotificationCardSearchPosition
@@ -296,158 +294,12 @@ fun NotificationCardHubConfigDialog(
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        NotificationCardSearchPosition.entries.forEach { pos ->
-                            val isSelected = pos == sharedSettings.notificationCardSearchPosition
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { stateHolder.setNotificationCardSearchPosition(pos) }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = when (pos) {
-                                        NotificationCardSearchPosition.OFF -> "Off"
-                                        NotificationCardSearchPosition.BOTTOM_LEFT -> "Left"
-                                        NotificationCardSearchPosition.BOTTOM_CENTER -> "Center"
-                                        NotificationCardSearchPosition.BOTTOM_RIGHT -> "Right"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    if (sharedSettings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF ||
-                        (searchPosOv != null && searchPosOv != NotificationCardSearchPosition.OFF)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Floating Search gestures",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
-                            )
-                            val tapOptions = remember {
-                                listOf(
-                                    FloatingSearchGestureAction.OFF,
-                                    FloatingSearchGestureAction.OPEN_DRAWER,
-                                    FloatingSearchGestureAction.OPEN_SEARCH,
-                                    FloatingSearchGestureAction.EXPAND_ACTIONS,
-                                    FloatingSearchGestureAction.LOCK_SCREEN
-                                )
-                            }
-                            val dragOrHoldOptions = remember { FloatingSearchGestureAction.entries }
-
-                            FloatingSearchGestureRow(
-                                label = "Tap",
-                                selected = sharedSettings.floatingSearchTapAction,
-                                options = tapOptions,
-                                onSelect = { stateHolder.setFloatingSearchTapAction(it) }
-                            )
-                            FloatingSearchGestureRow(
-                                label = "Long press",
-                                selected = sharedSettings.floatingSearchLongPressAction,
-                                options = dragOrHoldOptions,
-                                onSelect = { stateHolder.setFloatingSearchLongPressAction(it) }
-                            )
-                            FloatingSearchGestureRow(
-                                label = "Swipe up",
-                                selected = sharedSettings.floatingSearchSwipeUpAction,
-                                options = dragOrHoldOptions,
-                                onSelect = { stateHolder.setFloatingSearchSwipeUpAction(it) }
-                            )
-                            FloatingSearchGestureRow(
-                                label = "Slide left / right",
-                                selected = sharedSettings.floatingSearchSlideAction,
-                                options = dragOrHoldOptions,
-                                onSelect = { stateHolder.setFloatingSearchSlideAction(it) }
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Action buttons order (left → right)",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
-                            )
-                            val orderedExtraButtons = remember(sharedSettings.floatingSearchButtonOrder) {
-                                FloatingSearchExtraButton.sanitizeOrder(sharedSettings.floatingSearchButtonOrder)
-                            }
-                            orderedExtraButtons.forEachIndexed { idx, btn ->
-                                val btnIconRes = when (btn) {
-                                    FloatingSearchExtraButton.SORT -> R.drawable.ic_sort
-                                    FloatingSearchExtraButton.FILTER -> R.drawable.ic_filter_list
-                                    FloatingSearchExtraButton.MENU -> R.drawable.ic_more_vert
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(btnIconRes),
-                                        contentDescription = null,
-                                        tint = palette.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${idx + 1}. ${btn.label}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.textPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, -1) },
-                                        enabled = idx > 0,
-                                        modifier = Modifier.size(26.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_arrow_up),
-                                            contentDescription = "Move ${btn.label} left",
-                                            tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, +1) },
-                                        enabled = idx < orderedExtraButtons.lastIndex,
-                                        modifier = Modifier.size(26.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_arrow_down),
-                                            contentDescription = "Move ${btn.label} right",
-                                            tint = if (idx < orderedExtraButtons.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    SharedFloatingSearchControls(
+                        settings = sharedSettings,
+                        stateHolder = stateHolder,
+                        forceShowGestures = searchPosOv != null && searchPosOv != NotificationCardSearchPosition.OFF,
+                        compactPositionButtons = true
+                    )
 
                     if (onOpenAllSmartHubSettings != null) {
                         HorizontalDivider(color = palette.divider)

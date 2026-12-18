@@ -1,8 +1,6 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.LauncherStateHolder
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -285,108 +283,16 @@ fun NotificationsWidgetConfigDialog(
 
                     HorizontalDivider(color = palette.divider)
 
-                    Text(
-                        text = "Swipe left action",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    NotificationSwipeActionRow(
-                        selected = sharedSettings.notificationSwipeLeftAction,
-                        onSelect = { stateHolder.setNotificationSwipeLeftAction(it) }
-                    )
-
-                    Text(
-                        text = "Swipe right action",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    NotificationSwipeActionRow(
-                        selected = sharedSettings.notificationSwipeRightAction,
-                        onSelect = { stateHolder.setNotificationSwipeRightAction(it) }
-                    )
-
-                    Text(
-                        text = "Default snooze duration",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = palette.textPrimary
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES.forEach { mins ->
-                            val isSelected = sharedSettings.notificationSnoozeMinutes == mins
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { stateHolder.setNotificationSnoozeMinutes(mins) }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = NotificationWidgetConfig.formatSnoozeLabel(mins),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = palette.divider)
-
-                    NotificationAppearanceLivePreviewCard(
+                    SharedNotificationSwipeSnoozeAndHistoryControls(
                         settings = sharedSettings,
-                        showPinStudioButton = true,
-                        onOpenPreviewStudio = { showPreviewStudio = true }
-                    )
-
-                    NotificationAppearanceControls(
                         stateHolder = stateHolder,
-                        includeHeaderToggle = false
+                        onOpenPreviewStudio = { showPreviewStudio = true },
+                        onOpenNotificationHistory = {
+                            onDismiss()
+                            onOpenNotificationHistory()
+                        },
+                        historySubtitle = "Keep a local searchable log of received and dismissed alerts"
                     )
-
-                    HorizontalDivider(color = palette.divider)
-
-                    SettingToggleRow(
-                        title = "Record notification history",
-                        subtitle = "Keep a local searchable log of received and dismissed alerts",
-                        checked = sharedSettings.notificationHistoryEnabled,
-                        onCheckedChange = { stateHolder.setNotificationHistoryEnabled(it) }
-                    )
-
-                    if (sharedSettings.notificationHistoryEnabled) {
-                        SettingSliderRow(
-                            title = "History retention limit",
-                            subtitle = "Maximum saved notification history entries",
-                            value = sharedSettings.notificationHistoryLimit,
-                            min = NotificationWidgetConfig.MIN_HISTORY_LIMIT,
-                            max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
-                            step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
-                            valueSuffix = "",
-                            onValueChange = { limit ->
-                                stateHolder.setNotificationHistoryLimit(limit)
-                                NotificationHistoryStore.trimToLimit(context, limit)
-                            }
-                        )
-                    }
-
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_history,
-                        label = "View notification history",
-                        tint = palette.primary
-                    ) {
-                        onDismiss()
-                        onOpenNotificationHistory()
-                    }
 
                     if (onOpenAllNotificationSettings != null) {
                         ActionMenuRow(
@@ -689,78 +595,11 @@ fun AppDrawerWidgetConfigDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Applies across main App Drawer, Smart Hub App Drawer, and App Drawer widgets (saves immediately)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary
-                    )
-
-                    StandaloneChoiceRow(
-                        title = "Layout style (default)",
-                        selected = sharedSettings.drawerLayoutStyle,
-                        options = listOf(
-                            DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
-                            DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
-                        ),
-                        onSelect = { stateHolder.setDrawerLayoutStyle(it) }
-                    )
-
-                    StandaloneChoiceRow(
-                        title = "Grid columns (default)",
-                        selected = sharedSettings.drawerColumns,
-                        options = (HomeGridConfig.MIN_DRAWER_COLUMNS..HomeGridConfig.MAX_DRAWER_COLUMNS).map { it to "$it" },
-                        onSelect = { stateHolder.setDrawerColumns(it) }
-                    )
-
-                    SettingToggleRow(
-                        title = "Show control bar (default)",
-                        subtitle = "Display Search, Sort, Filter & Menu controls in App Drawer",
-                        checked = sharedSettings.showDrawerBottomBar,
-                        onCheckedChange = { stateHolder.setShowDrawerBottomBar(it) }
-                    )
-
-                    if (sharedSettings.showDrawerBottomBar) {
-                        StandaloneChoiceRow(
-                            title = "Search & bar position (default)",
-                            selected = sharedSettings.drawerSearchBarPosition,
-                            options = listOf(
-                                DrawerSearchBarPosition.TOP to DrawerSearchBarPosition.TOP.label,
-                                DrawerSearchBarPosition.BOTTOM to DrawerSearchBarPosition.BOTTOM.label
-                            ),
-                            onSelect = { stateHolder.setDrawerSearchBarPosition(it) }
-                        )
-                    }
-
-                    StandaloneChoiceRow(
-                        title = "A–Z fast-scroll rail / pad (default)",
-                        selected = sharedSettings.drawerAzRailPosition,
-                        options = DrawerAzRailPosition.entries.map { it to it.label },
-                        onSelect = { stateHolder.setDrawerAzRailPosition(it) }
-                    )
-
-                    SettingToggleRow(
-                        title = "Show section headers (default)",
-                        subtitle = "Display Pinned, Folders, Most Used & All Apps headers",
-                        checked = sharedSettings.showDrawerSections,
-                        onCheckedChange = { stateHolder.setShowDrawerSections(it) }
-                    )
-
-                    SettingToggleRow(
-                        title = "Hide Home screen apps (default)",
-                        subtitle = "Hide apps already placed on Home from App Drawer",
-                        checked = sharedSettings.hideHomeAppsInDrawer,
-                        onCheckedChange = { stateHolder.setHideHomeAppsInDrawer(it) }
-                    )
-
-                    SettingSliderRow(
-                        title = "Smart Hub App Drawer height",
-                        subtitle = "Height of the embedded App Drawer section inside Smart Hub",
-                        value = sharedSettings.smartHubAppDrawerHeightDp,
-                        min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-                        max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
-                        step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
-                        valueSuffix = "dp",
-                        onValueChange = { stateHolder.setSmartHubAppDrawerHeightDp(it) }
+                    SharedAppDrawerDefaultControls(
+                        settings = sharedSettings,
+                        stateHolder = stateHolder,
+                        labelSuffix = " (default)",
+                        showSmartHubHeightSlider = true
                     )
 
                     if (onOpenAllDrawerSettings != null) {

@@ -1,0 +1,571 @@
+package com.anu.launcher.model
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.pm.ShortcutInfo
+import androidx.compose.ui.graphics.ImageBitmap
+
+object HomeGridConfig {
+    const val SUBGRID_SCALE = 2 // 1 full grid cell = 2 sub-grid units (0.5-cell precision)
+
+    const val DEFAULT_COLUMNS = 4
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 8
+
+    const val DEFAULT_ROWS = 6
+    const val MIN_ROWS = 4
+    const val MAX_ROWS = 10
+
+    const val DEFAULT_DRAWER_COLUMNS = 4
+    const val MIN_DRAWER_COLUMNS = 3
+    const val MAX_DRAWER_COLUMNS = 6
+
+    const val MAX_PAGES = 8
+    const val MAX_SCROLLABLE_ROWS = 40
+    const val MAX_SCROLLABLE_SUB_ROWS = MAX_SCROLLABLE_ROWS * SUBGRID_SCALE
+
+    fun formatSubSpan(subUnits: Int): String {
+        val whole = subUnits / SUBGRID_SCALE
+        val rem = subUnits % SUBGRID_SCALE
+        return if (rem == 0) "$whole" else "$whole.5"
+    }
+}
+
+enum class HomeGestureAction(
+    val storageKey: String,
+    val label: String,
+    val launcherAction: LauncherActionType? = null
+) {
+    NONE("none", "Off", null),
+    LOCK_SCREEN("lock_screen", "Lock Screen", LauncherActionType.LOCK_SCREEN),
+    OPEN_DRAWER("open_drawer", "App Drawer", LauncherActionType.APP_DRAWER),
+    OPEN_SEARCH("open_search", "Search", LauncherActionType.SEARCH),
+    OPEN_SETTINGS("open_settings", "Settings", LauncherActionType.SETTINGS),
+    PULL_NOTIFICATIONS("pull_notifications", "Pull Notification", LauncherActionType.PULL_NOTIFICATIONS),
+    PULL_STATUS_BAR("pull_status_bar", "Pull Status Bar", LauncherActionType.PULL_STATUS_BAR),
+    RECENTS("recents", "Recents", LauncherActionType.RECENTS),
+    NOTIFICATIONS("notifications", "Notifications", LauncherActionType.NOTIFICATIONS),
+    LAUNCH_APP("launch_app", "App", null),
+    LAUNCH_SHORTCUT("launch_shortcut", "Shortcut", null);
+
+    val needsAccessibility: Boolean
+        get() = launcherAction?.needsAccessibility == true
+
+    val needsNotificationAccess: Boolean
+        get() = launcherAction?.needsNotificationAccess == true
+
+    companion object {
+        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: default
+        }
+    }
+}
+
+enum class HomeGestureSlot(val label: String) {
+    DOUBLE_TAP("Double-tap empty area"),
+    SWIPE_UP("Swipe up on Home"),
+    SWIPE_DOWN("Swipe down on Home")
+}
+
+data class GridCell(
+    val col: Int,
+    val row: Int
+)
+
+/**
+ * Rectangle in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
+ */
+data class GridRect(
+    val col: Int,
+    val row: Int,
+    val colSpan: Int,
+    val rowSpan: Int
+) {
+    fun overlaps(other: GridRect): Boolean {
+        return col < other.col + other.colSpan &&
+            col + colSpan > other.col &&
+            row < other.row + other.rowSpan &&
+            row + rowSpan > other.row
+    }
+
+    fun isWithinGrid(subColumns: Int, subRows: Int): Boolean {
+        return col >= 0 && row >= 0 && colSpan >= 1 && rowSpan >= 1 &&
+            col + colSpan <= subColumns && row + rowSpan <= subRows
+    }
+}
+
+data class AppInfo(
+    val label: String,
+    val packageName: String,
+    val activityName: String,
+    val icon: ImageBitmap?,
+    val firstInstallTime: Long = 0L,
+    val lastUpdateTime: Long = 0L,
+    val isSystemApp: Boolean = false
+) {
+    val key: String get() = "$packageName/$activityName"
+}
+
+object NewlyInstalledConfig {
+    const val WINDOW_DAYS = 3L
+    const val WINDOW_MS = WINDOW_DAYS * 24L * 60L * 60L * 1000L
+
+    fun isNewlyInstalled(
+        app: AppInfo,
+        state: LauncherState,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (app.isSystemApp) return false
+        val installedAt = app.firstInstallTime
+        if (installedAt <= 0L) return false
+        val ageMs = nowMillis - installedAt
+        if (ageMs !in 0L until WINDOW_MS) return false
+        val lastLaunch = state.appUsageStats[app.key]?.lastLaunchMillis ?: 0L
+        return lastLaunch < installedAt
+    }
+
+    fun resolveNewlyInstalledApps(
+        allApps: List<AppInfo>,
+        state: LauncherState,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<AppInfo> = allApps
+        .filter { isNewlyInstalled(it, state, nowMillis) }
+        .sortedWith(
+            compareByDescending<AppInfo> { it.firstInstallTime }
+                .thenBy { it.label.lowercase() }
+        )
+}
+
+data class AppShortcutItem(
+    val shortcutInfo: ShortcutInfo,
+    val label: String,
+    val icon: ImageBitmap?
+)
+
+data class AvailableAppShortcutItem(
+    val shortcutInfo: ShortcutInfo,
+    val label: String,
+    val appName: String,
+    val packageName: String,
+    val icon: ImageBitmap?
+)
+
+data class CreateShortcutActivityItem(
+    val label: String,
+    val appName: String,
+    val packageName: String,
+    val activityName: String,
+    val icon: ImageBitmap?
+)
+
+/**
+ * Canonical pinned shortcut stored in launcher state.
+ * Supports both Android 8+ [LauncherApps] shortcuts ([shortcutId] != null)
+ * and legacy intent-based shortcuts ([intentUri] != null).
+ */
+enum class LauncherActionType(
+    val id: String,
+    val uri: String,
+    val label: String,
+    val subtitle: String,
+    val needsAccessibility: Boolean = false,
+    val needsNotificationAccess: Boolean = false
+) {
+    LOCK_SCREEN(
+        id = "builtin_lock_screen",
+        uri = "launcher://builtin/lock_screen",
+        label = "Lock Screen",
+        subtitle = "Lock device screen with one tap",
+        needsAccessibility = true
+    ),
+    PULL_NOTIFICATIONS(
+        id = "builtin_pull_notifications",
+        uri = "launcher://builtin/pull_notifications",
+        label = "Pull Notification",
+        subtitle = "Expand the system notification shade",
+        needsAccessibility = true
+    ),
+    PULL_STATUS_BAR(
+        id = "builtin_pull_status_bar",
+        uri = "launcher://builtin/pull_status_bar",
+        label = "Pull Status Bar",
+        subtitle = "Expand system Quick Settings & status bar",
+        needsAccessibility = true
+    ),
+    RECENTS(
+        id = "builtin_recents",
+        uri = "launcher://builtin/recents",
+        label = "Recents",
+        subtitle = "Open the recent apps switcher",
+        needsAccessibility = true
+    ),
+    APP_DRAWER(
+        id = "builtin_app_drawer",
+        uri = "launcher://builtin/app_drawer",
+        label = "App Drawer",
+        subtitle = "Open the App Drawer"
+    ),
+    SEARCH(
+        id = "builtin_search",
+        uri = "launcher://builtin/search",
+        label = "Search",
+        subtitle = "Open App Drawer directly in search mode"
+    ),
+    NOTIFICATIONS(
+        id = "builtin_all_notifications",
+        uri = "launcher://builtin/all_notifications",
+        label = "Notifications",
+        subtitle = "Preview all active notifications in dialog",
+        needsNotificationAccess = true
+    ),
+    SETTINGS(
+        id = "builtin_settings",
+        uri = "launcher://builtin/settings",
+        label = "Settings",
+        subtitle = "Open Launcher Settings"
+    )
+}
+
+object LauncherBuiltinShortcuts {
+    const val PACKAGE_NAME = "__launcher_builtin__"
+    const val NOTIFICATION_HISTORY_ID = "builtin_notification_history"
+    const val NOTIFICATION_HISTORY_URI = "launcher://builtin/notification_history"
+    const val POPUP_WIDGET_URI_PREFIX = "launcher://builtin/popup_widget/"
+    const val MIN_POPUP_WIDGET_HEIGHT_DP = 140
+    const val MAX_POPUP_WIDGET_HEIGHT_DP = 560
+    const val DEFAULT_POPUP_WIDGET_HEIGHT_DP = 260
+
+    fun actionShortcut(action: LauncherActionType): PinnedShortcut = PinnedShortcut(
+        id = action.id,
+        label = action.label,
+        packageName = PACKAGE_NAME,
+        intentUri = action.uri
+    )
+
+    fun resolveAction(shortcut: PinnedShortcut): LauncherActionType? =
+        LauncherActionType.entries.firstOrNull { action ->
+            shortcut.intentUri == action.uri || shortcut.id == action.id
+        }
+
+    fun popupWidgetShortcut(
+        label: String,
+        appWidgetId: Int,
+        providerComponent: String?,
+        heightDp: Int = DEFAULT_POPUP_WIDGET_HEIGHT_DP,
+        iconBase64: String? = null
+    ): PinnedShortcut {
+        val scId = "popup_widget_${java.util.UUID.randomUUID()}"
+        return PinnedShortcut(
+            id = scId,
+            label = label.trim().ifEmpty { "Popup Widget" },
+            packageName = PACKAGE_NAME,
+            intentUri = "$POPUP_WIDGET_URI_PREFIX$scId",
+            iconBase64 = iconBase64,
+            popupWidgetId = appWidgetId,
+            popupWidgetProvider = providerComponent,
+            popupWidgetHeightDp = heightDp.coerceIn(MIN_POPUP_WIDGET_HEIGHT_DP, MAX_POPUP_WIDGET_HEIGHT_DP)
+        )
+    }
+
+    fun isPopupWidget(shortcut: PinnedShortcut): Boolean =
+        shortcut.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID ||
+            !shortcut.popupWidgetProvider.isNullOrBlank() ||
+            shortcut.intentUri?.startsWith(POPUP_WIDGET_URI_PREFIX) == true
+
+
+    fun notificationHistoryShortcut(): PinnedShortcut = PinnedShortcut(
+        id = NOTIFICATION_HISTORY_ID,
+        label = "Notification History",
+        packageName = PACKAGE_NAME,
+        intentUri = NOTIFICATION_HISTORY_URI
+    )
+
+    fun isAllNotifications(shortcut: PinnedShortcut): Boolean =
+        resolveAction(shortcut) == LauncherActionType.NOTIFICATIONS
+
+    fun isNotificationHistory(shortcut: PinnedShortcut): Boolean =
+        shortcut.intentUri == NOTIFICATION_HISTORY_URI || shortcut.id == NOTIFICATION_HISTORY_ID
+
+    fun isBuiltin(shortcut: PinnedShortcut): Boolean =
+        shortcut.packageName == PACKAGE_NAME ||
+            resolveAction(shortcut) != null ||
+            isNotificationHistory(shortcut) ||
+            isPopupWidget(shortcut)
+}
+
+data class PinnedShortcut(
+    val id: String,
+    val label: String,
+    val packageName: String,
+    val shortcutId: String? = null,
+    val intentUri: String? = null,
+    val iconBase64: String? = null,
+    val popupWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+    val popupWidgetProvider: String? = null,
+    val popupWidgetHeightDp: Int = LauncherBuiltinShortcuts.DEFAULT_POPUP_WIDGET_HEIGHT_DP
+)
+
+/**
+ * Persisted summary for a contact cached in Most Used.
+ */
+data class CachedContact(
+    val lookupKey: String,
+    val contactId: Long,
+    val displayName: String,
+    val primaryPhone: String? = null,
+    val photoUri: String? = null
+)
+
+/**
+ * In-memory contact search / display item with optional shaped avatar bitmap.
+ */
+data class ContactInfo(
+    val lookupKey: String,
+    val contactId: Long,
+    val displayName: String,
+    val primaryPhone: String? = null,
+    val photoUri: String? = null,
+    val photo: ImageBitmap? = null
+) {
+    fun toCachedContact(): CachedContact = CachedContact(
+        lookupKey = lookupKey,
+        contactId = contactId,
+        displayName = displayName,
+        primaryPhone = primaryPhone,
+        photoUri = photoUri
+    )
+}
+
+/**
+ * Widget hosted directly inside a folder.
+ * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
+ */
+data class FolderWidget(
+    val id: String,
+    val appWidgetId: Int,
+    val heightDp: Int = 160,
+    val providerComponent: String? = null,
+    val removePadding: Boolean? = null
+)
+
+/**
+ * Canonical folder entity.
+ * Both the App Drawer and Home Screen pages reference folders by [id].
+ * Dragging a folder from Drawer to Home links the same [id] so name, apps, and folder widgets stay synced.
+ */
+data class LauncherFolder(
+    val id: String,
+    val name: String,
+    val appKeys: List<String>,
+    val widgets: List<FolderWidget> = emptyList(),
+    val shortcutIds: List<String> = emptyList(),
+    val contactLookupKeys: List<String> = emptyList(),
+    val childFolderIds: List<String> = emptyList(),
+    val sortMode: FolderSortMode? = null,
+    val gridColumns: Int? = null,
+    val gridRows: Int? = null,
+    val showSections: Boolean? = null,
+    val customItemOrder: List<String> = emptyList(),
+    val iconCategory: String? = null,
+    val iconColorArgb: Int? = null
+)
+
+/**
+ * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units
+ * where 2 units = 1 full grid cell (0.5-cell precision).
+ */
+sealed interface HomeItem {
+    val id: String
+    val col: Int
+    val row: Int
+    val colSpan: Int
+    val rowSpan: Int
+
+    fun gridRect(): GridRect = GridRect(col, row, colSpan, rowSpan)
+
+    sealed interface Resizable : HomeItem
+
+    data class AppShortcut(
+        override val id: String,
+        val appKey: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class FolderRef(
+        override val id: String,
+        val folderId: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class Widget(
+        override val id: String,
+        val appWidgetId: Int,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val providerComponent: String? = null,
+        val removePadding: Boolean? = null
+    ) : Resizable
+
+    data class NotificationCard(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val showNotificationsOverride: Boolean? = null,
+        val pinNotificationsOverride: Boolean? = null,
+        val showCardHeaderOverride: Boolean? = null,
+        val showWeatherCalendarOverride: Boolean? = null,
+        val pinWeatherCalendarOverride: Boolean? = null,
+        val hideCardBackgroundOverride: Boolean? = null,
+        val searchPositionOverride: NotificationCardSearchPosition? = null,
+        val enabledContainerIdsOverride: List<String>? = null,
+        val enabledHubWidgetIdsOverride: List<String>? = null,
+        val sectionOrderOverride: List<String>? = null,
+        val notificationIncludePackagesOverride: List<String>? = null,
+        val notificationExcludePackagesOverride: List<String>? = null,
+        val showAppDrawerOverride: Boolean? = null,
+        val groupNotificationsOverride: Boolean? = null,
+        val maxVisibleCountOverride: Int? = null
+    ) : Resizable {
+        val hasCustomOverrides: Boolean
+            get() = showNotificationsOverride != null ||
+                pinNotificationsOverride != null ||
+                showCardHeaderOverride != null ||
+                showWeatherCalendarOverride != null ||
+                pinWeatherCalendarOverride != null ||
+                hideCardBackgroundOverride != null ||
+                searchPositionOverride != null ||
+                enabledContainerIdsOverride != null ||
+                enabledHubWidgetIdsOverride != null ||
+                sectionOrderOverride != null ||
+                notificationIncludePackagesOverride != null ||
+                notificationExcludePackagesOverride != null ||
+                showAppDrawerOverride != null ||
+                groupNotificationsOverride != null ||
+                maxVisibleCountOverride != null
+    }
+
+    data class WeatherCalendarWidget(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 3,
+        val showWeatherOverride: Boolean? = null,
+        val showCalendarOverride: Boolean? = null
+    ) : Resizable
+
+    data class NotificationsWidget(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        val showCardHeaderOverride: Boolean? = null,
+        val hideCardBackgroundOverride: Boolean? = null,
+        val notificationIncludePackagesOverride: List<String>? = null,
+        val notificationExcludePackagesOverride: List<String>? = null,
+        val groupNotificationsOverride: Boolean? = null,
+        val maxVisibleCountOverride: Int? = null
+    ) : Resizable {
+        val hasCustomOverrides: Boolean
+            get() = showCardHeaderOverride != null ||
+                hideCardBackgroundOverride != null ||
+                notificationIncludePackagesOverride != null ||
+                notificationExcludePackagesOverride != null ||
+                groupNotificationsOverride != null ||
+                maxVisibleCountOverride != null
+    }
+
+    data class AppDrawerWidget(
+        override val id: String,
+        override val col: Int = 0,
+        override val row: Int = 0,
+        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = 3 * HomeGridConfig.SUBGRID_SCALE,
+        val layoutStyleOverride: DrawerLayoutStyle? = null,
+        val columnsOverride: Int? = null,
+        val searchBarPositionOverride: DrawerSearchBarPosition? = null,
+        val showBottomBarOverride: Boolean? = null,
+        val showSectionsOverride: Boolean? = null,
+        val hiddenSectionsOverride: Set<DrawerSectionOption>? = null,
+        val hideHomeAppsOverride: Boolean? = null,
+        val azRailPositionOverride: DrawerAzRailPosition? = null
+    ) : Resizable {
+        val hasCustomOverrides: Boolean
+            get() = layoutStyleOverride != null ||
+                columnsOverride != null ||
+                searchBarPositionOverride != null ||
+                showBottomBarOverride != null ||
+                showSectionsOverride != null ||
+                hiddenSectionsOverride != null ||
+                hideHomeAppsOverride != null ||
+                azRailPositionOverride != null
+    }
+
+
+    data class PinnedShortcutRef(
+        override val id: String,
+        val shortcutId: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+
+    data class ContactRef(
+        override val id: String,
+        val lookupKey: String,
+        override val col: Int = 0,
+        override val row: Int = 0
+    ) : HomeItem {
+        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+    }
+}
+
+data class HomePage(
+    val id: String,
+    val items: List<HomeItem> = emptyList(),
+    val verticalScrollEnabled: Boolean = false
+)
+
+data class WidgetProviderItem(
+    val providerInfo: AppWidgetProviderInfo,
+    val label: String,
+    val appName: String,
+    val defaultHeightDp: Int,
+    val defaultColSpan: Int = 4, // in full grid cells for display
+    val defaultRowSpan: Int = 2, // in full grid cells for display
+    val preview: ImageBitmap?
+)
+
+enum class FolderLocation {
+    HOME,
+    DRAWER
+}
+
+sealed interface WidgetDestination {
+    data class HomePageTarget(val pageIndex: Int) : WidgetDestination
+    data class FolderTarget(val folderId: String) : WidgetDestination
+
+    data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
+    data class SmartHubDirectWidgetTarget(val targetHubCardId: String? = null) : WidgetDestination
+    data class RebindHomeWidget(val itemId: String) : WidgetDestination
+    data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
+    data class RebindSmartHubWidget(val hubWidgetId: String, val slotId: String) : WidgetDestination
+    data class PopupWidgetShortcutTarget(val pinDestination: PinDestination) : WidgetDestination
+    data class RebindPopupWidgetShortcut(val shortcutId: String) : WidgetDestination
+}
