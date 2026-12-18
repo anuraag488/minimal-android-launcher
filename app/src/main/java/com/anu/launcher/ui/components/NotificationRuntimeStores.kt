@@ -204,9 +204,7 @@ data class SnoozedNotificationEntry(
     val appName: String,
     val title: String,
     val text: String,
-    val snoozedAtMillis: Long,
-    val wakeAtMillis: Long,
-    val durationMinutes: Int
+    val wakeAtMillis: Long
 )
 
 object NotificationSnoozeStore {
@@ -253,9 +251,7 @@ object NotificationSnoozeStore {
                             appName = obj.optString("appName", ""),
                             title = obj.optString("title", ""),
                             text = obj.optString("text", ""),
-                            snoozedAtMillis = obj.optLong("snoozedAtMillis", now),
-                            wakeAtMillis = wakeAt,
-                            durationMinutes = obj.optInt("durationMinutes", 15).coerceAtLeast(1)
+                            wakeAtMillis = wakeAt
                         )
                     )
                 }
@@ -338,9 +334,7 @@ object NotificationSnoozeStore {
                         put("appName", e.appName)
                         put("title", e.title)
                         put("text", e.text)
-                        put("snoozedAtMillis", e.snoozedAtMillis)
                         put("wakeAtMillis", e.wakeAtMillis)
-                        put("durationMinutes", e.durationMinutes)
                     }
                 )
             }
@@ -381,9 +375,7 @@ object NotificationSnoozeStore {
             appName = appName.ifBlank { packageName },
             title = title.trim(),
             text = text.trim(),
-            snoozedAtMillis = now,
-            wakeAtMillis = wakeAt,
-            durationMinutes = durationMinutes
+            wakeAtMillis = wakeAt
         )
         runOnMain {
             if (appCtx != null) ensureLoaded(appCtx)

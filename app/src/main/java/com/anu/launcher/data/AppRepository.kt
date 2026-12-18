@@ -222,9 +222,22 @@ object AppRepository {
     }
 
     /**
-     * Checks and reloads launcher activities for a single package on ACTION_PACKAGE_CHANGED.
-     * Returns null when the changed component list does not affect this package's launcher
-     * activities (e.g. background services/receivers toggled), avoiding a full app-list reload.
+     * Evicts cached rendered icons and shortcut search index entries for a single removed package
+     * without scanning other installed apps.
+     */
+    fun evictPackageCache(packageName: String) {
+        if (packageName.isBlank()) return
+        invalidateShortcutSearchCache()
+        val pkgPrefix = "$packageName/"
+        synchronized(iconCacheLock) {
+            renderedAppIconCache.keys.removeAll { it.startsWith(pkgPrefix) }
+        }
+    }
+
+    /**
+     * Checks and reloads launcher activities for a single package on ACTION_PACKAGE_ADDED or
+     * ACTION_PACKAGE_CHANGED. Returns null when a component-scoped PACKAGE_CHANGED broadcast
+     * does not affect this package's launcher activities, avoiding a full app-list reload.
      */
     suspend fun loadLaunchableAppsForPackage(
         context: Context,

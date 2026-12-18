@@ -48,6 +48,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 
 
+private sealed interface PendingPackageEvent {
+    data object Added : PendingPackageEvent
+    data object Removed : PendingPackageEvent
+    data class Changed(val components: Set<String>?) : PendingPackageEvent
+}
+
 @Composable
 internal fun LauncherDataEffects(
     ui: LauncherUiState,
@@ -537,14 +543,14 @@ internal fun LauncherDataEffects(
         callbacks.onUpdateSystemBarAppearance(lightStatusBarIcons, lightNavBarIcons)
     }
 
-    val pendingPackageChanges = remember { LinkedHashMap<String, Set<String>?>() }
+    val pendingPackageEvents = remember { LinkedHashMap<String, PendingPackageEvent>() }
     var packageChangeTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                val action = intent?.action
-                val pkg = intent?.data?.schemeSpecificPart.orEmpty()
+                val action = intent?.action ?: return
+                val pkg = intent.data?.schemeSpecificPart.orEmpty()
                 if (pkg == context.packageName) return
                 if (
                     action == Intent.ACTION_PACKAGE_REMOVED &&
@@ -552,31 +558,43 @@ internal fun LauncherDataEffects(
                 ) {
                     return
                 }
-                if (action == Intent.ACTION_PACKAGE_CHANGED && pkg.isNotBlank()) {
-                    val changedComponents = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
-                        ?.filter { it.isNotBlank() }
-                        ?.toSet()
-                        ?.takeIf { it.isNotEmpty() }
-                    synchronized(pendingPackageChanges) {
-                        if (pendingPackageChanges.containsKey(pkg)) {
-                            val existing = pendingPackageChanges[pkg]
-                            pendingPackageChanges[pkg] = if (existing == null || changedComponents == null) {
-                                null
-                            } else {
-                                existing + changedComponents
-                            }
-                        } else {
-                            pendingPackageChanges[pkg] = changedComponents
-                        }
-                    }
-                    packageChangeTick++
+                if (pkg.isBlank()) {
+                    ui.refreshTrigger++
+                    ui.widgetPackageRefreshEpoch++
                     return
                 }
-                LauncherLogger.d(
-                    "LauncherData",
-                    "Package broadcast action=$action pkg=${pkg.ifBlank { "unknown" }}"
-                )
-                ui.refreshTrigger++
+                val incoming: PendingPackageEvent = when (action) {
+                    Intent.ACTION_PACKAGE_ADDED -> PendingPackageEvent.Added
+                    Intent.ACTION_PACKAGE_REMOVED -> PendingPackageEvent.Removed
+                    Intent.ACTION_PACKAGE_CHANGED -> {
+                        val changedComponents = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
+                            ?.filter { it.isNotBlank() }
+                            ?.toSet()
+                            ?.takeIf { it.isNotEmpty() }
+                        PendingPackageEvent.Changed(changedComponents)
+                    }
+                    else -> return
+                }
+                synchronized(pendingPackageEvents) {
+                    val existing = pendingPackageEvents[pkg]
+                    pendingPackageEvents[pkg] = when {
+                        existing == null -> incoming
+                        incoming is PendingPackageEvent.Added -> PendingPackageEvent.Added
+                        incoming is PendingPackageEvent.Removed -> PendingPackageEvent.Removed
+                        existing is PendingPackageEvent.Added -> PendingPackageEvent.Added
+                        existing is PendingPackageEvent.Removed -> PendingPackageEvent.Changed(null)
+                        existing is PendingPackageEvent.Changed && incoming is PendingPackageEvent.Changed -> {
+                            val merged = if (existing.components == null || incoming.components == null) {
+                                null
+                            } else {
+                                existing.components + incoming.components
+                            }
+                            PendingPackageEvent.Changed(merged)
+                        }
+                        else -> incoming
+                    }
+                }
+                packageChangeTick++
             }
         }
         val filter = IntentFilter().apply {
@@ -592,52 +610,120 @@ internal fun LauncherDataEffects(
     LaunchedEffect(packageChangeTick) {
         if (packageChangeTick == 0) return@LaunchedEffect
         delay(150L)
-        val batch = synchronized(pendingPackageChanges) {
-            if (pendingPackageChanges.isEmpty()) {
+        val batch = synchronized(pendingPackageEvents) {
+            if (pendingPackageEvents.isEmpty()) {
                 emptyMap()
             } else {
-                LinkedHashMap(pendingPackageChanges).also { pendingPackageChanges.clear() }
+                LinkedHashMap(pendingPackageEvents).also { pendingPackageEvents.clear() }
             }
         }
-        if (batch.isEmpty() || ui.allApps.isEmpty()) return@LaunchedEffect
+        if (batch.isEmpty()) return@LaunchedEffect
+        if (ui.allApps.isEmpty()) {
+            ui.refreshTrigger++
+            ui.widgetPackageRefreshEpoch++
+            return@LaunchedEffect
+        }
+
+        fun hasWidgetForPackage(pkg: String): Boolean {
+            val prefix = "$pkg/"
+            return launcherState.pages.any { page ->
+                page.items.any { it is HomeItem.Widget && it.providerComponent?.startsWith(prefix) == true }
+            } || launcherState.folders.values.any { folder ->
+                folder.widgets.any { it.providerComponent?.startsWith(prefix) == true }
+            } || launcherState.smartHubWidgets.any { hw ->
+                hw.slots.any { it.providerComponent?.startsWith(prefix) == true }
+            } || launcherState.pinnedShortcuts.values.any { sc ->
+                sc.popupWidgetProvider?.startsWith(prefix) == true
+            }
+        }
 
         var currentApps = ui.allApps
         var anyAppsChanged = false
+        var shouldRefreshWidgets = false
         val updatedPackages = HashSet<String>()
-        for ((pkg, changedComponents) in batch) {
+
+        for ((pkg, event) in batch) {
             val existingForPkg = currentApps.filter { it.packageName == pkg }
-            val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
-                context = context,
-                packageName = pkg,
-                iconShape = launcherState.settings.iconShape,
-                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                normalizeIconSizes = launcherState.settings.normalizeIconSizes,
-                changedComponents = changedComponents,
-                existingPackageApps = existingForPkg
-            )
-            if (reloadedForPkg != null) {
-                currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
-                    .sortedBy { it.label.lowercase() }
-                anyAppsChanged = true
-                updatedPackages.add(pkg)
-                LauncherLogger.d(
-                    "LauncherData",
-                    "PACKAGE_CHANGED reloaded pkg=$pkg (${reloadedForPkg.size} launcher activities)"
-                )
+            when (event) {
+                PendingPackageEvent.Removed -> {
+                    AppRepository.evictPackageCache(pkg)
+                    updatedPackages.add(pkg)
+                    shouldRefreshWidgets = true
+                    if (existingForPkg.isNotEmpty()) {
+                        currentApps = currentApps.filterNot { it.packageName == pkg }
+                        anyAppsChanged = true
+                    }
+                    LauncherLogger.d(
+                        "LauncherData",
+                        "PACKAGE_REMOVED evicted pkg=$pkg (removed ${existingForPkg.size} launcher activities)"
+                    )
+                }
+                PendingPackageEvent.Added -> {
+                    val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
+                        context = context,
+                        packageName = pkg,
+                        iconShape = launcherState.settings.iconShape,
+                        reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                        normalizeIconSizes = launcherState.settings.normalizeIconSizes,
+                        changedComponents = null,
+                        existingPackageApps = existingForPkg
+                    )
+                    updatedPackages.add(pkg)
+                    shouldRefreshWidgets = true
+                    if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
+                        currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
+                            .sortedBy { it.label.lowercase() }
+                        anyAppsChanged = true
+                    }
+                    LauncherLogger.d(
+                        "LauncherData",
+                        "PACKAGE_ADDED reloaded pkg=$pkg (${reloadedForPkg?.size ?: 0} launcher activities)"
+                    )
+                }
+                is PendingPackageEvent.Changed -> {
+                    val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
+                        context = context,
+                        packageName = pkg,
+                        iconShape = launcherState.settings.iconShape,
+                        reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                        normalizeIconSizes = launcherState.settings.normalizeIconSizes,
+                        changedComponents = event.components,
+                        existingPackageApps = existingForPkg
+                    )
+                    if (reloadedForPkg != null) {
+                        updatedPackages.add(pkg)
+                        shouldRefreshWidgets = true
+                        if (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty()) {
+                            currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
+                                .sortedBy { it.label.lowercase() }
+                            anyAppsChanged = true
+                        }
+                        LauncherLogger.d(
+                            "LauncherData",
+                            "PACKAGE_CHANGED reloaded pkg=$pkg (${reloadedForPkg.size} launcher activities)"
+                        )
+                    } else if (event.components == null || hasWidgetForPackage(pkg)) {
+                        shouldRefreshWidgets = true
+                    }
+                }
             }
         }
+
         if (anyAppsChanged) {
             ui.allApps = currentApps
             stateHolder.reconcileInstalledApps(currentApps)
-            if (launcherState.pinnedShortcuts.values.any { it.packageName in updatedPackages }) {
-                ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
-                    context = context,
-                    shortcuts = launcherState.pinnedShortcuts,
-                    iconShape = launcherState.settings.iconShape,
-                    reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
-                    normalizeIconSizes = launcherState.settings.normalizeIconSizes
-                )
-            }
+        }
+        if (updatedPackages.isNotEmpty() && launcherState.pinnedShortcuts.values.any { it.packageName in updatedPackages }) {
+            ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
+                context = context,
+                shortcuts = launcherState.pinnedShortcuts,
+                iconShape = launcherState.settings.iconShape,
+                reshapeLegacyIcons = launcherState.settings.reshapeLegacyIcons,
+                normalizeIconSizes = launcherState.settings.normalizeIconSizes
+            )
+        }
+        if (shouldRefreshWidgets) {
+            ui.widgetPackageRefreshEpoch++
         }
     }
 
@@ -700,6 +786,7 @@ internal fun LauncherDataEffects(
         launcherState.settings.reshapeLegacyIcons,
         launcherState.settings.normalizeIconSizes,
         ui.refreshTrigger,
+        ui.widgetPackageRefreshEpoch,
         resumeTick
     ) {
         val q = ui.drawerSearchQuery.trim()

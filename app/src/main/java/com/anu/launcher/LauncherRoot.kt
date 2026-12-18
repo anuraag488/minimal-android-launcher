@@ -1575,7 +1575,7 @@ internal fun LauncherRoot(
         LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
         LocalIsLauncherStarted provides isActivityStarted,
         LocalWidgetThemeEpoch provides themeConfigTick,
-        LocalAppPackageRefreshEpoch provides ui.refreshTrigger
+        LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch
     ) {
     Box(
         modifier = Modifier
