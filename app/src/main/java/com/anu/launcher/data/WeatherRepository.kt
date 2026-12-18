@@ -468,7 +468,7 @@ object WeatherRepository {
                 val created = fetchScope.async {
                     fetchCurrentWeatherInternal(
                         context = appContext,
-                        apiKey = trimmedKey,
+                        trimmedKey = trimmedKey,
                         useFahrenheit = useFahrenheit,
                         manualLocation = trimmedLocation,
                         previous = previous,
@@ -494,7 +494,7 @@ object WeatherRepository {
 
     private suspend fun fetchCurrentWeatherInternal(
         context: Context,
-        apiKey: String,
+        trimmedKey: String,
         useFahrenheit: Boolean,
         manualLocation: String,
         previous: WeatherSnapshot?,
@@ -503,10 +503,6 @@ object WeatherRepository {
         provider: WeatherProviderOption,
         includeForecastDetails: Boolean
     ): WeatherUiState = withContext(Dispatchers.IO) {
-        val trimmedKey = apiKey.trim()
-        if (trimmedKey.isEmpty()) {
-            return@withContext WeatherUiState.MissingApiKey
-        }
 
         if (!isNetworkAvailable(context)) {
             return@withContext WeatherUiState.Error(

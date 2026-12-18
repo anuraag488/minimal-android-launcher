@@ -58,8 +58,6 @@ data class WallpaperBlurBackdrop(
     val imageBitmap: ImageBitmap,
     val screenWidthPx: Int,
     val screenHeightPx: Int,
-    val blurRadiusDp: Int,
-    val vibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
     val grainEnabled: Boolean = true
 )
 
@@ -97,8 +95,6 @@ object WallpaperBlurRepository {
 
     private data class CachedWallpaperCrop(
         val key: String,
-        val screenWidthPx: Int,
-        val screenHeightPx: Int,
         val bitmap: Bitmap
     )
 
@@ -259,8 +255,6 @@ object WallpaperBlurRepository {
                 val oldCrop = cachedCrop
                 cachedCrop = CachedWallpaperCrop(
                     key = cacheKey,
-                    screenWidthPx = screenW,
-                    screenHeightPx = screenH,
                     bitmap = cropped
                 )
                 if (oldCrop != null && oldCrop.bitmap !== cropped && !oldCrop.bitmap.isRecycled) {
@@ -292,8 +286,6 @@ object WallpaperBlurRepository {
             imageBitmap = processedBitmap.asImageBitmap(),
             screenWidthPx = screenW,
             screenHeightPx = screenH,
-            blurRadiusDp = blurRadiusDp,
-            vibrancyPercent = clampedVibrancy,
             grainEnabled = grainEnabled
         )
         cachedBackdrop = CachedBlurredBackdrop(

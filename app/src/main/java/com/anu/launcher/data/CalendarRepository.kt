@@ -16,15 +16,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 data class UpcomingCalendarEvent(
-    val instanceId: Long,
     val eventId: Long,
     val title: String,
     val beginMillis: Long,
     val endMillis: Long,
     val allDay: Boolean,
-    val displayColor: Int,
-    val calendarName: String,
-    val location: String
+    val displayColor: Int
 )
 
 object CalendarRepository {
@@ -99,15 +96,12 @@ object CalendarRepository {
         ContentUris.appendId(uriBuilder, queryEnd)
 
         val projection = arrayOf(
-            CalendarContract.Instances._ID,
             CalendarContract.Instances.EVENT_ID,
             CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN,
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.DISPLAY_COLOR,
-            CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
-            CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS
         )
 
@@ -127,15 +121,12 @@ object CalendarRepository {
                 null,
                 sortOrder
             )?.use { cursor ->
-                val idxId = cursor.getColumnIndex(CalendarContract.Instances._ID)
                 val idxEventId = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
                 val idxTitle = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
                 val idxBegin = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
                 val idxEnd = cursor.getColumnIndex(CalendarContract.Instances.END)
                 val idxAllDay = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
                 val idxColor = cursor.getColumnIndex(CalendarContract.Instances.DISPLAY_COLOR)
-                val idxCalName = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
-                val idxLocation = cursor.getColumnIndex(CalendarContract.Instances.EVENT_LOCATION)
                 val idxStatus = cursor.getColumnIndex(CalendarContract.Instances.SELF_ATTENDEE_STATUS)
 
                 while (cursor.moveToNext()) {
@@ -158,23 +149,17 @@ object CalendarRepository {
                     val dedupKey = eventId to begin
                     if (!seenKeys.add(dedupKey)) continue
 
-                    val instanceId = if (idxId >= 0) cursor.getLong(idxId) else eventId
                     val title = if (idxTitle >= 0) cursor.getString(idxTitle)?.trim().orEmpty() else ""
                     val color = if (idxColor >= 0) cursor.getInt(idxColor) else 0xFF3B82F6.toInt()
-                    val calName = if (idxCalName >= 0) cursor.getString(idxCalName)?.trim().orEmpty() else ""
-                    val location = if (idxLocation >= 0) cursor.getString(idxLocation)?.trim().orEmpty() else ""
 
                     results.add(
                         UpcomingCalendarEvent(
-                            instanceId = instanceId,
                             eventId = eventId,
                             title = title.ifEmpty { "(No title)" },
                             beginMillis = begin,
                             endMillis = end,
                             allDay = allDay,
-                            displayColor = color,
-                            calendarName = calName,
-                            location = location
+                            displayColor = color
                         )
                     )
                 }

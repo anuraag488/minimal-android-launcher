@@ -2765,9 +2765,6 @@ data class LauncherState(
 
     fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
 
-    val pinnedDrawerAppKeys: List<String>
-        get() = pinnedDrawerItemOrder.mapNotNull { DrawerPinnedItemKeys.appKeyFrom(it) }
-
     val pinnedDrawerShortcutIds: List<String>
         get() = pinnedDrawerItemOrder.mapNotNull { DrawerPinnedItemKeys.shortcutIdFrom(it) }
             .filter { it in pinnedShortcuts }
