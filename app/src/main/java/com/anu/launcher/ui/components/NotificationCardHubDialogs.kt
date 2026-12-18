@@ -24,6 +24,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1175,7 +1177,7 @@ private fun SmartHubWidgetEditorDialog(
     onSave: (SmartHubWidget) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var title by remember(widget.id) { mutableStateOf(widget.title) }
+    val titleState = remember(widget.id) { TextFieldState(widget.title) }
     var slots by remember(widget.id) { mutableStateOf(widget.slots) }
     LaunchedEffect(widget.slots) {
         val incomingById = widget.slots.associateBy { it.id }
@@ -1236,10 +1238,9 @@ private fun SmartHubWidgetEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
+                    state = titleState,
                     label = { Text("Container header title") },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1436,7 +1437,7 @@ private fun SmartHubWidgetEditorDialog(
                     onClick = {
                         onSave(
                             widget.copy(
-                                title = title.trim().ifEmpty { widget.title },
+                                title = titleState.text.toString().trim().ifEmpty { widget.title },
                                 slots = slots,
                                 showHeader = showHeader,
                                 autoCollapse = autoCollapse && showHeader,

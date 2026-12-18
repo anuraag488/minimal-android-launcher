@@ -519,8 +519,13 @@ private fun drawableToImageBitmapPreservingAspect(
     return runCatching {
         val bmp = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        drawable.setBounds(0, 0, dstW, dstH)
-        drawable.draw(canvas)
+        val prevBounds = android.graphics.Rect(drawable.bounds)
+        try {
+            drawable.setBounds(0, 0, dstW, dstH)
+            drawable.draw(canvas)
+        } finally {
+            drawable.bounds = prevBounds
+        }
         bmp.asImageBitmap()
     }.getOrNull()
 }

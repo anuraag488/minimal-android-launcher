@@ -40,7 +40,7 @@ import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchConfig
+import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -183,8 +183,8 @@ class LauncherStateHolder(
             pendingPreLoadUpdates.clear()
         }
         if (isStateLoaded) {
-            diskWriter.shutdown()
-            telemetryWriter.shutdown()
+            diskWriter.flush(awaitCompletion = false)
+            telemetryWriter.flush(awaitCompletion = false)
         }
     }
 
@@ -232,8 +232,23 @@ class LauncherStateHolder(
                 transformed.cachedContacts === previousState.cachedContacts &&
                 transformed.notificationCardContainers === previousState.notificationCardContainers &&
                 transformed.smartHubWidgets === previousState.smartHubWidgets &&
-                transformed.recentSearchItems === previousState.recentSearchItems &&
-                transformed.appUsageStats === previousState.appUsageStats &&
+                (
+                    transformed.recentSearchItems === previousState.recentSearchItems ||
+                        previousState.recentSearchItems.all { prev ->
+                            (prev !is RecentSearchItem.Shortcut && prev !is RecentSearchItem.Contact) ||
+                                transformed.recentSearchItems.any { it.id == prev.id }
+                        }
+                    ) &&
+                (
+                    transformed.appUsageStats === previousState.appUsageStats ||
+                        (
+                            transformed.appUsageStats.size >= previousState.appUsageStats.size &&
+                                previousState.appUsageStats.keys.all { key ->
+                                    (!MostUsedKeys.isShortcutKey(key) && !MostUsedKeys.isContactKey(key)) ||
+                                        key in transformed.appUsageStats
+                                }
+                            )
+                    ) &&
                 transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&
                 transformed.settings.doubleTapHomeTarget == previousState.settings.doubleTapHomeTarget &&
                 transformed.settings.swipeUpHomeAction == previousState.settings.swipeUpHomeAction &&

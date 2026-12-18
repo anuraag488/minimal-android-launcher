@@ -26,6 +26,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,7 +74,8 @@ fun LauncherLogViewerDialog(
     var refreshNonce by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var entries by remember { mutableStateOf<List<LauncherLogEntry>>(emptyList()) }
-    var searchQuery by remember { mutableStateOf("") }
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString()
     var selectedLevel by remember { mutableStateOf<LauncherLogLevel?>(null) }
     var selectedTag by remember { mutableStateOf<String?>(null) }
     val expandedIds = remember { mutableStateMapOf<Int, Boolean>() }
@@ -248,14 +252,13 @@ fun LauncherLogViewerDialog(
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+                state = searchState,
                 placeholder = { Text("Search message, tag, or stack trace…") },
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
-                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = { searchState.clearText() }, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",

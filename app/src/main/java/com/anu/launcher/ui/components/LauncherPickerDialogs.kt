@@ -23,6 +23,9 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -101,7 +104,8 @@ fun WidgetPickerDialog(
         keyboardController?.hide()
         action()
     }
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var expandedPackages by remember {
         mutableStateOf(
             if (builtInWidgets.isNotEmpty()) setOf(LAUNCHER_BUILTIN_GROUP_KEY) else emptySet()
@@ -201,12 +205,25 @@ fun WidgetPickerDialog(
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
+                state = queryState,
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 shape = MaterialTheme.shapes.medium,
-                placeholder = { Text(stringResource(R.string.search_widgets_placeholder)) }
+                placeholder = { Text(stringResource(R.string.search_widgets_placeholder)) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { queryState.clearText() }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Clear search",
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    null
+                }
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -618,7 +635,8 @@ fun ShortcutPickerDialog(
         keyboardController?.hide()
         action()
     }
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var expandedPackages by remember {
         mutableStateOf(
             if (builtInShortcuts.isNotEmpty()) setOf(LAUNCHER_BUILTIN_GROUP_KEY) else emptySet()
@@ -739,12 +757,25 @@ fun ShortcutPickerDialog(
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
+                state = queryState,
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 shape = MaterialTheme.shapes.medium,
-                placeholder = { Text(stringResource(R.string.search_shortcuts_placeholder)) }
+                placeholder = { Text(stringResource(R.string.search_shortcuts_placeholder)) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { queryState.clearText() }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Clear search",
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    null
+                }
             )
 
             if (!hasShortcutPermission && !isLoading) {
@@ -1122,7 +1153,8 @@ fun ContactPickerDialog(
         keyboardController?.hide()
         action()
     }
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
 
     val filtered = remember(contacts, query) {
         val q = query.trim()
@@ -1220,12 +1252,25 @@ fun ContactPickerDialog(
                     }
                 } else {
                     OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
+                        state = queryState,
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         shape = MaterialTheme.shapes.medium,
-                        placeholder = { Text(stringResource(R.string.search_contacts_placeholder)) }
+                        placeholder = { Text(stringResource(R.string.search_contacts_placeholder)) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { queryState.clearText() }, modifier = Modifier.size(30.dp)) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = "Clear search",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        }
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))

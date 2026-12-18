@@ -39,6 +39,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -900,7 +902,8 @@ private fun GestureAppPickerDialog(
     onSelectApp: (AppInfo) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     val filteredApps = remember(allApps, query) {
         val q = query.trim()
         if (q.isEmpty()) {
@@ -945,10 +948,9 @@ private fun GestureAppPickerDialog(
             }
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
+                state = queryState,
                 placeholder = { Text("Search apps…") },
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -995,7 +997,8 @@ private fun GestureSavedShortcutPickerDialog(
     onSelectShortcut: (PinnedShortcut) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     val filtered = remember(shortcuts, query) {
         val q = query.trim()
         if (q.isEmpty()) shortcuts
@@ -1041,10 +1044,9 @@ private fun GestureSavedShortcutPickerDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
+                state = queryState,
                 placeholder = { Text("Search saved shortcuts…") },
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))

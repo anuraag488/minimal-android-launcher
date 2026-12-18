@@ -25,7 +25,6 @@ import kotlinx.coroutines.withContext
 import com.anu.launcher.data.LauncherLogger
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -530,18 +529,27 @@ private fun LauncherSearchAndPickerEffects(
         if (ui.shortcutPickerDestination != null) {
             ui.isLoadingShortcuts = true
             ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(context)
-            ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
-                context = context,
-                iconShape = iconStyle.iconShape,
-                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                normalizeIconSizes = iconStyle.normalizeIconSizes
-            )
-            ui.availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
-                context = context,
-                iconShape = iconStyle.iconShape,
-                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                normalizeIconSizes = iconStyle.normalizeIconSizes
-            )
+            val (appSc, createSc) = coroutineScope {
+                val appScDeferred = async {
+                    AppRepository.loadAllAvailableAppShortcuts(
+                        context = context,
+                        iconShape = iconStyle.iconShape,
+                        reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                        normalizeIconSizes = iconStyle.normalizeIconSizes
+                    )
+                }
+                val createScDeferred = async {
+                    AppRepository.loadCreateShortcutActivities(
+                        context = context,
+                        iconShape = iconStyle.iconShape,
+                        reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                        normalizeIconSizes = iconStyle.normalizeIconSizes
+                    )
+                }
+                appScDeferred.await() to createScDeferred.await()
+            }
+            ui.availableAppShortcuts = appSc
+            ui.availableCreateShortcuts = createSc
             ui.isLoadingShortcuts = false
         } else {
             ui.isLoadingShortcuts = false

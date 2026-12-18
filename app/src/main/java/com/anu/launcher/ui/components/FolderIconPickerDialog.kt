@@ -22,6 +22,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -193,7 +196,8 @@ fun FolderIconPickerDialog(
         mutableStateOf<FolderIconGroup?>(initialCategory?.group)
     }
     var selectedColorArgb by remember(folder.id) { mutableStateOf(folder.iconColorArgb) }
-    var searchQuery by remember(folder.id) { mutableStateOf("") }
+    val searchState = remember(folder.id) { TextFieldState() }
+    val searchQuery = searchState.text.toString()
 
     val previewFolder = remember(folder, useCategoryIcon, selectedCategory, selectedColorArgb) {
         folder.copy(
@@ -381,10 +385,23 @@ fun FolderIconPickerDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    state = searchState,
                     placeholder = { Text("Search ${FolderIconCategory.entries.size} icons (bank, train, tv, vpn…)") },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchState.clearText() }, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = "Clear search",
+                                    tint = palette.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 

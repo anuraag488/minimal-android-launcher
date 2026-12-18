@@ -44,6 +44,8 @@ import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -1255,9 +1257,10 @@ fun WeatherConfigDialog(
     ) -> Unit
 ) {
     var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
-    var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
-    var openWeatherApiKey by remember(currentOpenWeatherApiKey) { mutableStateOf(currentOpenWeatherApiKey) }
-    var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
+    val googleApiKeyState = remember(currentApiKey) { TextFieldState(currentApiKey) }
+    val openWeatherApiKeyState = remember(currentOpenWeatherApiKey) { TextFieldState(currentOpenWeatherApiKey) }
+    val manualLocationState = remember(currentManualLocation) { TextFieldState(currentManualLocation) }
+    val manualLocation = manualLocationState.text.toString()
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableIntStateOf(currentUpdateIntervalMinutes) }
     var showFeelsLike by remember(currentShowFeelsLike) { mutableStateOf(currentShowFeelsLike) }
@@ -1343,18 +1346,15 @@ fun WeatherConfigDialog(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                val activeKeyInput = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) openWeatherApiKey else googleApiKey
+                val activeKeyState = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
+                    openWeatherApiKeyState
+                } else {
+                    googleApiKeyState
+                }
                 OutlinedTextField(
-                    value = activeKeyInput,
-                    onValueChange = { next ->
-                        if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                            openWeatherApiKey = next
-                        } else {
-                            googleApiKey = next
-                        }
-                    },
+                    state = activeKeyState,
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = {
                         Text(
                             if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) "OpenWeatherMap API Key" else "Google Weather API Key"
@@ -1369,10 +1369,9 @@ fun WeatherConfigDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = manualLocation,
-                    onValueChange = { manualLocation = it },
+                    state = manualLocationState,
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text("City or lat,lon (optional)") },
                     placeholder = { Text("Leave blank for device location") }
                 )
@@ -1549,9 +1548,9 @@ fun WeatherConfigDialog(
                         onClick = {
                             onSave(
                                 provider,
-                                googleApiKey.trim(),
-                                openWeatherApiKey.trim(),
-                                manualLocation.trim(),
+                                googleApiKeyState.text.toString().trim(),
+                                openWeatherApiKeyState.text.toString().trim(),
+                                manualLocationState.text.toString().trim(),
                                 useFahrenheit,
                                 updateIntervalMinutes,
                                 showFeelsLike,

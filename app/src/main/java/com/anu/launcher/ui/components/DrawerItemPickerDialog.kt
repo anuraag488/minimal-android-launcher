@@ -23,6 +23,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -160,8 +163,9 @@ fun DrawerItemPickerDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = launcherState.settings.iconShape
-    var folderName by remember(editingFolderId, title) { mutableStateOf(initialName ?: "") }
-    var search by remember(editingFolderId, title) { mutableStateOf("") }
+    val folderNameState = remember(editingFolderId, title) { TextFieldState(initialName ?: "") }
+    val searchState = remember(editingFolderId, title) { TextFieldState() }
+    val search = searchState.text.toString()
     var selectedCategory by remember(editingFolderId, title) { mutableStateOf(DrawerPickerCategory.ALL) }
     var hideFolderItems by remember(editingFolderId, title) {
         mutableStateOf(launcherState.settings.hideFolderAppsMode != HideFolderAppsMode.OFF)
@@ -465,10 +469,9 @@ fun DrawerItemPickerDialog(
             if (initialName != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
-                    value = folderName,
-                    onValueChange = { folderName = it },
+                    state = folderNameState,
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text("Folder name") },
                     placeholder = { Text("e.g. Social, Work, Tools") }
                 )
@@ -476,14 +479,13 @@ fun DrawerItemPickerDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
+                state = searchState,
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 placeholder = { Text("Search apps, shortcuts, contacts, folders…") },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { search = "" }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { searchState.clearText() }, modifier = Modifier.size(32.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",
@@ -795,7 +797,7 @@ fun DrawerItemPickerDialog(
                             val orderedContacts = selectedContacts.toList()
                             val orderedFolders = selectedFolders.toList()
                             onConfirm(
-                                folderName.trim().ifEmpty { "Folder" },
+                                folderNameState.text.toString().trim().ifEmpty { "Folder" },
                                 DrawerPickerSelection(
                                     appKeys = orderedApps,
                                     shortcutIds = orderedShortcuts,

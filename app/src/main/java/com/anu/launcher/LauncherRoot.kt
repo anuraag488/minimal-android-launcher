@@ -9,18 +9,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,6 +49,7 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
@@ -61,11 +58,9 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
@@ -81,10 +76,12 @@ import com.anu.launcher.ui.components.LocalNotificationCardBehavior
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.buildNotificationCardAzPadRows
+import com.anu.launcher.ui.components.LauncherNotificationState
+import com.anu.launcher.ui.components.LauncherNotificationSyncEffect
+import com.anu.launcher.ui.components.LocalLauncherNotificationState
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
-import com.anu.launcher.ui.components.computeNotifiedAppKeys
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
-import com.anu.launcher.ui.components.NotificationBadgeInfo
+import com.anu.launcher.ui.components.rememberLauncherNotificationState
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationSnoozeStore
@@ -93,7 +90,6 @@ import com.anu.launcher.ui.components.WeatherDisplayOptions
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.DrawerAzPadOverlay
 import com.anu.launcher.ui.screens.HomeScreen
-import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -120,7 +116,6 @@ internal fun LauncherRoot(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val launcherState = stateHolder.state
-    val palette = LocalLauncherPalette.current
     val ui = remember { LauncherUiState() }
 
     val pagerState = rememberPagerState(
@@ -171,80 +166,23 @@ internal fun LauncherRoot(
             }
         }
     }
-    val activeNotifications by NotificationHub.notifications.collectAsState()
-    LaunchedEffect(activeNotifications) {
-        NotificationSnoozeStore.ensureLoadedAsync(context)
-        NotificationSnoozeStore.pruneExpiredOrReappeared(
-            activeKeys = activeNotifications.mapTo(HashSet()) { it.key },
-            context = context
-        )
-    }
-
-    LaunchedEffect(isActivityStarted, NotificationSnoozeStore.entries.size) {
-        if (!isActivityStarted || NotificationSnoozeStore.entries.isEmpty()) return@LaunchedEffect
-        NotificationSnoozeStore.pruneExpiredOrReappeared(
-            activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
-            context = context
-        )
-        while (NotificationSnoozeStore.entries.isNotEmpty()) {
-            delay(15_000L)
-            NotificationSnoozeStore.pruneExpiredOrReappeared(
-                activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
-                context = context
-            )
-        }
-    }
-    var ruleTimeWindowTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isActivityStarted, launcherState.notificationRules, ruleTimeWindowTick) {
-        if (!isActivityStarted) return@LaunchedEffect
-        val waitMs = NotificationRuleEngine.nextTimeWindowBoundaryDelayMillis(launcherState.notificationRules)
-            ?: return@LaunchedEffect
-        delay(waitMs + 500L)
-        if (isActivityStarted) {
-            ruleTimeWindowTick++
-        }
-    }
-    val visibleNotifications = remember(
-        activeNotifications,
-        launcherState.settings.hideOngoingNotifications,
-        launcherState.notificationRules,
-        resumeTick,
-        ruleTimeWindowTick
-    ) {
-        val decorated = if (launcherState.notificationRules.isEmpty()) {
-            activeNotifications
-        } else {
-            val nowMs = System.currentTimeMillis()
-            activeNotifications.map { notif ->
-                val eval = NotificationRuleEngine.evaluateDisplay(
-                    notification = notif,
-                    rules = launcherState.notificationRules,
-                    nowMillis = nowMs
-                )
-                notif.copy(
-                    isRulePinned = eval.isPinned,
-                    ruleHighlightColorArgb = eval.highlightColorArgb,
-                    isRuleForceIncluded = eval.forceIncludeInCard
-                )
-            }
-        }
-        val filtered = if (launcherState.settings.hideOngoingNotifications) {
-            decorated.filter {
-                it.isMedia || (it.isClearable && !it.isOngoing) || it.isRuleForceIncluded
-            }
-        } else {
-            decorated
-        }
-        filtered.sortedWith(
-            compareByDescending<ActiveNotificationItem> { it.isRulePinned }
-                .thenByDescending { it.isMedia }
-                .thenByDescending { it.postTime }
-        )
-    }
-    val hiddenOngoingCount = (activeNotifications.size - visibleNotifications.size).coerceAtLeast(0)
-    val hasNotificationAccess = remember(resumeTick, activeNotifications) {
-        NotificationHub.hasNotificationAccess(context)
-    }
+    val notificationState = rememberLauncherNotificationState(
+        context = context,
+        initialHideOngoing = launcherState.settings.hideOngoingNotifications,
+        initialRules = launcherState.notificationRules,
+        initialShowBadges = launcherState.settings.showNotificationBadges,
+        initialAllApps = ui.allApps
+    )
+    LauncherNotificationSyncEffect(
+        notificationState = notificationState,
+        context = context,
+        isActivityStarted = isActivityStarted,
+        resumeTick = resumeTick,
+        hideOngoingNotifications = launcherState.settings.hideOngoingNotifications,
+        showNotificationBadges = launcherState.settings.showNotificationBadges,
+        notificationRules = launcherState.notificationRules,
+        allApps = ui.allApps
+    )
     val hasLockAccessibility = remember(resumeTick) {
         LauncherAccessibilityService.isServiceEnabled()
     }
@@ -259,9 +197,6 @@ internal fun LauncherRoot(
     }
 
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
-    val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
-        computeNotifiedAppKeys(visibleNotifications, ui.allApps)
-    }
     val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
     val tileDragThresholdPx = with(density) { 10.dp.toPx() }
     val folderDragThresholdPx = with(density) { 7.dp.toPx() }
@@ -906,35 +841,8 @@ internal fun LauncherRoot(
         )
     }
 
-    LaunchedEffect(visibleNotifications) {
-        NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
-    }
-
-    val notificationBadgesByPackage by remember(
-        visibleNotifications,
-        launcherState.settings.showNotificationBadges
-    ) {
-        derivedStateOf {
-            if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
-                emptyMap()
-            } else {
-                val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
-                visibleNotifications.forEach { notif ->
-                    val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
-                    val prev = grouped[notif.packageName]
-                    grouped[notif.packageName] = if (prev == null) {
-                        NotificationBadgeInfo(count = 1, hasUnseen = unseen)
-                    } else {
-                        NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)
-                    }
-                }
-                grouped
-            }
-        }
-    }
-
     val launchOrPreviewApp: (AppInfo) -> Unit = { app ->
-        val appNotifs = visibleNotifications.filter { it.packageName == app.packageName }
+        val appNotifs = notificationState.visible.filter { it.packageName == app.packageName }
         if (launcherState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
             NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
             ui.appNotificationDialogTarget = app
@@ -1052,20 +960,20 @@ internal fun LauncherRoot(
         }
     }
 
-    val notificationCardQuickHubBridge = remember(
+    val quickHubBridgeFactory: (List<String>) -> NotificationCardQuickHubBridge = remember(
         launcherState,
         ui.allApps,
         appsByKey,
         appIconByPackage,
         ui.shortcutIcons,
         ui.cachedContactPhotos,
-        notifiedAppKeys,
         notifCardAzPadRows,
         ui.editingSmartHubWidgetId
     ) {
         val foldersCount = launcherState.countCreatedFolders()
         val addedCount = launcherState.countAddedShortcutsAndContacts()
         val hiddenCount = launcherState.hiddenDrawerItemKeys.size
+        { currentNotifiedAppKeys ->
         NotificationCardQuickHubBridge(
             launcherState = launcherState,
             allApps = ui.allApps,
@@ -1073,7 +981,7 @@ internal fun LauncherRoot(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            notifiedAppKeys = notifiedAppKeys,
+            notifiedAppKeys = currentNotifiedAppKeys,
             searchPosition = launcherState.settings.notificationCardSearchPosition,
             containers = launcherState.notificationCardContainers,
             smartHubWidgets = launcherState.smartHubWidgets,
@@ -1317,6 +1225,7 @@ internal fun LauncherRoot(
                 }
             }
         )
+        }
     }
 
     val iconBadgeAppearance = remember(
@@ -1339,13 +1248,14 @@ internal fun LauncherRoot(
         )
     }
 
+    LauncherNotificationLocalsProvider(
+        notificationState = notificationState,
+        quickHubBridgeFactory = quickHubBridgeFactory
+    ) {
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
-        LocalNotificationCardQuickHubBridge provides notificationCardQuickHubBridge,
-        LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
-        LocalNotifiedAppKeys provides notifiedAppKeys,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
         LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,
         LocalIconBadgeAppearance provides iconBadgeAppearance,
@@ -1386,13 +1296,11 @@ internal fun LauncherRoot(
             pagerState = pagerState,
             allApps = ui.allApps,
             appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
-            notifications = visibleNotifications,
-            hiddenOngoingCount = hiddenOngoingCount,
-            hasNotificationAccess = hasNotificationAccess,
             weatherState = ui.weatherState,
             hasCalendarPermission = hasCalendarPermission,
             upcomingCalendarEvents = ui.upcomingCalendarEvents,
@@ -1570,7 +1478,6 @@ internal fun LauncherRoot(
                 launcherState = launcherState,
                 appsByKey = appsByKey,
                 hasContactsPermission = hasContactsPermission,
-                visibleNotifications = visibleNotifications,
                 resumeTick = resumeTick,
                 isDraggingOverHomeGlobal = isDraggingOverHomeGlobal,
                 isDraggingDrawerAppInDrawerGlobal = isDraggingDrawerAppInDrawerGlobal,
@@ -1618,13 +1525,12 @@ internal fun LauncherRoot(
         }
 
         if (ui.activeDrag != null) {
-            LauncherDragChromeOverlay(
+            LauncherDragChromeNotificationBridge(
                 ui = ui,
                 launcherState = launcherState,
                 currentPageIndex = currentPageIndex,
                 hoverTarget = hoverTarget,
                 appsByKey = appsByKey,
-                notifiedAppKeys = notifiedAppKeys,
                 resumeTick = resumeTick
             )
         }
@@ -1643,7 +1549,7 @@ internal fun LauncherRoot(
             )
         }
 
-        LauncherInWindowOverlays(
+        LauncherInWindowOverlaysNotificationBridge(
             ui = ui,
             stateHolder = stateHolder,
             appWidgetHost = appWidgetHost,
@@ -1653,8 +1559,6 @@ internal fun LauncherRoot(
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
             getTopZoneHeightPx = getDrawerHomeDropY,
-            notifiedAppKeys = notifiedAppKeys,
-            hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
             callbacks = callbacks,
@@ -1686,13 +1590,91 @@ internal fun LauncherRoot(
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
         pendingLegacyPinRequest = pendingLegacyPinRequest,
-        hasNotificationAccess = hasNotificationAccess,
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
-        allActiveNotifications = activeNotifications,
-        visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
     }
+    }
+}
+
+@Composable
+private fun LauncherNotificationLocalsProvider(
+    notificationState: LauncherNotificationState,
+    quickHubBridgeFactory: (List<String>) -> NotificationCardQuickHubBridge,
+    content: @Composable () -> Unit
+) {
+    val notifiedKeys = notificationState.notifiedAppKeys
+    val badges = notificationState.badgesByPackage
+    val quickHubBridge = remember(quickHubBridgeFactory, notifiedKeys) {
+        quickHubBridgeFactory(notifiedKeys)
+    }
+    CompositionLocalProvider(
+        LocalLauncherNotificationState provides notificationState,
+        LocalNotificationBadgesByPackage provides badges,
+        LocalNotifiedAppKeys provides notifiedKeys,
+        LocalNotificationCardQuickHubBridge provides quickHubBridge,
+        content = content
+    )
+}
+
+@Composable
+private fun LauncherDragChromeNotificationBridge(
+    ui: LauncherUiState,
+    launcherState: LauncherState,
+    currentPageIndex: Int,
+    hoverTarget: HoverTarget?,
+    appsByKey: Map<String, AppInfo>,
+    resumeTick: Int
+) {
+    LauncherDragChromeOverlay(
+        ui = ui,
+        launcherState = launcherState,
+        currentPageIndex = currentPageIndex,
+        hoverTarget = hoverTarget,
+        appsByKey = appsByKey,
+        notifiedAppKeys = LocalNotifiedAppKeys.current,
+        resumeTick = resumeTick
+    )
+}
+
+@Composable
+private fun LauncherInWindowOverlaysNotificationBridge(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    appWidgetHost: LauncherAppWidgetHost,
+    appWidgetManager: AppWidgetManager,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, androidx.compose.ui.graphics.ImageBitmap?>,
+    resolveDragThresholdPx: (DragPayload) -> Float,
+    currentPageIndex: Int,
+    getTopZoneHeightPx: () -> Float,
+    hasLockAccessibility: Boolean,
+    resumeTick: Int,
+    callbacks: LauncherActivityCallbacks,
+    onLaunchOrPreviewApp: (AppInfo) -> Unit,
+    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onEndDrag: (Boolean) -> Unit
+) {
+    val notifState = LocalLauncherNotificationState.current
+    LauncherInWindowOverlays(
+        ui = ui,
+        stateHolder = stateHolder,
+        appWidgetHost = appWidgetHost,
+        appWidgetManager = appWidgetManager,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        resolveDragThresholdPx = resolveDragThresholdPx,
+        currentPageIndex = currentPageIndex,
+        getTopZoneHeightPx = getTopZoneHeightPx,
+        notifiedAppKeys = notifState.notifiedAppKeys,
+        hasNotificationAccess = notifState.hasNotificationAccess,
+        hasLockAccessibility = hasLockAccessibility,
+        resumeTick = resumeTick,
+        callbacks = callbacks,
+        onLaunchOrPreviewApp = onLaunchOrPreviewApp,
+        onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+        onEndDrag = onEndDrag
+    )
 }

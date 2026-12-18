@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -586,15 +588,15 @@ internal fun FolderPickerWithCreateSection(
     var isCreating by remember(folders.isEmpty(), onCreateFolder != null) {
         mutableStateOf(folders.isEmpty() && onCreateFolder != null)
     }
-    var newFolderName by remember { mutableStateOf("") }
+    val newFolderNameState = rememberTextFieldState()
     var selectedLocation by remember(defaultLocation) { mutableStateOf(defaultLocation) }
 
     val submitCreate = {
         val creator = onCreateFolder
         if (creator != null) {
-            val resolvedName = newFolderName.trim().ifEmpty { "Folder" }
+            val resolvedName = newFolderNameState.text.toString().trim().ifEmpty { "Folder" }
             val created = creator(resolvedName, selectedLocation)
-            newFolderName = ""
+            newFolderNameState.clearText()
             isCreating = false
             onSelectFolder(created)
         }
@@ -633,14 +635,13 @@ internal fun FolderPickerWithCreateSection(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
-                        value = newFolderName,
-                        onValueChange = { newFolderName = it },
+                        state = newFolderNameState,
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         shape = MaterialTheme.shapes.small,
                         placeholder = { Text("Folder name") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { submitCreate() })
+                        onKeyboardAction = { submitCreate() }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
@@ -688,7 +689,7 @@ internal fun FolderPickerWithCreateSection(
                             TextButton(
                                 onClick = {
                                     isCreating = false
-                                    newFolderName = ""
+                                    newFolderNameState.clearText()
                                 }
                             ) {
                                 Text(stringResource(R.string.cancel))

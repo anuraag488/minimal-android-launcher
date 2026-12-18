@@ -311,9 +311,7 @@ fun SmartHubNotificationsSettingsDialog(
     }
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
     var showIncludeAppsPicker by remember { mutableStateOf(false) }
-    var includeAppSearch by remember { mutableStateOf("") }
     var showExcludeAppsPicker by remember { mutableStateOf(false) }
-    var excludeAppSearch by remember { mutableStateOf("") }
     var showNotificationPreviewStudio by remember { mutableStateOf(false) }
 
     val uniqueApps = remember(allApps) {
@@ -548,8 +546,6 @@ fun SmartHubNotificationsSettingsDialog(
                         subtitle = "When selected, only notifications from these apps appear in this container",
                         expanded = showIncludeAppsPicker,
                         onToggleExpanded = { showIncludeAppsPicker = !showIncludeAppsPicker },
-                        searchQuery = includeAppSearch,
-                        onSearchQueryChange = { includeAppSearch = it },
                         selectedPackages = effIncludePackages,
                         uniqueApps = uniqueApps,
                         iconShape = settings.iconShape,
@@ -580,8 +576,6 @@ fun SmartHubNotificationsSettingsDialog(
                         subtitle = "Hide notifications from selected apps in this container",
                         expanded = showExcludeAppsPicker,
                         onToggleExpanded = { showExcludeAppsPicker = !showExcludeAppsPicker },
-                        searchQuery = excludeAppSearch,
-                        onSearchQueryChange = { excludeAppSearch = it },
                         selectedPackages = effExcludePackages,
                         uniqueApps = uniqueApps,
                         iconShape = settings.iconShape,

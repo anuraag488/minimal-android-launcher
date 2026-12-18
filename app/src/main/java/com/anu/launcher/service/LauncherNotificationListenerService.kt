@@ -421,7 +421,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
         ensureSyncHandler()?.post {
-            runCatching { snoozeNotification(key, safeDurationMs) }.onFailure { err ->
+            runCatching { snoozeNotification(key, safeDurationMs) }.onSuccess {
+                rawActiveByKey.remove(key)
+                parsedByKey.remove(key)
+                unregisterMediaSession(key)
+            }.onFailure { err ->
                 LauncherLogger.e(TAG, "Failed to snooze notification $key", err)
                 pendingCancelKeys.remove(key)
                 scheduleSync(150L)
@@ -482,6 +486,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         keysToCancel.forEach { k ->
+            rawActiveByKey.remove(k)
+            parsedByKey.remove(k)
+            unregisterMediaSession(k)
             runCatching { cancelNotification(k) }
         }
         NotificationHub.removeKeys(keysToCancel)
@@ -534,6 +541,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         keysToCancel.forEach { k ->
+            rawActiveByKey.remove(k)
+            parsedByKey.remove(k)
+            unregisterMediaSession(k)
             runCatching { cancelNotification(k) }
         }
         NotificationHub.removeKeys(keysToCancel)

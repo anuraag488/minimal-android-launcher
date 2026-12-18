@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
@@ -59,9 +62,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -269,35 +270,29 @@ internal fun DrawerSearchAndOverflowRow(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    var textFieldValueState by remember {
-                        mutableStateOf(TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length)))
-                    }
+                    val textFieldState = rememberTextFieldState(initialText = searchQuery)
+                    val latestSearchQuery by rememberUpdatedState(searchQuery)
+                    val latestOnSearchQueryChange by rememberUpdatedState(onSearchQueryChange)
                     LaunchedEffect(searchQuery) {
-                        if (textFieldValueState.text != searchQuery) {
-                            textFieldValueState = TextFieldValue(
-                                text = searchQuery,
-                                selection = TextRange(searchQuery.length)
-                            )
+                        if (textFieldState.text.toString() != searchQuery) {
+                            textFieldState.setTextAndPlaceCursorAtEnd(searchQuery)
                         }
                     }
-                    val currentTextFieldValue = if (textFieldValueState.text != searchQuery) {
-                        TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length))
-                    } else {
-                        textFieldValueState
+                    LaunchedEffect(textFieldState) {
+                        snapshotFlow { textFieldState.text.toString() }
+                            .collect { nextText ->
+                                if (nextText != latestSearchQuery) {
+                                    latestOnSearchQueryChange(nextText)
+                                }
+                            }
                     }
                     BasicTextField(
-                        value = currentTextFieldValue,
-                        onValueChange = { nextValue ->
-                            textFieldValueState = nextValue
-                            if (nextValue.text != searchQuery) {
-                                onSearchQueryChange(nextValue.text)
-                            }
-                        },
-                        singleLine = true,
+                        state = textFieldState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                         cursorBrush = SolidColor(palette.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
+                        onKeyboardAction = { onSearchSubmit() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(searchFocusRequester)

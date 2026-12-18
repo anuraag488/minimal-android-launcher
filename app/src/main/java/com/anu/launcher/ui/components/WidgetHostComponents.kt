@@ -5,9 +5,6 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.res.Configuration
 import android.view.View
-import android.view.ViewGroup
-import android.widget.AbsListView
-import android.widget.ScrollView
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
@@ -189,7 +186,6 @@ internal fun AppWidgetHostContent(
                 ).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     setPadding(0, 0, 0, 0)
-                    enableWidgetNestedScroll(this)
                     if (this is LauncherAppWidgetHostView) {
                         onWidgetLongPress = guardedLongPress
                         shouldSuppressLongPress = isLongPressSuppressed
@@ -200,7 +196,6 @@ internal fun AppWidgetHostContent(
                 if (appliedState.lastView !== hostView) {
                     hostView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     hostView.setPadding(0, 0, 0, 0)
-                    enableWidgetNestedScroll(hostView)
                     if (hostView is LauncherAppWidgetHostView) {
                         hostView.onWidgetLongPress = guardedLongPress
                         hostView.shouldSuppressLongPress = isLongPressSuppressed
@@ -958,17 +953,6 @@ private fun ResizeHandleGrip(
 }
 
 
-
-private fun enableWidgetNestedScroll(view: View) {
-    if (view is ViewGroup) {
-        for (i in 0 until view.childCount) {
-            enableWidgetNestedScroll(view.getChildAt(i))
-        }
-    }
-    if (view is AbsListView || view is ScrollView) {
-        view.isNestedScrollingEnabled = true
-    }
-}
 
 private class WidgetBarOffsetHolder {
     var coords: LayoutCoordinates? = null

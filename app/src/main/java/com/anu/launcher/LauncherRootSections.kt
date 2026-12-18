@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -43,7 +42,6 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.HomePagesOverviewOverlay
 import com.anu.launcher.ui.components.PopupWidgetDialog
@@ -315,7 +313,6 @@ internal fun LauncherAppDrawerOverlayHost(
     launcherState: LauncherState,
     appsByKey: Map<String, AppInfo>,
     hasContactsPermission: Boolean,
-    visibleNotifications: List<ActiveNotificationItem>,
     resumeTick: Int,
     isDraggingOverHomeGlobal: Boolean,
     isDraggingDrawerAppInDrawerGlobal: Boolean,
@@ -345,7 +342,8 @@ internal fun LauncherAppDrawerOverlayHost(
             appShortcutSearchResults = ui.appShortcutSearchResults,
             contactSearchResults = ui.contactSearchResults,
             hasContactsPermission = hasContactsPermission,
-            notifications = visibleNotifications,
+            // LocalNotifiedAppKeys provides the live notified app list without recomposing on progress ticks
+            notifications = emptyList(),
             searchQuery = ui.drawerSearchQuery,
             selectedAzLetter = ui.drawerAzFilterLetter,
             filterMode = ui.drawerFilterMode,

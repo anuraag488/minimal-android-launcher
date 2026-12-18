@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,10 +91,12 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.AppIconImage
@@ -101,6 +104,7 @@ import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInNotificationCard
 import com.anu.launcher.ui.components.BuiltInNotificationsWidgetCard
 import com.anu.launcher.ui.components.BuiltInWeatherCalendarWidgetCard
+import com.anu.launcher.ui.components.LocalLauncherNotificationState
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ContactAvatarIcon
@@ -122,13 +126,11 @@ fun HomeScreen(
     pagerState: PagerState,
     allApps: List<AppInfo> = emptyList(),
     appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
-    notifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
-    hasNotificationAccess: Boolean,
     weatherState: WeatherUiState,
     hasCalendarPermission: Boolean,
     upcomingCalendarEvents: List<UpcomingCalendarEvent>,
@@ -182,9 +184,6 @@ fun HomeScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
-    val notifiedAppKeys = LocalNotifiedAppKeys.current
-    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
-    val appIconByPackage = quickHubBridge.appIconByPackage
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
@@ -834,64 +833,30 @@ fun HomeScreen(
                                     }
 
                                     is HomeItem.FolderRef -> {
-                                        val folder = state.resolveFolder(
-                                            folderId = item.folderId,
-                                            availableAppKeys = appsByKey.keys,
-                                            notifiedAppKeys = notifiedAppKeys
+                                        HomeFolderRefSlot(
+                                            item = item,
+                                            pageIndex = pageIndex,
+                                            state = state,
+                                            appsByKey = appsByKey,
+                                            shortcutIcons = shortcutIcons,
+                                            cachedContactPhotos = cachedContactPhotos,
+                                            resizingWidgetId = resizingWidgetId,
+                                            draggedHomeItemId = draggedHomeItemId,
+                                            hoverTarget = hoverTarget,
+                                            tilePadding = tilePadding,
+                                            tileLabelGap = tileLabelGap,
+                                            adaptiveIconSize = adaptiveIconSize,
+                                            iconShape = iconShape,
+                                            onRegisterTileBounds = onRegisterTileBounds,
+                                            onUnregisterTileBounds = onUnregisterTileBounds,
+                                            onFinishResizeWidget = onFinishResizeWidget,
+                                            onFolderClick = onFolderClick,
+                                            onStartHomeDrag = onStartHomeDrag,
+                                            onHomeDragDelta = onHomeDragDelta,
+                                            onEndHomeDrag = onEndHomeDrag,
+                                            onCancelHomeDrag = onCancelHomeDrag,
+                                            modifier = itemModifier
                                         )
-                                        if (folder != null) {
-                                            val isHighlighted =
-                                                hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
-                                            Box(
-                                                modifier = itemModifier,
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                DraggableHomeTile(
-                                                    payload = DragPayload.HomeFolder(
-                                                        itemId = item.id,
-                                                        folderId = folder.id,
-                                                        sourcePageIndex = pageIndex
-                                                    ),
-                                                    dragKey = item.id,
-                                                    boundsKey = "$pageIndex:${item.id}",
-                                                    isBeingDragged = draggedHomeItemId == item.id,
-                                                    isMergeHighlighted = isHighlighted,
-                                                    tilePadding = tilePadding,
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterTileBounds(pageIndex, item.id, rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterTileBounds(pageIndex, item.id)
-                                                    },
-                                                    onClick = {
-                                                        if (resizingWidgetId != null) {
-                                                            onFinishResizeWidget()
-                                                        } else {
-                                                            onFolderClick(folder)
-                                                        }
-                                                    },
-                                                    onStartDrag = onStartHomeDrag,
-                                                    onDragDelta = onHomeDragDelta,
-                                                    onEndDrag = onEndHomeDrag,
-                                                    onCancelDrag = onCancelHomeDrag
-                                                ) {
-                                                    FolderPreviewIcon(
-                                                        folder = folder,
-                                                        appsByKey = appsByKey,
-                                                        isLinked = state.isFolderLinked(folder.id),
-                                                        size = adaptiveIconSize,
-                                                        iconShape = iconShape,
-                                                        pinnedShortcuts = state.pinnedShortcuts,
-                                                        shortcutIcons = shortcutIcons,
-                                                        cachedContacts = state.cachedContacts,
-                                                        cachedContactPhotos = cachedContactPhotos,
-                                                        showNotificationBadge = true
-                                                    )
-                                                    Spacer(modifier = Modifier.height(tileLabelGap))
-                                                    GridTileLabel(folder.name, onWallpaper = true)
-                                                }
-                                            }
-                                        }
                                     }
 
                                     is HomeItem.NotificationCard -> {
@@ -910,14 +875,11 @@ fun HomeScreen(
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
                                         ) {
-                                            BuiltInNotificationCard(
+                                            HomeNotificationCardSlot(
                                                 item = item,
                                                 pageIndex = pageIndex,
                                                 appWidgetHost = appWidgetHost,
                                                 appWidgetManager = appWidgetManager,
-                                                notifications = notifications,
-                                                hiddenOngoingCount = hiddenOngoingCount,
-                                                hasNotificationAccess = hasNotificationAccess,
                                                 isResizing = isCardResizing,
                                                 isOnScrollableHomePage = effectiveVerticalScroll,
                                                 visibleViewportHeightDp = gridViewportHeightDp,
@@ -1033,12 +995,9 @@ fun HomeScreen(
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
                                         ) {
-                                            BuiltInNotificationsWidgetCard(
+                                            HomeNotificationsWidgetSlot(
                                                 item = item,
                                                 pageIndex = pageIndex,
-                                                notifications = notifications,
-                                                hiddenOngoingCount = hiddenOngoingCount,
-                                                hasNotificationAccess = hasNotificationAccess,
                                                 isResizing = isCardResizing,
                                                 isOnScrollableHomePage = effectiveVerticalScroll,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
@@ -1092,7 +1051,7 @@ fun HomeScreen(
                                                 appsByKey = appsByKey,
                                                 shortcutIcons = shortcutIcons,
                                                 cachedContactPhotos = cachedContactPhotos,
-                                                notifications = notifications,
+                                                notifications = emptyList(),
                                                 isResizing = isDrawerCardResizing,
                                                 cornerRadiusDp = state.settings.notificationCornerRadiusDp,
                                                 outerPaddingDp = state.settings.widgetPaddingDp,
@@ -1228,37 +1187,13 @@ fun HomeScreen(
                         }
                         }
 
-                        // Viewport-pinned Floating Search cluster: always stays fixed at bottom of screen
+                        // Viewport-pinned Floating Search cluster: isolated so quickHubBridge updates don't recompose HomeScreen
                         if (!isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && smartHubCardsOnPage.isNotEmpty()) {
-                            val pinnedSearchCards = remember(smartHubCardsOnPage, quickHubBridge.searchPosition) {
-                                val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
-                                smartHubCardsOnPage.mapNotNull { card ->
-                                    val pos = card.searchPositionOverride ?: quickHubBridge.searchPosition
-                                    if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
-                                        card to pos
-                                    } else {
-                                        null
-                                    }
-                                }
-                            }
-                            pinnedSearchCards.forEach { (card, pos) ->
-                                val searchAlign = when (pos) {
-                                    NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
-                                    NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-                                    NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-                                    NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
-                                }
-                                NotificationCardFloatingSearchCluster(
-                                    bridge = quickHubBridge,
-                                    position = pos,
-                                    onWidgetOptionsClick = { guardedOnLongPressWidget(card.id) },
-                                    isCurrentPage = pagerState.currentPage == pageIndex,
-                                    modifier = Modifier
-                                        .align(searchAlign)
-                                        .zIndex(20f)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                )
-                            }
+                            HomeFloatingSearchClustersSlot(
+                                smartHubCardsOnPage = smartHubCardsOnPage,
+                                isCurrentPage = pagerState.currentPage == pageIndex,
+                                onLongPressCard = guardedOnLongPressWidget
+                            )
                         }
                     }
                 }
@@ -1311,6 +1246,285 @@ fun HomeScreen(
     }
 }
 
+
+@Composable
+private fun HomeFolderRefSlot(
+    item: HomeItem.FolderRef,
+    pageIndex: Int,
+    state: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    resizingWidgetId: String?,
+    draggedHomeItemId: String?,
+    hoverTarget: HoverTarget?,
+    tilePadding: Dp,
+    tileLabelGap: Dp,
+    adaptiveIconSize: Dp,
+    iconShape: IconShapeOption,
+    onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
+    onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
+    onFinishResizeWidget: () -> Unit,
+    onFolderClick: (LauncherFolder) -> Unit,
+    onStartHomeDrag: (DragPayload, Offset) -> Unit,
+    onHomeDragDelta: (Offset) -> Unit,
+    onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelHomeDrag: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val notifiedAppKeys = if (item.folderId == SmartFolders.NOTIFICATIONS_ID) {
+        LocalNotifiedAppKeys.current
+    } else {
+        emptyList()
+    }
+    val folder = state.resolveFolder(
+        folderId = item.folderId,
+        availableAppKeys = appsByKey.keys,
+        notifiedAppKeys = notifiedAppKeys
+    ) ?: return
+    val isHighlighted = hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        DraggableHomeTile(
+            payload = DragPayload.HomeFolder(
+                itemId = item.id,
+                folderId = folder.id,
+                sourcePageIndex = pageIndex
+            ),
+            dragKey = item.id,
+            boundsKey = "$pageIndex:${item.id}",
+            isBeingDragged = draggedHomeItemId == item.id,
+            isMergeHighlighted = isHighlighted,
+            tilePadding = tilePadding,
+            onBoundsChanged = { rect -> onRegisterTileBounds(pageIndex, item.id, rect) },
+            onDisposeBounds = { onUnregisterTileBounds(pageIndex, item.id) },
+            onClick = {
+                if (resizingWidgetId != null) {
+                    onFinishResizeWidget()
+                } else {
+                    onFolderClick(folder)
+                }
+            },
+            onStartDrag = onStartHomeDrag,
+            onDragDelta = onHomeDragDelta,
+            onEndDrag = onEndHomeDrag,
+            onCancelDrag = onCancelHomeDrag
+        ) {
+            FolderPreviewIcon(
+                folder = folder,
+                appsByKey = appsByKey,
+                isLinked = state.isFolderLinked(folder.id),
+                size = adaptiveIconSize,
+                iconShape = iconShape,
+                pinnedShortcuts = state.pinnedShortcuts,
+                shortcutIcons = shortcutIcons,
+                cachedContacts = state.cachedContacts,
+                cachedContactPhotos = cachedContactPhotos,
+                showNotificationBadge = true
+            )
+            Spacer(modifier = Modifier.height(tileLabelGap))
+            GridTileLabel(folder.name, onWallpaper = true)
+        }
+    }
+}
+
+@Composable
+private fun HomeNotificationCardSlot(
+    item: HomeItem.NotificationCard,
+    pageIndex: Int,
+    appWidgetHost: LauncherAppWidgetHost,
+    appWidgetManager: AppWidgetManager,
+    isResizing: Boolean,
+    isOnScrollableHomePage: Boolean,
+    visibleViewportHeightDp: Dp,
+    pageScrollOffsetFromCardTopPx: () -> Float,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cornerRadiusDp: Int,
+    outerPaddingDp: Int,
+    showWeather: Boolean,
+    weatherState: WeatherUiState,
+    showCalendar: Boolean,
+    hasCalendarPermission: Boolean,
+    upcomingEvents: List<UpcomingCalendarEvent>,
+    maxSubColumns: Int,
+    maxSubRows: Int,
+    subCellWidthPx: Float,
+    subCellHeightPx: Float,
+    onRefreshWeather: () -> Unit,
+    onConfigureWeather: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onOpenWeatherDetails: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
+    onOpenCalendarApp: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit,
+    onClearAllClearable: () -> Unit,
+    onLongPressCard: () -> Unit,
+    onFinishResize: () -> Unit,
+    onResizeRect: (GridRect) -> Boolean,
+    onStartDrag: (DragPayload.HomeNotificationCard, Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: () -> Unit,
+    onCancelDrag: () -> Unit
+) {
+    val notifState = LocalLauncherNotificationState.current
+    BuiltInNotificationCard(
+        item = item,
+        pageIndex = pageIndex,
+        appWidgetHost = appWidgetHost,
+        appWidgetManager = appWidgetManager,
+        notifications = notifState.visible,
+        hiddenOngoingCount = notifState.hiddenOngoingCount,
+        hasNotificationAccess = notifState.hasNotificationAccess,
+        isResizing = isResizing,
+        isOnScrollableHomePage = isOnScrollableHomePage,
+        visibleViewportHeightDp = visibleViewportHeightDp,
+        pageScrollOffsetFromCardTopPx = pageScrollOffsetFromCardTopPx,
+        showCloseButton = showCloseButton,
+        closeButtonOnLeft = closeButtonOnLeft,
+        cornerRadiusDp = cornerRadiusDp,
+        outerPaddingDp = outerPaddingDp,
+        showWeather = showWeather,
+        weatherState = weatherState,
+        showCalendar = showCalendar,
+        hasCalendarPermission = hasCalendarPermission,
+        upcomingEvents = upcomingEvents,
+        maxSubColumns = maxSubColumns,
+        maxSubRows = maxSubRows,
+        subCellWidthPx = subCellWidthPx,
+        subCellHeightPx = subCellHeightPx,
+        onRefreshWeather = onRefreshWeather,
+        onConfigureWeather = onConfigureWeather,
+        onRequestLocationPermission = onRequestLocationPermission,
+        onOpenWeatherDetails = onOpenWeatherDetails,
+        onRequestCalendarPermission = onRequestCalendarPermission,
+        onOpenCalendarEvent = onOpenCalendarEvent,
+        onOpenCalendarApp = onOpenCalendarApp,
+        onRequestNotificationAccess = onRequestNotificationAccess,
+        onOpenNotification = onOpenNotification,
+        onTriggerAction = onTriggerAction,
+        onSendDirectReply = onSendDirectReply,
+        onDismissNotification = onDismissNotification,
+        onCreateRuleFromNotification = onCreateRuleFromNotification,
+        onClearAllClearable = onClearAllClearable,
+        onLongPressCard = onLongPressCard,
+        onFinishResize = onFinishResize,
+        onResizeRect = onResizeRect,
+        onStartDrag = onStartDrag,
+        onDragDelta = onDragDelta,
+        onEndDrag = onEndDrag,
+        onCancelDrag = onCancelDrag
+    )
+}
+
+@Composable
+private fun HomeNotificationsWidgetSlot(
+    item: HomeItem.NotificationsWidget,
+    pageIndex: Int,
+    isResizing: Boolean,
+    isOnScrollableHomePage: Boolean,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cornerRadiusDp: Int,
+    outerPaddingDp: Int,
+    maxSubColumns: Int,
+    maxSubRows: Int,
+    subCellWidthPx: Float,
+    subCellHeightPx: Float,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit,
+    onClearAllClearable: () -> Unit,
+    onLongPressCard: () -> Unit,
+    onFinishResize: () -> Unit,
+    onResizeRect: (GridRect) -> Boolean,
+    onStartDrag: (DragPayload.HomeNotificationsWidget, Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: () -> Unit,
+    onCancelDrag: () -> Unit
+) {
+    val notifState = LocalLauncherNotificationState.current
+    BuiltInNotificationsWidgetCard(
+        item = item,
+        pageIndex = pageIndex,
+        notifications = notifState.visible,
+        hiddenOngoingCount = notifState.hiddenOngoingCount,
+        hasNotificationAccess = notifState.hasNotificationAccess,
+        isResizing = isResizing,
+        isOnScrollableHomePage = isOnScrollableHomePage,
+        showCloseButton = showCloseButton,
+        closeButtonOnLeft = closeButtonOnLeft,
+        cornerRadiusDp = cornerRadiusDp,
+        outerPaddingDp = outerPaddingDp,
+        maxSubColumns = maxSubColumns,
+        maxSubRows = maxSubRows,
+        subCellWidthPx = subCellWidthPx,
+        subCellHeightPx = subCellHeightPx,
+        onRequestNotificationAccess = onRequestNotificationAccess,
+        onOpenNotification = onOpenNotification,
+        onTriggerAction = onTriggerAction,
+        onSendDirectReply = onSendDirectReply,
+        onDismissNotification = onDismissNotification,
+        onCreateRuleFromNotification = onCreateRuleFromNotification,
+        onClearAllClearable = onClearAllClearable,
+        onLongPressCard = onLongPressCard,
+        onFinishResize = onFinishResize,
+        onResizeRect = onResizeRect,
+        onStartDrag = onStartDrag,
+        onDragDelta = onDragDelta,
+        onEndDrag = onEndDrag,
+        onCancelDrag = onCancelDrag
+    )
+}
+
+@Composable
+private fun BoxScope.HomeFloatingSearchClustersSlot(
+    smartHubCardsOnPage: List<HomeItem.NotificationCard>,
+    isCurrentPage: Boolean,
+    onLongPressCard: (String) -> Unit
+) {
+    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
+    val pinnedSearchCards = remember(smartHubCardsOnPage, quickHubBridge.searchPosition) {
+        val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
+        smartHubCardsOnPage.mapNotNull { card ->
+            val pos = card.searchPositionOverride ?: quickHubBridge.searchPosition
+            if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
+                card to pos
+            } else {
+                null
+            }
+        }
+    }
+    pinnedSearchCards.forEach { (card, pos) ->
+        val searchAlign = when (pos) {
+            NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
+            NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+            NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+            NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
+        }
+        NotificationCardFloatingSearchCluster(
+            bridge = quickHubBridge,
+            position = pos,
+            onWidgetOptionsClick = { onLongPressCard(card.id) },
+            isCurrentPage = isCurrentPage,
+            modifier = Modifier
+                .align(searchAlign)
+                .zIndex(20f)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        )
+    }
+}
 
 private class HomeViewportBoundsHolder {
     var rect: Rect? = null

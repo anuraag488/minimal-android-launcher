@@ -544,9 +544,7 @@ internal fun LauncherStateHolder.resetDrawerSectionOrderImpl() {
 
 internal fun LauncherStateHolder.recordRecentSearchItemImpl(item: RecentSearchItem) {
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
-            .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
-        current.copy(recentSearchItems = next)
+        current.copy(recentSearchItems = prependRecentUsedItem(current.recentSearchItems, item))
     }
 }
 
@@ -710,12 +708,12 @@ internal fun LauncherStateHolder.recordAppShortcutLaunchImpl(
         val targetId = existing?.id ?: shortcut.id
         resolvedId = targetId
         val nextShortcuts = if (existing != null) {
-            current.pinnedShortcuts + (
-                existing.id to existing.copy(
-                    label = shortcut.label,
-                    iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
-                )
+            val updatedExisting = existing.copy(
+                label = shortcut.label,
+                iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
             )
+            if (updatedExisting == existing) current.pinnedShortcuts
+            else current.pinnedShortcuts + (existing.id to updatedExisting)
         } else {
             current.pinnedShortcuts + (shortcut.id to shortcut)
         }
@@ -737,8 +735,13 @@ internal fun LauncherStateHolder.recordContactInteractionImpl(
     val usageKey = MostUsedKeys.forContact(contact.lookupKey)
     val recentEntry = RecentSearchItem.Contact(contact.lookupKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        val nextContacts = if (current.cachedContacts[contact.lookupKey] == contact) {
+            current.cachedContacts
+        } else {
+            current.cachedContacts + (contact.lookupKey to contact)
+        }
         current.copy(
-            cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
+            cachedContacts = nextContacts,
             appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
             recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
         )
@@ -949,7 +952,7 @@ internal fun LauncherStateHolder.resetGesturesToDefaultsImpl() {
 }
 
 internal fun LauncherStateHolder.resetThemeAndSurfacesToDefaultsImpl() {
-    val defaults = com.anu.launcher.model.LauncherSettings()
+    val defaults = LauncherSettings()
     updateSettings {
         copy(
             themeMode = defaults.themeMode,
@@ -976,7 +979,7 @@ internal fun LauncherStateHolder.resetThemeAndSurfacesToDefaultsImpl() {
 }
 
 internal fun LauncherStateHolder.resetAllSettingsToDefaultsImpl(keepWeatherApiKeys: Boolean) {
-    val defaults = com.anu.launcher.model.LauncherSettings()
+    val defaults = LauncherSettings()
     update { current ->
         val nextSettings = if (keepWeatherApiKeys) {
             defaults.copy(

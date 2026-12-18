@@ -1,6 +1,5 @@
 package com.anu.launcher
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -8,24 +7,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
+import com.anu.launcher.ui.components.LocalLauncherNotificationState
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.AppDrawerWidgetConfigDialog
 import com.anu.launcher.ui.components.NotificationCardHubConfigDialog
 import com.anu.launcher.ui.components.NotificationsWidgetConfigDialog
 import com.anu.launcher.ui.components.NotificationCardContainerEditorDialog
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AllNotificationsSheetDialog
 import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
@@ -47,9 +44,6 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
-    hasNotificationAccess: Boolean,
-    allActiveNotifications: List<ActiveNotificationItem>,
-    visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasAnyOpen = ui.appNotificationDialogTarget != null ||
@@ -62,6 +56,10 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
+    val notifState = LocalLauncherNotificationState.current
+    val hasNotificationAccess = notifState.hasNotificationAccess
+    val allActiveNotifications = notifState.allActive
+    val visibleNotifications = notifState.visible
     val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->
         val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
         val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
@@ -303,7 +301,7 @@ internal fun LauncherSmartHubContainersManagerHost(
 ) {
     if (!ui.isNotificationContainersOpen) return
     val launcherState = stateHolder.state
-    if (ui.isNotificationContainersOpen) {
+    run {
         val allHubCards = remember(launcherState.pages) {
             launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.NotificationCard>() }
         }
@@ -668,7 +666,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
-    hasNotificationAccess: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasAnyOpen = ui.isEditingWeatherCalendarContainer ||

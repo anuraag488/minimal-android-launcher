@@ -3,7 +3,6 @@ package com.anu.launcher.service
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationTextMatchMode
-import android.util.LruCache
 import java.time.Instant
 import java.time.ZoneId
 
@@ -18,9 +17,17 @@ object NotificationRuleEngine {
     private val OTP_KEYWORD_REGEX = Regex(
         "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time|token)"
     )
-    private val OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
+    private val OTP_DIGITS_REGEX = Regex("(?<!\\d)(\\d{4,8})(?!\\d)")
+    private val OTP_SPLIT_SIX_REGEX = Regex("(?<![\\d-])(\\d{3})[-\\s](\\d{3})(?![\\d-])")
+    private val DATE_LITERAL_REGEX = Regex(
+        "(?:\\b(?:19|20)\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2}\\b|\\b\\d{1,2}[-/.]\\d{1,2}[-/.](?:19|20)\\d{2}\\b)"
+    )
     private const val MAX_CACHED_REGEX = 64
-    private val regexCache = LruCache<String, Regex>(MAX_CACHED_REGEX)
+    private val regexCacheLock = Any()
+    private val regexCache = object : LinkedHashMap<String, Regex>(MAX_CACHED_REGEX + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean =
+            size > MAX_CACHED_REGEX
+    }
 
     fun matches(
         rule: NotificationRule,
@@ -126,10 +133,41 @@ object NotificationRuleEngine {
 
     fun extractOtpCode(title: String, body: String, allowBareDigitsFallback: Boolean = false): String? {
         val combined = "$title\n$body"
-        if (OTP_KEYWORD_REGEX.containsMatchIn(combined)) {
+        val maskedDates = DATE_LITERAL_REGEX.replace(combined) { match -> " ".repeat(match.value.length) }
+        val keywordMatches = OTP_KEYWORD_REGEX.findAll(maskedDates).toList()
+
+        fun collectCandidates(source: String, includeSplitSix: Boolean): List<Pair<IntRange, String>> {
+            val found = mutableListOf<Pair<IntRange, String>>()
+            OTP_DIGITS_REGEX.findAll(source).forEach { m ->
+                val digits = m.groupValues[1]
+                found.add(m.range to digits)
+            }
+            if (includeSplitSix) {
+                OTP_SPLIT_SIX_REGEX.findAll(source).forEach { m ->
+                    val merged = m.groupValues[1] + m.groupValues[2]
+                    found.add(m.range to merged)
+                }
+            }
+            return found
+        }
+
+        if (keywordMatches.isNotEmpty()) {
+            val candidates = collectCandidates(maskedDates, includeSplitSix = true)
+            if (candidates.isNotEmpty()) {
+                val best = candidates.minByOrNull { (range, _) ->
+                    keywordMatches.minOf { kw ->
+                        when {
+                            range.first >= kw.range.last -> range.first - kw.range.last
+                            else -> (kw.range.first - range.last).coerceAtLeast(0) + 120
+                        }
+                    }
+                }
+                if (best != null) return best.second
+            }
             OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)?.let { return it }
         }
         if (allowBareDigitsFallback) {
+            OTP_DIGITS_REGEX.find(maskedDates)?.groupValues?.getOrNull(1)?.let { return it }
             return OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)
         }
         return null
@@ -192,8 +230,10 @@ object NotificationRuleEngine {
             NotificationTextMatchMode.CONTAINS -> target.contains(trimmed, ignoreCase = true)
             NotificationTextMatchMode.STARTS_WITH -> target.trimStart().startsWith(trimmed, ignoreCase = true)
             NotificationTextMatchMode.REGEX -> runCatching {
-                val compiled = regexCache.get(trimmed) ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
-                    regexCache.put(trimmed, r)
+                val compiled = synchronized(regexCacheLock) {
+                    regexCache[trimmed] ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
+                        regexCache[trimmed] = r
+                    }
                 }
                 compiled.containsMatchIn(target)
             }.getOrDefault(false)

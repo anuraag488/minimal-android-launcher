@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -56,7 +55,6 @@ import kotlin.math.roundToInt
 import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.widget.LauncherAppWidgetHost
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 
 /**
