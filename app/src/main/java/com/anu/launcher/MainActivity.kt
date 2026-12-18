@@ -26,7 +26,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -353,7 +356,8 @@ class MainActivity : ComponentActivity() {
             storage = LauncherStorage(this),
             onDeleteWidgetId = { widgetId ->
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
-            }
+            },
+            loadAsync = true
         )
         val holderRef = stateHolder
         val flushHook: () -> Unit = { holderRef.flushPendingSave(awaitCompletion = true) }
@@ -367,6 +371,10 @@ class MainActivity : ComponentActivity() {
         handleIncomingPinIntent(intent)
 
         setContent {
+            if (!stateHolder.isStateLoaded) {
+                Box(modifier = Modifier.fillMaxSize())
+                return@setContent
+            }
             val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(
                 themeMode = themeSlice.themeMode,
@@ -674,14 +682,19 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_CONFIGURE_WIDGET) {
-            val widgetId = pendingWidgetId
+            val resultWidgetId = data?.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+            val hadPendingMeta = pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+            val widgetId = if (hadPendingMeta) pendingWidgetId else resultWidgetId
             val heightDp = pendingWidgetHeightDp
             val colSpan = pendingWidgetColSpan
             val rowSpan = pendingWidgetRowSpan
             val destination = pendingWidgetDestination
             val providerComp = pendingProviderInfo?.provider?.flattenToString()
             clearPendingReferences()
-            if (resultCode == RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            if (resultCode == RESULT_OK && hadPendingMeta && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
             } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }

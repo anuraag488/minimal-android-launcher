@@ -60,6 +60,10 @@ class LauncherStorage(context: Context) {
         )
     }
 
+    fun loadWithTimestamp(): Pair<LauncherState, Long> = synchronized(ioLock) {
+        load() to lastModifiedMillis()
+    }
+
     fun save(state: LauncherState): Long = synchronized(ioLock) {
         if (!telemetryFile.exists() && (state.appUsageStats.isNotEmpty() || state.recentSearchItems.isNotEmpty())) {
             saveTelemetry(state)

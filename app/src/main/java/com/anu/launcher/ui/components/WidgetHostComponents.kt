@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 val LocalAppPackageRefreshEpoch = compositionLocalOf { 0 }
+val LocalWidgetPackageRefreshEpochs = compositionLocalOf<Map<String, Int>> { emptyMap() }
 
 private class WidgetLongPressTouchGuard {
     var movedBeyondSlop: Boolean = false
@@ -107,7 +108,8 @@ internal fun AppWidgetHostContent(
     val touchSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val systemNightMode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK
     val widgetThemeEpoch = LocalWidgetThemeEpoch.current
-    val appliedState = remember(appWidgetId, systemNightMode, widgetThemeEpoch) {
+    val providerPackageEpoch = LocalWidgetPackageRefreshEpochs.current[providerInfo.provider.packageName] ?: 0
+    val appliedState = remember(appWidgetId, systemNightMode, widgetThemeEpoch, providerPackageEpoch) {
         WidgetViewAppliedState()
     }
     val wInt = widthDp.roundToInt()
@@ -127,7 +129,7 @@ internal fun AppWidgetHostContent(
         appliedState.lastHeightInt = hi
     }
 
-    LaunchedEffect(appWidgetId, systemNightMode, widgetThemeEpoch, wInt, hInt) {
+    LaunchedEffect(appWidgetId, systemNightMode, widgetThemeEpoch, providerPackageEpoch, wInt, hInt) {
         val hostView = appliedState.lastView as? AppWidgetHostView ?: return@LaunchedEffect
         if (appliedState.lastWidthInt == wInt && appliedState.lastHeightInt == hInt) return@LaunchedEffect
         if (appliedState.lastWidthInt >= 0 && appliedState.lastHeightInt >= 0) {
@@ -176,7 +178,7 @@ internal fun AppWidgetHostContent(
                 }
             }
     ) {
-    key(appWidgetId, systemNightMode, widgetThemeEpoch) {
+    key(appWidgetId, systemNightMode, widgetThemeEpoch, providerPackageEpoch) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->

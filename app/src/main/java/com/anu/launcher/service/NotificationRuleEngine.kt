@@ -160,8 +160,11 @@ object NotificationRuleEngine {
         }
 
         windowedRules.forEach { rule ->
-            considerMinute(rule.startMinuteOfDay)
-            considerMinute((rule.endMinuteOfDay + 1) % 1440)
+            val s = rule.startMinuteOfDay.coerceIn(0, 1439)
+            val e = rule.endMinuteOfDay.coerceIn(0, 1439)
+            if ((e + 1) % 1440 == s) return@forEach
+            considerMinute(s)
+            considerMinute((e + 1) % 1440)
         }
         if (earliestMillis == Long.MAX_VALUE) return null
         return (earliestMillis - nowMillis).coerceAtLeast(1_000L)

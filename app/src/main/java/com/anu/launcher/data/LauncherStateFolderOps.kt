@@ -366,12 +366,12 @@ internal fun LauncherStateHolder.linkFolderToHomeImpl(
 internal fun LauncherStateHolder.linkFolderToDrawerImpl(folderId: String): Boolean {
     if (folderId == SmartFolders.MOST_USED_ID) {
         if (state.settings.showMostUsedFolderInDrawer) return false
-        setShowMostUsedFolderInDrawer(true)
+        updateSettings { copy(showMostUsedFolderInDrawer = true) }
         return true
     }
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
         if (state.settings.showNotificationsFolderInDrawer) return false
-        setShowNotificationsFolderInDrawer(true)
+        updateSettings { copy(showNotificationsFolderInDrawer = true) }
         return true
     }
     if (folderId !in state.folders) return false
@@ -976,11 +976,11 @@ internal fun LauncherStateHolder.unlinkFolderFromHomeImpl(folderId: String) {
 
 internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
     if (folderId == SmartFolders.MOST_USED_ID) {
-        setShowMostUsedFolderInDrawer(false)
+        updateSettings { copy(showMostUsedFolderInDrawer = false) }
         return
     }
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
-        setShowNotificationsFolderInDrawer(false)
+        updateSettings { copy(showNotificationsFolderInDrawer = false) }
         return
     }
     val stillKeptElsewhere = state.isFolderOnHome(folderId) || state.isFolderNestedInAnyParent(folderId)
@@ -1018,12 +1018,12 @@ internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
 internal fun LauncherStateHolder.deleteFolderEverywhereImpl(folderId: String) {
     if (folderId == SmartFolders.MOST_USED_ID) {
         unlinkFolderFromHome(folderId)
-        setShowMostUsedFolderInDrawer(false)
+        updateSettings { copy(showMostUsedFolderInDrawer = false) }
         return
     }
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
         unlinkFolderFromHome(folderId)
-        setShowNotificationsFolderInDrawer(false)
+        updateSettings { copy(showNotificationsFolderInDrawer = false) }
         return
     }
     val toDelete = collectExclusivelyOwnedSubtree(state, folderId)

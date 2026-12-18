@@ -146,6 +146,7 @@ internal class LauncherUiState {
     var allApps by mutableStateOf<List<AppInfo>>(emptyList())
     var refreshTrigger by mutableIntStateOf(0)
     var widgetPackageRefreshEpoch by mutableIntStateOf(0)
+    val widgetPackageEpochs = mutableStateMapOf<String, Int>()
 
     var isDrawerOpen by mutableStateOf(false)
     var drawerAutoFocusSearch by mutableStateOf(false)

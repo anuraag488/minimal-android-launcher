@@ -138,9 +138,17 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     }
 
     override fun getErrorView(): View {
+        val isNight = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val bg = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 12f * context.resources.displayMetrics.density
+            setColor(if (isNight) 0xCC1E293B.toInt() else 0xCCF1F5F9.toInt())
+        }
         return TextView(context).apply {
             text = "Widget failed to load"
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(if (isNight) 0xFFF8FAFC.toInt() else 0xFF0F172A.toInt())
+            background = bg
             gravity = Gravity.CENTER
             setPadding(24, 24, 24, 24)
         }

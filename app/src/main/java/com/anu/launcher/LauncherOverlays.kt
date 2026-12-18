@@ -284,9 +284,18 @@ internal fun LauncherInWindowOverlays(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
+    val hasItemMenu = ui.appMenuTarget != null ||
+        ui.folderOptionsTarget != null ||
+        ui.contactMenuTarget != null
+    val hasAnyOverlay = hasItemMenu ||
+        ui.openFolderTarget != null ||
+        ui.shortcutMenuTarget != null ||
+        ui.widgetMenuTargetId != null ||
+        ui.canvasWidgetMenuTarget != null
+    if (!hasAnyOverlay) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+    val isLongPressHeld = hasItemMenu && ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
     val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
         if (location == FolderLocation.DRAWER) {
             stateHolder.createDrawerFolder(name, emptyList())
@@ -851,6 +860,7 @@ private fun LauncherInWindowOverlaysPart1(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
+    if (ui.openFolderTarget == null) return
     val launcherState = stateHolder.state
     ui.openFolderTarget?.let { target ->
         val folder = launcherState.resolveFolder(
@@ -1089,6 +1099,7 @@ private fun LauncherInWindowOverlaysPart2(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder
 ) {
+    if (ui.shortcutMenuTarget == null) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
@@ -1292,6 +1303,7 @@ private fun LauncherInWindowOverlaysPart3(
     currentPageIndex: Int,
     callbacks: LauncherActivityCallbacks
 ) {
+    if (ui.widgetMenuTargetId == null && ui.canvasWidgetMenuTarget == null) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
     ui.widgetMenuTargetId?.let { targetId ->
@@ -1515,7 +1527,7 @@ private fun LauncherInWindowOverlaysPart3(
                                     applyHubOverride(showWc = false)
                                     callbacks.onShowToast("Removed Weather & Calendar from this Smart Hub")
                                 } else {
-                                    stateHolder.setShowWeatherCalendarCard(false)
+                                    stateHolder.updateSettings { copy(showWeatherCalendarCard = false) }
                                     callbacks.onShowToast("Weather & Calendar removed")
                                 }
                             }
@@ -1526,7 +1538,7 @@ private fun LauncherInWindowOverlaysPart3(
                                     applyHubOverride(showNotif = false)
                                     callbacks.onShowToast("Removed Notifications from this Smart Hub")
                                 } else {
-                                    stateHolder.setShowNotificationsInNotificationCard(false)
+                                    stateHolder.updateSettings { copy(showNotificationsInNotificationCard = false) }
                                     callbacks.onShowToast("Notifications removed")
                                 }
                             }
@@ -1537,7 +1549,7 @@ private fun LauncherInWindowOverlaysPart3(
                                     applyHubOverride(showAppDrawer = false)
                                     callbacks.onShowToast("Removed App Drawer from this Smart Hub")
                                 } else {
-                                    stateHolder.setShowAppDrawerInSmartHub(false)
+                                    stateHolder.updateSettings { copy(showAppDrawerInSmartHub = false) }
                                     callbacks.onShowToast("App Drawer removed from Smart Hub")
                                 }
                             }

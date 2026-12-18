@@ -423,7 +423,7 @@ object DebugLogExporter {
             val snapshot = synchronized(ringLock) { ring.toList() }
             succeeded to snapshot
         }.getOrElse { err ->
-            Log.w(TAG, "Failed to read logcat via ${command.joinToString(" ")}", err)
+            LauncherLogger.w(TAG, "Failed to read logcat via ${command.joinToString(" ")}", err)
             false to emptyList()
         }
     }

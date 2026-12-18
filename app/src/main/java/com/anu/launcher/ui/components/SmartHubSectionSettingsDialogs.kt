@@ -137,7 +137,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         title = "Show weather (${settings.weatherProvider.label})",
                         subtitle = "Display live temperature, feels-like & rain chance",
                         checked = settings.showWeatherInNotificationCard,
-                        onCheckedChange = { stateHolder.setShowWeatherInNotificationCard(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInNotificationCard = it) } }
                     )
 
                     if (settings.showWeatherInNotificationCard) {
@@ -166,7 +166,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         title = "Show upcoming calendar events",
                         subtitle = "Display your next upcoming calendar events inside the container",
                         checked = settings.showCalendarInNotificationCard,
-                        onCheckedChange = { stateHolder.setShowCalendarInNotificationCard(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInNotificationCard = it) } }
                     )
 
                     if (settings.showCalendarInNotificationCard) {
@@ -185,7 +185,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                             title = "Pin at top (default)",
                             subtitle = "Global default for Smart Hub cards that do not override Pin",
                             checked = settings.pinWeatherCalendarInNotificationCard,
-                            onCheckedChange = { stateHolder.setPinWeatherCalendarInNotificationCard(it) }
+                            onCheckedChange = { stateHolder.updateSettings { copy(pinWeatherCalendarInNotificationCard = it) } }
                         )
                     }
                 }
@@ -209,7 +209,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                             if (onPinAtTopChange != null) {
                                 onPinAtTopChange(pinned)
                             } else {
-                                stateHolder.setPinWeatherCalendarInNotificationCard(pinned)
+                                stateHolder.updateSettings { copy(pinWeatherCalendarInNotificationCard = pinned) }
                             }
                         }
                     )
@@ -402,7 +402,7 @@ fun SmartHubNotificationsSettingsDialog(
                         title = "Hide ongoing & non-clearable notifications",
                         subtitle = "Hide persistent & foreground items (media notifications always stay visible at the top)",
                         checked = settings.hideOngoingNotifications,
-                        onCheckedChange = { stateHolder.setHideOngoingNotifications(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(hideOngoingNotifications = it) } }
                     )
 
                     SettingToggleRow(
@@ -423,7 +423,7 @@ fun SmartHubNotificationsSettingsDialog(
                             title = "Pin Notifications at top (default)",
                             subtitle = "Global default for Smart Hub cards that do not override Pin",
                             checked = settings.pinNotificationsInSmartHub,
-                            onCheckedChange = { stateHolder.setPinNotificationsInSmartHub(it) }
+                            onCheckedChange = { stateHolder.updateSettings { copy(pinNotificationsInSmartHub = it) } }
                         )
                         SettingToggleRow(
                             title = "Show Notifications header bar (default)",
@@ -435,7 +435,7 @@ fun SmartHubNotificationsSettingsDialog(
                             title = "Group notifications by app (default)",
                             subtitle = "Global default when a widget does not override it",
                             checked = settings.groupNotificationsByApp,
-                            onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
+                            onCheckedChange = { stateHolder.updateSettings { copy(groupNotificationsByApp = it) } }
                         )
                         SettingSliderRow(
                             title = "Max visible notifications (default)",
@@ -492,7 +492,7 @@ fun SmartHubNotificationsSettingsDialog(
                         checked = effPinNotif,
                         onCheckedChange = { pinned ->
                             if (isHubScoped) updateScoped(pinNotif = pinned)
-                            else stateHolder.setPinNotificationsInSmartHub(pinned)
+                            else stateHolder.updateSettings { copy(pinNotificationsInSmartHub = pinned) }
                         }
                     )
 
@@ -512,7 +512,7 @@ fun SmartHubNotificationsSettingsDialog(
                         checked = effGroupByApp,
                         onCheckedChange = { grouped ->
                             if (isHubScoped) updateScoped(groupByApp = grouped)
-                            else stateHolder.setGroupNotificationsByApp(grouped)
+                            else stateHolder.updateSettings { copy(groupNotificationsByApp = grouped) }
                         }
                     )
 

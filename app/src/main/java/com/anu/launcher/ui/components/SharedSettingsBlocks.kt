@@ -65,7 +65,7 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
     )
     NotificationSwipeActionRow(
         selected = settings.notificationSwipeLeftAction,
-        onSelect = { stateHolder.setNotificationSwipeLeftAction(it) }
+        onSelect = { stateHolder.updateSettings { copy(notificationSwipeLeftAction = it) } }
     )
 
     Text(
@@ -75,7 +75,7 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
     )
     NotificationSwipeActionRow(
         selected = settings.notificationSwipeRightAction,
-        onSelect = { stateHolder.setNotificationSwipeRightAction(it) }
+        onSelect = { stateHolder.updateSettings { copy(notificationSwipeRightAction = it) } }
     )
 
     Text(
@@ -133,7 +133,7 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
         title = "Record notification history",
         subtitle = historySubtitle,
         checked = settings.notificationHistoryEnabled,
-        onCheckedChange = { stateHolder.setNotificationHistoryEnabled(it) }
+        onCheckedChange = { stateHolder.updateSettings { copy(notificationHistoryEnabled = it) } }
     )
 
     if (settings.notificationHistoryEnabled) {
@@ -186,7 +186,7 @@ internal fun SharedAppDrawerDefaultControls(
             DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
             DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
         ),
-        onSelect = { stateHolder.setDrawerLayoutStyle(it) }
+        onSelect = { stateHolder.updateSettings { copy(drawerLayoutStyle = it) } }
     )
 
     StandaloneChoiceRow(
@@ -200,7 +200,7 @@ internal fun SharedAppDrawerDefaultControls(
         title = "Show control bar$labelSuffix",
         subtitle = "Display Search, Sort, Filter & Menu controls in App Drawer",
         checked = settings.showDrawerBottomBar,
-        onCheckedChange = { stateHolder.setShowDrawerBottomBar(it) }
+        onCheckedChange = { stateHolder.updateSettings { copy(showDrawerBottomBar = it) } }
     )
 
     if (settings.showDrawerBottomBar) {
@@ -211,7 +211,7 @@ internal fun SharedAppDrawerDefaultControls(
                 DrawerSearchBarPosition.TOP to DrawerSearchBarPosition.TOP.label,
                 DrawerSearchBarPosition.BOTTOM to DrawerSearchBarPosition.BOTTOM.label
             ),
-            onSelect = { stateHolder.setDrawerSearchBarPosition(it) }
+            onSelect = { stateHolder.updateSettings { copy(drawerSearchBarPosition = it) } }
         )
     }
 
@@ -219,21 +219,21 @@ internal fun SharedAppDrawerDefaultControls(
         title = "A–Z fast-scroll rail / pad$labelSuffix",
         selected = settings.drawerAzRailPosition,
         options = DrawerAzRailPosition.entries.map { it to it.label },
-        onSelect = { stateHolder.setDrawerAzRailPosition(it) }
+        onSelect = { stateHolder.updateSettings { copy(drawerAzRailPosition = it) } }
     )
 
     SettingToggleRow(
         title = "Show section headers$labelSuffix",
         subtitle = "Display Pinned, Folders, Most Used & All Apps headers",
         checked = settings.showDrawerSections,
-        onCheckedChange = { stateHolder.setShowDrawerSections(it) }
+        onCheckedChange = { stateHolder.updateSettings { copy(showDrawerSections = it) } }
     )
 
     SettingToggleRow(
         title = "Hide Home screen apps$labelSuffix",
         subtitle = "Hide apps already placed on Home from App Drawer",
         checked = settings.hideHomeAppsInDrawer,
-        onCheckedChange = { stateHolder.setHideHomeAppsInDrawer(it) }
+        onCheckedChange = { stateHolder.updateSettings { copy(hideHomeAppsInDrawer = it) } }
     )
 
     if (showSmartHubHeightSlider) {
@@ -285,7 +285,7 @@ internal fun SharedFloatingSearchControls(
                         color = if (isSelected) palette.primary else palette.borderSubtle,
                         shape = RoundedCornerShape(posCorner)
                     )
-                    .clickable { stateHolder.setNotificationCardSearchPosition(pos) }
+                    .clickable { stateHolder.updateSettings { copy(notificationCardSearchPosition = pos) } }
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -339,25 +339,25 @@ internal fun SharedFloatingSearchControls(
                 label = "Tap",
                 selected = settings.floatingSearchTapAction,
                 options = tapOptions,
-                onSelect = { stateHolder.setFloatingSearchTapAction(it) }
+                onSelect = { stateHolder.updateSettings { copy(floatingSearchTapAction = it) } }
             )
             FloatingSearchGestureRow(
                 label = "Long press",
                 selected = settings.floatingSearchLongPressAction,
                 options = dragOrHoldOptions,
-                onSelect = { stateHolder.setFloatingSearchLongPressAction(it) }
+                onSelect = { stateHolder.updateSettings { copy(floatingSearchLongPressAction = it) } }
             )
             FloatingSearchGestureRow(
                 label = "Swipe up",
                 selected = settings.floatingSearchSwipeUpAction,
                 options = dragOrHoldOptions,
-                onSelect = { stateHolder.setFloatingSearchSwipeUpAction(it) }
+                onSelect = { stateHolder.updateSettings { copy(floatingSearchSwipeUpAction = it) } }
             )
             FloatingSearchGestureRow(
                 label = "Slide left / right",
                 selected = settings.floatingSearchSlideAction,
                 options = dragOrHoldOptions,
-                onSelect = { stateHolder.setFloatingSearchSlideAction(it) }
+                onSelect = { stateHolder.updateSettings { copy(floatingSearchSlideAction = it) } }
             )
 
             if (showLockAccessibilityStatus && onOpenAccessibilitySettings != null) {

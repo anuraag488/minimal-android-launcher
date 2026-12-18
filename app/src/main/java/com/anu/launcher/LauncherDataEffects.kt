@@ -600,9 +600,11 @@ internal fun LauncherDataEffects(
         var anyAppsChanged = false
         var shouldRefreshWidgets = false
         val updatedPackages = HashSet<String>()
+        val updatedWidgetPackages = HashSet<String>()
 
         for ((pkg, event) in batch) {
             val existingForPkg = currentApps.filter { it.packageName == pkg }
+            val hasPlacedWidget = hasWidgetForPackage(pkg)
             when (event) {
                 PendingPackageEvent.Removed -> {
                     AppRepository.evictPackageCache(pkg)
@@ -611,8 +613,10 @@ internal fun LauncherDataEffects(
                         currentApps = currentApps.filterNot { it.packageName == pkg }
                         anyAppsChanged = true
                         shouldRefreshWidgets = true
-                    } else if (hasWidgetForPackage(pkg)) {
+                    }
+                    if (hasPlacedWidget) {
                         shouldRefreshWidgets = true
+                        updatedWidgetPackages.add(pkg)
                     }
                     LauncherLogger.d(
                         "LauncherData",
@@ -630,15 +634,15 @@ internal fun LauncherDataEffects(
                         existingPackageApps = existingForPkg
                     )
                     updatedPackages.add(pkg)
-                    val hasLaunchableChange = reloadedForPkg != null &&
-                        (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())
-                    if (hasLaunchableChange) {
-                        currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg!!)
+                    if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
+                        currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
                             .sortedBy { it.label.lowercase() }
                         anyAppsChanged = true
                         shouldRefreshWidgets = true
-                    } else if (hasWidgetForPackage(pkg)) {
+                    }
+                    if (hasPlacedWidget) {
                         shouldRefreshWidgets = true
+                        updatedWidgetPackages.add(pkg)
                     }
                     LauncherLogger.d(
                         "LauncherData",
@@ -663,11 +667,17 @@ internal fun LauncherDataEffects(
                                 .sortedBy { it.label.lowercase() }
                             anyAppsChanged = true
                         }
+                        if (hasPlacedWidget) {
+                            updatedWidgetPackages.add(pkg)
+                        }
                         LauncherLogger.d(
                             "LauncherData",
                             "PACKAGE_CHANGED reloaded pkg=$pkg (${reloadedForPkg.size} launcher activities)"
                         )
-                    } else if (event.components == null || hasWidgetForPackage(pkg)) {
+                    } else if (hasPlacedWidget) {
+                        shouldRefreshWidgets = true
+                        updatedWidgetPackages.add(pkg)
+                    } else if (event.components == null) {
                         shouldRefreshWidgets = true
                     }
                 }
@@ -687,6 +697,9 @@ internal fun LauncherDataEffects(
                 reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                 normalizeIconSizes = iconStyle.normalizeIconSizes
             )
+        }
+        updatedWidgetPackages.forEach { pkg ->
+            ui.widgetPackageEpochs[pkg] = (ui.widgetPackageEpochs[pkg] ?: 0) + 1
         }
         if (shouldRefreshWidgets) {
             ui.widgetPackageRefreshEpoch++

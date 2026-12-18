@@ -786,7 +786,7 @@ internal fun NotificationAppearanceControls(
             title = "Show snooze button",
             subtitle = "Display the quick snooze clock button beside the Dismiss × button",
             checked = settings.showNotificationSnoozeButton,
-            onCheckedChange = { stateHolder.setShowNotificationSnoozeButton(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(showNotificationSnoozeButton = it) } }
         )
         Spacer(modifier = Modifier.height(4.dp))
         SettingSliderRow(
@@ -1074,7 +1074,7 @@ internal fun NotificationAppearanceControls(
         title = "Hide Smart Hub background",
         subtitle = "Remove the outer Smart Hub frame & border so Weather, Notifications, Containers & Widgets float separately with the same card styling",
         checked = settings.hideNotificationCardBackground,
-        onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
+        onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationCardBackground = it) } }
     )
 
     if (includeHeaderToggle) {

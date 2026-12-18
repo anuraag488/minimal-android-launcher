@@ -98,7 +98,7 @@ internal fun IconsAppearanceSettingsSection(
             title = "Icon label background",
             subtitle = "Show a subtle rounded backdrop behind app, folder, shortcut, and contact labels",
             checked = settings.showIconLabelBackground,
-            onCheckedChange = { stateHolder.setShowIconLabelBackground(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(showIconLabelBackground = it) } }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -112,7 +112,7 @@ internal fun IconsAppearanceSettingsSection(
 
         IconShapePickerGrid(
             selectedShape = settings.iconShape,
-            onSelectShape = { stateHolder.setIconShape(it) }
+            onSelectShape = { stateHolder.updateSettings { copy(iconShape = it) } }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -121,7 +121,7 @@ internal fun IconsAppearanceSettingsSection(
             title = "Normalize icon sizes",
             subtitle = "Balance visual size across adaptive apps, padded icons, legacy icons, shortcuts, and folders",
             checked = settings.normalizeIconSizes,
-            onCheckedChange = { stateHolder.setNormalizeIconSizes(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(normalizeIconSizes = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -130,7 +130,7 @@ internal fun IconsAppearanceSettingsSection(
             title = "Reshape legacy icons",
             subtitle = "Clip or place older non-adaptive icons onto a matching shaped plate so every icon shares the same shape",
             checked = settings.reshapeLegacyIcons,
-            onCheckedChange = { stateHolder.setReshapeLegacyIcons(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(reshapeLegacyIcons = it) } }
         )
 
         SettingsGroupSubheader("Compact Chips")
@@ -169,7 +169,7 @@ internal fun IconsAppearanceSettingsSection(
             title = "Show shortcut owner badge",
             subtitle = "Display the parent app / shortcut badge on pinned shortcut icons and compact chips",
             checked = settings.showShortcutOwnerBadge,
-            onCheckedChange = { stateHolder.setShowShortcutOwnerBadge(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(showShortcutOwnerBadge = it) } }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -453,7 +453,7 @@ internal fun SmartHubSettingsSection(
             title = "Auto-collapse containers on Back press",
             subtitle = "Pressing Back collapses expanded Smart Hub containers & widgets that have Auto-collapse enabled",
             checked = settings.collapseAutoCollapseContainersOnBack,
-            onCheckedChange = { stateHolder.setCollapseAutoCollapseContainersOnBack(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(collapseAutoCollapseContainersOnBack = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -462,7 +462,7 @@ internal fun SmartHubSettingsSection(
             title = "Stick container headers while scrolling",
             subtitle = "Keep container and expanded notification group headers pinned at the top until completely scrolled past",
             checked = settings.smartHubStickyContainerHeaders,
-            onCheckedChange = { stateHolder.setSmartHubStickyContainerHeaders(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(smartHubStickyContainerHeaders = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -471,7 +471,7 @@ internal fun SmartHubSettingsSection(
             title = "Pin scrolled headers collapsed at top",
             subtitle = "Keep scrolled-past container headers pinned collapsed at the top of Smart Hub (tap any header to jump back to it)",
             checked = settings.smartHubPinCollapsedScrolledHeaders,
-            onCheckedChange = { stateHolder.setSmartHubPinCollapsedScrolledHeaders(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(smartHubPinCollapsedScrolledHeaders = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -508,7 +508,7 @@ internal fun SmartHubSettingsSection(
             title = "Hide Smart Hub background",
             subtitle = "Remove the outer Smart Hub frame & border so Weather, Notifications, Containers & Widgets float separately with the same card styling",
             checked = settings.hideNotificationCardBackground,
-            onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationCardBackground = it) } }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -603,7 +603,7 @@ internal fun NotificationsSettingsSection(
             title = "Show notification count badges",
             subtitle = "Show numeric counts on app & folder icons (obeys rules) and show notified apps in App Drawer",
             checked = settings.showNotificationBadges,
-            onCheckedChange = { stateHolder.setShowNotificationBadges(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(showNotificationBadges = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -612,7 +612,7 @@ internal fun NotificationsSettingsSection(
             title = "Show notification dialog on app tap",
             subtitle = "Tapping an app with active notifications opens its notifications with swipe actions & a Launch button",
             checked = settings.openNotificationDialogOnAppTap,
-            onCheckedChange = { stateHolder.setOpenNotificationDialogOnAppTap(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(openNotificationDialogOnAppTap = it) } }
         )
 
         SettingsGroupSubheader("Weather & Calendar")
@@ -837,7 +837,7 @@ internal fun GesturesSettingsSection(
             title = "Swipe down to close App Drawer",
             subtitle = "Pull down from the top handle or top of the app grid to close the App Drawer",
             checked = settings.drawerSwipeDownToClose,
-            onCheckedChange = { stateHolder.setDrawerSwipeDownToClose(it) }
+            onCheckedChange = { stateHolder.updateSettings { copy(drawerSwipeDownToClose = it) } }
         )
 
         if (isCustomGestures) {

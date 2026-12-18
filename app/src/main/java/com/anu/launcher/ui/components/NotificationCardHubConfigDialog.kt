@@ -238,21 +238,21 @@ fun NotificationCardHubConfigDialog(
                         title = "Auto-collapse containers on Back press",
                         subtitle = "Pressing Back collapses expanded Smart Hub containers & widgets that have Auto-collapse enabled",
                         checked = sharedSettings.collapseAutoCollapseContainersOnBack,
-                        onCheckedChange = { stateHolder.setCollapseAutoCollapseContainersOnBack(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(collapseAutoCollapseContainersOnBack = it) } }
                     )
 
                     SettingToggleRow(
                         title = "Stick container headers while scrolling",
                         subtitle = "Keep container and expanded group headers pinned at the top until scrolled past",
                         checked = sharedSettings.smartHubStickyContainerHeaders,
-                        onCheckedChange = { stateHolder.setSmartHubStickyContainerHeaders(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(smartHubStickyContainerHeaders = it) } }
                     )
 
                     SettingToggleRow(
                         title = "Pin scrolled headers collapsed at top",
                         subtitle = "Keep scrolled-past container headers pinned collapsed at the top of Smart Hub",
                         checked = sharedSettings.smartHubPinCollapsedScrolledHeaders,
-                        onCheckedChange = { stateHolder.setSmartHubPinCollapsedScrolledHeaders(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(smartHubPinCollapsedScrolledHeaders = it) } }
                     )
 
                     SettingSliderRow(
@@ -283,7 +283,7 @@ fun NotificationCardHubConfigDialog(
                         title = "Hide Smart Hub background (default)",
                         subtitle = "Remove the outer Smart Hub frame & border when not overridden per hub",
                         checked = sharedSettings.hideNotificationCardBackground,
-                        onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationCardBackground = it) } }
                     )
 
                     HorizontalDivider(color = palette.divider)

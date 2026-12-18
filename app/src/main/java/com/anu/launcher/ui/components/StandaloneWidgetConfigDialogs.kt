@@ -245,7 +245,7 @@ fun NotificationsWidgetConfigDialog(
                         title = "Hide ongoing & non-clearable notifications",
                         subtitle = "Hide persistent & foreground items (media stays visible)",
                         checked = sharedSettings.hideOngoingNotifications,
-                        onCheckedChange = { stateHolder.setHideOngoingNotifications(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(hideOngoingNotifications = it) } }
                     )
 
                     SettingToggleRow(
@@ -266,7 +266,7 @@ fun NotificationsWidgetConfigDialog(
                         title = "Group notifications by app (default)",
                         subtitle = "Combine multiple alerts from the same app into a group card",
                         checked = sharedSettings.groupNotificationsByApp,
-                        onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
+                        onCheckedChange = { stateHolder.updateSettings { copy(groupNotificationsByApp = it) } }
                     )
 
                     SettingSliderRow(
