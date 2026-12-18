@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 
+@Stable
 class AppDrawerWidgetHostBridge(
     val isFullDrawerOpen: Boolean,
     val hasContactsPermission: Boolean,

@@ -2,6 +2,7 @@ package com.anu.launcher
 
 import android.content.Context
 import android.content.pm.LauncherApps
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -97,6 +98,7 @@ internal data class CanvasWidgetMenuTarget(
     val touchPosition: Offset? = null
 )
 
+@Stable
 internal class LauncherActivityCallbacks(
     val onRequestAddWidget: (WidgetProviderItem, WidgetDestination) -> Unit,
     val onRequestCreateShortcutActivity: (CreateShortcutActivityItem, PinDestination) -> Unit,

@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.Immutable
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,6 +64,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
+@Immutable
 data class WeatherDisplayOptions(
     val showFeelsLike: Boolean = true,
     val showHighLow: Boolean = true,

@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import android.os.SystemClock
+import androidx.compose.runtime.Stable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -111,6 +112,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
 
 
+@Stable
 class NotificationCardQuickHubBridge(
     val launcherState: LauncherState = LauncherState(),
     val allApps: List<AppInfo> = emptyList(),

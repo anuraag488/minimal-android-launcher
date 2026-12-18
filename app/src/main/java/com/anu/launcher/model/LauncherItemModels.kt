@@ -3,6 +3,7 @@ package com.anu.launcher.model
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.ShortcutInfo
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 
 object HomeGridConfig {
@@ -94,6 +95,7 @@ data class GridRect(
     }
 }
 
+@Immutable
 data class AppInfo(
     val label: String,
     val packageName: String,
@@ -293,6 +295,7 @@ object LauncherBuiltinShortcuts {
             isPopupWidget(shortcut)
 }
 
+@Immutable
 data class PinnedShortcut(
     val id: String,
     val label: String,
@@ -308,6 +311,7 @@ data class PinnedShortcut(
 /**
  * Persisted summary for a contact cached in Most Used.
  */
+@Immutable
 data class CachedContact(
     val lookupKey: String,
     val contactId: Long,
@@ -340,6 +344,7 @@ data class ContactInfo(
  * Widget hosted directly inside a folder.
  * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
  */
+@Immutable
 data class FolderWidget(
     val id: String,
     val appWidgetId: Int,
@@ -353,6 +358,7 @@ data class FolderWidget(
  * Both the App Drawer and Home Screen pages reference folders by [id].
  * Dragging a folder from Drawer to Home links the same [id] so name, apps, and folder widgets stay synced.
  */
+@Immutable
 data class LauncherFolder(
     val id: String,
     val name: String,
@@ -374,6 +380,7 @@ data class LauncherFolder(
  * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units
  * where 2 units = 1 full grid cell (0.5-cell precision).
  */
+@Immutable
 sealed interface HomeItem {
     val id: String
     val col: Int
@@ -536,6 +543,7 @@ sealed interface HomeItem {
     }
 }
 
+@Immutable
 data class HomePage(
     val id: String,
     val items: List<HomeItem> = emptyList(),

@@ -350,6 +350,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
 
+        val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
         appWidgetManager = AppWidgetManager.getInstance(this)
         appWidgetHost = LauncherAppWidgetHost(this, LauncherAppWidgetHost.HOST_ID)
         stateHolder = LauncherStateHolder(
@@ -357,7 +358,10 @@ class MainActivity : ComponentActivity() {
             onDeleteWidgetId = { widgetId ->
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             },
-            loadAsync = true
+            loadAsync = true,
+            onInitialStateLoaded = {
+                LauncherLogger.i(LIFECYCLE_TAG, createMsg)
+            }
         )
         val holderRef = stateHolder
         val flushHook: () -> Unit = { holderRef.flushPendingSave(awaitCompletion = true) }
@@ -365,8 +369,6 @@ class MainActivity : ComponentActivity() {
         LegacyPinShortcutHub.flushPendingStateSave = flushHook
         val appCtx = applicationContext
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
-        val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
-        LauncherLogger.i(LIFECYCLE_TAG, createMsg)
 
         handleIncomingPinIntent(intent)
 
@@ -393,7 +395,8 @@ class MainActivity : ComponentActivity() {
                 widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
                 cornerRadiusDp = themeSlice.notificationCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
-                refreshTick = resumeTick + themeConfigTick + permissionTick
+                themeRefreshTick = themeConfigTick + permissionTick,
+                resumeTick = resumeTick
             ) {
                 LaunchedEffect(pendingCreatedContactResult) {
                     val pending = pendingCreatedContactResult ?: return@LaunchedEffect

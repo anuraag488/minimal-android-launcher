@@ -68,7 +68,8 @@ data class RestoreSummary(
 class LauncherStateHolder(
     private val storage: LauncherStorage,
     private val onDeleteWidgetId: (Int) -> Unit,
-    loadAsync: Boolean = false
+    loadAsync: Boolean = false,
+    onInitialStateLoaded: ((LauncherState) -> Unit)? = null
 ) {
     private data class PendingPreLoadUpdate(
         val pruneEmptyPages: Boolean,
@@ -98,33 +99,6 @@ class LauncherStateHolder(
     @Volatile
     private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()
 
-    init {
-        if (loadAsync) {
-            initialLoadJob = AtomicJsonFileStore.ioScope.launch {
-                val (loaded, diskMod) = storage.loadWithTimestamp()
-                withContext(Dispatchers.Main.immediate) {
-                    val queued = synchronized(preLoadUpdatesLock) {
-                        state = loaded
-                        lastKnownDiskTimestamp = diskMod
-                        isStateLoaded = true
-                        if (pendingPreLoadUpdates.isEmpty()) {
-                            emptyList()
-                        } else {
-                            pendingPreLoadUpdates.toList().also { pendingPreLoadUpdates.clear() }
-                        }
-                    }
-                    queued.forEach { op ->
-                        update(
-                            pruneEmptyPages = op.pruneEmptyPages,
-                            debounceSaveMs = op.debounceSaveMs,
-                            transform = op.transform
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     private val diskWriter = CoalescingDiskWriter<LauncherState>(
         onWrite = { snapshot ->
             lastKnownDiskTimestamp = storage.save(snapshot)
@@ -142,6 +116,36 @@ class LauncherStateHolder(
             LauncherLogger.e("LauncherStateHolder", "Async telemetry save failed", err)
         }
     )
+
+    init {
+        if (loadAsync) {
+            initialLoadJob = AtomicJsonFileStore.ioScope.launch {
+                val (loaded, diskMod) = storage.loadWithTimestamp()
+                withContext(Dispatchers.Main.immediate) {
+                    val queued = synchronized(preLoadUpdatesLock) {
+                        state = loaded
+                        lastKnownDiskTimestamp = diskMod
+                        isStateLoaded = true
+                        if (pendingPreLoadUpdates.isEmpty()) {
+                            emptyList()
+                        } else {
+                            pendingPreLoadUpdates.toList().also { pendingPreLoadUpdates.clear() }
+                        }
+                    }
+                    onInitialStateLoaded?.invoke(loaded)
+                    queued.forEach { op ->
+                        update(
+                            pruneEmptyPages = op.pruneEmptyPages,
+                            debounceSaveMs = op.debounceSaveMs,
+                            transform = op.transform
+                        )
+                    }
+                }
+            }
+        } else {
+            onInitialStateLoaded?.invoke(state)
+        }
+    }
 
     private fun enqueueSave(
         nextState: LauncherState,

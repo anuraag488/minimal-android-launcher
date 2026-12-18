@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -61,11 +62,13 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
+@Immutable
 data class NotificationBadgeInfo(
     val count: Int,
     val hasUnseen: Boolean
 )
 
+@Immutable
 data class IconBadgeAppearance(
     val badgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
     val badgeOrder: List<IconBadgeType> = IconBadgeType.DEFAULT_ORDER,

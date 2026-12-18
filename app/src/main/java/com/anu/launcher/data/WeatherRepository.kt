@@ -248,25 +248,13 @@ object WeatherRepository {
             val lon = obj.optDouble("longitude", Double.NaN)
             if (!temp.isFinite() || !lat.isFinite() || !lon.isFinite()) return@runCatching null
 
-            fun optDoubleOrNull(key: String): Double? =
-                if (obj.has(key) && !obj.isNull(key)) obj.optDouble(key, Double.NaN).takeIf { it.isFinite() } else null
-
-            fun optIntOrNull(key: String): Int? =
-                if (obj.has(key) && !obj.isNull(key)) obj.optInt(key, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE } else null
-
-            fun optLongOrNull(key: String): Long? =
-                if (obj.has(key) && !obj.isNull(key)) obj.optLong(key, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE } else null
-
-            fun optStrOrNull(key: String): String? =
-                if (obj.has(key) && !obj.isNull(key)) obj.optString(key).takeIf { it.isNotBlank() } else null
-
-            val sunriseEpoch = optLongOrNull("sunriseEpochMillis")
-            val sunsetEpoch = optLongOrNull("sunsetEpochMillis")
+            val sunriseEpoch = obj.optLongOrNull("sunriseEpochMillis")
+            val sunsetEpoch = obj.optLongOrNull("sunsetEpochMillis")
             val is24h = DateFormat.is24HourFormat(appCtx)
             val sunriseText = sunriseEpoch?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
-                ?: optStrOrNull("sunriseTimeText")
+                ?: obj.optStringOrNull("sunriseTimeText")
             val sunsetText = sunsetEpoch?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
-                ?: optStrOrNull("sunsetTimeText")
+                ?: obj.optStringOrNull("sunsetTimeText")
 
             val iconBitmap = if (obj.optBoolean("hasIcon", false)) {
                 synchronized(snapshotCacheLock) {
@@ -283,15 +271,15 @@ object WeatherRepository {
 
             WeatherSnapshot(
                 temperatureDegrees = temp,
-                feelsLikeDegrees = optDoubleOrNull("feelsLikeDegrees"),
-                maxTempDegrees = optDoubleOrNull("maxTempDegrees"),
-                minTempDegrees = optDoubleOrNull("minTempDegrees"),
+                feelsLikeDegrees = obj.optDoubleOrNull("feelsLikeDegrees"),
+                maxTempDegrees = obj.optDoubleOrNull("maxTempDegrees"),
+                minTempDegrees = obj.optDoubleOrNull("minTempDegrees"),
                 unitSymbol = obj.optString("unitSymbol").ifBlank { if (useFahrenheit) "°F" else "°C" },
                 conditionText = obj.optString("conditionText").ifBlank { "Current weather" },
                 iconBitmap = iconBitmap,
-                humidityPercent = optIntOrNull("humidityPercent"),
-                rainProbabilityPercent = optIntOrNull("rainProbabilityPercent"),
-                windSpeedText = optStrOrNull("windSpeedText"),
+                humidityPercent = obj.optIntOrNull("humidityPercent"),
+                rainProbabilityPercent = obj.optIntOrNull("rainProbabilityPercent"),
+                windSpeedText = obj.optStringOrNull("windSpeedText"),
                 sunriseTimeText = sunriseText,
                 sunsetTimeText = sunsetText,
                 sunriseEpochMillis = sunriseEpoch,

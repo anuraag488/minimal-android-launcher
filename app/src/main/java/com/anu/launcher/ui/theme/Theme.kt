@@ -1292,7 +1292,8 @@ fun MinimalLauncherTheme(
     widgetBlurGrainEnabled: Boolean = true,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    refreshTick: Int = 0,
+    themeRefreshTick: Int = 0,
+    resumeTick: Int = 0,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -1326,7 +1327,7 @@ fun MinimalLauncherTheme(
 
     val isTransparentTheme = themeMode == ThemeModeOption.TRANSPARENT
     val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
-    val wallpaperColors = remember(context, wallpaperTick, refreshTick) {
+    val wallpaperColors = remember(context, wallpaperTick, themeRefreshTick) {
         readWallpaperColors(context)
     }
     val extractedSwatches = remember(wallpaperColors) {
@@ -1370,7 +1371,7 @@ fun MinimalLauncherTheme(
         themeContrast,
         themeSurfaceTint,
         wallpaperTick,
-        refreshTick,
+        themeRefreshTick,
         wallpaperColors
     ) {
         if (
@@ -1430,7 +1431,7 @@ fun MinimalLauncherTheme(
         )
     }
 
-    val systemReducedMotion = remember(context, refreshTick) {
+    val systemReducedMotion = remember(context, resumeTick, themeRefreshTick) {
         runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
@@ -1456,7 +1457,8 @@ fun MinimalLauncherTheme(
         widgetBlurVibrancyPercent,
         widgetBlurGrainEnabled,
         wallpaperTick,
-        refreshTick,
+        themeRefreshTick,
+        resumeTick,
         containerSize.width,
         containerSize.height
     ) {

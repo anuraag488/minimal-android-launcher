@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
@@ -419,6 +420,7 @@ fun computeNotifiedAppKeys(
         .map { it.key }
 }
 
+@Stable
 data class NotificationCardBehaviorConfig(
     val showNotifications: Boolean = true,
     val showWeatherCalendarCard: Boolean = true,

@@ -1,6 +1,7 @@
 package com.anu.launcher.service
 
 import android.app.PendingIntent
+import androidx.compose.runtime.Immutable
 import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
@@ -93,6 +94,7 @@ data class MediaProgressInfo(
     }
 }
 
+@Immutable
 data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
