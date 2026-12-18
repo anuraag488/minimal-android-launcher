@@ -829,7 +829,7 @@ internal fun NotificationsSettingsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FloatingSearchGestureRow(
+internal fun FloatingSearchGestureRow(
     label: String,
     selected: FloatingSearchGestureAction,
     options: List<FloatingSearchGestureAction>,

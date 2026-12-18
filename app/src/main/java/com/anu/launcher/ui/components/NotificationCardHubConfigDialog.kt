@@ -1,9 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.DrawerLayoutStyle
-import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.data.LauncherStateHolder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.NotificationCardItemContainer
@@ -58,25 +57,25 @@ fun NotificationCardHubConfigDialog(
     stateHolder: LauncherStateHolder,
     allContainers: List<NotificationCardItemContainer>,
     allHubWidgets: List<SmartHubWidget> = emptyList(),
-    allApps: List<AppInfo> = emptyList(),
-    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    @Suppress("UNUSED_PARAMETER") allApps: List<AppInfo> = emptyList(),
+    @Suppress("UNUSED_PARAMETER") iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     globalShowNotifications: Boolean,
-    globalPinNotifications: Boolean = false,
-    globalShowCardHeader: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") globalPinNotifications: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") globalShowCardHeader: Boolean = true,
     globalShowWeatherCalendar: Boolean,
     globalShowAppDrawer: Boolean = false,
-    globalPinWeatherCalendar: Boolean,
+    @Suppress("UNUSED_PARAMETER") globalPinWeatherCalendar: Boolean,
     globalHideCardBackground: Boolean = false,
-    globalSearchPosition: NotificationCardSearchPosition,
+    @Suppress("UNUSED_PARAMETER") globalSearchPosition: NotificationCardSearchPosition,
     globalSectionOrder: List<String> = emptyList(),
-    globalIncludePackages: List<String> = emptyList(),
-    globalExcludePackages: List<String> = emptyList(),
-    globalGroupByApp: Boolean = false,
-    globalMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
+    @Suppress("UNUSED_PARAMETER") globalIncludePackages: List<String> = emptyList(),
+    @Suppress("UNUSED_PARAMETER") globalExcludePackages: List<String> = emptyList(),
+    @Suppress("UNUSED_PARAMETER") globalGroupByApp: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") globalMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     onOpenAllSmartHubSettings: (() -> Unit)? = null,
-    onOpenWeatherCalendarSettings: (() -> Unit)? = null,
-    onOpenNotificationsSettings: (() -> Unit)? = null,
-    onOpenAppDrawerSettings: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenWeatherCalendarSettings: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenNotificationsSettings: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenAppDrawerSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onManageGlobalContainers: () -> Unit,
     onSave: (
@@ -100,17 +99,7 @@ fun NotificationCardHubConfigDialog(
     val palette = LocalLauncherPalette.current
     val sharedSettings = stateHolder.state.settings
     var activeTab by remember(card.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
-    var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
-    var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
-    var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
-    var pinNotifOv by remember(card.id) { mutableStateOf(card.pinNotificationsOverride) }
-    var showHeaderOv by remember(card.id) { mutableStateOf(card.showCardHeaderOverride) }
-    var groupNotifOv by remember(card.id) { mutableStateOf(card.groupNotificationsOverride) }
-    var useCustomMaxVisible by remember(card.id) { mutableStateOf(card.maxVisibleCountOverride != null) }
-    var customMaxVisible by remember(card.id) {
-        mutableStateOf(card.maxVisibleCountOverride ?: globalMaxVisibleCount)
-    }
-    var pinWcOv by remember(card.id) { mutableStateOf(card.pinWeatherCalendarOverride) }
+
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideCardBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
@@ -135,26 +124,7 @@ fun NotificationCardHubConfigDialog(
             )
         )
     }
-    var useCustomAppFilters by remember(card.id) {
-        mutableStateOf(
-            card.notificationIncludePackagesOverride != null ||
-                card.notificationExcludePackagesOverride != null
-        )
-    }
-    var customIncludePkgs by remember(card.id) {
-        mutableStateOf(card.notificationIncludePackagesOverride ?: globalIncludePackages)
-    }
-    var customExcludePkgs by remember(card.id) {
-        mutableStateOf(card.notificationExcludePackagesOverride ?: globalExcludePackages)
-    }
-    var showIncludePicker by remember(card.id) { mutableStateOf(false) }
-    var showExcludePicker by remember(card.id) { mutableStateOf(false) }
-    var includeSearch by remember(card.id) { mutableStateOf("") }
-    var excludeSearch by remember(card.id) { mutableStateOf("") }
 
-    val uniqueApps = remember(allApps) {
-        allApps.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
-    }
     val containersById = remember(allContainers) { allContainers.associateBy { it.id } }
     val widgetsById = remember(allHubWidgets) { allHubWidgets.associateBy { it.id } }
 
@@ -166,9 +136,9 @@ fun NotificationCardHubConfigDialog(
         if (useCustomWidgets) selectedHubWidgetIds.toSet()
         else allHubWidgets.filter { it.enabled }.mapTo(HashSet()) { it.id }
     }
-    val effectiveShowNotif = showNotifOv ?: globalShowNotifications
-    val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
-    val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
+    val effectiveShowNotif = card.showNotificationsOverride ?: globalShowNotifications
+    val effectiveShowWc = card.showWeatherCalendarOverride ?: globalShowWeatherCalendar
+    val effectiveShowAppDrawer = card.showAppDrawerOverride ?: globalShowAppDrawer
 
     val visibleOrderedTokens = remember(
         customSectionOrder,
@@ -255,7 +225,11 @@ fun NotificationCardHubConfigDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Configure style, Floating Search, order & per-hub options",
+                            text = if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
+                                "Shared Smart Hub layout, spacing & Floating Search settings"
+                            } else {
+                                "Configure background, Floating Search, order & sections for this hub"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -285,200 +259,219 @@ fun NotificationCardHubConfigDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Shared defaults across Smart Hub, Notifications & App Drawer widgets (saves immediately)",
+                        text = "Applies across all Smart Hub widgets (saves immediately)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.primary
                     )
 
-                    Text(
-                        text = "Built-in Smart Hub sections (defaults)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
+                    SettingToggleRow(
+                        title = "Auto-collapse containers on Back press",
+                        subtitle = "Pressing Back collapses expanded Smart Hub containers & widgets that have Auto-collapse enabled",
+                        checked = sharedSettings.collapseAutoCollapseContainersOnBack,
+                        onCheckedChange = { stateHolder.setCollapseAutoCollapseContainersOnBack(it) }
                     )
 
                     SettingToggleRow(
-                        title = "Show Weather & Calendar",
-                        subtitle = "Global default for Smart Hub cards",
-                        checked = sharedSettings.showWeatherCalendarCard,
-                        onCheckedChange = { stateHolder.setShowWeatherCalendarCard(it) }
-                    )
-                    if (sharedSettings.showWeatherCalendarCard) {
-                        SettingToggleRow(
-                            title = "Pin Weather & Calendar at top",
-                            subtitle = "Keep fixed while scrolling other Smart Hub sections",
-                            checked = sharedSettings.pinWeatherCalendarInNotificationCard,
-                            onCheckedChange = { stateHolder.setPinWeatherCalendarInNotificationCard(it) }
-                        )
-                    }
-
-                    SettingToggleRow(
-                        title = "Show Notifications",
-                        subtitle = "Global default for Smart Hub cards",
-                        checked = sharedSettings.showNotificationsInNotificationCard,
-                        onCheckedChange = { stateHolder.setShowNotificationsInNotificationCard(it) }
-                    )
-                    if (sharedSettings.showNotificationsInNotificationCard) {
-                        SettingToggleRow(
-                            title = "Pin Notifications at top",
-                            subtitle = "Keep fixed while scrolling other Smart Hub sections",
-                            checked = sharedSettings.pinNotificationsInSmartHub,
-                            onCheckedChange = { stateHolder.setPinNotificationsInSmartHub(it) }
-                        )
-                    }
-
-                    SettingToggleRow(
-                        title = "Show App Drawer in Smart Hub",
-                        subtitle = "Embed App Drawer section inside Smart Hub by default",
-                        checked = sharedSettings.showAppDrawerInSmartHub,
-                        onCheckedChange = { stateHolder.setShowAppDrawerInSmartHub(it) }
-                    )
-                    if (sharedSettings.showAppDrawerInSmartHub) {
-                        SettingSliderRow(
-                            title = "Smart Hub App Drawer height",
-                            subtitle = "Height of the embedded App Drawer section",
-                            value = sharedSettings.smartHubAppDrawerHeightDp,
-                            min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-                            max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
-                            step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
-                            valueSuffix = "dp",
-                            onValueChange = { stateHolder.setSmartHubAppDrawerHeightDp(it) }
-                        )
-                    }
-
-                    HorizontalDivider(color = palette.divider)
-
-                    Text(
-                        text = "Shared Notifications defaults",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
+                        title = "Stick container headers while scrolling",
+                        subtitle = "Keep container and expanded group headers pinned at the top until scrolled past",
+                        checked = sharedSettings.smartHubStickyContainerHeaders,
+                        onCheckedChange = { stateHolder.setSmartHubStickyContainerHeaders(it) }
                     )
 
-                    SettingToggleRow(
-                        title = "Show Notifications header bar",
-                        subtitle = "Display count, history, clear all & collapse toggle",
-                        checked = sharedSettings.showNotificationCardHeader,
-                        onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
-                    )
-                    SettingToggleRow(
-                        title = "Group notifications by app",
-                        subtitle = "Combine multiple alerts from the same app",
-                        checked = sharedSettings.groupNotificationsByApp,
-                        onCheckedChange = { stateHolder.setGroupNotificationsByApp(it) }
-                    )
-                    SettingToggleRow(
-                        title = "Hide ongoing & non-clearable notifications",
-                        subtitle = "Hide persistent & foreground alerts (media stays visible)",
-                        checked = sharedSettings.hideOngoingNotifications,
-                        onCheckedChange = { stateHolder.setHideOngoingNotifications(it) }
-                    )
-                    SettingToggleRow(
-                        title = "Auto-collapse Notifications container",
-                        subtitle = "Start collapsed and fold back after opening or returning Home",
-                        checked = sharedSettings.autoCollapseEmptyNotifications && sharedSettings.showNotificationCardHeader,
-                        onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
-                    )
                     SettingSliderRow(
-                        title = "Max visible notifications",
-                        subtitle = "0 = unlimited; extra items show a View all button",
-                        value = sharedSettings.notificationMaxVisibleCount,
-                        min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                        max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-                        step = 1,
-                        valueSuffix = "",
-                        onValueChange = { stateHolder.setNotificationMaxVisibleCount(it) }
+                        title = "Smart Hub container spacing",
+                        subtitle = "Vertical gap between sections, Quick Containers & Canvases",
+                        value = sharedSettings.smartHubContainerSpacingDp,
+                        min = NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
+                        max = NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP,
+                        step = NotificationWidgetConfig.CONTAINER_SPACING_STEP_DP,
+                        valueSuffix = "dp",
+                        onValueChange = { stateHolder.setSmartHubContainerSpacingDp(it) }
                     )
 
-                    Text(
-                        text = "Swipe left action",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
-                    )
-                    NotificationSwipeActionRow(
-                        selected = sharedSettings.notificationSwipeLeftAction,
-                        onSelect = { stateHolder.setNotificationSwipeLeftAction(it) }
-                    )
-                    Text(
-                        text = "Swipe right action",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
-                    )
-                    NotificationSwipeActionRow(
-                        selected = sharedSettings.notificationSwipeRightAction,
-                        onSelect = { stateHolder.setNotificationSwipeRightAction(it) }
+                    if (!sharedSettings.hideNotificationCardBackground) {
+                        SettingSliderRow(
+                            title = "Smart Hub card padding",
+                            subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
+                            value = sharedSettings.notificationCardPaddingDp,
+                            min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+                            max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
+                            step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+                            valueSuffix = "dp",
+                            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+                        )
+                    }
+
+                    SettingToggleRow(
+                        title = "Hide Smart Hub background (default)",
+                        subtitle = "Remove the outer Smart Hub frame & border when not overridden per hub",
+                        checked = sharedSettings.hideNotificationCardBackground,
+                        onCheckedChange = { stateHolder.setHideNotificationCardBackground(it) }
                     )
 
                     HorizontalDivider(color = palette.divider)
 
                     Text(
-                        text = "Shared App Drawer defaults",
+                        text = "Floating Search button (default)",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary
                     )
-
-                    StandaloneChoiceRow(
-                        title = "Drawer layout style",
-                        selected = sharedSettings.drawerLayoutStyle,
-                        options = listOf(
-                            DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
-                            DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
-                        ),
-                        onSelect = { stateHolder.setDrawerLayoutStyle(it) }
-                    )
-                    StandaloneChoiceRow(
-                        title = "Drawer columns",
-                        selected = sharedSettings.drawerColumns,
-                        options = (HomeGridConfig.MIN_DRAWER_COLUMNS..HomeGridConfig.MAX_DRAWER_COLUMNS).map { it to "$it" },
-                        onSelect = { stateHolder.setDrawerColumns(it) }
-                    )
-                    SettingToggleRow(
-                        title = "Show Drawer control bar",
-                        subtitle = "Display Search, Sort, Filter & Menu controls",
-                        checked = sharedSettings.showDrawerBottomBar,
-                        onCheckedChange = { stateHolder.setShowDrawerBottomBar(it) }
-                    )
-                    StandaloneChoiceRow(
-                        title = "A–Z fast-scroll rail / pad",
-                        selected = sharedSettings.drawerAzRailPosition,
-                        options = DrawerAzRailPosition.entries.map { it to it.label },
-                        onSelect = { stateHolder.setDrawerAzRailPosition(it) }
-                    )
-
-                    HorizontalDivider(color = palette.divider)
-
-                    if (onOpenNotificationsSettings != null) {
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_notifications,
-                            label = "Notifications appearance, filters & history",
-                            tint = palette.primary
-                        ) {
-                            onDismiss()
-                            onOpenNotificationsSettings()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        NotificationCardSearchPosition.entries.forEach { pos ->
+                            val isSelected = pos == sharedSettings.notificationCardSearchPosition
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { stateHolder.setNotificationCardSearchPosition(pos) }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = when (pos) {
+                                        NotificationCardSearchPosition.OFF -> "Off"
+                                        NotificationCardSearchPosition.BOTTOM_LEFT -> "Left"
+                                        NotificationCardSearchPosition.BOTTOM_CENTER -> "Center"
+                                        NotificationCardSearchPosition.BOTTOM_RIGHT -> "Right"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
-                    if (onOpenWeatherCalendarSettings != null) {
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_weather,
-                            label = "Weather & Calendar settings",
-                            tint = palette.primary
+
+                    if (sharedSettings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF ||
+                        (searchPosOv != null && searchPosOv != NotificationCardSearchPosition.OFF)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            onDismiss()
-                            onOpenWeatherCalendarSettings()
+                            Text(
+                                text = "Floating Search gestures",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primary
+                            )
+                            val tapOptions = remember {
+                                listOf(
+                                    FloatingSearchGestureAction.OFF,
+                                    FloatingSearchGestureAction.OPEN_DRAWER,
+                                    FloatingSearchGestureAction.OPEN_SEARCH,
+                                    FloatingSearchGestureAction.EXPAND_ACTIONS,
+                                    FloatingSearchGestureAction.LOCK_SCREEN
+                                )
+                            }
+                            val dragOrHoldOptions = remember { FloatingSearchGestureAction.entries }
+
+                            FloatingSearchGestureRow(
+                                label = "Tap",
+                                selected = sharedSettings.floatingSearchTapAction,
+                                options = tapOptions,
+                                onSelect = { stateHolder.setFloatingSearchTapAction(it) }
+                            )
+                            FloatingSearchGestureRow(
+                                label = "Long press",
+                                selected = sharedSettings.floatingSearchLongPressAction,
+                                options = dragOrHoldOptions,
+                                onSelect = { stateHolder.setFloatingSearchLongPressAction(it) }
+                            )
+                            FloatingSearchGestureRow(
+                                label = "Swipe up",
+                                selected = sharedSettings.floatingSearchSwipeUpAction,
+                                options = dragOrHoldOptions,
+                                onSelect = { stateHolder.setFloatingSearchSwipeUpAction(it) }
+                            )
+                            FloatingSearchGestureRow(
+                                label = "Slide left / right",
+                                selected = sharedSettings.floatingSearchSlideAction,
+                                options = dragOrHoldOptions,
+                                onSelect = { stateHolder.setFloatingSearchSlideAction(it) }
+                            )
+
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Action buttons order (left → right)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primary
+                            )
+                            val orderedExtraButtons = remember(sharedSettings.floatingSearchButtonOrder) {
+                                FloatingSearchExtraButton.sanitizeOrder(sharedSettings.floatingSearchButtonOrder)
+                            }
+                            orderedExtraButtons.forEachIndexed { idx, btn ->
+                                val btnIconRes = when (btn) {
+                                    FloatingSearchExtraButton.SORT -> R.drawable.ic_sort
+                                    FloatingSearchExtraButton.FILTER -> R.drawable.ic_filter_list
+                                    FloatingSearchExtraButton.MENU -> R.drawable.ic_more_vert
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        painter = painterResource(btnIconRes),
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${idx + 1}. ${btn.label}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.textPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, -1) },
+                                        enabled = idx > 0,
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_up),
+                                            contentDescription = "Move ${btn.label} left",
+                                            tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, +1) },
+                                        enabled = idx < orderedExtraButtons.lastIndex,
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_down),
+                                            contentDescription = "Move ${btn.label} right",
+                                            tint = if (idx < orderedExtraButtons.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (onOpenAppDrawerSettings != null) {
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_apps,
-                            label = "App Drawer settings",
-                            tint = palette.primary
-                        ) {
-                            onDismiss()
-                            onOpenAppDrawerSettings()
-                        }
-                    }
+
                     if (onOpenAllSmartHubSettings != null) {
+                        HorizontalDivider(color = palette.divider)
                         ActionMenuRow(
                             iconRes = R.drawable.ic_settings,
                             label = "All Smart Hub settings",
@@ -490,454 +483,321 @@ fun NotificationCardHubConfigDialog(
                     }
                 }
             } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 500.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_apps,
-                    label = "Manage sections, built-in widgets & containers",
-                    tint = palette.primary
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 500.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    onDismiss()
-                    onManageGlobalContainers()
-                }
-
-                if (effectiveShowNotif) {
-                    StandaloneTriStateRow(
-                        title = "Pin Notifications at top",
-                        globalLabel = if (globalPinNotifications) "Global (Pin)" else "Global (Normal)",
-                        trueLabel = "Pin",
-                        falseLabel = "Normal",
-                        value = pinNotifOv,
-                        onChange = { pinNotifOv = it }
-                    )
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_apps,
+                        label = "Manage sections, built-in widgets & containers",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onManageGlobalContainers()
+                    }
 
                     StandaloneTriStateRow(
-                        title = "Notifications header bar",
-                        globalLabel = if (globalShowCardHeader) "Global (Show)" else "Global (Hide)",
-                        value = showHeaderOv,
-                        onChange = { showHeaderOv = it }
+                        title = "Outer Smart Hub background",
+                        globalLabel = if (globalHideCardBackground) "Global (Hidden)" else "Global (Shown)",
+                        trueLabel = "Hide",
+                        falseLabel = "Show",
+                        value = hideBgOv,
+                        onChange = { hideBgOv = it }
                     )
 
-                    StandaloneTriStateRow(
-                        title = "Group notifications by app",
-                        globalLabel = if (globalGroupByApp) "Global (On)" else "Global (Off)",
-                        trueLabel = "Group",
-                        falseLabel = "Flat",
-                        value = groupNotifOv,
-                        onChange = { groupNotifOv = it }
-                    )
-
-                    SettingToggleRow(
-                        title = "Custom max visible notifications",
-                        subtitle = if (useCustomMaxVisible) {
-                            if (customMaxVisible == 0) "Unlimited notifications in this Smart Hub"
-                            else "Show up to $customMaxVisible notifications in this Smart Hub"
-                        } else {
-                            "Following global limit (${if (globalMaxVisibleCount == 0) "All" else globalMaxVisibleCount.toString()})"
-                        },
-                        checked = useCustomMaxVisible,
-                        onCheckedChange = { useCustomMaxVisible = it }
-                    )
-                    if (useCustomMaxVisible) {
-                        SettingSliderRow(
-                            title = "Max visible notifications",
-                            subtitle = "0 = show all notifications",
-                            value = customMaxVisible,
-                            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-                            step = 1,
-                            valueSuffix = "",
-                            onValueChange = { customMaxVisible = it }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Floating Search button",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
                         )
-                    }
-                }
-
-                if (effectiveShowWc) {
-                    StandaloneTriStateRow(
-                        title = "Pin Weather & Calendar at top",
-                        globalLabel = if (globalPinWeatherCalendar) "Global (Pin)" else "Global (Normal)",
-                        trueLabel = "Pin",
-                        falseLabel = "Normal",
-                        value = pinWcOv,
-                        onChange = { pinWcOv = it }
-                    )
-                }
-
-                StandaloneTriStateRow(
-                    title = "Outer Smart Hub background",
-                    globalLabel = if (globalHideCardBackground) "Global (Hidden)" else "Global (Shown)",
-                    trueLabel = "Hide",
-                    falseLabel = "Show",
-                    value = hideBgOv,
-                    onChange = { hideBgOv = it }
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Floating Search button",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
-                    )
-                    val posOptions: List<Pair<NotificationCardSearchPosition?, String>> = listOf(
-                        null to "Global",
-                        NotificationCardSearchPosition.OFF to "Off",
-                        NotificationCardSearchPosition.BOTTOM_LEFT to "Left",
-                        NotificationCardSearchPosition.BOTTOM_CENTER to "Center",
-                        NotificationCardSearchPosition.BOTTOM_RIGHT to "Right"
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        posOptions.forEach { (opt, lbl) ->
-                            val sel = searchPosOv == opt
-                            Box(
-                                modifier = Modifier
-                                    .weight(if (opt == null) 1.5f else 1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                    .border(
-                                        width = if (sel) 1.5.dp else 1.dp,
-                                        color = if (sel) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { searchPosOv = opt }
-                                    .padding(vertical = 7.dp, horizontal = 3.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = lbl,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Per-Hub Section Order override
-                HorizontalDivider(color = palette.divider)
-                SettingToggleRow(
-                    title = "Custom section order",
-                    subtitle = if (useCustomOrder) {
-                        "Arrange sections independently for this Smart Hub"
-                    } else {
-                        "Following global Smart Hub section order"
-                    },
-                    checked = useCustomOrder,
-                    onCheckedChange = { enabled ->
-                        useCustomOrder = enabled
-                        if (enabled) {
-                            customSectionOrder = SmartHubSectionKeys.sanitizeOrder(
-                                rawOrder = customSectionOrder,
-                                containerIds = allContainers.map { it.id },
-                                widgetIds = allHubWidgets.map { it.id }
-                            )
-                        }
-                    }
-                )
-                if (useCustomOrder && visibleOrderedTokens.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        visibleOrderedTokens.forEachIndexed { idx, tok ->
-                            val rowTitle = when {
-                                tok == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
-                                tok == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
-                                tok == SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
-                                SmartHubSectionKeys.containerIdFrom(tok) != null ->
-                                    containersById[SmartHubSectionKeys.containerIdFrom(tok)]?.title ?: "Container"
-                                SmartHubSectionKeys.widgetIdFrom(tok) != null ->
-                                    widgetsById[SmartHubSectionKeys.widgetIdFrom(tok)]?.title ?: "Widget"
-                                else -> tok
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${idx + 1}. $rowTitle",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = { moveVisibleToken(tok, -1) },
-                                    enabled = idx > 0,
-                                    modifier = Modifier.size(28.dp)
+                        val posOptions: List<Pair<NotificationCardSearchPosition?, String>> = listOf(
+                            null to "Global",
+                            NotificationCardSearchPosition.OFF to "Off",
+                            NotificationCardSearchPosition.BOTTOM_LEFT to "Left",
+                            NotificationCardSearchPosition.BOTTOM_CENTER to "Center",
+                            NotificationCardSearchPosition.BOTTOM_RIGHT to "Right"
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            posOptions.forEach { (opt, lbl) ->
+                                val sel = searchPosOv == opt
+                                Box(
+                                    modifier = Modifier
+                                        .weight(if (opt == null) 1.5f else 1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                        .border(
+                                            width = if (sel) 1.5.dp else 1.dp,
+                                            color = if (sel) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { searchPosOv = opt }
+                                        .padding(vertical = 7.dp, horizontal = 3.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arrow_up),
-                                        contentDescription = "Move up",
-                                        tint = if (idx > 0) palette.textPrimary else palette.textHint,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { moveVisibleToken(tok, +1) },
-                                    enabled = idx < visibleOrderedTokens.lastIndex,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_arrow_down),
-                                        contentDescription = "Move down",
-                                        tint = if (idx < visibleOrderedTokens.lastIndex) palette.textPrimary else palette.textHint,
-                                        modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = lbl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                // Per-Hub Notification App Filter override
-                if (effectiveShowNotif && uniqueApps.isNotEmpty()) {
                     HorizontalDivider(color = palette.divider)
                     SettingToggleRow(
-                        title = "Custom notification app filter",
-                        subtitle = if (useCustomAppFilters) {
-                            "Filter which apps' notifications appear in this Smart Hub (e.g. Work vs Personal)"
+                        title = "Custom section order",
+                        subtitle = if (useCustomOrder) {
+                            "Arrange sections independently for this Smart Hub"
                         } else {
-                            val incN = globalIncludePackages.size
-                            val excN = globalExcludePackages.size
-                            if (incN == 0 && excN == 0) "Following global filter (All apps)"
-                            else "Following global filter ($incN included, $excN excluded)"
+                            "Following global Smart Hub section order"
                         },
-                        checked = useCustomAppFilters,
-                        onCheckedChange = { useCustomAppFilters = it }
+                        checked = useCustomOrder,
+                        onCheckedChange = { enabled ->
+                            useCustomOrder = enabled
+                            if (enabled) {
+                                customSectionOrder = SmartHubSectionKeys.sanitizeOrder(
+                                    rawOrder = customSectionOrder,
+                                    containerIds = allContainers.map { it.id },
+                                    widgetIds = allHubWidgets.map { it.id }
+                                )
+                            }
+                        }
                     )
-                    if (useCustomAppFilters) {
-                        StandaloneAppFilterPickerBlock(
-                            title = if (customIncludePkgs.isNotEmpty()) {
-                                "Include apps (only ${customIncludePkgs.size} selected)"
-                            } else {
-                                "Include apps (All apps)"
-                            },
-                            subtitle = "Only notifications from selected apps appear in this hub",
-                            expanded = showIncludePicker,
-                            onToggleExpanded = { showIncludePicker = !showIncludePicker },
-                            searchQuery = includeSearch,
-                            onSearchQueryChange = { includeSearch = it },
-                            selectedPackages = customIncludePkgs,
-                            uniqueApps = uniqueApps,
-                            iconShape = iconShape,
-                            onTogglePackage = { pkg ->
-                                customIncludePkgs = if (pkg in customIncludePkgs) {
-                                    customIncludePkgs - pkg
-                                } else {
-                                    customExcludePkgs = customExcludePkgs - pkg
-                                    (customIncludePkgs + pkg).distinct()
-                                }
-                            },
-                            onClear = { customIncludePkgs = emptyList() }
-                        )
-
-                        StandaloneAppFilterPickerBlock(
-                            title = if (customExcludePkgs.isNotEmpty()) {
-                                "Exclude apps (${customExcludePkgs.size} hidden)"
-                            } else {
-                                "Exclude apps (None)"
-                            },
-                            subtitle = "Hide notifications from selected apps in this hub",
-                            expanded = showExcludePicker,
-                            onToggleExpanded = { showExcludePicker = !showExcludePicker },
-                            searchQuery = excludeSearch,
-                            onSearchQueryChange = { excludeSearch = it },
-                            selectedPackages = customExcludePkgs,
-                            uniqueApps = uniqueApps,
-                            iconShape = iconShape,
-                            onTogglePackage = { pkg ->
-                                customExcludePkgs = if (pkg in customExcludePkgs) {
-                                    customExcludePkgs - pkg
-                                } else {
-                                    customIncludePkgs = customIncludePkgs - pkg
-                                    (customExcludePkgs + pkg).distinct()
-                                }
-                            },
-                            onClear = { customExcludePkgs = emptyList() }
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = palette.divider)
-
-                SettingToggleRow(
-                    title = "Custom Quick Containers",
-                    subtitle = if (useCustomContainers) {
-                        "Choose which Quick Containers appear in this Smart Hub"
-                    } else {
-                        "Showing all globally enabled containers (${allContainers.count { it.enabled }})"
-                    },
-                    checked = useCustomContainers,
-                    onCheckedChange = { useCustomContainers = it }
-                )
-
-                if (useCustomContainers) {
-                    if (allContainers.isEmpty()) {
-                        TextButton(
-                            onClick = {
-                                onDismiss()
-                                onManageGlobalContainers()
-                            }
-                        ) {
-                            Text("Create Quick Containers →", color = palette.primary)
-                        }
-                    } else {
+                    if (useCustomOrder && visibleOrderedTokens.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(palette.cardSurfaceSubtle)
                                 .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                                .padding(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            allContainers.forEach { container ->
-                                val isSel = container.id in selectedContainerIds
+                            visibleOrderedTokens.forEachIndexed { idx, tok ->
+                                val rowTitle = when {
+                                    tok == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
+                                    tok == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
+                                    tok == SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
+                                    SmartHubSectionKeys.containerIdFrom(tok) != null ->
+                                        containersById[SmartHubSectionKeys.containerIdFrom(tok)]?.title ?: "Container"
+                                    SmartHubSectionKeys.widgetIdFrom(tok) != null ->
+                                        widgetsById[SmartHubSectionKeys.widgetIdFrom(tok)]?.title ?: "Widget"
+                                    else -> tok
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            selectedContainerIds = if (isSel) {
-                                                selectedContainerIds - container.id
-                                            } else {
-                                                selectedContainerIds + container.id
-                                            }
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        .padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Checkbox(
-                                        checked = isSel,
-                                        onCheckedChange = { checked ->
-                                            selectedContainerIds = if (checked) {
-                                                (selectedContainerIds + container.id).distinct()
-                                            } else {
-                                                selectedContainerIds - container.id
-                                            }
-                                        }
+                                    Text(
+                                        text = "${idx + 1}. $rowTitle",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = container.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = palette.textPrimary
+                                    IconButton(
+                                        onClick = { moveVisibleToken(tok, -1) },
+                                        enabled = idx > 0,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_up),
+                                            contentDescription = "Move up",
+                                            tint = if (idx > 0) palette.textPrimary else palette.textHint,
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                        Text(
-                                            text = container.sources.joinToString(" + ") { it.label } + " • " + container.style.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    }
+                                    IconButton(
+                                        onClick = { moveVisibleToken(tok, +1) },
+                                        enabled = idx < visibleOrderedTokens.lastIndex,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_down),
+                                            contentDescription = "Move down",
+                                            tint = if (idx < visibleOrderedTokens.lastIndex) palette.textPrimary else palette.textHint,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = palette.divider)
-                SettingToggleRow(
-                    title = "Custom Free-Grid Canvases",
-                    subtitle = if (useCustomWidgets) {
-                        "Choose which Free-Grid Canvases appear in this Smart Hub"
-                    } else {
-                        "Showing all globally enabled canvases (${allHubWidgets.count { it.enabled }})"
-                    },
-                    checked = useCustomWidgets,
-                    onCheckedChange = { useCustomWidgets = it }
-                )
-                if (useCustomWidgets) {
-                    if (allHubWidgets.isEmpty()) {
-                        TextButton(
-                            onClick = {
-                                onDismiss()
-                                onManageGlobalContainers()
+                    HorizontalDivider(color = palette.divider)
+
+                    SettingToggleRow(
+                        title = "Custom Quick Containers",
+                        subtitle = if (useCustomContainers) {
+                            "Choose which Quick Containers appear in this Smart Hub"
+                        } else {
+                            "Showing all globally enabled containers (${allContainers.count { it.enabled }})"
+                        },
+                        checked = useCustomContainers,
+                        onCheckedChange = { useCustomContainers = it }
+                    )
+
+                    if (useCustomContainers) {
+                        if (allContainers.isEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    onDismiss()
+                                    onManageGlobalContainers()
+                                }
+                            ) {
+                                Text("Create Quick Containers →", color = palette.primary)
                             }
-                        ) {
-                            Text("Create Free-Grid Canvas →", color = palette.primary)
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .padding(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                allContainers.forEach { container ->
+                                    val isSel = container.id in selectedContainerIds
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                selectedContainerIds = if (isSel) {
+                                                    selectedContainerIds - container.id
+                                                } else {
+                                                    selectedContainerIds + container.id
+                                                }
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = isSel,
+                                            onCheckedChange = { checked ->
+                                                selectedContainerIds = if (checked) {
+                                                    (selectedContainerIds + container.id).distinct()
+                                                } else {
+                                                    selectedContainerIds - container.id
+                                                }
+                                            }
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = container.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary
+                                            )
+                                            Text(
+                                                text = container.sources.joinToString(" + ") { it.label } + " • " + container.style.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                                .padding(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            allHubWidgets.forEach { hw ->
-                                val isSel = hw.id in selectedHubWidgetIds
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            selectedHubWidgetIds = if (isSel) {
-                                                selectedHubWidgetIds - hw.id
-                                            } else {
-                                                selectedHubWidgetIds + hw.id
+                    }
+
+                    HorizontalDivider(color = palette.divider)
+                    SettingToggleRow(
+                        title = "Custom Free-Grid Canvases",
+                        subtitle = if (useCustomWidgets) {
+                            "Choose which Free-Grid Canvases appear in this Smart Hub"
+                        } else {
+                            "Showing all globally enabled canvases (${allHubWidgets.count { it.enabled }})"
+                        },
+                        checked = useCustomWidgets,
+                        onCheckedChange = { useCustomWidgets = it }
+                    )
+                    if (useCustomWidgets) {
+                        if (allHubWidgets.isEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    onDismiss()
+                                    onManageGlobalContainers()
+                                }
+                            ) {
+                                Text("Create Free-Grid Canvas →", color = palette.primary)
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .padding(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                allHubWidgets.forEach { hw ->
+                                    val isSel = hw.id in selectedHubWidgetIds
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                selectedHubWidgetIds = if (isSel) {
+                                                    selectedHubWidgetIds - hw.id
+                                                } else {
+                                                    selectedHubWidgetIds + hw.id
+                                                }
                                             }
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = isSel,
-                                        onCheckedChange = { checked ->
-                                            selectedHubWidgetIds = if (checked) {
-                                                (selectedHubWidgetIds + hw.id).distinct()
-                                            } else {
-                                                selectedHubWidgetIds - hw.id
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = isSel,
+                                            onCheckedChange = { checked ->
+                                                selectedHubWidgetIds = if (checked) {
+                                                    (selectedHubWidgetIds + hw.id).distinct()
+                                                } else {
+                                                    selectedHubWidgetIds - hw.id
+                                                }
                                             }
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = hw.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textPrimary
+                                            )
+                                            val sizeLbl = if (hw.dynamicCanvasHeight) "${hw.gridColumns} cols, Auto" else "${hw.gridColumns}×${hw.gridRows}"
+                                            Text(
+                                                text = "Free-Grid Canvas • $sizeLbl (${hw.slots.size}w, ${hw.canvasIcons.size} icons)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted
+                                            )
                                         }
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = hw.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = palette.textPrimary
-                                        )
-                                        val sizeLbl = if (hw.dynamicCanvasHeight) "${hw.gridColumns} cols, Auto" else "${hw.gridColumns}×${hw.gridRows}"
-                                        Text(
-                                            text = "Free-Grid Canvas • $sizeLbl (${hw.slots.size}w, ${hw.canvasIcons.size} icons)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted
-                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -951,12 +811,6 @@ fun NotificationCardHubConfigDialog(
                 if (activeTab == WidgetConfigEditorTab.THIS_WIDGET) {
                     TextButton(
                         onClick = {
-                            showNotifOv = null
-                            showWcOv = null
-                            showAppDrawerOv = null
-                            pinNotifOv = null
-                            showHeaderOv = null
-                            pinWcOv = null
                             hideBgOv = null
                             searchPosOv = null
                             useCustomContainers = false
@@ -969,12 +823,6 @@ fun NotificationCardHubConfigDialog(
                                 containerIds = allContainers.map { it.id },
                                 widgetIds = allHubWidgets.map { it.id }
                             )
-                            groupNotifOv = null
-                            useCustomMaxVisible = false
-                            customMaxVisible = globalMaxVisibleCount
-                            useCustomAppFilters = false
-                            customIncludePkgs = globalIncludePackages
-                            customExcludePkgs = globalExcludePackages
                         }
                     ) {
                         Text("Reset to global", color = palette.textSecondary)
@@ -990,21 +838,21 @@ fun NotificationCardHubConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                showNotifOv,
-                                pinNotifOv,
-                                showHeaderOv,
-                                showWcOv,
-                                pinWcOv,
-                                showAppDrawerOv,
+                                card.showNotificationsOverride,
+                                card.pinNotificationsOverride,
+                                card.showCardHeaderOverride,
+                                card.showWeatherCalendarOverride,
+                                card.pinWeatherCalendarOverride,
+                                card.showAppDrawerOverride,
                                 hideBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,
                                 if (useCustomWidgets) selectedHubWidgetIds else null,
                                 if (useCustomOrder) customSectionOrder else null,
-                                if (useCustomAppFilters) customIncludePkgs else null,
-                                if (useCustomAppFilters) customExcludePkgs else null,
-                                groupNotifOv,
-                                if (useCustomMaxVisible) customMaxVisible else null
+                                card.notificationIncludePackagesOverride,
+                                card.notificationExcludePackagesOverride,
+                                card.groupNotificationsOverride,
+                                card.maxVisibleCountOverride
                             )
                         }
                     ) {
@@ -1024,5 +872,3 @@ fun NotificationCardHubConfigDialog(
         }
     }
 }
-
-
