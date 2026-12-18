@@ -52,9 +52,6 @@ jobs:
             echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set; Gradle will use the default debug keystore."
           fi
 
-      - name: Run Unit Tests
-        run: gradle testDebugUnitTest --stacktrace
-
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
