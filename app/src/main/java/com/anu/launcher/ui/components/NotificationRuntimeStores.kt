@@ -260,55 +260,13 @@ object NotificationSnoozeStore {
         }.getOrDefault(emptyList<SnoozedNotificationEntry>() to false)
     }
 
-    suspend fun ensureLoadedAsync(context: Context) {
+    private fun applyLoadedEntriesOnMain(
+        appCtx: Context,
+        parsed: List<SnoozedNotificationEntry>,
+        prunedExpired: Boolean
+    ) {
         if (loadedFromPrefs) return
-        val appCtx = context.applicationContext
-        val (parsed, prunedExpired) = withContext(Dispatchers.IO) {
-            parseEntriesFromPrefs(appCtx)
-        }
-        withContext(Dispatchers.Main.immediate) {
-            if (loadedFromPrefs) return@withContext
-            loadedFromPrefs = true
-            if (parsed.isNotEmpty()) {
-                val existingKeys = entries.mapTo(HashSet()) { it.key }
-                parsed.forEach { entry ->
-                    if (entry.key !in existingKeys) {
-                        entries.add(entry)
-                    }
-                }
-            }
-            if (prunedExpired) {
-                persist(appCtx)
-            }
-        }
-    }
-
-    fun preloadFromBackground(context: Context) {
-        if (loadedFromPrefs) return
-        val appCtx = context.applicationContext
-        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
-        runOnMain {
-            if (loadedFromPrefs) return@runOnMain
-            loadedFromPrefs = true
-            if (parsed.isNotEmpty()) {
-                val existingKeys = entries.mapTo(HashSet()) { it.key }
-                parsed.forEach { entry ->
-                    if (entry.key !in existingKeys) {
-                        entries.add(entry)
-                    }
-                }
-            }
-            if (prunedExpired) {
-                persist(appCtx)
-            }
-        }
-    }
-
-    fun ensureLoaded(context: Context) {
-        if (loadedFromPrefs) return
-        val appCtx = context.applicationContext
         loadedFromPrefs = true
-        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
         if (parsed.isNotEmpty()) {
             val existingKeys = entries.mapTo(HashSet()) { it.key }
             parsed.forEach { entry ->
@@ -320,6 +278,33 @@ object NotificationSnoozeStore {
         if (prunedExpired) {
             persist(appCtx)
         }
+    }
+
+    suspend fun ensureLoadedAsync(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val (parsed, prunedExpired) = withContext(Dispatchers.IO) {
+            parseEntriesFromPrefs(appCtx)
+        }
+        withContext(Dispatchers.Main.immediate) {
+            applyLoadedEntriesOnMain(appCtx, parsed, prunedExpired)
+        }
+    }
+
+    fun preloadFromBackground(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
+        runOnMain {
+            applyLoadedEntriesOnMain(appCtx, parsed, prunedExpired)
+        }
+    }
+
+    fun ensureLoaded(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
+        applyLoadedEntriesOnMain(appCtx, parsed, prunedExpired)
     }
 
     private fun persist(context: Context?) {

@@ -199,7 +199,8 @@ internal fun resolveQuickHubItems(
     container: NotificationCardItemContainer,
     bridge: NotificationCardQuickHubBridge,
     applyMaxLimit: Boolean = true,
-    externalExcludedKeys: Set<String> = emptySet()
+    externalExcludedKeys: Set<String> = emptySet(),
+    nowMillis: Long = System.currentTimeMillis()
 ): List<QuickHubTileItem> {
     val state = bridge.launcherState
     val appsByKey = bridge.appsByKey
@@ -236,7 +237,8 @@ internal fun resolveQuickHubItems(
             container = tempEx,
             bridge = bridge,
             applyMaxLimit = false,
-            externalExcludedKeys = emptySet()
+            externalExcludedKeys = emptySet(),
+            nowMillis = nowMillis
         ).forEach { excludedKeys.add(it.uniqueKey) }
     }
 
@@ -358,12 +360,11 @@ internal fun resolveQuickHubItems(
             }
 
             NotificationCardContainerSource.FOLDER_CONTENTS -> {
-                val nowMs = System.currentTimeMillis()
                 for (folderId in container.sourceFolderIds) {
                     val folder = state.resolveFolder(
                         folderId = folderId,
                         availableAppKeys = appsByKey.keys,
-                        nowMillis = nowMs,
+                        nowMillis = nowMillis,
                         notifiedAppKeys = notifiedAppKeys
                     ) ?: continue
                     val folderTiles = mutableListOf<QuickHubTileItem>()
@@ -371,7 +372,7 @@ internal fun resolveQuickHubItems(
                         state.resolveFolder(
                             folderId = childId,
                             availableAppKeys = appsByKey.keys,
-                            nowMillis = nowMs,
+                            nowMillis = nowMillis,
                             notifiedAppKeys = notifiedAppKeys
                         )?.let { childFolder ->
                             folderTiles.add(
@@ -412,7 +413,7 @@ internal fun resolveQuickHubItems(
                         FolderSortMode.NAME -> folderTiles.sortedBy { it.label.lowercase() }
                         FolderSortMode.USAGE -> folderTiles.sortedWith(
                             compareByDescending<QuickHubTileItem> { tile ->
-                                quickHubTileUsageScore(tile, state, nowMs)
+                                quickHubTileUsageScore(tile, state, nowMillis)
                             }.thenBy { it.label.lowercase() }
                         )
                         FolderSortMode.USER_DEFINED -> {
@@ -448,7 +449,7 @@ internal fun resolveQuickHubItems(
                 val newlyInstalled = NewlyInstalledConfig.resolveNewlyInstalledApps(
                     allApps = bridge.allApps,
                     state = state,
-                    nowMillis = System.currentTimeMillis()
+                    nowMillis = nowMillis
                 )
                 for (app in newlyInstalled) {
                     addCandidate(QuickHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
@@ -598,10 +599,9 @@ internal fun resolveQuickHubItems(
         NotificationCardContainerSortMode.NAME_ASC -> result.sortedBy { it.label.lowercase() }
         NotificationCardContainerSortMode.NAME_DESC -> result.sortedByDescending { it.label.lowercase() }
         NotificationCardContainerSortMode.MOST_USED -> {
-            val nowMs = System.currentTimeMillis()
             result.sortedWith(
                 compareByDescending<QuickHubTileItem> { tile ->
-                    quickHubTileUsageScore(tile, state, nowMs)
+                    quickHubTileUsageScore(tile, state, nowMillis)
                 }.thenBy { it.label.lowercase() }
             )
         }
@@ -644,7 +644,8 @@ private fun quickHubTileUsageScore(
 
 internal fun resolveAllQuickHubContainers(
     activeContainers: List<NotificationCardItemContainer>,
-    bridge: NotificationCardQuickHubBridge
+    bridge: NotificationCardQuickHubBridge,
+    nowMillis: Long = System.currentTimeMillis()
 ): Map<String, List<QuickHubTileItem>> {
     if (activeContainers.isEmpty()) return emptyMap()
     val allById = bridge.containers.associateBy { it.id }
@@ -665,7 +666,8 @@ internal fun resolveAllQuickHubContainers(
             container = target,
             bridge = bridge,
             applyMaxLimit = true,
-            externalExcludedKeys = extExcluded
+            externalExcludedKeys = extExcluded,
+            nowMillis = nowMillis
         )
         visiting.remove(containerId)
         return items
@@ -689,7 +691,8 @@ internal fun resolveAllQuickHubContainers(
             container = container,
             bridge = bridge,
             applyMaxLimit = true,
-            externalExcludedKeys = extExcluded
+            externalExcludedKeys = extExcluded,
+            nowMillis = nowMillis
         )
         resolvedCache[container.id] = items
         items.forEach { shownAboveKeys.add(it.uniqueKey) }

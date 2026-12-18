@@ -238,6 +238,9 @@ class LauncherStateHolder(
         if (pruneEmptyPages && next.settings.autoRemoveEmptyPages) {
             next = pruneEmptyPagesFromState(next)
         }
+        if (next === previousState || next == previousState) {
+            return
+        }
         state = next
         enqueueSave(next, debounceMs = debounceSaveMs)
     }
@@ -2623,7 +2626,7 @@ class LauncherStateHolder(
     ): Boolean = resizeWidgetRectImpl(itemId, targetRect)
 
     companion object {
-        private const val USAGE_SAVE_DEBOUNCE_MS = 1_000L
+        private const val USAGE_SAVE_DEBOUNCE_MS = 3_000L
         private const val SLIDER_SAVE_DEBOUNCE_MS = 300L
     }
 

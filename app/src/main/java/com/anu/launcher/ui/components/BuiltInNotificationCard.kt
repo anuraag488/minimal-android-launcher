@@ -70,8 +70,13 @@ import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
 import kotlin.math.roundToInt
@@ -229,14 +234,29 @@ fun BuiltInNotificationCard(
             SmartHubSectionKeys.containerIdFrom(tok)?.let { byId[it] }
         }
     }
+    val isHubStarted = LocalIsLauncherStarted.current
+    var quickHubNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(isHubStarted, activeQuickContainers.isNotEmpty()) {
+        if (activeQuickContainers.isEmpty()) return@LaunchedEffect
+        quickHubNowMillis = System.currentTimeMillis()
+        if (!isHubStarted) return@LaunchedEffect
+        while (true) {
+            val now = LocalDateTime.now()
+            val nextMidnight = LocalDate.now().plusDays(1).atStartOfDay()
+            val waitMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+            delay(waitMs + 500L)
+            quickHubNowMillis = System.currentTimeMillis()
+        }
+    }
     val resolvedQuickContainerItems = remember(
         activeQuickContainers,
         quickHub.containers,
         quickHub.launcherState,
         quickHub.allApps,
-        quickHub.notifiedAppKeys
+        quickHub.notifiedAppKeys,
+        quickHubNowMillis
     ) {
-        resolveAllQuickHubContainers(activeQuickContainers, quickHub)
+        resolveAllQuickHubContainers(activeQuickContainers, quickHub, nowMillis = quickHubNowMillis)
     }
     val visibleQuickContainersById = remember(activeQuickContainers, resolvedQuickContainerItems) {
         activeQuickContainers

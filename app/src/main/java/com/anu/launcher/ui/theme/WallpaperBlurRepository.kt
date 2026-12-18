@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
@@ -50,6 +49,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -615,27 +616,49 @@ fun Modifier.wallpaperBlurBackdrop(
             if (topLeft == Offset.Unspecified) return@drawBehind
             val progress = renderState.progressProvider().coerceIn(0f, 1f)
 
-            translate(left = -topLeft.x, top = -topLeft.y) {
-                if (prev != null && progress < 0.999f) {
-                    drawImage(
-                        image = prev.imageBitmap,
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(prev.screenWidthPx, prev.screenHeightPx),
-                        alpha = 1f,
-                        filterQuality = FilterQuality.Low
-                    )
-                }
-                if (curr != null) {
-                    val currAlpha = if (prev != null) progress else 1f
-                    if (currAlpha > 0.001f) {
-                        drawImage(
-                            image = curr.imageBitmap,
-                            dstOffset = IntOffset.Zero,
-                            dstSize = IntSize(curr.screenWidthPx, curr.screenHeightPx),
-                            alpha = currAlpha,
-                            filterQuality = FilterQuality.Low
-                        )
-                    }
+            fun drawCroppedBackdrop(backdrop: WallpaperBlurBackdrop, layerAlpha: Float) {
+                val bmp = backdrop.imageBitmap
+                val bmpW = bmp.width
+                val bmpH = bmp.height
+                val screenW = backdrop.screenWidthPx.coerceAtLeast(1)
+                val screenH = backdrop.screenHeightPx.coerceAtLeast(1)
+                if (bmpW <= 0 || bmpH <= 0 || size.width <= 0f || size.height <= 0f) return
+
+                val scaleX = bmpW.toFloat() / screenW.toFloat()
+                val scaleY = bmpH.toFloat() / screenH.toFloat()
+                val srcLeft = floor(topLeft.x * scaleX).toInt().coerceIn(0, bmpW)
+                val srcTop = floor(topLeft.y * scaleY).toInt().coerceIn(0, bmpH)
+                val srcRight = ceil((topLeft.x + size.width) * scaleX).toInt().coerceIn(0, bmpW)
+                val srcBottom = ceil((topLeft.y + size.height) * scaleY).toInt().coerceIn(0, bmpH)
+                val srcW = srcRight - srcLeft
+                val srcH = srcBottom - srcTop
+                if (srcW <= 0 || srcH <= 0) return
+
+                val dstLeft = (srcLeft / scaleX - topLeft.x).roundToInt()
+                val dstTop = (srcTop / scaleY - topLeft.y).roundToInt()
+                val dstRight = (srcRight / scaleX - topLeft.x).roundToInt()
+                val dstBottom = (srcBottom / scaleY - topLeft.y).roundToInt()
+                val dstW = (dstRight - dstLeft).coerceAtLeast(1)
+                val dstH = (dstBottom - dstTop).coerceAtLeast(1)
+
+                drawImage(
+                    image = bmp,
+                    srcOffset = IntOffset(srcLeft, srcTop),
+                    srcSize = IntSize(srcW, srcH),
+                    dstOffset = IntOffset(dstLeft, dstTop),
+                    dstSize = IntSize(dstW, dstH),
+                    alpha = layerAlpha,
+                    filterQuality = FilterQuality.Low
+                )
+            }
+
+            if (prev != null && progress < 0.999f) {
+                drawCroppedBackdrop(prev, 1f)
+            }
+            if (curr != null) {
+                val currAlpha = if (prev != null) progress else 1f
+                if (currAlpha > 0.001f) {
+                    drawCroppedBackdrop(curr, currAlpha)
                 }
             }
 

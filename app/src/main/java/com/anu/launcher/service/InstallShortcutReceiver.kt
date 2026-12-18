@@ -33,6 +33,9 @@ object LegacyPinShortcutHub {
     @Volatile
     var isActivityActive: Boolean = false
 
+    @Volatile
+    var flushPendingStateSave: (() -> Unit)? = null
+
     fun submit(request: LegacyShortcutRequest) {
         _pendingRequest.value = request
     }
@@ -81,53 +84,56 @@ class InstallShortcutReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         Thread({
             try {
+                // Ensure any queued in-memory save from a live activity reaches disk before our atomic read-modify-write
+                runCatching { LegacyPinShortcutHub.flushPendingStateSave?.invoke() }
                 val storage = LauncherStorage(appContext)
-                val current = storage.load()
-                val existing = findExistingMatchingShortcut(current, pinned)
-                val resolvedId = existing?.id ?: pinned.id
-                val merged = if (existing != null) {
-                    existing.copy(
-                        label = pinned.label.ifBlank { existing.label },
-                        iconBase64 = pinned.iconBase64 ?: existing.iconBase64
-                    )
-                } else {
-                    pinned
-                }
-                val primaryIdx = current.safePrimaryPageIndex
-                val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
-                    it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
-                } == true
-                val iconSpan = HomeGridConfig.SUBGRID_SCALE
-                val placed = if (alreadyOnPage) {
-                    current
-                } else {
-                    placeItemWithOverflowPage(
-                        current = current,
-                        targetPageIndex = primaryIdx,
-                        colSpan = iconSpan,
-                        rowSpan = iconSpan
-                    ) { rect ->
-                        HomeItem.PinnedShortcutRef(
-                            id = UUID.randomUUID().toString(),
-                            shortcutId = resolvedId,
-                            col = rect.col,
-                            row = rect.row
+                var mergedShortcut = pinned
+                storage.updateLocked { current ->
+                    val existing = findExistingMatchingShortcut(current, pinned)
+                    val resolvedId = existing?.id ?: pinned.id
+                    val merged = if (existing != null) {
+                        existing.copy(
+                            label = pinned.label.ifBlank { existing.label },
+                            iconBase64 = pinned.iconBase64 ?: existing.iconBase64
                         )
+                    } else {
+                        pinned
                     }
-                }
+                    mergedShortcut = merged
+                    val primaryIdx = current.safePrimaryPageIndex
+                    val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
+                        it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
+                    } == true
+                    val iconSpan = HomeGridConfig.SUBGRID_SCALE
+                    val placed = if (alreadyOnPage) {
+                        current
+                    } else {
+                        placeItemWithOverflowPage(
+                            current = current,
+                            targetPageIndex = primaryIdx,
+                            colSpan = iconSpan,
+                            rowSpan = iconSpan
+                        ) { rect ->
+                            HomeItem.PinnedShortcutRef(
+                                id = UUID.randomUUID().toString(),
+                                shortcutId = resolvedId,
+                                col = rect.col,
+                                row = rect.row
+                            )
+                        }
+                    }
 
-                val nextDrawerShortcuts = if (resolvedId in placed.drawerShortcutIds) {
-                    placed.drawerShortcutIds
-                } else {
-                    placed.drawerShortcutIds + resolvedId
-                }
-                storage.save(
+                    val nextDrawerShortcuts = if (resolvedId in placed.drawerShortcutIds) {
+                        placed.drawerShortcutIds
+                    } else {
+                        placed.drawerShortcutIds + resolvedId
+                    }
                     placed.copy(
                         pinnedShortcuts = placed.pinnedShortcuts + (resolvedId to merged),
                         drawerShortcutIds = nextDrawerShortcuts
                     )
-                )
-                LegacyPinShortcutHub.recordBackgroundPersisted(merged)
+                }
+                LegacyPinShortcutHub.recordBackgroundPersisted(mergedShortcut)
             } catch (t: Throwable) {
                 LauncherLogger.e("InstallShortcutReceiver", "Failed to persist legacy shortcut", t)
             } finally {

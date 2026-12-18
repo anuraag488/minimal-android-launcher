@@ -31,10 +31,17 @@ data class NotificationHistoryEntry(
     val matchedRuleActions: String? = null,
     val channelId: String? = null,
     val channelName: String? = null
-) {
-    val dedupSignature: String
-        get() = "$notificationKey|$postTime|${title.hashCode()}|${text.hashCode()}"
-}
+)
+
+private data class HistoryDedupKey(
+    val notificationKey: String,
+    val postTime: Long,
+    val title: String,
+    val text: String
+)
+
+private fun NotificationHistoryEntry.dedupKey(): HistoryDedupKey =
+    HistoryDedupKey(notificationKey, postTime, title, text)
 
 object NotificationHistoryStore {
     private const val FILE_NAME = "notification_history.json"
@@ -109,15 +116,19 @@ object NotificationHistoryStore {
                 }
             }
 
-            val existingSignatures = current.mapTo(HashSet()) { it.dedupSignature }
+            val indexByKey = HashMap<HistoryDedupKey, Int>(current.size * 2 + 16)
+            for (i in current.indices) {
+                indexByKey.putIfAbsent(current[i].dedupKey(), i)
+            }
             fun upsertNotification(item: ActiveNotificationItem, markDismissed: Boolean) {
                 if (item.isMedia) return
                 val cleanTitle = item.title.trim()
                 val cleanText = item.text.trim()
                 if (cleanTitle.isEmpty() && cleanText.isEmpty()) return
-                val sig = "${item.key}|${item.postTime}|${cleanTitle.hashCode()}|${cleanText.hashCode()}"
+                val key = HistoryDedupKey(item.key, item.postTime, cleanTitle, cleanText)
                 val ruleMatch = ruleMatchesByKey[item.key]
-                if (sig !in existingSignatures) {
+                val existingIdx = indexByKey[key]
+                if (existingIdx == null) {
                     val entry = NotificationHistoryEntry(
                         id = UUID.randomUUID().toString(),
                         notificationKey = item.key,
@@ -133,31 +144,28 @@ object NotificationHistoryStore {
                         channelId = item.channelId,
                         channelName = item.channelName
                     )
-                    current.add(0, entry)
-                    existingSignatures.add(sig)
+                    current.add(entry)
+                    indexByKey[key] = current.lastIndex
                     changed = true
                 } else {
-                    val idx = current.indexOfFirst { it.dedupSignature == sig }
-                    if (idx >= 0) {
-                        val existingEntry = current[idx]
-                        val needsStatusUpdate = existingEntry.dismissed != markDismissed
-                        val needsRuleUpdate = ruleMatch != null && (
-                            existingEntry.matchedRuleName != ruleMatch.first ||
-                                existingEntry.matchedRuleActions != ruleMatch.second
-                            )
-                        val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
-                            (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
-                        if (needsStatusUpdate || needsRuleUpdate || needsChannelUpdate) {
-                            current[idx] = existingEntry.copy(
-                                dismissed = markDismissed,
-                                dismissedAtMillis = if (markDismissed) (existingEntry.dismissedAtMillis ?: nowMs) else null,
-                                matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
-                                matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
-                                channelId = existingEntry.channelId ?: item.channelId,
-                                channelName = existingEntry.channelName ?: item.channelName
-                            )
-                            changed = true
-                        }
+                    val existingEntry = current[existingIdx]
+                    val needsStatusUpdate = existingEntry.dismissed != markDismissed
+                    val needsRuleUpdate = ruleMatch != null && (
+                        existingEntry.matchedRuleName != ruleMatch.first ||
+                            existingEntry.matchedRuleActions != ruleMatch.second
+                        )
+                    val needsChannelUpdate = (existingEntry.channelId == null && !item.channelId.isNullOrBlank()) ||
+                        (existingEntry.channelName == null && !item.channelName.isNullOrBlank())
+                    if (needsStatusUpdate || needsRuleUpdate || needsChannelUpdate) {
+                        current[existingIdx] = existingEntry.copy(
+                            dismissed = markDismissed,
+                            dismissedAtMillis = if (markDismissed) (existingEntry.dismissedAtMillis ?: nowMs) else null,
+                            matchedRuleName = ruleMatch?.first ?: existingEntry.matchedRuleName,
+                            matchedRuleActions = ruleMatch?.second ?: existingEntry.matchedRuleActions,
+                            channelId = existingEntry.channelId ?: item.channelId,
+                            channelName = existingEntry.channelName ?: item.channelName
+                        )
+                        changed = true
                     }
                 }
             }
@@ -178,29 +186,43 @@ object NotificationHistoryStore {
 
     fun trimToLimit(context: Context, maxEntries: Int) {
         val appCtx = context.applicationContext
-        ensureLoaded(appCtx)
         val clampedLimit = maxEntries.coerceIn(
             NotificationWidgetConfig.MIN_HISTORY_LIMIT,
             NotificationWidgetConfig.MAX_HISTORY_LIMIT
         )
-        synchronized(lock) {
-            if (_entries.value.size > clampedLimit) {
-                val next = _entries.value.take(clampedLimit)
-                _entries.value = next
-                enqueueSave(appCtx, next)
+        val applyTrim = {
+            ensureLoaded(appCtx)
+            synchronized(lock) {
+                if (_entries.value.size > clampedLimit) {
+                    val next = _entries.value.take(clampedLimit)
+                    _entries.value = next
+                    enqueueSave(appCtx, next)
+                }
             }
+        }
+        if (loaded) {
+            applyTrim()
+        } else {
+            runCatching { saveExecutor.execute { applyTrim() } }
         }
     }
 
     fun deleteEntry(context: Context, entryId: String) {
         val appCtx = context.applicationContext
-        ensureLoaded(appCtx)
-        synchronized(lock) {
-            val next = _entries.value.filterNot { it.id == entryId }
-            if (next.size != _entries.value.size) {
-                _entries.value = next
-                enqueueSave(appCtx, next)
+        val applyDelete = {
+            ensureLoaded(appCtx)
+            synchronized(lock) {
+                val next = _entries.value.filterNot { it.id == entryId }
+                if (next.size != _entries.value.size) {
+                    _entries.value = next
+                    enqueueSave(appCtx, next)
+                }
             }
+        }
+        if (loaded) {
+            applyDelete()
+        } else {
+            runCatching { saveExecutor.execute { applyDelete() } }
         }
     }
 

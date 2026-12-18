@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private var homeButtonPressTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
+    private var legacyShortcutFlushHook: (() -> Unit)? = null
     private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "MainActivityIo").apply { isDaemon = true }
     }
@@ -351,6 +352,10 @@ class MainActivity : ComponentActivity() {
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             }
         )
+        val holderRef = stateHolder
+        val flushHook: () -> Unit = { holderRef.flushPendingSave(awaitCompletion = true) }
+        legacyShortcutFlushHook = flushHook
+        LegacyPinShortcutHub.flushPendingStateSave = flushHook
         val appCtx = applicationContext
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
@@ -548,6 +553,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
+        if (LegacyPinShortcutHub.flushPendingStateSave === legacyShortcutFlushHook) {
+            LegacyPinShortcutHub.flushPendingStateSave = null
+        }
+        legacyShortcutFlushHook = null
         cleanupPendingWidget()
         stateHolder.shutdown()
         runCatching { ioExecutor.shutdown() }

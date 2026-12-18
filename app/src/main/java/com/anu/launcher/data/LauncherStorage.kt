@@ -79,6 +79,20 @@ class LauncherStorage(context: Context) {
         }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
     }
 
+    /**
+     * Performs an atomic read-modify-write under [ioLock] so background receivers (such as
+     * InstallShortcutReceiver) cannot interleave between load() and save().
+     */
+    fun updateLocked(transform: (LauncherState) -> LauncherState): Long = synchronized(ioLock) {
+        val current = load()
+        val updated = transform(current)
+        if (updated === current || updated == current) {
+            lastModifiedMillis()
+        } else {
+            save(updated)
+        }
+    }
+
     fun exportBackupJson(
         state: LauncherState,
         resolveProvider: (Int) -> String?,
