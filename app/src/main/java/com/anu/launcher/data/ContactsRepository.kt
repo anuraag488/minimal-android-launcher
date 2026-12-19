@@ -231,6 +231,13 @@ object ContactsRepository {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun hasCallPhonePermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CALL_PHONE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     /**
      * Loads every contact from the device Contacts provider without artificial row limits,
      * HAS_PHONE_NUMBER filtering, or IN_VISIBLE_GROUP filtering (which hides SIM, device-only,
@@ -742,6 +749,26 @@ object ContactsRepository {
             emails = emails,
             dynamicActions = sortedDynamic
         )
+    }
+
+    suspend fun resolveDynamicActionForDefault(
+        context: Context,
+        contact: CachedContact,
+        packageName: String,
+        mimeType: String,
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM
+    ): ContactDynamicAction? {
+        val pkg = packageName.trim()
+        val mime = mimeType.trim()
+        if (pkg.isEmpty() || mime.isEmpty()) return null
+        val details = loadContactActionDetails(
+            context = context,
+            contact = contact,
+            iconShape = iconShape
+        )
+        return details.dynamicActions.firstOrNull {
+            it.packageName == pkg && it.mimeType.equals(mime, ignoreCase = true)
+        } ?: details.dynamicActions.firstOrNull { it.packageName == pkg }
     }
 
     fun launchContactDynamicAction(context: Context, action: ContactDynamicAction): Boolean {

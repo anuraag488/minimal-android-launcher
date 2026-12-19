@@ -169,6 +169,7 @@ internal fun rememberAppDrawerWidgetBridge(
     requestBackupLayout: () -> Unit,
     launchOrPreviewApp: (AppInfo) -> Unit,
     executePinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
     resolveDragThresholdPx: (DragPayload) -> Float,
     getDrawerHomeDropY: () -> Float,
     onEndDragAction: (Boolean) -> Unit,
@@ -177,6 +178,7 @@ internal fun rememberAppDrawerWidgetBridge(
     val context = LocalContext.current
     val latestLaunchOrPreviewApp by rememberUpdatedState(launchOrPreviewApp)
     val latestExecutePinnedShortcut by rememberUpdatedState(executePinnedShortcut)
+    val latestOnOpenContact by rememberUpdatedState(onOpenContact)
     val latestRequestBackupLayout by rememberUpdatedState(requestBackupLayout)
     val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
     val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
@@ -251,7 +253,7 @@ internal fun rememberAppDrawerWidgetBridge(
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
             onOpenContact = { contact ->
-                ui.openDialog(LauncherDialog.ContactActions(contact))
+                latestOnOpenContact(contact)
             },
             onDialContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
@@ -369,6 +371,7 @@ internal fun LauncherAppDrawerOverlayHost(
     requestBackupLayout: () -> Unit,
     launchOrPreviewApp: (AppInfo) -> Unit,
     executePinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
     onEndDragAction: (Boolean) -> Unit,
     callbacks: LauncherActivityCallbacks
 ) {
@@ -445,9 +448,7 @@ internal fun LauncherAppDrawerOverlayHost(
                 }
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
-            onOpenContact = { contact ->
-                ui.openDialog(LauncherDialog.ContactActions(contact))
-            },
+            onOpenContact = onOpenContact,
             onDialContact = { contact ->
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false

@@ -33,6 +33,7 @@ import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.SmartHubSectionKeys
+import com.anu.launcher.model.ContactDefaultAction
 
 private fun prependRecentUsedItem(
     current: List<RecentSearchItem>,
@@ -1082,6 +1083,25 @@ fun LauncherStateHolder.updateBoundPopupWidgetShortcutId(
         current.copy(pinnedShortcuts = nextMap)
     }
     return updated
+}
+
+fun LauncherStateHolder.setDirectCallContacts(enabled: Boolean) {
+    updateSettings { copy(directCallContacts = enabled) }
+}
+
+fun LauncherStateHolder.setContactDefaultAction(lookupKey: String, action: ContactDefaultAction?) {
+    val key = lookupKey.trim()
+    if (key.isEmpty()) return
+    update { current ->
+        val existing = current.contactDefaultActions[key]
+        if (existing == action) return@update current
+        val nextMap = if (action == null) {
+            current.contactDefaultActions - key
+        } else {
+            current.contactDefaultActions + (key to action)
+        }
+        current.copy(contactDefaultActions = nextMap)
+    }
 }
 
 fun LauncherStateHolder.setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) {

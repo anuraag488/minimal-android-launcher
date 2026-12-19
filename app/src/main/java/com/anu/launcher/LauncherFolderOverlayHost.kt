@@ -26,6 +26,7 @@ import com.anu.launcher.data.toggleFolderWidgetPadding
 import com.anu.launcher.data.unlinkFolderFromDrawer
 import com.anu.launcher.data.unlinkFolderFromHome
 import com.anu.launcher.data.updateFolderCustomOrder
+import com.anu.launcher.model.CachedContact
 
 @Composable
 internal fun LauncherFolderOverlayHost(
@@ -44,6 +45,7 @@ internal fun LauncherFolderOverlayHost(
     callbacks: LauncherActivityCallbacks,
     onLaunchOrPreviewApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
     if (ui.openFolderTarget == null) return
@@ -134,9 +136,7 @@ internal fun LauncherFolderOverlayHost(
                     ui.drawerAutoFocusSearch = false
                     onLaunchPinnedShortcut(sc)
                 },
-                onOpenContact = { contact ->
-                    ui.openDialog(LauncherDialog.ContactActions(contact))
-                },
+                onOpenContact = onOpenContact,
                 onOpenSubfolder = { sub ->
                     ui.pushNestedFolder(sub.id)
                 },

@@ -498,6 +498,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         ),
         swipeDownHomeTarget = settingsObj?.optString("swipeDownHomeTarget", "")?.trim().orEmpty(),
         drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true,
+        directCallContacts = settingsObj?.optBoolean("directCallContacts", false) ?: false,
         enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
 }
@@ -704,5 +705,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("swipeDownHomeAction", settings.swipeDownHomeAction.storageKey)
         put("swipeDownHomeTarget", settings.swipeDownHomeTarget)
         put("drawerSwipeDownToClose", settings.drawerSwipeDownToClose)
+        put("directCallContacts", settings.directCallContacts)
     }
 }

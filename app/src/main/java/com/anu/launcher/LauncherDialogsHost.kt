@@ -85,6 +85,7 @@ import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.model.ContactActionDetails
 import com.anu.launcher.ui.components.ContactActionsDialog
 import com.anu.launcher.model.ContactPhoneEntry
+import com.anu.launcher.data.setContactDefaultAction
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -101,6 +102,7 @@ internal fun LauncherDialogsHost(
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
+    hasCallPhonePermission: Boolean = false,
     allActiveNotifications: List<ActiveNotificationItem>,
     visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
@@ -137,6 +139,7 @@ internal fun LauncherDialogsHost(
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
+        hasCallPhonePermission = hasCallPhonePermission,
         callbacks = callbacks
     )
 
@@ -186,6 +189,7 @@ internal fun LauncherDialogsHost(
     LauncherContactActionsDialogHost(
         ui = ui,
         stateHolder = stateHolder,
+        hasCallPhonePermission = hasCallPhonePermission,
         callbacks = callbacks
     )
 }
@@ -194,6 +198,7 @@ internal fun LauncherDialogsHost(
 private fun LauncherContactActionsDialogHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
+    hasCallPhonePermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
     val contactDialog by remember(ui) {
@@ -270,12 +275,23 @@ private fun LauncherContactActionsDialogHost(
         stateHolder.recordContactInteraction(contact)
     }
 
+    val savedDefaultAction = stateHolder.state.contactDefaultActions[contact.lookupKey]
+    val isDirectCallActive = stateHolder.state.settings.directCallContacts && hasCallPhonePermission
     ContactActionsDialog(
         contact = contact,
         photo = loadedPhoto,
         iconShape = iconShape,
         details = details,
         isLoading = isLoading,
+        defaultAction = savedDefaultAction,
+        directCallEnabled = isDirectCallActive,
+        onSetDefaultAction = { nextDefault ->
+            stateHolder.setContactDefaultAction(contact.lookupKey, nextDefault)
+            callbacks.onShowToast(
+                if (nextDefault != null) "Default set: ${nextDefault.displaySummary()}"
+                else "Cleared default action for ${contact.displayName}"
+            )
+        },
         onDial = { phone ->
             finishAndDismiss()
             callbacks.onDialContact(phone)
@@ -580,6 +596,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
+    hasCallPhonePermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasOwnDialog by remember(ui) {
@@ -743,6 +760,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
+                onRequestCallPhonePermission = callbacks.onRequestCallPhonePermission,
                 onBackupLayout = {
                     val s = stateHolder.state.settings
                     if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
@@ -767,6 +785,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
+            hasCallPhonePermission = hasCallPhonePermission,
             uiCallbacks = settingsUiCallbacks,
             allApps = ui.allApps,
             appIconByPackage = appIconByPackage,

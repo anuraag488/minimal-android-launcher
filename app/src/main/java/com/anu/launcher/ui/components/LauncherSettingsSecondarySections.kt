@@ -58,6 +58,7 @@ import com.anu.launcher.data.resetIconBadgesToDefaults
 import com.anu.launcher.data.setBadgeCorner
 import com.anu.launcher.data.setHomeGesture
 import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.data.setDirectCallContacts
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -1098,6 +1099,7 @@ internal fun SystemPermissionsSettingsSection(
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
+    hasCallPhonePermission: Boolean = false,
     hasSavedCrashLog: Boolean,
     hasSavedErrorLog: Boolean,
     hasSavedDebugLog: Boolean = false,
@@ -1154,6 +1156,32 @@ internal fun SystemPermissionsSettingsSection(
             onDismiss()
             uiCallbacks.onRequestContactsPermission()
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingToggleRow(
+            title = "Direct dial contacts",
+            subtitle = when {
+                settings.directCallContacts && hasCallPhonePermission ->
+                    "Call actions place the call immediately without opening the dialer keypad"
+                settings.directCallContacts ->
+                    "Phone permission not granted — falls back to dialer keypad (toggle off & on to grant)"
+                else ->
+                    "Off — Call actions open the phone dialer keypad first"
+            },
+            checked = settings.directCallContacts && hasCallPhonePermission,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    if (hasCallPhonePermission) {
+                        stateHolder.setDirectCallContacts(true)
+                    } else {
+                        onDismiss()
+                        uiCallbacks.onRequestCallPhonePermission()
+                    }
+                } else {
+                    stateHolder.setDirectCallContacts(false)
+                }
+            }
+        )
 
         SettingsGroupSubheader("Backup & Diagnostics")
         ActionMenuRow(

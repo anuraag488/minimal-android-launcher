@@ -319,6 +319,48 @@ data class CachedContact(
     val photoUri: String? = null
 )
 
+enum class ContactDefaultActionType(
+    val storageKey: String,
+    val label: String
+) {
+    CALL("call", "Call"),
+    SMS("sms", "SMS"),
+    EMAIL("email", "Email"),
+    DYNAMIC_APP("dynamic_app", "App"),
+    OPEN_CARD("open_card", "Open in Contacts");
+
+    companion object {
+        fun fromStorageKeyOrNull(key: String?): ContactDefaultActionType? =
+            entries.firstOrNull { it.storageKey.equals(key?.trim(), ignoreCase = true) }
+    }
+}
+
+@Immutable
+data class ContactDefaultAction(
+    val type: ContactDefaultActionType,
+    val phoneNumber: String? = null,
+    val emailAddress: String? = null,
+    val packageName: String? = null,
+    val mimeType: String? = null,
+    val appName: String? = null,
+    val actionLabel: String? = null
+) {
+    fun displaySummary(): String = when (type) {
+        ContactDefaultActionType.CALL ->
+            if (!phoneNumber.isNullOrBlank()) "Call $phoneNumber" else "Call"
+        ContactDefaultActionType.SMS ->
+            if (!phoneNumber.isNullOrBlank()) "SMS $phoneNumber" else "SMS"
+        ContactDefaultActionType.EMAIL ->
+            if (!emailAddress.isNullOrBlank()) "Email $emailAddress" else "Email"
+        ContactDefaultActionType.DYNAMIC_APP -> {
+            val app = appName?.trim().orEmpty().ifEmpty { packageName.orEmpty().ifEmpty { "App" } }
+            val act = actionLabel?.trim().orEmpty()
+            if (act.isNotEmpty() && !act.equals(app, ignoreCase = true)) "$app • $act" else app
+        }
+        ContactDefaultActionType.OPEN_CARD -> "Open in Contacts"
+    }
+}
+
 enum class ContactDynamicActionKind {
     MESSAGE,
     VOICE_CALL,

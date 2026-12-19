@@ -183,6 +183,7 @@ internal class LauncherActivityCallbacks(
     val onRequestLocationPermission: () -> Unit,
     val onRequestCalendarPermission: () -> Unit,
     val onRequestContactsPermission: () -> Unit,
+    val onRequestCallPhonePermission: () -> Unit = {},
     val onRequestCreateContact: (PinDestination?) -> Unit,
     val onOpenContact: (CachedContact) -> Unit,
     val onDialContact: (String) -> Unit,

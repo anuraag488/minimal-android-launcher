@@ -61,6 +61,8 @@ import com.anu.launcher.data.togglePinAppInDrawer
 import com.anu.launcher.data.togglePinShortcutInDrawer
 import com.anu.launcher.data.unlinkFolderFromDrawer
 import com.anu.launcher.data.unlinkFolderFromHome
+import com.anu.launcher.data.setContactDefaultAction
+import com.anu.launcher.model.CachedContact
 
 @Composable
 internal fun LauncherInWindowOverlays(
@@ -80,6 +82,7 @@ internal fun LauncherInWindowOverlays(
     callbacks: LauncherActivityCallbacks,
     onLaunchOrPreviewApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
     val activeMenu = ui.activeContextMenu
@@ -116,6 +119,7 @@ internal fun LauncherInWindowOverlays(
         callbacks = callbacks,
         onLaunchOrPreviewApp = onLaunchOrPreviewApp,
         onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+        onOpenContact = onOpenContact,
         onEndDrag = onEndDrag
     )
 
@@ -455,10 +459,19 @@ internal fun LauncherInWindowOverlays(
             (isTransientMostUsedOrRecent && (isInMostUsed || isInRecent))
 
         val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
+        val savedDefaultAction = launcherState.contactDefaultActions[contact.lookupKey]
         ContactOptionsOverlay(
             contact = contact,
             photo = photo,
             iconShape = launcherState.settings.iconShape,
+            defaultActionLabel = savedDefaultAction?.displaySummary(),
+            onChooseAction = { ui.openDialog(LauncherDialog.ContactActions(contact)) },
+            onClearDefaultAction = savedDefaultAction?.let {
+                {
+                    stateHolder.setContactDefaultAction(contact.lookupKey, null)
+                    callbacks.onShowToast("Cleared default action for ${contact.displayName}")
+                }
+            },
             isOnHomeContext = target.homeItemId != null,
             isInDrawerContext = target.isInDrawer && !isFromCanvas,
             isInFolderContext = target.folderId != null,

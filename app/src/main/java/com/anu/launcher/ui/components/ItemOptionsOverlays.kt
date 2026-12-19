@@ -338,6 +338,9 @@ fun ContactOptionsOverlay(
     currentPageIndex: Int = 0,
     defaultFolderLocation: FolderLocation = if (isOnHomeContext) FolderLocation.HOME else FolderLocation.DRAWER,
     onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)? = null,
+    defaultActionLabel: String? = null,
+    onChooseAction: (() -> Unit)? = null,
+    onClearDefaultAction: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenContact: () -> Unit,
     onDial: (() -> Unit)?,
@@ -458,9 +461,29 @@ fun ContactOptionsOverlay(
                         }
                     }
                 } else {
+                    if (onChooseAction != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_apps,
+                            label = if (defaultActionLabel != null) "Choose action…" else "All actions…",
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onChooseAction()
+                        }
+                    }
+                    if (defaultActionLabel != null && onClearDefaultAction != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_star,
+                            label = "Clear default ($defaultActionLabel)",
+                            tint = palette.textSecondary
+                        ) {
+                            onDismiss()
+                            onClearDefaultAction()
+                        }
+                    }
                     ActionMenuRow(
                         iconRes = R.drawable.ic_person,
-                        label = "Open contact"
+                        label = "Open in Contacts"
                     ) {
                         onDismiss()
                         onOpenContact()

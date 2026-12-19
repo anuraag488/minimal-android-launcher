@@ -146,11 +146,13 @@ internal fun LauncherRoot(
         ui = ui,
         launcherState = launcherState,
         stateHolder = stateHolder,
+        scope = scope,
         appsByKey = appsByKey,
         callbacks = callbacks
     )
     val executePinnedShortcut = actionHandlers.executePinnedShortcut
     val triggerHomeGestureAction = actionHandlers.triggerHomeGestureAction
+    val handleContactTap = actionHandlers.handleContactTap
     val homeSwipeUpCallback = actionHandlers.homeSwipeUpCallback
     val homeSwipeDownCallback = actionHandlers.homeSwipeDownCallback
 
@@ -184,6 +186,9 @@ internal fun LauncherRoot(
     }
     val hasContactsPermission = remember(resumeTick, permissionTick) {
         ContactsRepository.hasContactsPermission(context)
+    }
+    val hasCallPhonePermission = remember(resumeTick, permissionTick) {
+        ContactsRepository.hasCallPhonePermission(context)
     }
     val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
     val tileDragThresholdPx = with(density) { 10.dp.toPx() }
@@ -379,6 +384,7 @@ internal fun LauncherRoot(
         requestBackupLayout = requestBackupLayout,
         launchOrPreviewApp = launchOrPreviewApp,
         executePinnedShortcut = executePinnedShortcut,
+        onOpenContact = handleContactTap,
         resolveDragThresholdPx = resolveDragThresholdPx,
         getDrawerHomeDropY = getDrawerHomeDropY,
         onEndDragAction = onEndDragAction,
@@ -426,6 +432,7 @@ internal fun LauncherRoot(
         notifCardAzPadRows = notifCardAzPadRows,
         onLaunchApp = { app -> latestLaunchOrPreviewApp(app) },
         onExecutePinnedShortcut = { sc -> executePinnedShortcut(sc) },
+        onOpenContact = handleContactTap,
         onRequestBackupLayout = requestBackupLayout,
         callbacks = callbacks
     )
@@ -572,9 +579,7 @@ internal fun LauncherRoot(
                 launchOrPreviewApp(app)
             },
             onLaunchPinnedShortcut = { sc -> executePinnedShortcut(sc) },
-            onOpenContact = { contact ->
-                ui.openDialog(LauncherDialog.ContactActions(contact))
-            },
+            onOpenContact = handleContactTap,
             onFolderClick = { folder ->
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
                 val anchor = ui.layout.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
@@ -697,6 +702,7 @@ internal fun LauncherRoot(
                 requestBackupLayout = requestBackupLayout,
                 launchOrPreviewApp = launchOrPreviewApp,
                 executePinnedShortcut = executePinnedShortcut,
+                onOpenContact = handleContactTap,
                 onEndDragAction = onEndDragAction,
                 callbacks = callbacks
             )
@@ -764,6 +770,7 @@ internal fun LauncherRoot(
             callbacks = callbacks,
             onLaunchOrPreviewApp = launchOrPreviewApp,
             onLaunchPinnedShortcut = executePinnedShortcut,
+            onOpenContact = handleContactTap,
             onEndDrag = onEndDragAction
         )
     }
@@ -794,6 +801,7 @@ internal fun LauncherRoot(
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
+        hasCallPhonePermission = hasCallPhonePermission,
         allActiveNotifications = activeNotifications,
         visibleNotifications = visibleNotifications,
         callbacks = callbacks

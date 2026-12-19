@@ -57,6 +57,10 @@ import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.computeNotifiedAppKeys
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberUpdatedState
+import com.anu.launcher.data.ContactsRepository
+import com.anu.launcher.data.recordContactInteraction
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.ContactDefaultActionType
 
 @Composable
 internal fun LauncherBackHandler(
@@ -206,6 +210,7 @@ internal fun rememberQuickHubBridge(
     notifCardAzPadRows: List<List<DrawerAzPadCell>>,
     onLaunchApp: (AppInfo) -> Unit,
     onExecutePinnedShortcut: (PinnedShortcut) -> Unit,
+    onOpenContact: (CachedContact) -> Unit,
     onRequestBackupLayout: () -> Unit,
     callbacks: LauncherActivityCallbacks
 ): NotificationCardQuickHubBridge = remember(
@@ -273,9 +278,7 @@ internal fun rememberQuickHubBridge(
                 )
             )
         },
-        onOpenContact = { contact ->
-            ui.openDialog(LauncherDialog.ContactActions(contact))
-        },
+        onOpenContact = onOpenContact,
         onLongPressContact = { contact, anchor ->
             val live = stateHolder.state
             val inDrawer = live.isContactInDrawer(contact.lookupKey)
@@ -499,6 +502,7 @@ internal class LauncherActionHandlers(
     val executeLauncherAction: (LauncherActionType) -> Unit,
     val executePinnedShortcut: (PinnedShortcut) -> Unit,
     val triggerHomeGestureAction: (HomeGestureAction, String) -> Unit,
+    val handleContactTap: (CachedContact) -> Unit,
     val homeSwipeUpCallback: (() -> Unit)?,
     val homeSwipeDownCallback: (() -> Unit)?
 )
@@ -508,9 +512,11 @@ internal fun rememberLauncherActionHandlers(
     ui: LauncherUiState,
     launcherState: LauncherState,
     stateHolder: LauncherStateHolder,
+    scope: CoroutineScope,
     appsByKey: Map<String, AppInfo>,
     callbacks: LauncherActivityCallbacks
 ): LauncherActionHandlers {
+    val context = LocalContext.current
     val executeLauncherAction: (LauncherActionType) -> Unit = { action ->
         when (action) {
             LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
@@ -625,10 +631,90 @@ internal fun rememberLauncherActionHandlers(
             null
         }
 
+    val handleContactTap: (CachedContact) -> Unit = { contact ->
+        val defaultAction = stateHolder.state.contactDefaultActions[contact.lookupKey]
+        if (defaultAction == null) {
+            ui.openDialog(LauncherDialog.ContactActions(contact))
+        } else {
+            fun dismissAndRecord() {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                stateHolder.recordContactInteraction(contact)
+            }
+            when (defaultAction.type) {
+                ContactDefaultActionType.CALL -> {
+                    val phone = defaultAction.phoneNumber?.takeIf { it.isNotBlank() } ?: contact.primaryPhone
+                    if (!phone.isNullOrBlank()) {
+                        dismissAndRecord()
+                        callbacks.onDialContact(phone)
+                    } else {
+                        ui.openDialog(LauncherDialog.ContactActions(contact))
+                    }
+                }
+                ContactDefaultActionType.SMS -> {
+                    val phone = defaultAction.phoneNumber?.takeIf { it.isNotBlank() } ?: contact.primaryPhone
+                    if (!phone.isNullOrBlank()) {
+                        dismissAndRecord()
+                        callbacks.onMessageContact(phone)
+                    } else {
+                        ui.openDialog(LauncherDialog.ContactActions(contact))
+                    }
+                }
+                ContactDefaultActionType.EMAIL -> {
+                    val email = defaultAction.emailAddress?.takeIf { it.isNotBlank() }
+                    if (!email.isNullOrBlank()) {
+                        dismissAndRecord()
+                        callbacks.onEmailContact(email)
+                    } else {
+                        ui.openDialog(LauncherDialog.ContactActions(contact))
+                    }
+                }
+                ContactDefaultActionType.OPEN_CARD -> {
+                    dismissAndRecord()
+                    callbacks.onOpenContact(contact)
+                }
+                ContactDefaultActionType.DYNAMIC_APP -> {
+                    val pkg = defaultAction.packageName.orEmpty()
+                    val mime = defaultAction.mimeType.orEmpty()
+                    val cachedAction = ui.contactSearchResults
+                        .firstOrNull { it.lookupKey == contact.lookupKey || (contact.contactId > 0L && it.contactId == contact.contactId) }
+                        ?.dynamicActions
+                        ?.firstOrNull { it.packageName == pkg && it.mimeType.equals(mime, ignoreCase = true) }
+                    if (cachedAction != null) {
+                        dismissAndRecord()
+                        callbacks.onLaunchContactDynamicAction(cachedAction)
+                    } else if (pkg.isNotBlank() && mime.isNotBlank()) {
+                        scope.launch {
+                            val resolved = ContactsRepository.resolveDynamicActionForDefault(
+                                context = context,
+                                contact = contact,
+                                packageName = pkg,
+                                mimeType = mime,
+                                iconShape = stateHolder.state.settings.iconShape
+                            )
+                            if (resolved != null) {
+                                dismissAndRecord()
+                                callbacks.onLaunchContactDynamicAction(resolved)
+                            } else {
+                                callbacks.onShowToast("Saved default action unavailable — choose another")
+                                ui.openDialog(LauncherDialog.ContactActions(contact))
+                            }
+                        }
+                    } else {
+                        ui.openDialog(LauncherDialog.ContactActions(contact))
+                    }
+                }
+            }
+        }
+    }
+
     return LauncherActionHandlers(
         executeLauncherAction = executeLauncherAction,
         executePinnedShortcut = executePinnedShortcut,
         triggerHomeGestureAction = triggerHomeGestureAction,
+        handleContactTap = handleContactTap,
         homeSwipeUpCallback = homeSwipeUpCallback,
         homeSwipeDownCallback = homeSwipeDownCallback
     )

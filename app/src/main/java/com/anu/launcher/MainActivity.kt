@@ -89,6 +89,7 @@ import com.anu.launcher.data.updateBoundPopupWidgetShortcutId
 import com.anu.launcher.data.updateBoundSmartHubWidgetSlotId
 import com.anu.launcher.model.ContactDynamicAction
 import androidx.compose.runtime.withFrameNanos
+import com.anu.launcher.data.setDirectCallContacts
 
 class MainActivity : ComponentActivity() {
 
@@ -172,6 +173,19 @@ class MainActivity : ComponentActivity() {
         permissionTick++
         if (!granted) {
             showToast("Contacts permission denied")
+        }
+    }
+
+    private val callPhonePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        if (granted) {
+            stateHolder.setDirectCallContacts(true)
+            showToast("Direct dial enabled")
+        } else {
+            stateHolder.setDirectCallContacts(false)
+            showToast("Phone permission denied — using dialer keypad")
         }
     }
 
@@ -497,6 +511,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestContactsPermission = {
                             contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        },
+                        onRequestCallPhonePermission = {
+                            callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
                         },
                         onRequestCreateContact = ::launchCreateContact,
                         onOpenContact = ::openContactCard,
@@ -1293,7 +1310,19 @@ class MainActivity : ComponentActivity() {
     private fun dialPhoneNumber(phoneNumber: String) {
         val cleaned = phoneNumber.trim()
         if (cleaned.isEmpty()) return
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(cleaned)}")).apply {
+        val telUri = Uri.parse("tel:${Uri.encode(cleaned)}")
+        if (
+            stateHolder.state.settings.directCallContacts &&
+            ContactsRepository.hasCallPhonePermission(this)
+        ) {
+            val callIntent = Intent(Intent.ACTION_CALL, telUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { startActivity(callIntent) }.isSuccess) {
+                return
+            }
+        }
+        val intent = Intent(Intent.ACTION_DIAL, telUri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { startActivity(intent) }.onFailure {

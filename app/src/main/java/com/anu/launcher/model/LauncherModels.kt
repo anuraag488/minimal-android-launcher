@@ -164,6 +164,7 @@ data class LauncherSettings(
     val swipeDownHomeAction: HomeGestureAction = HomeGestureAction.OPEN_SEARCH,
     val swipeDownHomeTarget: String = "",
     val drawerSwipeDownToClose: Boolean = true,
+    val directCallContacts: Boolean = false,
     val enableDebugLogging: Boolean = false
 ) {
     val activeWeatherApiKey: String
@@ -195,6 +196,7 @@ data class LauncherState(
     val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
+    val contactDefaultActions: Map<String, ContactDefaultAction> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
     val recentSearchItems: List<RecentSearchItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList(),

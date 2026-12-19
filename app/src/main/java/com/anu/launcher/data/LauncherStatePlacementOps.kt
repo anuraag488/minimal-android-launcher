@@ -671,7 +671,8 @@ fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
                 recentSearchItems = current.recentSearchItems.filterNot {
                     it is RecentSearchItem.Contact && it.lookupKey == lookupKey
                 },
-                cachedContacts = current.cachedContacts - lookupKey
+                cachedContacts = current.cachedContacts - lookupKey,
+                contactDefaultActions = current.contactDefaultActions - lookupKey
             ),
             deletedContactKeys = setOf(lookupKey)
         )

@@ -21,6 +21,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import com.anu.launcher.model.ContactDefaultAction
+import com.anu.launcher.model.ContactDefaultActionType
 
 class LauncherStorage(context: Context) {
 
@@ -406,6 +408,40 @@ class LauncherStorage(context: Context) {
         val notificationCardContainers = parseNotificationCardContainersJson(root.optJSONArray("notificationCardContainers"))
         val smartHubWidgets = parseSmartHubWidgetsJson(root.optJSONArray("smartHubWidgets"))
 
+        val contactDefaultActions = linkedMapOf<String, ContactDefaultAction>()
+        val cdaObj = root.optJSONObject("contactDefaultActions")
+        if (cdaObj != null) {
+            val keys = cdaObj.keys()
+            while (keys.hasNext()) {
+                val lookupKey = keys.next()
+                if (lookupKey.isBlank()) continue
+                val entry = cdaObj.optJSONObject(lookupKey) ?: continue
+                val type = ContactDefaultActionType.fromStorageKeyOrNull(entry.optString("type")) ?: continue
+                val phoneNumber = entry.optString("phoneNumber").trim().takeIf { it.isNotEmpty() }
+                val emailAddress = entry.optString("emailAddress").trim().takeIf { it.isNotEmpty() }
+                val packageName = entry.optString("packageName").trim().takeIf { it.isNotEmpty() }
+                val mimeType = entry.optString("mimeType").trim().takeIf { it.isNotEmpty() }
+                val appName = entry.optString("appName").trim().takeIf { it.isNotEmpty() }
+                val actionLabel = entry.optString("actionLabel").trim().takeIf { it.isNotEmpty() }
+                val valid = when (type) {
+                    ContactDefaultActionType.DYNAMIC_APP -> packageName != null && mimeType != null
+                    ContactDefaultActionType.EMAIL -> emailAddress != null
+                    else -> true
+                }
+                if (valid) {
+                    contactDefaultActions[lookupKey] = ContactDefaultAction(
+                        type = type,
+                        phoneNumber = phoneNumber,
+                        emailAddress = emailAddress,
+                        packageName = packageName,
+                        mimeType = mimeType,
+                        appName = appName,
+                        actionLabel = actionLabel
+                    )
+                }
+            }
+        }
+
         val rememberedAppLabels = linkedMapOf<String, String>()
         val remObj = root.optJSONObject("rememberedAppLabels")
         if (remObj != null) {
@@ -432,6 +468,7 @@ class LauncherStorage(context: Context) {
             appUsageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
             cachedContacts = contactsMap,
+            contactDefaultActions = contactDefaultActions,
             rememberedAppLabels = rememberedAppLabels,
             recentSearchItems = recentSearchItems,
             notificationRules = notificationRules,
@@ -649,6 +686,25 @@ class LauncherStorage(context: Context) {
             contactsArr.put(cObj)
         }
         root.put("cachedContacts", contactsArr)
+
+        if (state.contactDefaultActions.isNotEmpty()) {
+            val cdaObj = JSONObject()
+            state.contactDefaultActions.forEach { (lookupKey, action) ->
+                if (lookupKey.isNotBlank()) {
+                    val entry = JSONObject().apply {
+                        put("type", action.type.storageKey)
+                        if (!action.phoneNumber.isNullOrBlank()) put("phoneNumber", action.phoneNumber)
+                        if (!action.emailAddress.isNullOrBlank()) put("emailAddress", action.emailAddress)
+                        if (!action.packageName.isNullOrBlank()) put("packageName", action.packageName)
+                        if (!action.mimeType.isNullOrBlank()) put("mimeType", action.mimeType)
+                        if (!action.appName.isNullOrBlank()) put("appName", action.appName)
+                        if (!action.actionLabel.isNullOrBlank()) put("actionLabel", action.actionLabel)
+                    }
+                    cdaObj.put(lookupKey, entry)
+                }
+            }
+            root.put("contactDefaultActions", cdaObj)
+        }
 
         if (state.rememberedAppLabels.isNotEmpty()) {
             val remLabelsObj = JSONObject()
