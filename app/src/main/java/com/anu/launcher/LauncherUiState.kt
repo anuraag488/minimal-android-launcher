@@ -28,6 +28,7 @@ import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.PinDestination
@@ -545,12 +546,13 @@ internal class LauncherUiState {
 internal fun syncPinnedShortcutsForPkg(
     context: Context,
     stateHolder: LauncherStateHolder,
-    packageName: String
+    pkg: String
 ) {
-    if (packageName.isBlank()) return
-    AppRepository.syncPinnedShortcutsForPackage(
-        context = context,
-        packageName = packageName,
-        shortcutIds = stateHolder.referencedLauncherShortcutIdsForPackage(packageName)
-    )
+    if (pkg.isNotBlank() && pkg != LauncherBuiltinShortcuts.PACKAGE_NAME) {
+        AppRepository.syncSystemPinnedShortcutsForPackage(
+            context,
+            pkg,
+            stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
+        )
+    }
 }
