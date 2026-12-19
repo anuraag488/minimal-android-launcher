@@ -31,6 +31,8 @@ import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.model.ContactDynamicActionKind
 import com.anu.launcher.model.ContactEmailEntry
 import com.anu.launcher.model.ContactPhoneEntry
+import android.content.ComponentName
+import android.content.IntentFilter
 
 object ContactsRepository {
 
@@ -39,13 +41,20 @@ object ContactsRepository {
     private const val ACTION_ICON_CACHE_SIZE = 32
     private const val MIME_HANDLER_CACHE_SIZE = 64
     private const val SEARCH_INDEX_TTL_MS = 60_000L
-    private const val DYNAMIC_MIME_PREFIX = "vnd.android.cursor.item/vnd."
+    private const val CURSOR_ITEM_PREFIX = "vnd.android.cursor.item/"
+    private const val DYNAMIC_MIME_SQL_PATTERN = "vnd.android.cursor.item/%.%"
 
     private data class ResolvedMimeHandler(
         val packageName: String,
+        val activityName: String,
         val appName: String,
         val activityLabel: String
     )
+
+    private fun isDynamicContactMimeType(mimeType: String): Boolean {
+        if (!mimeType.startsWith(CURSOR_ITEM_PREFIX)) return false
+        return mimeType.substringAfter('/').contains('.')
+    }
 
     private data class CachedMimeHandlerBox(
         val handler: ResolvedMimeHandler?
@@ -530,7 +539,8 @@ object ContactsRepository {
             ContactsContract.Data.DATA2,
             ContactsContract.Data.DATA3,
             ContactsContract.Data.IS_SUPER_PRIMARY,
-            ContactsContract.Data.IS_PRIMARY
+            ContactsContract.Data.IS_PRIMARY,
+            ContactsContract.RawContacts.ACCOUNT_TYPE
         )
 
         runCatching {
@@ -548,6 +558,7 @@ object ContactsRepository {
                 val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
                 val superCol = cursor.getColumnIndex(ContactsContract.Data.IS_SUPER_PRIMARY)
                 val primaryCol = cursor.getColumnIndex(ContactsContract.Data.IS_PRIMARY)
+                val acctTypeCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
 
                 while (cursor.moveToNext()) {
                     val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
@@ -557,6 +568,7 @@ object ContactsRepository {
                     val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
                     val data2 = if (d2Col >= 0) cursor.getString(d2Col)?.trim().orEmpty() else ""
                     val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
+                    val accountType = if (acctTypeCol >= 0) cursor.getString(acctTypeCol)?.trim().orEmpty() else ""
 
                     when {
                         mimeType == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> {
@@ -586,11 +598,12 @@ object ContactsRepository {
                                 emails.add(ContactEmailEntry(address = data1, typeLabel = typeLabel))
                             }
                         }
-                        mimeType.startsWith(DYNAMIC_MIME_PREFIX) -> {
+                        isDynamicContactMimeType(mimeType) -> {
                             buildDynamicActionItem(
                                 context = context,
                                 rowId = rowId,
                                 mimeType = mimeType,
+                                accountType = accountType,
                                 data1 = data1,
                                 data3 = data3,
                                 iconShape = iconShape
@@ -647,6 +660,19 @@ object ContactsRepository {
         }.getOrDefault(false)
         if (launchedScoped) return true
 
+        if (action.packageName.isNotBlank() && action.activityName.isNotBlank()) {
+            val explicitIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(dataUri, action.mimeType)
+                component = ComponentName(action.packageName, action.activityName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val launchedExplicit = runCatching {
+                context.startActivity(explicitIntent)
+                true
+            }.getOrDefault(false)
+            if (launchedExplicit) return true
+        }
+
         val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(dataUri, action.mimeType)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -685,14 +711,15 @@ object ContactsRepository {
         val resolver = context.contentResolver
         val placeholders = distinctIds.joinToString(",") { "?" }
         val args = Array(distinctIds.size + 1) { idx ->
-            if (idx < distinctIds.size) distinctIds[idx].toString() else "$DYNAMIC_MIME_PREFIX%"
+            if (idx < distinctIds.size) distinctIds[idx].toString() else DYNAMIC_MIME_SQL_PATTERN
         }
         val projection = arrayOf(
             ContactsContract.Data._ID,
             ContactsContract.Data.CONTACT_ID,
             ContactsContract.Data.MIMETYPE,
             ContactsContract.Data.DATA1,
-            ContactsContract.Data.DATA3
+            ContactsContract.Data.DATA3,
+            ContactsContract.RawContacts.ACCOUNT_TYPE
         )
         val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(distinctIds.size)
         val seenPerContact = HashMap<Long, MutableSet<String>>(distinctIds.size)
@@ -710,20 +737,23 @@ object ContactsRepository {
                 val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
                 val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
                 val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
+                val acctTypeCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
 
                 while (cursor.moveToNext()) {
                     val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
                     val cid = if (contactIdCol >= 0) cursor.getLong(contactIdCol) else -1L
                     if (rowId <= 0L || cid <= 0L) continue
                     val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
-                    if (!mimeType.startsWith(DYNAMIC_MIME_PREFIX)) continue
+                    if (!isDynamicContactMimeType(mimeType)) continue
                     val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
                     val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
+                    val accountType = if (acctTypeCol >= 0) cursor.getString(acctTypeCol)?.trim().orEmpty() else ""
 
                     buildDynamicActionItem(
                         context = context,
                         rowId = rowId,
                         mimeType = mimeType,
+                        accountType = accountType,
                         data1 = data1,
                         data3 = data3,
                         iconShape = iconShape
@@ -747,11 +777,12 @@ object ContactsRepository {
         context: Context,
         rowId: Long,
         mimeType: String,
+        accountType: String,
         data1: String,
         data3: String,
         iconShape: IconShapeOption
     ): ContactDynamicAction? {
-        val handler = resolveMimeHandler(context, mimeType) ?: return null
+        val handler = resolveMimeHandler(context, mimeType, accountType) ?: return null
         val mimeLower = mimeType.lowercase()
         val d3Lower = data3.lowercase()
         val kind = when {
@@ -785,58 +816,92 @@ object ContactsRepository {
             actionLabel = actionLabel,
             detailLabel = detailLabel,
             kind = kind,
-            appIcon = appIcon
+            appIcon = appIcon,
+            activityName = handler.activityName
         )
     }
 
-    private fun resolveMimeHandler(context: Context, mimeType: String): ResolvedMimeHandler? {
-        mimeHandlerCache.get(mimeType)?.let { return it.handler }
+    private fun hasExactMimeType(filter: IntentFilter?, mimeType: String): Boolean {
+        if (filter == null) return false
+        val count = filter.countDataTypes()
+        for (i in 0 until count) {
+            if (filter.getDataType(i).equals(mimeType, ignoreCase = true)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun resolveMimeHandler(
+        context: Context,
+        mimeType: String,
+        accountType: String = ""
+    ): ResolvedMimeHandler? {
+        val cacheKey = "$mimeType|$accountType"
+        mimeHandlerCache.get(cacheKey)?.let { return it.handler }
         val pm = context.packageManager
         val probeIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, 1L), mimeType)
         }
-        val candidates = runCatching {
-            val defaultMatches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val allMatches = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.queryIntentActivities(
                     probeIntent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                    PackageManager.ResolveInfoFlags.of(PackageManager.GET_RESOLVED_FILTER.toLong())
                 )
             } else {
                 @Suppress("DEPRECATION")
-                pm.queryIntentActivities(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            }
-            if (defaultMatches.isNotEmpty()) {
-                defaultMatches
-            } else {
-                val allMatches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.queryIntentActivities(probeIntent, PackageManager.ResolveInfoFlags.of(0L))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.queryIntentActivities(probeIntent, 0)
-                }
-                allMatches.filter { it.activityInfo?.exported == true }
+                pm.queryIntentActivities(probeIntent, PackageManager.GET_RESOLVED_FILTER)
             }
         }.getOrDefault(emptyList())
 
-        val chosen = candidates.firstOrNull { info ->
-            val pkg = info.activityInfo?.packageName
-            !pkg.isNullOrBlank() && pkg != context.packageName
+        val mimeLower = mimeType.lowercase()
+        val acctLower = accountType.lowercase()
+
+        // Strictly reject catch-all */* or vnd.android.cursor.item/* wildcard handlers (e.g. file managers,
+        // browsers, or generic contact viewers) so each third-party app resolves to its actual package.
+        val exactCandidates = allMatches.filter { info ->
+            val actInfo = info.activityInfo ?: return@filter false
+            val pkg = actInfo.packageName
+            if (pkg.isNullOrBlank() || pkg == context.packageName) return@filter false
+            if (!actInfo.exported && info.filter?.hasCategory(Intent.CATEGORY_DEFAULT) != true) return@filter false
+            val filter = info.filter
+            if (filter != null) {
+                hasExactMimeType(filter, mimeType)
+            } else {
+                val pkgLower = pkg.lowercase()
+                (acctLower.isNotEmpty() && pkgLower == acctLower) || pkgLower in mimeLower
+            }
         }
+
+        val chosen = exactCandidates.maxByOrNull { info ->
+            val actInfo = info.activityInfo
+            val pkgLower = actInfo.packageName.lowercase()
+            var score = 0
+            if (acctLower.isNotEmpty() && pkgLower == acctLower) score += 100
+            if (pkgLower in mimeLower) score += 50
+            if (info.filter?.hasCategory(Intent.CATEGORY_DEFAULT) == true) score += 20
+            if (actInfo.exported) score += 10
+            score
+        }
+
         val resolved = chosen?.let { info ->
-            val pkg = info.activityInfo.packageName
+            val actInfo = info.activityInfo
+            val pkg = actInfo.packageName
             val appName = runCatching {
-                pm.getApplicationLabel(info.activityInfo.applicationInfo).toString().trim()
+                pm.getApplicationLabel(actInfo.applicationInfo).toString().trim()
             }.getOrDefault(pkg).ifEmpty { pkg }
             val activityLabel = runCatching {
                 info.loadLabel(pm).toString().trim()
             }.getOrDefault(appName).ifEmpty { appName }
             ResolvedMimeHandler(
                 packageName = pkg,
+                activityName = actInfo.name.orEmpty(),
                 appName = appName,
                 activityLabel = activityLabel
             )
         }
-        mimeHandlerCache.put(mimeType, CachedMimeHandlerBox(resolved))
+        mimeHandlerCache.put(cacheKey, CachedMimeHandlerBox(resolved))
         return resolved
     }
 

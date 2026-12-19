@@ -347,7 +347,8 @@ data class ContactDynamicAction(
     val actionLabel: String,
     val detailLabel: String,
     val kind: ContactDynamicActionKind,
-    val appIcon: ImageBitmap? = null
+    val appIcon: ImageBitmap? = null,
+    val activityName: String = ""
 )
 
 @Immutable
