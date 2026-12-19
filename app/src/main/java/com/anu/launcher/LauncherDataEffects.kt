@@ -30,6 +30,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import com.anu.launcher.data.reconcileInstalledApps
+import androidx.compose.runtime.derivedStateOf
 
 private sealed interface PendingPackageEvent {
     data object Added : PendingPackageEvent
@@ -471,7 +472,7 @@ private fun LauncherSearchAndPickerEffects(
         )
     }
 
-    val activeAppMenu = ui.activeAppMenuTarget
+    val activeAppMenu by remember(ui) { derivedStateOf { ui.activeAppMenuTarget } }
     LaunchedEffect(activeAppMenu?.app?.key) {
         val target = activeAppMenu
         if (target == null) {
@@ -514,7 +515,9 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 
-    val widgetPickerDest = ui.findDialog<LauncherDialog.WidgetPicker>()?.destination
+    val widgetPickerDest by remember(ui) {
+        derivedStateOf { ui.findDialog<LauncherDialog.WidgetPicker>()?.destination }
+    }
     LaunchedEffect(widgetPickerDest) {
         if (widgetPickerDest != null) {
             ui.isLoadingWidgets = true
@@ -528,7 +531,9 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 
-    val shortcutPickerDest = ui.findDialog<LauncherDialog.ShortcutPicker>()?.destination
+    val shortcutPickerDest by remember(ui) {
+        derivedStateOf { ui.findDialog<LauncherDialog.ShortcutPicker>()?.destination }
+    }
     LaunchedEffect(shortcutPickerDest) {
         if (shortcutPickerDest != null) {
             ui.isLoadingShortcuts = true
@@ -557,7 +562,9 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 
-    val contactPickerDest = ui.findDialog<LauncherDialog.ContactPicker>()?.destination
+    val contactPickerDest by remember(ui) {
+        derivedStateOf { ui.findDialog<LauncherDialog.ContactPicker>()?.destination }
+    }
     LaunchedEffect(
         contactPickerDest,
         hasContactsPermission,

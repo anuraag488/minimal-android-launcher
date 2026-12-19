@@ -1395,6 +1395,7 @@ internal fun NotificationCardFloatingSearchCluster(
                             var pointerDown = true
                             var hoveredLetter: String? = null
                             var hasEnteredPad = false
+                            var openedBtnRect: Rect? = null
 
                             fun currentButtonRect(): Rect? {
                                 val c = buttonCoordsHolder.coords
@@ -1411,13 +1412,13 @@ internal fun NotificationCardFloatingSearchCluster(
                                 overflowMenuExpanded = false
                                 hoveredExtraButton = null
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val btnRect = currentButtonRect()
+                                openedBtnRect = currentButtonRect()
                                 latestBridge.onUpdateAzPadOverlay(
                                     ActiveAzPadOverlayState(
                                         rows = latestAzRows,
                                         hoveredLabel = null,
                                         activeAzLetter = null,
-                                        anchorButtonRect = btnRect,
+                                        anchorButtonRect = openedBtnRect,
                                         boundsHolder = azBoundsHolder
                                     )
                                 )
@@ -1603,7 +1604,7 @@ internal fun NotificationCardFloatingSearchCluster(
 
                                     when (mode) {
                                         FloatingSearchActiveGestureMode.AZ_PAD -> {
-                                            val btnRect = currentButtonRect()
+                                            val btnRect = openedBtnRect
                                             when (val hit = azBoundsHolder.hitTest(rootPos, latestAzRows, azPadGapSlopPx)) {
                                                 AzPadHitResult.NotLaidOut -> Unit
                                                 is AzPadHitResult.Cell -> {

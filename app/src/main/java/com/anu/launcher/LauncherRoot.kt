@@ -98,6 +98,7 @@ import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordRecentSearchItem
 import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.data.resizeWidgetRect
+import androidx.compose.runtime.mutableStateOf
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -167,7 +168,11 @@ internal fun LauncherRoot(
             }
         }
     }
-    val activeNotifications by NotificationHub.notifications.collectAsState()
+    var activeNotifications by remember { mutableStateOf(NotificationHub.notifications.value) }
+    LaunchedEffect(isActivityStarted) {
+        if (!isActivityStarted) return@LaunchedEffect
+        NotificationHub.notifications.collect { activeNotifications = it }
+    }
     LaunchedEffect(activeNotifications) {
         NotificationSnoozeStore.ensureLoadedAsync(context)
         NotificationSnoozeStore.pruneExpiredOrReappeared(
@@ -368,8 +373,11 @@ internal fun LauncherRoot(
     val effectiveTopRemoveBottomY = if (ui.layout.topActionRowBottomY > 0f) ui.layout.topActionRowBottomY + with(density) { 6.dp.toPx() } else topZoneHeightPx
     val topChromeBlockY = maxOf(effectiveTopRemoveBottomY, with(density) { 148.dp.toPx() })
 
-    LaunchedEffect(ui.activeDrag == null) {
-        if (ui.activeDrag == null) {
+    val isDragSessionActive by remember(ui) {
+        derivedStateOf { ui.activeDrag != null }
+    }
+    LaunchedEffect(isDragSessionActive) {
+        if (!isDragSessionActive) {
             ui.layout.topPagePillBounds.clear()
             ui.layout.topActionRowBottomY = 0f
         }
@@ -380,23 +388,25 @@ internal fun LauncherRoot(
     val edgeMarginPx = with(density) { 42.dp.toPx() }
     val deepBezelPx = with(density) { 22.dp.toPx() }
     val edgePushDeltaPx = with(density) { 6.dp.toPx() }
-    val dragEdgeDirection = remember(ui.activeDrag, ui.rootSize, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topChromeBlockY) {
-        val drag = ui.activeDrag
-        val width = ui.rootSize.width.toFloat()
-        if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
-            0
-        } else if (drag.currentPosition.x < edgeMarginPx) {
-            val startedInLeftEdge = drag.startPosition.x < edgeMarginPx
-            val pushedIntentionally = drag.currentPosition.x <= deepBezelPx ||
-                (drag.startPosition.x - drag.currentPosition.x) >= edgePushDeltaPx
-            if (!startedInLeftEdge || pushedIntentionally) -1 else 0
-        } else if (drag.currentPosition.x > width - edgeMarginPx) {
-            val startedInRightEdge = drag.startPosition.x > width - edgeMarginPx
-            val pushedIntentionally = drag.currentPosition.x >= width - deepBezelPx ||
-                (drag.currentPosition.x - drag.startPosition.x) >= edgePushDeltaPx
-            if (!startedInRightEdge || pushedIntentionally) +1 else 0
-        } else {
-            0
+    val dragEdgeDirection by remember(ui, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topChromeBlockY) {
+        derivedStateOf {
+            val drag = ui.activeDrag
+            val width = ui.rootSize.width.toFloat()
+            if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
+                0
+            } else if (drag.currentPosition.x < edgeMarginPx) {
+                val startedInLeftEdge = drag.startPosition.x < edgeMarginPx
+                val pushedIntentionally = drag.currentPosition.x <= deepBezelPx ||
+                    (drag.startPosition.x - drag.currentPosition.x) >= edgePushDeltaPx
+                if (!startedInLeftEdge || pushedIntentionally) -1 else 0
+            } else if (drag.currentPosition.x > width - edgeMarginPx) {
+                val startedInRightEdge = drag.startPosition.x > width - edgeMarginPx
+                val pushedIntentionally = drag.currentPosition.x >= width - deepBezelPx ||
+                    (drag.currentPosition.x - drag.startPosition.x) >= edgePushDeltaPx
+                if (!startedInRightEdge || pushedIntentionally) +1 else 0
+            } else {
+                0
+            }
         }
     }
 
@@ -456,24 +466,37 @@ internal fun LauncherRoot(
     }
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
 
-    val activeDrag = ui.activeDrag
-    val hoverTarget = if (activeDrag == null || !activeDrag.hasEnteredDragMode) {
-        null
-    } else {
-        computeHoverTarget(
-            drag = activeDrag,
-            state = launcherState,
-            stateHolder = stateHolder,
-            currentPageIndex = currentPageIndex,
-            rootSize = ui.rootSize,
-            topZoneHeightPx = effectiveTopRemoveBottomY,
-            drawerHomeDropY = getDrawerHomeDropY(),
-            gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
-            pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
-            homeTileBounds = ui.layout.homeTileBounds,
-            drawerTileBounds = ui.layout.drawerTileBounds,
-            topPagePillBounds = ui.layout.topPagePillBounds
-        )
+    val hoverTarget by remember(
+        ui,
+        launcherState,
+        stateHolder,
+        currentPageIndex,
+        effectiveTopRemoveBottomY,
+        drawerDropExtraPx
+    ) {
+        derivedStateOf {
+            val drag = ui.activeDrag
+            if (drag == null || !drag.hasEnteredDragMode) {
+                null
+            } else {
+                val activeDrawerTopY = if (ui.isDrawerOpen) ui.layout.fullDrawerTopY else ui.layout.embeddedDrawerTopY
+                val dropY = maxOf(effectiveTopRemoveBottomY, activeDrawerTopY + drawerDropExtraPx)
+                computeHoverTarget(
+                    drag = drag,
+                    state = launcherState,
+                    stateHolder = stateHolder,
+                    currentPageIndex = currentPageIndex,
+                    rootSize = ui.rootSize,
+                    topZoneHeightPx = effectiveTopRemoveBottomY,
+                    drawerHomeDropY = dropY,
+                    gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
+                    pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
+                    homeTileBounds = ui.layout.homeTileBounds,
+                    drawerTileBounds = ui.layout.drawerTileBounds,
+                    topPagePillBounds = ui.layout.topPagePillBounds
+                )
+            }
+        }
     }
 
     // Hovering briefly over a page pill in the Top Page Drop Bar switches to that page
@@ -489,17 +512,44 @@ internal fun LauncherRoot(
         }
     }
 
-    val draggedHomeItemId = when (val payload = ui.activeDrag?.takeIf { it.hasEnteredDragMode }?.payload) {
-        is DragPayload.HomeApp -> payload.itemId
-        is DragPayload.HomeFolder -> payload.itemId
-        is DragPayload.HomeResizable -> payload.itemId
-        is DragPayload.HomePinnedShortcut -> payload.itemId
-        is DragPayload.HomeContact -> payload.itemId
-        else -> null
+    val activeDragFlags by remember(ui) {
+        derivedStateOf {
+            val drag = ui.activeDrag
+            val entered = drag?.hasEnteredDragMode == true
+            val payload = if (entered) drag?.payload else null
+            val homeId = when (payload) {
+                is DragPayload.HomeApp -> payload.itemId
+                is DragPayload.HomeFolder -> payload.itemId
+                is DragPayload.HomeResizable -> payload.itemId
+                is DragPayload.HomePinnedShortcut -> payload.itemId
+                is DragPayload.HomeContact -> payload.itemId
+                else -> null
+            }
+            val inDrawer = drag != null && entered && !drag.promotedToHome && (
+                payload is DragPayload.DrawerFolder ||
+                    payload is DragPayload.DrawerApp ||
+                    payload is DragPayload.DrawerShortcut ||
+                    payload is DragPayload.DrawerContact ||
+                    (payload is DragPayload.FolderApp && payload.fromLocation == FolderLocation.DRAWER) ||
+                    (payload is DragPayload.FolderShortcut && payload.fromLocation == FolderLocation.DRAWER) ||
+                    (payload is DragPayload.FolderContact && payload.fromLocation == FolderLocation.DRAWER) ||
+                    (payload is DragPayload.FolderSubfolder && payload.fromLocation == FolderLocation.DRAWER)
+                )
+            ActiveDragDerivedFlags(
+                isDragActive = entered,
+                isOverHomeCanvas = drag?.isOverHomeCanvas == true,
+                isDraggingInDrawer = inDrawer,
+                draggedHomeItemId = homeId,
+                draggedDrawerAppKey = (payload as? DragPayload.DrawerApp)?.appKey,
+                draggedDrawerShortcutId = (payload as? DragPayload.DrawerShortcut)?.shortcutId,
+                draggedDrawerContactLookupKey = (payload as? DragPayload.DrawerContact)?.lookupKey
+            )
+        }
     }
-    val draggedDrawerAppKey = (ui.activeDrag?.takeIf { it.hasEnteredDragMode }?.payload as? DragPayload.DrawerApp)?.appKey
-    val draggedDrawerShortcutId = (ui.activeDrag?.takeIf { it.hasEnteredDragMode }?.payload as? DragPayload.DrawerShortcut)?.shortcutId
-    val draggedDrawerContactLookupKey = (ui.activeDrag?.takeIf { it.hasEnteredDragMode }?.payload as? DragPayload.DrawerContact)?.lookupKey
+    val draggedHomeItemId = activeDragFlags.draggedHomeItemId
+    val draggedDrawerAppKey = activeDragFlags.draggedDrawerAppKey
+    val draggedDrawerShortcutId = activeDragFlags.draggedDrawerShortcutId
+    val draggedDrawerContactLookupKey = activeDragFlags.draggedDrawerContactLookupKey
 
     val onEndDragAction: (Boolean) -> Unit = { wasShortLongPress ->
         handleLauncherDragEnd(
@@ -808,20 +858,8 @@ internal fun LauncherRoot(
         }
     }
 
-    val isDraggingOverHomeGlobal = ui.activeDrag?.isOverHomeCanvas == true
-    val isDraggingDrawerAppInDrawerGlobal = ui.activeDrag?.let {
-        val p = it.payload
-        it.hasEnteredDragMode && !it.promotedToHome && (
-            p is DragPayload.DrawerFolder ||
-                p is DragPayload.DrawerApp ||
-                p is DragPayload.DrawerShortcut ||
-                p is DragPayload.DrawerContact ||
-                (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
-                (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
-                (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
-                (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
-            )
-    } == true
+    val isDraggingOverHomeGlobal = activeDragFlags.isOverHomeCanvas
+    val isDraggingDrawerAppInDrawerGlobal = activeDragFlags.isDraggingInDrawer
 
     val latestLaunchOrPreviewApp by rememberUpdatedState(launchOrPreviewApp)
 
@@ -980,8 +1018,8 @@ internal fun LauncherRoot(
             isEditingSmartHubCanvas = !ui.editingSmartHubWidgetId.isNullOrBlank(),
             draggedHomeItemId = draggedHomeItemId,
             hoverTarget = hoverTarget,
-            isDropTargetActive = ui.activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,
-            isDragActive = ui.activeDrag?.hasEnteredDragMode == true,
+            isDropTargetActive = activeDragFlags.isOverHomeCanvas && hoverTarget != HoverTarget.BottomCancelZone,
+            isDragActive = activeDragFlags.isDragActive,
             getDragPositionY = { ui.activeDrag?.takeIf { it.isOverHomeCanvas }?.currentPosition?.y },
             onRegisterGridBounds = { pageIdx, rect -> ui.layout.pageGridBounds[pageIdx] = rect },
             onRegisterPageScrollY = { pageIdx, scrollY -> ui.layout.pageScrollOffsetsPx[pageIdx] = scrollY },
@@ -1170,20 +1208,11 @@ internal fun LauncherRoot(
             transparentNavigationBar = launcherState.settings.transparentNavigationBar
         )
 
-        ui.activeWidgetAzPadOverlay?.let { padState ->
-            if (!ui.isDrawerOpen) {
-                DrawerAzPadOverlay(
-                    rows = padState.rows,
-                    hoveredLabel = padState.hoveredLabel,
-                    activeAzLetter = padState.activeAzLetter,
-                    anchorButtonRect = padState.anchorButtonRect,
-                    boundsHolder = padState.boundsHolder,
-                    dimBackground = launcherState.settings.drawerAzPadDimBackground,
-                    widthPercent = launcherState.settings.drawerAzPadWidthPercent,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
+        LauncherWidgetAzPadOverlayHost(
+            ui = ui,
+            dimBackground = launcherState.settings.drawerAzPadDimBackground,
+            widthPercent = launcherState.settings.drawerAzPadWidthPercent
+        )
 
         if (dragEdgeDirection != 0) {
             LauncherDragEdgeIndicator(
@@ -1193,7 +1222,7 @@ internal fun LauncherRoot(
             )
         }
 
-        if (ui.activeDrag != null) {
+        if (isDragSessionActive) {
             LauncherDragChromeOverlay(
                 ui = ui,
                 launcherState = launcherState,
@@ -1271,6 +1300,36 @@ internal fun LauncherRoot(
         callbacks = callbacks
     )
     }
+}
+
+private data class ActiveDragDerivedFlags(
+    val isDragActive: Boolean = false,
+    val isOverHomeCanvas: Boolean = false,
+    val isDraggingInDrawer: Boolean = false,
+    val draggedHomeItemId: String? = null,
+    val draggedDrawerAppKey: String? = null,
+    val draggedDrawerShortcutId: String? = null,
+    val draggedDrawerContactLookupKey: String? = null
+)
+
+@Composable
+private fun LauncherWidgetAzPadOverlayHost(
+    ui: LauncherUiState,
+    dimBackground: Boolean,
+    widthPercent: Int
+) {
+    val padState = ui.activeWidgetAzPadOverlay ?: return
+    if (ui.isDrawerOpen) return
+    DrawerAzPadOverlay(
+        rows = padState.rows,
+        activeAzLetter = padState.activeAzLetter,
+        anchorButtonRect = padState.anchorButtonRect,
+        boundsHolder = padState.boundsHolder,
+        dimBackground = dimBackground,
+        widthPercent = widthPercent,
+        hoveredLabelProvider = { ui.activeWidgetAzPadOverlay?.hoveredLabel },
+        modifier = Modifier.fillMaxSize()
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

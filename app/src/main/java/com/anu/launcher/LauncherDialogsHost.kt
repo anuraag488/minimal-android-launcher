@@ -79,6 +79,7 @@ import com.anu.launcher.data.setWeatherConfig
 import com.anu.launcher.data.togglePinAppInDrawer
 import com.anu.launcher.data.togglePinShortcutInDrawer
 import com.anu.launcher.model.PinnedShortcut
+import androidx.compose.runtime.derivedStateOf
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -190,17 +191,21 @@ private fun LauncherPinConfirmDialogsHost(
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks
 ) {
+    val hasOwnDialog by remember(ui) {
+        derivedStateOf {
+            ui.activeDialogs.any {
+                it is LauncherDialog.DeleteFolderConfirm ||
+                    it is LauncherDialog.DeleteShortcutConfirm ||
+                    it is LauncherDialog.DeleteContactConfirm ||
+                    it is LauncherDialog.PinSearchShortcutConfirm
+            }
+        }
+    }
+    if (!hasOwnDialog && pendingSystemPinRequest == null && pendingLegacyPinRequest == null) return
     val deleteFolderDialog = ui.findDialog<LauncherDialog.DeleteFolderConfirm>()
     val deleteShortcutDialog = ui.findDialog<LauncherDialog.DeleteShortcutConfirm>()
     val deleteContactDialog = ui.findDialog<LauncherDialog.DeleteContactConfirm>()
     val pinSearchShortcutDialog = ui.findDialog<LauncherDialog.PinSearchShortcutConfirm>()
-    val hasAnyOpen = deleteFolderDialog != null ||
-        deleteShortcutDialog != null ||
-        deleteContactDialog != null ||
-        pinSearchShortcutDialog != null ||
-        pendingSystemPinRequest != null ||
-        pendingLegacyPinRequest != null
-    if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
 
@@ -455,19 +460,25 @@ private fun LauncherHomeAndSettingsDialogsHost(
     hasContactsPermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
+    val hasOwnDialog by remember(ui) {
+        derivedStateOf {
+            ui.activeDialogs.any {
+                it is LauncherDialog.HomeMenu ||
+                    it is LauncherDialog.RemovePageConfirm ||
+                    it is LauncherDialog.Settings ||
+                    it is LauncherDialog.ReorderPinnedDrawer ||
+                    it is LauncherDialog.BackupExportConfirm ||
+                    it is LauncherDialog.WeatherConfig
+            }
+        }
+    }
+    if (!hasOwnDialog) return
     val homeMenuOpen = ui.hasDialog<LauncherDialog.HomeMenu>()
     val removePageDialog = ui.findDialog<LauncherDialog.RemovePageConfirm>()
     val settingsDialog = ui.findDialog<LauncherDialog.Settings>()
     val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
     val backupConfirmOpen = ui.hasDialog<LauncherDialog.BackupExportConfirm>()
     val weatherConfigOpen = ui.hasDialog<LauncherDialog.WeatherConfig>()
-    val hasAnyOpen = homeMenuOpen ||
-        removePageDialog != null ||
-        settingsDialog != null ||
-        reorderPinnedOpen ||
-        backupConfirmOpen ||
-        weatherConfigOpen
-    if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
 

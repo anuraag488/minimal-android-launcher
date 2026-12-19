@@ -64,6 +64,8 @@ import com.anu.launcher.data.updateFolderContents
 import com.anu.launcher.data.updateFolderIcon
 import com.anu.launcher.data.updateFolderSettings
 import com.anu.launcher.ui.components.launcherActionIconRes
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 
 @Composable
 internal fun LauncherFolderManagementDialogsHost(
@@ -75,6 +77,22 @@ internal fun LauncherFolderManagementDialogsHost(
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks
 ) {
+    val hasOwnDialog by remember(ui) {
+        derivedStateOf {
+            ui.activeDialogs.any {
+                it is LauncherDialog.HomeAddItemPicker ||
+                    it is LauncherDialog.MoveWidgetToFolder ||
+                    it is LauncherDialog.CreateFolder ||
+                    it is LauncherDialog.ManageFolderApps ||
+                    it is LauncherDialog.CreateSubfolder ||
+                    it is LauncherDialog.MoveFolderToParent ||
+                    it is LauncherDialog.FolderSettings ||
+                    it is LauncherDialog.FolderIconPicker ||
+                    it is LauncherDialog.RenameFolder
+            }
+        }
+    }
+    if (!hasOwnDialog) return
     val homeAddPickerOpen = ui.hasDialog<LauncherDialog.HomeAddItemPicker>()
     val moveWidgetDialog = ui.findDialog<LauncherDialog.MoveWidgetToFolder>()
     val createFolderDialog = ui.findDialog<LauncherDialog.CreateFolder>()
@@ -84,16 +102,6 @@ internal fun LauncherFolderManagementDialogsHost(
     val folderSettingsDialog = ui.findDialog<LauncherDialog.FolderSettings>()
     val folderIconDialog = ui.findDialog<LauncherDialog.FolderIconPicker>()
     val renameFolderDialog = ui.findDialog<LauncherDialog.RenameFolder>()
-    val hasAnyOpen = homeAddPickerOpen ||
-        moveWidgetDialog != null ||
-        createFolderDialog != null ||
-        manageAppsDialog != null ||
-        createSubfolderDialog != null ||
-        moveFolderDialog != null ||
-        folderSettingsDialog != null ||
-        folderIconDialog != null ||
-        renameFolderDialog != null
-    if (!hasAnyOpen) return
     val launcherState = stateHolder.state
     val notifiedAppKeys = LocalNotifiedAppKeys.current
 
@@ -429,15 +437,21 @@ internal fun LauncherItemPickerDialogsHost(
     hasContactsPermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
+    val hasOwnDialog by remember(ui) {
+        derivedStateOf {
+            ui.activeDialogs.any {
+                it is LauncherDialog.WidgetPicker ||
+                    it is LauncherDialog.ShortcutPicker ||
+                    it is LauncherDialog.LauncherActionPicker ||
+                    it is LauncherDialog.ContactPicker
+            }
+        }
+    }
+    if (!hasOwnDialog) return
     val widgetPickerDialog = ui.findDialog<LauncherDialog.WidgetPicker>()
     val shortcutPickerDialog = ui.findDialog<LauncherDialog.ShortcutPicker>()
     val actionPickerDialog = ui.findDialog<LauncherDialog.LauncherActionPicker>()
     val contactPickerDialog = ui.findDialog<LauncherDialog.ContactPicker>()
-    val hasAnyOpen = widgetPickerDialog != null ||
-        shortcutPickerDialog != null ||
-        actionPickerDialog != null ||
-        contactPickerDialog != null
-    if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
 

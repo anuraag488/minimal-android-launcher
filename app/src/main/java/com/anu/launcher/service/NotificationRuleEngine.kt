@@ -20,6 +20,8 @@ object NotificationRuleEngine {
     )
     private val OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
     private const val MAX_CACHED_REGEX = 64
+    private const val MAX_REGEX_PATTERN_LENGTH = 256
+    private const val MAX_REGEX_INPUT_LENGTH = 2_000
     private val regexCache = LruCache<String, Regex>(MAX_CACHED_REGEX)
 
     fun matches(
@@ -191,12 +193,20 @@ object NotificationRuleEngine {
             NotificationTextMatchMode.IGNORE -> true
             NotificationTextMatchMode.CONTAINS -> target.contains(trimmed, ignoreCase = true)
             NotificationTextMatchMode.STARTS_WITH -> target.trimStart().startsWith(trimmed, ignoreCase = true)
-            NotificationTextMatchMode.REGEX -> runCatching {
-                val compiled = regexCache.get(trimmed) ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
-                    regexCache.put(trimmed, r)
+            NotificationTextMatchMode.REGEX -> {
+                if (trimmed.length > MAX_REGEX_PATTERN_LENGTH) return false
+                val boundedTarget = if (target.length > MAX_REGEX_INPUT_LENGTH) {
+                    target.substring(0, MAX_REGEX_INPUT_LENGTH)
+                } else {
+                    target
                 }
-                compiled.containsMatchIn(target)
-            }.getOrDefault(false)
+                runCatching {
+                    val compiled = regexCache.get(trimmed) ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { r ->
+                        regexCache.put(trimmed, r)
+                    }
+                    compiled.containsMatchIn(boundedTarget)
+                }.getOrDefault(false)
+            }
         }
     }
 }

@@ -56,6 +56,7 @@ import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateSmartHubWidget
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
+import androidx.compose.runtime.derivedStateOf
 
 @Composable
 internal fun LauncherNotificationsAndRulesDialogsHost(
@@ -68,6 +69,20 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
+    val hasOwnDialog by remember(ui) {
+        derivedStateOf {
+            ui.activeDialogs.any {
+                it is LauncherDialog.AppNotifications ||
+                    it is LauncherDialog.AllNotifications ||
+                    it is LauncherDialog.NotificationHistory ||
+                    it is LauncherDialog.LogViewer ||
+                    it is LauncherDialog.NotificationRules ||
+                    it is LauncherDialog.NotificationRuleEditor ||
+                    it is LauncherDialog.SnoozedQueue
+            }
+        }
+    }
+    if (!hasOwnDialog) return
     val appNotifDialog = ui.findDialog<LauncherDialog.AppNotifications>()
     val allNotifsOpen = ui.hasDialog<LauncherDialog.AllNotifications>()
     val notifHistoryOpen = ui.hasDialog<LauncherDialog.NotificationHistory>()
@@ -75,14 +90,6 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     val notifRulesOpen = ui.hasDialog<LauncherDialog.NotificationRules>()
     val ruleEditorDialog = ui.findDialog<LauncherDialog.NotificationRuleEditor>()
     val snoozedQueueOpen = ui.hasDialog<LauncherDialog.SnoozedQueue>()
-    val hasAnyOpen = appNotifDialog != null ||
-        allNotifsOpen ||
-        notifHistoryOpen ||
-        logViewerOpen ||
-        notifRulesOpen ||
-        ruleEditorDialog != null ||
-        snoozedQueueOpen
-    if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->
@@ -324,7 +331,10 @@ internal fun LauncherSmartHubContainersManagerHost(
     stateHolder: LauncherStateHolder,
     callbacks: LauncherActivityCallbacks
 ) {
-    val containersDialog = ui.findDialog<LauncherDialog.NotificationContainers>() ?: return
+    val containersDialogState by remember(ui) {
+        derivedStateOf { ui.findDialog<LauncherDialog.NotificationContainers>() }
+    }
+    val containersDialog = containersDialogState ?: return
     val launcherState = stateHolder.state
     val allHubCards = remember(launcherState.pages) {
         launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.NotificationCard>() }
@@ -673,6 +683,21 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     callbacks: LauncherActivityCallbacks
 ) {
+    val hasOwnDialog by remember(ui) {
+        derivedStateOf {
+            ui.activeDialogs.any {
+                it is LauncherDialog.WeatherCalendarSectionSettings ||
+                    it is LauncherDialog.NotificationsSectionSettings ||
+                    it is LauncherDialog.AppDrawerSectionSettings ||
+                    it is LauncherDialog.NotificationContainerEditor ||
+                    it is LauncherDialog.ConfiguringNotificationCard ||
+                    it is LauncherDialog.ConfiguringNotificationsWidget ||
+                    it is LauncherDialog.ConfiguringAppDrawerWidget ||
+                    it is LauncherDialog.PickingCanvasIcons
+            }
+        }
+    }
+    if (!hasOwnDialog) return
     val wcSectionDialog = ui.findDialog<LauncherDialog.WeatherCalendarSectionSettings>()
     val notifSectionDialog = ui.findDialog<LauncherDialog.NotificationsSectionSettings>()
     val drawerSectionDialog = ui.findDialog<LauncherDialog.AppDrawerSectionSettings>()
@@ -681,15 +706,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     val configNotifsWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringNotificationsWidget>()
     val configDrawerWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringAppDrawerWidget>()
     val canvasIconsDialog = ui.findDialog<LauncherDialog.PickingCanvasIcons>()
-    val hasAnyOpen = wcSectionDialog != null ||
-        notifSectionDialog != null ||
-        drawerSectionDialog != null ||
-        containerEditorDialog != null ||
-        configHubDialog != null ||
-        configNotifsWidgetDialog != null ||
-        configDrawerWidgetDialog != null ||
-        canvasIconsDialog != null
-    if (!hasAnyOpen) return
     val launcherState = stateHolder.state
     fun findHubCard(cardId: String?): HomeItem.NotificationCard? = cardId?.let { targetId ->
         launcherState.pages
