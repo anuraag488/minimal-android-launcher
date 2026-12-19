@@ -59,6 +59,7 @@ import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
+import com.anu.launcher.model.ContactDynamicAction
 
 @Stable
 class AppDrawerWidgetHostBridge(
@@ -222,7 +223,35 @@ internal fun EmbeddedAppDrawerHost(
         )
     }
 
+    val parentLaunchContactDynamicAction = LocalOnLaunchContactDynamicAction.current
+    val latestSetWidgetSearchQuery by rememberUpdatedState(setWidgetSearchQuery)
+    val latestIsResizing by rememberUpdatedState(isResizing)
+    val latestOnFinishResize by rememberUpdatedState(onFinishResize)
+    val latestParentLaunchDynamic by rememberUpdatedState(parentLaunchContactDynamicAction)
+    val embeddedLaunchContactDynamicAction: (CachedContact, ContactDynamicAction) -> Unit = remember(
+        keyboardController,
+        focusManager,
+        context
+    ) {
+        { contact, action ->
+            latestSetWidgetSearchQuery("")
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            if (latestIsResizing) {
+                latestOnFinishResize?.invoke()
+            } else {
+                val parent = latestParentLaunchDynamic
+                if (parent != null) {
+                    parent(contact, action)
+                } else {
+                    ContactsRepository.launchContactDynamicAction(context, action)
+                }
+            }
+        }
+    }
+
     val canRegisterBounds = bridge != null && !bridge.isFullDrawerOpen && !isResizing
+    CompositionLocalProvider(LocalOnLaunchContactDynamicAction provides embeddedLaunchContactDynamicAction) {
     AppDrawerOverlay(
         state = state,
         allApps = allApps,
@@ -417,6 +446,7 @@ internal fun EmbeddedAppDrawerHost(
             bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(widgetId)
         }
     )
+    }
 }
 
 /**

@@ -458,6 +458,9 @@ private fun LauncherSearchAndPickerEffects(
         ui.drawerSearchQuery,
         hasContactsPermission,
         iconStyle.iconShape,
+        ui.refreshTrigger,
+        ui.widgetPackageRefreshEpoch,
+        resumeTick,
         permissionTick
     ) {
         val q = ui.drawerSearchQuery.trim()

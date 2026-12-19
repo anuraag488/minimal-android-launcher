@@ -80,6 +80,8 @@ import com.anu.launcher.data.resizeWidgetRect
 import androidx.compose.ui.graphics.RenderEffect
 import kotlin.math.abs
 import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.ContactDynamicAction
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -463,12 +465,15 @@ internal fun LauncherRoot(
         LocalWidgetThemeEpoch provides themeConfigTick,
         LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch,
         LocalWidgetPackageRefreshEpochs provides ui.widgetPackageEpochs,
-        LocalOnLaunchContactDynamicAction provides { contact, action ->
-            ui.isDrawerOpen = false
-            ui.drawerAutoFocusSearch = false
-            ui.drawerSearchQuery = ""
-            stateHolder.recordContactInteraction(contact)
-            callbacks.onLaunchContactDynamicAction(action)
+        LocalOnLaunchContactDynamicAction provides remember(ui, stateHolder, callbacks) {
+            { contact: CachedContact, action: ContactDynamicAction ->
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                stateHolder.recordContactInteraction(contact)
+                callbacks.onLaunchContactDynamicAction(action)
+            }
         }
     ) {
     Box(

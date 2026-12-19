@@ -84,6 +84,7 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.model.ContactActionDetails
 import com.anu.launcher.ui.components.ContactActionsDialog
+import com.anu.launcher.model.ContactPhoneEntry
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -202,8 +203,29 @@ private fun LauncherContactActionsDialogHost(
     val context = LocalContext.current
     val iconShape = stateHolder.state.settings.iconShape
 
+    val preloadedSearchContact = remember(contact.lookupKey, contact.contactId, ui.contactSearchResults) {
+        ui.contactSearchResults.firstOrNull {
+            it.lookupKey == contact.lookupKey || (contact.contactId > 0L && it.contactId == contact.contactId)
+        }
+    }
     var details by remember(contact.lookupKey, contact.contactId) {
-        mutableStateOf<ContactActionDetails?>(null)
+        mutableStateOf(
+            preloadedSearchContact
+                ?.takeIf { it.dynamicActions.isNotEmpty() }
+                ?.let { pre ->
+                    val seedPhones = contact.primaryPhone
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { listOf(ContactPhoneEntry(number = it, typeLabel = "Phone")) }
+                        .orEmpty()
+                    ContactActionDetails(
+                        contact = contact,
+                        resolvedContactId = pre.contactId,
+                        phones = seedPhones,
+                        dynamicActions = pre.dynamicActions
+                    )
+                }
+        )
     }
     var isLoading by remember(contact.lookupKey, contact.contactId) {
         mutableStateOf(true)
@@ -240,6 +262,7 @@ private fun LauncherContactActionsDialogHost(
 
     fun finishAndDismiss(closeDrawer: Boolean = true) {
         ui.closeDialog<LauncherDialog.ContactActions>()
+        ui.openFolderTarget = null
         if (closeDrawer) {
             ui.isDrawerOpen = false
             ui.drawerAutoFocusSearch = false

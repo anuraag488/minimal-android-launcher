@@ -132,11 +132,11 @@ object ContactsRepository {
     fun invalidateSearchCache() {
         cachedContactIndex = null
         mimeHandlerCache.evictAll()
+        actionAppIconCache.evictAll()
     }
 
     fun clearMemoryCaches() {
         pickerPhotoCache.evictAll()
-        actionAppIconCache.evictAll()
         invalidateSearchCache()
     }
 
@@ -1001,7 +1001,7 @@ object ContactsRepository {
         val resolver = context.contentResolver
 
         val targetPhoneKeysById = HashMap<Long, Set<String>>(targetContacts.size)
-        val siblingTargetsBySourceId = HashMap<Long, MutableList<Long>>()
+        val siblingTargetsBySourceId = HashMap<Long, MutableSet<Long>>()
         val allQueryIds = LinkedHashSet<Long>(targetContacts.size * 2)
 
         targetContacts.forEach { target ->
@@ -1015,7 +1015,7 @@ object ContactsRepository {
                 contactIndex.contactIdsByPhoneKey[key]?.forEach { siblingId ->
                     if (siblingId > 0L && siblingId != cid) {
                         allQueryIds.add(siblingId)
-                        siblingTargetsBySourceId.getOrPut(siblingId) { ArrayList(2) }.add(cid)
+                        siblingTargetsBySourceId.getOrPut(siblingId) { LinkedHashSet(2) }.add(cid)
                     }
                 }
             }
@@ -1222,8 +1222,7 @@ object ContactsRepository {
         val exactCandidates = allMatches.filter { info ->
             val actInfo = info.activityInfo ?: return@filter false
             val pkg = actInfo.packageName
-            if (pkg.isNullOrBlank() || pkg == context.packageName) return@filter false
-            if (!actInfo.exported && info.filter?.hasCategory(Intent.CATEGORY_DEFAULT) != true) return@filter false
+            if (pkg.isNullOrBlank() || pkg == context.packageName || !actInfo.exported) return@filter false
             val filter = info.filter
             if (filter != null && filter.countDataTypes() > 0) {
                 hasExactMimeType(filter, mimeType)
@@ -1239,7 +1238,7 @@ object ContactsRepository {
             allMatches.filter { info ->
                 val actInfo = info.activityInfo ?: return@filter false
                 val pkg = actInfo.packageName ?: return@filter false
-                pkg != context.packageName && pkg.equals(accountType, ignoreCase = true)
+                actInfo.exported && pkg != context.packageName && pkg.equals(accountType, ignoreCase = true)
             }
         } else {
             emptyList()
@@ -1252,7 +1251,6 @@ object ContactsRepository {
             if (acctLower.isNotEmpty() && pkgLower == acctLower) score += 100
             if (pkgLower in mimeLower) score += 50
             if (info.filter?.hasCategory(Intent.CATEGORY_DEFAULT) == true) score += 20
-            if (actInfo.exported) score += 10
             score
         }
 

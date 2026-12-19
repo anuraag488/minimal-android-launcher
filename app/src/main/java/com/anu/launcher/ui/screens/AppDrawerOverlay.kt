@@ -85,6 +85,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
+import com.anu.launcher.model.ContactDynamicAction
+import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 
 internal class AppDrawerChromeState {
     var overflowMenuExpanded by mutableStateOf(false)
@@ -739,7 +741,25 @@ fun AppDrawerOverlay(
                 )
                 val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
                     (!isEmbeddedWidget && LocalWallpaperBlurRenderState.current.isEnabled)
-                CompositionLocalProvider(LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur) {
+                val parentLaunchContactDynamicAction = LocalOnLaunchContactDynamicAction.current
+                val latestClearSearchFocus by rememberUpdatedState(clearSearchFocus)
+                val latestParentLaunchDynamic by rememberUpdatedState(parentLaunchContactDynamicAction)
+                val drawerLaunchContactDynamicAction: ((CachedContact, ContactDynamicAction) -> Unit)? = remember(
+                    parentLaunchContactDynamicAction != null
+                ) {
+                    if (parentLaunchContactDynamicAction != null) {
+                        { contact, action ->
+                            latestClearSearchFocus()
+                            latestParentLaunchDynamic?.invoke(contact, action)
+                        }
+                    } else {
+                        null
+                    }
+                }
+                CompositionLocalProvider(
+                    LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur,
+                    LocalOnLaunchContactDynamicAction provides drawerLaunchContactDynamicAction
+                ) {
                 DrawerTopHeaderSection(
                     state = state,
                     chrome = chrome,
