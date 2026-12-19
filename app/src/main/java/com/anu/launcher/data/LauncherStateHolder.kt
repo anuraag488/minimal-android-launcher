@@ -2,7 +2,9 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -314,7 +316,7 @@ class LauncherStateHolder(
                 it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
             } == true
             val alreadyInDrawer = resolvedId in current.drawerShortcutIds
-            if (existing == merged && alreadyOnPage && alreadyInDrawer) {
+            if (current.pinnedShortcuts[resolvedId] == merged && alreadyOnPage && alreadyInDrawer) {
                 return@update current
             }
             val iconSpan = HomeGridConfig.SUBGRID_SCALE
