@@ -91,9 +91,39 @@ object ContactsRepository {
         }
     }
 
+    private val PHONE_CANDIDATE_REGEX = Regex("\\+?(?:\\(\\d{1,4}\\)[\\s.-]?)?\\d(?:[\\s.-]?\\d){6,14}")
+
+    private fun normalizePhoneMatchKey(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val digits = raw.filter { it.isDigit() }
+        if (digits.length < 7) return null
+        return if (digits.length >= 10) digits.takeLast(10) else digits
+    }
+
+    private fun extractPhoneMatchKeys(text: String?): Set<String> {
+        if (text.isNullOrBlank()) return emptySet()
+        val out = HashSet<String>(2)
+        PHONE_CANDIDATE_REGEX.findAll(text).forEach { match ->
+            normalizePhoneMatchKey(match.value)?.let { out.add(it) }
+        }
+        if (out.isEmpty()) {
+            normalizePhoneMatchKey(text)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    private data class PhoneIndexSnapshot(
+        val primaryByLookup: Map<String, String>,
+        val primaryById: Map<Long, String>,
+        val contactIdsByPhoneKey: Map<String, Set<Long>>,
+        val phoneKeysByContactId: Map<Long, Set<String>>
+    )
+
     private data class CachedContactIndex(
         val loadedAtElapsedMs: Long,
-        val contacts: List<CachedContact>
+        val contacts: List<CachedContact>,
+        val contactIdsByPhoneKey: Map<String, Set<Long>>,
+        val phoneKeysByContactId: Map<Long, Set<String>>
     )
 
     @Volatile
@@ -110,15 +140,21 @@ object ContactsRepository {
         invalidateSearchCache()
     }
 
-    private fun loadContactIndex(resolver: ContentResolver, forceRefresh: Boolean = false): List<CachedContact> {
+    private fun loadContactIndex(resolver: ContentResolver, forceRefresh: Boolean = false): List<CachedContact> =
+        loadContactIndexData(resolver, forceRefresh).contacts
+
+    private fun loadContactIndexData(
+        resolver: ContentResolver,
+        forceRefresh: Boolean = false
+    ): CachedContactIndex {
         val nowElapsed = SystemClock.elapsedRealtime()
         val existing = cachedContactIndex
         if (!forceRefresh && existing != null && (nowElapsed - existing.loadedAtElapsedMs) < SEARCH_INDEX_TTL_MS) {
-            return existing.contacts
+            return existing
         }
-        val phonesByLookup = loadPrimaryPhonesByLookupKey(resolver)
-        val phonesByKey = phonesByLookup.first
-        val phonesById = phonesByLookup.second
+        val phoneSnapshot = loadPrimaryPhonesByLookupKey(resolver)
+        val phonesByKey = phoneSnapshot.primaryByLookup
+        val phonesById = phoneSnapshot.primaryById
 
         val projection = arrayOf(
             ContactsContract.Contacts._ID,
@@ -178,11 +214,14 @@ object ContactsRepository {
         }
 
         val sorted = rawList.sortedBy { it.displayName.lowercase() }
-        cachedContactIndex = CachedContactIndex(
+        val built = CachedContactIndex(
             loadedAtElapsedMs = SystemClock.elapsedRealtime(),
-            contacts = sorted
+            contacts = sorted,
+            contactIdsByPhoneKey = phoneSnapshot.contactIdsByPhoneKey,
+            phoneKeysByContactId = phoneSnapshot.phoneKeysByContactId
         )
-        return sorted
+        cachedContactIndex = built
+        return built
     }
 
     fun hasContactsPermission(context: Context): Boolean {
@@ -256,10 +295,10 @@ object ContactsRepository {
         if (q.isEmpty() || limit <= 0 || !hasContactsPermission(context)) return@withContext emptyList()
         val resolver = context.contentResolver
         val digitsQuery = q.filter { it.isDigit() }
-        val indexedContacts = loadContactIndex(resolver)
+        val contactIndex = loadContactIndexData(resolver)
         val matched = ArrayList<Pair<Int, CachedContact>>()
 
-        for (contact in indexedContacts) {
+        for (contact in contactIndex.contacts) {
             val bestRank = matchRank(contact, q, digitsQuery)
             if (bestRank >= 0) {
                 matched.add(bestRank to contact)
@@ -274,7 +313,8 @@ object ContactsRepository {
             .take(limit)
         val dynamicActionsByContactId = loadDynamicActionsForContactIdsInternal(
             context = context,
-            contactIds = topMatches.map { it.second.contactId },
+            contacts = topMatches.map { it.second },
+            contactIndex = contactIndex,
             iconShape = iconShape
         )
 
@@ -402,11 +442,13 @@ object ContactsRepository {
 
     private fun loadPrimaryPhonesByLookupKey(
         resolver: ContentResolver
-    ): Pair<Map<String, String>, Map<Long, String>> {
+    ): PhoneIndexSnapshot {
         val byLookup = HashMap<String, String>(256)
         val byId = HashMap<Long, String>(256)
         val priorityByLookup = HashMap<String, Int>(256)
         val priorityById = HashMap<Long, Int>(256)
+        val contactIdsByPhoneKey = HashMap<String, MutableSet<Long>>(256)
+        val phoneKeysByContactId = HashMap<Long, MutableSet<String>>(256)
 
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
@@ -448,16 +490,27 @@ object ContactsRepository {
                     }
 
                     val cid = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    if (cid > 0L && score > (priorityById[cid] ?: 0)) {
-                        priorityById[cid] = score
-                        byId[cid] = number
+                    if (cid > 0L) {
+                        if (score > (priorityById[cid] ?: 0)) {
+                            priorityById[cid] = score
+                            byId[cid] = number
+                        }
+                        normalizePhoneMatchKey(number)?.let { phoneKey ->
+                            contactIdsByPhoneKey.getOrPut(phoneKey) { HashSet(2) }.add(cid)
+                            phoneKeysByContactId.getOrPut(cid) { HashSet(2) }.add(phoneKey)
+                        }
                     }
                 }
             }
         }.onFailure { err ->
             LauncherLogger.w(TAG, "Failed to load primary phone numbers", err)
         }
-        return byLookup to byId
+        return PhoneIndexSnapshot(
+            primaryByLookup = byLookup,
+            primaryById = byId,
+            contactIdsByPhoneKey = contactIdsByPhoneKey,
+            phoneKeysByContactId = phoneKeysByContactId
+        )
     }
 
     private fun loadPrimaryPhoneForContactId(resolver: ContentResolver, contactId: Long): String? {
@@ -627,6 +680,39 @@ object ContactsRepository {
             LauncherLogger.w(TAG, "Failed to load contact action details for id=$resolvedId", err)
         }
 
+        val phones = ArrayList<ContactPhoneEntry>()
+        val seenPhoneNorm = HashSet<String>()
+        rawPhones
+            .sortedByDescending { it.first }
+            .forEach { (_, number, typeLabel) ->
+                val norm = number.filter { it.isDigit() }.ifEmpty { number.lowercase() }
+                if (seenPhoneNorm.add(norm)) {
+                    phones.add(ContactPhoneEntry(number = number, typeLabel = typeLabel))
+                }
+            }
+        if (phones.isEmpty() && fallbackPhones.isNotEmpty()) {
+            phones.addAll(fallbackPhones)
+        }
+
+        val targetPhoneKeys = phones.mapNotNullTo(HashSet()) { normalizePhoneMatchKey(it.number) }
+        val siblingIds = findSiblingContactIdsForPhones(
+            resolver = resolver,
+            excludeContactId = resolvedId,
+            phoneNumbers = phones.map { it.number },
+            phoneKeys = targetPhoneKeys
+        )
+        if (siblingIds.isNotEmpty()) {
+            val (siblingPhoneKeysById, siblingDynamicRows) = loadSiblingPhoneKeysAndDynamicRows(
+                resolver = resolver,
+                siblingContactIds = siblingIds
+            )
+            siblingDynamicRows.forEach { row ->
+                if (shouldIncludeSiblingDynamicRow(row, targetPhoneKeys, siblingPhoneKeysById[row.contactId])) {
+                    pendingDynamicRows.add(row)
+                }
+            }
+        }
+
         val accountTypesByRawId = loadAccountTypesByRawContactIds(
             resolver = resolver,
             rawContactIds = pendingDynamicRows.map { it.rawContactId }
@@ -644,25 +730,11 @@ object ContactsRepository {
                 data3 = row.data3,
                 iconShape = iconShape
             )?.let { action ->
-                val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
+                val dedupKey = dynamicActionDedupKey(action)
                 if (seenDynamicKeys.add(dedupKey)) {
                     rawDynamicActions.add(action)
                 }
             }
-        }
-
-        val phones = ArrayList<ContactPhoneEntry>()
-        val seenPhoneNorm = HashSet<String>()
-        rawPhones
-            .sortedByDescending { it.first }
-            .forEach { (_, number, typeLabel) ->
-                val norm = number.filter { it.isDigit() }.ifEmpty { number.lowercase() }
-                if (seenPhoneNorm.add(norm)) {
-                    phones.add(ContactPhoneEntry(number = number, typeLabel = typeLabel))
-                }
-            }
-        if (phones.isEmpty() && fallbackPhones.isNotEmpty()) {
-            phones.addAll(fallbackPhones)
         }
 
         val sortedDynamic = sortDynamicActions(rawDynamicActions)
@@ -731,6 +803,154 @@ object ContactsRepository {
         return contact.contactId
     }
 
+    private fun dynamicActionDedupKey(action: ContactDynamicAction): String {
+        val phoneKey = extractPhoneMatchKeys(action.detailLabel).firstOrNull()
+        val normalizedDetail = phoneKey ?: action.detailLabel.lowercase()
+        return "${action.packageName}|${action.mimeType}|$normalizedDetail"
+    }
+
+    private fun shouldIncludeSiblingDynamicRow(
+        row: PendingDynamicRow,
+        targetPhoneKeys: Set<String>,
+        siblingPhoneKeys: Set<String>?
+    ): Boolean {
+        if (targetPhoneKeys.isEmpty()) return false
+        val unshared = if (siblingPhoneKeys.isNullOrEmpty()) {
+            emptySet()
+        } else {
+            siblingPhoneKeys - targetPhoneKeys
+        }
+        if (unshared.isEmpty()) return true
+
+        val rowKeys = HashSet<String>(4)
+        rowKeys.addAll(extractPhoneMatchKeys(row.data1))
+        rowKeys.addAll(extractPhoneMatchKeys(row.data3))
+        if (rowKeys.isEmpty()) return true
+        if (rowKeys.any { it in targetPhoneKeys }) return true
+        return rowKeys.none { it in unshared }
+    }
+
+    private fun findSiblingContactIdsForPhones(
+        resolver: ContentResolver,
+        excludeContactId: Long,
+        phoneNumbers: List<String>,
+        phoneKeys: Set<String>
+    ): Set<Long> {
+        val siblings = LinkedHashSet<Long>()
+        val cached = cachedContactIndex
+        if (cached != null) {
+            phoneKeys.forEach { key ->
+                cached.contactIdsByPhoneKey[key]?.forEach { cid ->
+                    if (cid > 0L && cid != excludeContactId) {
+                        siblings.add(cid)
+                    }
+                }
+            }
+        }
+        val projection = arrayOf(
+            ContactsContract.PhoneLookup.CONTACT_ID,
+            ContactsContract.PhoneLookup._ID
+        )
+        phoneNumbers.forEach { rawNumber ->
+            val cleaned = rawNumber.trim()
+            if (cleaned.isEmpty()) return@forEach
+            val filterUri = Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                Uri.encode(cleaned)
+            )
+            runCatching {
+                resolver.query(filterUri, projection, null, null, null)?.use { cursor ->
+                    val cidCol = cursor.getColumnIndex(ContactsContract.PhoneLookup.CONTACT_ID)
+                    val idCol = cursor.getColumnIndex(ContactsContract.PhoneLookup._ID)
+                    while (cursor.moveToNext()) {
+                        val cid = when {
+                            cidCol >= 0 -> cursor.getLong(cidCol)
+                            idCol >= 0 -> cursor.getLong(idCol)
+                            else -> -1L
+                        }
+                        if (cid > 0L && cid != excludeContactId) {
+                            siblings.add(cid)
+                        }
+                    }
+                }
+            }
+        }
+        return siblings
+    }
+
+    private fun loadSiblingPhoneKeysAndDynamicRows(
+        resolver: ContentResolver,
+        siblingContactIds: Set<Long>
+    ): Pair<Map<Long, Set<String>>, List<PendingDynamicRow>> {
+        if (siblingContactIds.isEmpty()) return emptyMap<Long, Set<String>>() to emptyList()
+        val phoneKeysBySibling = HashMap<Long, MutableSet<String>>(siblingContactIds.size)
+        val dynamicRows = ArrayList<PendingDynamicRow>()
+        val projection = arrayOf(
+            ContactsContract.Data._ID,
+            ContactsContract.Data.CONTACT_ID,
+            ContactsContract.Data.RAW_CONTACT_ID,
+            ContactsContract.Data.MIMETYPE,
+            ContactsContract.Data.DATA1,
+            ContactsContract.Data.DATA3
+        )
+        siblingContactIds.chunked(200).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            val args = Array(chunk.size + 2) { idx ->
+                when {
+                    idx < chunk.size -> chunk[idx].toString()
+                    idx == chunk.size -> ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+                    else -> DYNAMIC_MIME_SQL_PATTERN
+                }
+            }
+            runCatching {
+                resolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    projection,
+                    "${ContactsContract.Data.CONTACT_ID} IN ($placeholders) AND (${ContactsContract.Data.MIMETYPE} = ? OR ${ContactsContract.Data.MIMETYPE} LIKE ?)",
+                    args,
+                    null
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
+                    val cidCol = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)
+                    val rawIdCol = cursor.getColumnIndex(ContactsContract.Data.RAW_CONTACT_ID)
+                    val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
+                    val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
+                    val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
+
+                    while (cursor.moveToNext()) {
+                        val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                        val cid = if (cidCol >= 0) cursor.getLong(cidCol) else -1L
+                        if (rowId <= 0L || cid <= 0L) continue
+                        val rawContactId = if (rawIdCol >= 0) cursor.getLong(rawIdCol) else -1L
+                        val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
+                        val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
+                        val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
+
+                        if (mimeType == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE) {
+                            normalizePhoneMatchKey(data1)?.let { key ->
+                                phoneKeysBySibling.getOrPut(cid) { HashSet(2) }.add(key)
+                            }
+                        } else if (isDynamicContactMimeType(mimeType)) {
+                            dynamicRows.add(
+                                PendingDynamicRow(
+                                    rowId = rowId,
+                                    contactId = cid,
+                                    rawContactId = rawContactId,
+                                    mimeType = mimeType,
+                                    data1 = data1,
+                                    data3 = data3
+                                )
+                            )
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to load sibling contact dynamic actions", err)
+            }
+        }
+        return phoneKeysBySibling to dynamicRows
+    }
+
     private fun loadAccountTypesByRawContactIds(
         resolver: ContentResolver,
         rawContactIds: List<Long>
@@ -738,48 +958,69 @@ object ContactsRepository {
         val distinctRawIds = rawContactIds.filter { it > 0L }.distinct()
         if (distinctRawIds.isEmpty()) return emptyMap()
         val result = HashMap<Long, String>(distinctRawIds.size)
-        val placeholders = distinctRawIds.joinToString(",") { "?" }
-        val args = Array(distinctRawIds.size) { idx -> distinctRawIds[idx].toString() }
         val projection = arrayOf(
             ContactsContract.RawContacts._ID,
             ContactsContract.RawContacts.ACCOUNT_TYPE
         )
-        runCatching {
-            resolver.query(
-                ContactsContract.RawContacts.CONTENT_URI,
-                projection,
-                "${ContactsContract.RawContacts._ID} IN ($placeholders)",
-                args,
-                null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(ContactsContract.RawContacts._ID)
-                val acctCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
-                while (cursor.moveToNext()) {
-                    val rid = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    val acct = if (acctCol >= 0) cursor.getString(acctCol)?.trim().orEmpty() else ""
-                    if (rid > 0L && acct.isNotEmpty()) {
-                        result[rid] = acct
+        distinctRawIds.chunked(200).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            val args = Array(chunk.size) { idx -> chunk[idx].toString() }
+            runCatching {
+                resolver.query(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    projection,
+                    "${ContactsContract.RawContacts._ID} IN ($placeholders)",
+                    args,
+                    null
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(ContactsContract.RawContacts._ID)
+                    val acctCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
+                    while (cursor.moveToNext()) {
+                        val rid = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                        val acct = if (acctCol >= 0) cursor.getString(acctCol)?.trim().orEmpty() else ""
+                        if (rid > 0L && acct.isNotEmpty()) {
+                            result[rid] = acct
+                        }
                     }
                 }
+            }.onFailure { err ->
+                LauncherLogger.d(TAG, "RawContacts account_type lookup unavailable: ${err.message}")
             }
-        }.onFailure { err ->
-            LauncherLogger.d(TAG, "RawContacts account_type lookup unavailable: ${err.message}")
         }
         return result
     }
 
     private fun loadDynamicActionsForContactIdsInternal(
         context: Context,
-        contactIds: List<Long>,
+        contacts: List<CachedContact>,
+        contactIndex: CachedContactIndex,
         iconShape: IconShapeOption
     ): Map<Long, List<ContactDynamicAction>> {
-        val distinctIds = contactIds.filter { it > 0L }.distinct()
-        if (distinctIds.isEmpty()) return emptyMap()
+        val targetContacts = contacts.filter { it.contactId > 0L }.distinctBy { it.contactId }
+        if (targetContacts.isEmpty()) return emptyMap()
         val resolver = context.contentResolver
-        val placeholders = distinctIds.joinToString(",") { "?" }
-        val args = Array(distinctIds.size + 1) { idx ->
-            if (idx < distinctIds.size) distinctIds[idx].toString() else DYNAMIC_MIME_SQL_PATTERN
+
+        val targetPhoneKeysById = HashMap<Long, Set<String>>(targetContacts.size)
+        val siblingTargetsBySourceId = HashMap<Long, MutableList<Long>>()
+        val allQueryIds = LinkedHashSet<Long>(targetContacts.size * 2)
+
+        targetContacts.forEach { target ->
+            val cid = target.contactId
+            allQueryIds.add(cid)
+            val keys = HashSet<String>(4)
+            contactIndex.phoneKeysByContactId[cid]?.let { keys.addAll(it) }
+            normalizePhoneMatchKey(target.primaryPhone)?.let { keys.add(it) }
+            targetPhoneKeysById[cid] = keys
+            keys.forEach { key ->
+                contactIndex.contactIdsByPhoneKey[key]?.forEach { siblingId ->
+                    if (siblingId > 0L && siblingId != cid) {
+                        allQueryIds.add(siblingId)
+                        siblingTargetsBySourceId.getOrPut(siblingId) { ArrayList(2) }.add(cid)
+                    }
+                }
+            }
         }
+
         val projection = arrayOf(
             ContactsContract.Data._ID,
             ContactsContract.Data.CONTACT_ID,
@@ -790,44 +1031,50 @@ object ContactsRepository {
         )
         val pendingRows = ArrayList<PendingDynamicRow>()
 
-        runCatching {
-            resolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                projection,
-                "${ContactsContract.Data.CONTACT_ID} IN ($placeholders) AND ${ContactsContract.Data.MIMETYPE} LIKE ?",
-                args,
-                null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
-                val contactIdCol = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)
-                val rawIdCol = cursor.getColumnIndex(ContactsContract.Data.RAW_CONTACT_ID)
-                val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
-                val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
-                val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
-
-                while (cursor.moveToNext()) {
-                    val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    val cid = if (contactIdCol >= 0) cursor.getLong(contactIdCol) else -1L
-                    if (rowId <= 0L || cid <= 0L) continue
-                    val rawContactId = if (rawIdCol >= 0) cursor.getLong(rawIdCol) else -1L
-                    val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
-                    if (!isDynamicContactMimeType(mimeType)) continue
-                    val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
-                    val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
-                    pendingRows.add(
-                        PendingDynamicRow(
-                            rowId = rowId,
-                            contactId = cid,
-                            rawContactId = rawContactId,
-                            mimeType = mimeType,
-                            data1 = data1,
-                            data3 = data3
-                        )
-                    )
-                }
+        allQueryIds.chunked(200).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            val args = Array(chunk.size + 1) { idx ->
+                if (idx < chunk.size) chunk[idx].toString() else DYNAMIC_MIME_SQL_PATTERN
             }
-        }.onFailure { err ->
-            LauncherLogger.w(TAG, "Failed to batch-load dynamic contact actions", err)
+            runCatching {
+                resolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    projection,
+                    "${ContactsContract.Data.CONTACT_ID} IN ($placeholders) AND ${ContactsContract.Data.MIMETYPE} LIKE ?",
+                    args,
+                    null
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
+                    val contactIdCol = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)
+                    val rawIdCol = cursor.getColumnIndex(ContactsContract.Data.RAW_CONTACT_ID)
+                    val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
+                    val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
+                    val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
+
+                    while (cursor.moveToNext()) {
+                        val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                        val cid = if (contactIdCol >= 0) cursor.getLong(contactIdCol) else -1L
+                        if (rowId <= 0L || cid <= 0L) continue
+                        val rawContactId = if (rawIdCol >= 0) cursor.getLong(rawIdCol) else -1L
+                        val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
+                        if (!isDynamicContactMimeType(mimeType)) continue
+                        val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
+                        val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
+                        pendingRows.add(
+                            PendingDynamicRow(
+                                rowId = rowId,
+                                contactId = cid,
+                                rawContactId = rawContactId,
+                                mimeType = mimeType,
+                                data1 = data1,
+                                data3 = data3
+                            )
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to batch-load dynamic contact actions", err)
+            }
         }
 
         if (pendingRows.isEmpty()) return emptyMap()
@@ -835,9 +1082,8 @@ object ContactsRepository {
             resolver = resolver,
             rawContactIds = pendingRows.map { it.rawContactId }
         )
-        val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(distinctIds.size)
-        val seenPerContact = HashMap<Long, MutableSet<String>>(distinctIds.size)
 
+        val builtRows = ArrayList<Pair<PendingDynamicRow, ContactDynamicAction>>(pendingRows.size)
         pendingRows.forEach { row ->
             val accountType = accountTypesByRawId[row.rawContactId].orEmpty()
             buildDynamicActionItem(
@@ -849,10 +1095,36 @@ object ContactsRepository {
                 data3 = row.data3,
                 iconShape = iconShape
             )?.let { action ->
+                builtRows.add(row to action)
+            }
+        }
+
+        val targetIdSet = targetPhoneKeysById.keys
+        val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(targetContacts.size)
+        val seenPerContact = HashMap<Long, MutableSet<String>>(targetContacts.size)
+
+        // First pass: attach direct actions so each contact's own rows take precedence
+        builtRows.forEach { (row, action) ->
+            if (row.contactId in targetIdSet) {
                 val dedupSet = seenPerContact.getOrPut(row.contactId) { HashSet() }
-                val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
-                if (dedupSet.add(dedupKey)) {
+                if (dedupSet.add(dynamicActionDedupKey(action))) {
                     grouped.getOrPut(row.contactId) { ArrayList() }.add(action)
+                }
+            }
+        }
+
+        // Second pass: inherit matching actions from sibling contacts sharing a phone number
+        builtRows.forEach { (row, action) ->
+            val siblingTargets = siblingTargetsBySourceId[row.contactId] ?: return@forEach
+            val sourcePhoneKeys = contactIndex.phoneKeysByContactId[row.contactId]
+            val dedupKey = dynamicActionDedupKey(action)
+            siblingTargets.forEach { targetCid ->
+                val targetKeys = targetPhoneKeysById[targetCid].orEmpty()
+                if (shouldIncludeSiblingDynamicRow(row, targetKeys, sourcePhoneKeys)) {
+                    val dedupSet = seenPerContact.getOrPut(targetCid) { HashSet() }
+                    if (dedupSet.add(dedupKey)) {
+                        grouped.getOrPut(targetCid) { ArrayList() }.add(action)
+                    }
                 }
             }
         }
