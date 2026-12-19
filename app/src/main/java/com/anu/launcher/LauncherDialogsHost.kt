@@ -79,6 +79,11 @@ import com.anu.launcher.data.togglePinAppInDrawer
 import com.anu.launcher.data.togglePinShortcutInDrawer
 import com.anu.launcher.model.PinnedShortcut
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.data.ContactsRepository
+import com.anu.launcher.data.recordContactInteraction
+import com.anu.launcher.model.ContactActionDetails
+import com.anu.launcher.ui.components.ContactActionsDialog
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -175,6 +180,102 @@ internal fun LauncherDialogsHost(
         appIconByPackage = appIconByPackage,
         hasContactsPermission = hasContactsPermission,
         callbacks = callbacks
+    )
+
+    LauncherContactActionsDialogHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        callbacks = callbacks
+    )
+}
+
+@Composable
+private fun LauncherContactActionsDialogHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+) {
+    val contactDialog by remember(ui) {
+        derivedStateOf { ui.findDialog<LauncherDialog.ContactActions>() }
+    }
+    val contact = contactDialog?.contact ?: return
+    val context = LocalContext.current
+    val iconShape = stateHolder.state.settings.iconShape
+
+    var details by remember(contact.lookupKey, contact.contactId) {
+        mutableStateOf<ContactActionDetails?>(null)
+    }
+    var isLoading by remember(contact.lookupKey, contact.contactId) {
+        mutableStateOf(true)
+    }
+    var loadedPhoto by remember(contact.lookupKey, contact.photoUri, iconShape) {
+        mutableStateOf(
+            ui.cachedContactPhotos[contact.lookupKey]
+                ?: ui.contactSearchResults.firstOrNull { it.lookupKey == contact.lookupKey }?.photo
+                ?: contact.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                    ContactsRepository.getCachedPickerPhoto(context, uri, iconShape)
+                }
+        )
+    }
+
+    LaunchedEffect(contact.lookupKey, contact.contactId, iconShape) {
+        isLoading = true
+        details = ContactsRepository.loadContactActionDetails(
+            context = context,
+            contact = contact,
+            iconShape = iconShape
+        )
+        isLoading = false
+    }
+
+    LaunchedEffect(contact.lookupKey, contact.photoUri, iconShape) {
+        if (loadedPhoto == null && !contact.photoUri.isNullOrBlank()) {
+            loadedPhoto = ContactsRepository.loadSingleContactPhoto(
+                context = context,
+                photoUri = contact.photoUri,
+                iconShape = iconShape
+            )
+        }
+    }
+
+    fun finishAndDismiss(closeDrawer: Boolean = true) {
+        ui.closeDialog<LauncherDialog.ContactActions>()
+        if (closeDrawer) {
+            ui.isDrawerOpen = false
+            ui.drawerAutoFocusSearch = false
+            ui.drawerSearchQuery = ""
+        }
+        stateHolder.recordContactInteraction(contact)
+    }
+
+    ContactActionsDialog(
+        contact = contact,
+        photo = loadedPhoto,
+        iconShape = iconShape,
+        details = details,
+        isLoading = isLoading,
+        onDial = { phone ->
+            finishAndDismiss()
+            callbacks.onDialContact(phone)
+        },
+        onMessage = { phone ->
+            finishAndDismiss()
+            callbacks.onMessageContact(phone)
+        },
+        onEmail = { address ->
+            finishAndDismiss()
+            callbacks.onEmailContact(address)
+        },
+        onLaunchDynamicAction = { action ->
+            finishAndDismiss()
+            callbacks.onLaunchContactDynamicAction(action)
+        },
+        onOpenContactCard = {
+            finishAndDismiss()
+            callbacks.onOpenContact(contact)
+        },
+        onCopiedToast = callbacks.onShowToast,
+        onDismiss = { ui.closeDialog<LauncherDialog.ContactActions>() }
     )
 }
 
