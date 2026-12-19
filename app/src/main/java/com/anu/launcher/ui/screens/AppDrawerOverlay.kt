@@ -129,10 +129,17 @@ internal class AppDrawerChromeState {
     var azPadHoveredLabel by mutableStateOf<String?>(null)
     var azPadAnchorRect by mutableStateOf<Rect?>(null)
     var hasEnteredAzPadInGesture by mutableStateOf(false)
+    var pendingAzPadCommitJob: Job? = null
     val azPadBoundsHolder = DrawerAzPadBoundsHolder()
     val searchFocusRequester = FocusRequester()
 
+    fun cancelPendingAzCommit() {
+        pendingAzPadCommitJob?.cancel()
+        pendingAzPadCommitJob = null
+    }
+
     fun closeAzPad() {
+        cancelPendingAzCommit()
         isAzPadOverlayVisible = false
         azPadHoveredLabel = null
         azPadAnchorRect = null
@@ -528,36 +535,14 @@ fun AppDrawerOverlay(
     }
 
     val azPadGapSlopPx = with(density) { 10.dp.toPx() }
-    LaunchedEffect(
-        onExternalAzPadOverlayChange,
-        isBottomAzPadMode,
-        chrome.isAzPadOverlayVisible,
-        azData.azPadGridRows,
-        chrome.azPadHoveredLabel,
-        azData.azFilterResult?.letter,
-        chrome.azPadAnchorRect
-    ) {
-        if (onExternalAzPadOverlayChange != null) {
-            if (isBottomAzPadMode && chrome.isAzPadOverlayVisible && azData.azPadGridRows.isNotEmpty()) {
-                onExternalAzPadOverlayChange(
-                    ActiveAzPadOverlayState(
-                        rows = azData.azPadGridRows,
-                        hoveredLabel = chrome.azPadHoveredLabel,
-                        activeAzLetter = azData.azFilterResult?.letter ?: selectedAzLetter?.takeIf { !catalog.isSearching && it != "★" },
-                        anchorButtonRect = chrome.azPadAnchorRect,
-                        boundsHolder = chrome.azPadBoundsHolder
-                    )
-                )
-            } else {
-                onExternalAzPadOverlayChange(null)
-            }
-        }
-    }
-
-    DisposableEffect(onExternalAzPadOverlayChange) {
-        onDispose {
-            onExternalAzPadOverlayChange?.invoke(null)
-        }
+    if (onExternalAzPadOverlayChange != null) {
+        DrawerExternalAzPadSyncEffect(
+            chrome = chrome,
+            isBottomAzPadMode = isBottomAzPadMode,
+            azPadGridRows = azData.azPadGridRows,
+            activeAzLetter = azData.azFilterResult?.letter ?: selectedAzLetter?.takeIf { !catalog.isSearching && it != "★" },
+            onExternalAzPadOverlayChange = onExternalAzPadOverlayChange
+        )
     }
 
     val hasVisibleOtherAppsSection = DrawerSectionOption.OTHER_APPS in azData.activeOrderedSections
@@ -1004,13 +989,11 @@ fun AppDrawerOverlay(
                 }
             }
 
-            if (onExternalAzPadOverlayChange == null && isBottomAzPadMode && chrome.isAzPadOverlayVisible && azData.azPadGridRows.isNotEmpty()) {
-                DrawerAzPadOverlay(
+            if (onExternalAzPadOverlayChange == null && isBottomAzPadMode && azData.azPadGridRows.isNotEmpty()) {
+                DrawerInternalAzPadHost(
+                    chrome = chrome,
                     rows = azData.azPadGridRows,
-                    hoveredLabel = chrome.azPadHoveredLabel,
                     activeAzLetter = azData.azFilterResult?.letter ?: selectedAzLetter?.takeIf { !catalog.isSearching && it != "★" },
-                    anchorButtonRect = chrome.azPadAnchorRect,
-                    boundsHolder = chrome.azPadBoundsHolder,
                     dimBackground = state.settings.drawerAzPadDimBackground,
                     widthPercent = state.settings.drawerAzPadWidthPercent,
                     modifier = Modifier.fillMaxSize()
@@ -1637,6 +1620,7 @@ private fun DrawerAzPadControlCluster(
             onPadOpen = { btnRect ->
                 if (data.azPadGridRows.isNotEmpty()) {
                     keyboardController?.hide()
+                    chrome.cancelPendingAzCommit()
                     chrome.azPadAnchorRect = btnRect
                     chrome.hasEnteredAzPadInGesture = false
                     chrome.azPadHoveredLabel = null
@@ -1644,16 +1628,23 @@ private fun DrawerAzPadControlCluster(
                 }
             },
             onPadMove = { rootPos, btnRect ->
-                if (btnRect != null) chrome.azPadAnchorRect = btnRect
+                if (btnRect != null && chrome.azPadAnchorRect != btnRect) {
+                    chrome.azPadAnchorRect = btnRect
+                }
                 when (val hit = chrome.azPadBoundsHolder.hitTest(rootPos, data.azPadGridRows, data.azPadGapSlopPx)) {
                     AzPadHitResult.NotLaidOut -> Unit
                     is AzPadHitResult.Cell -> {
                         chrome.hasEnteredAzPadInGesture = true
                         if (hit.cell.hasMatches && chrome.azPadHoveredLabel != hit.cell.label) {
-                            chrome.azPadHoveredLabel = hit.cell.label
+                            val chosen = hit.cell.label
+                            chrome.azPadHoveredLabel = chosen
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            cb.onSelectAzLetter(hit.cell.label)
-                            scope.launch { gridState.scrollToItem(0) }
+                            chrome.cancelPendingAzCommit()
+                            chrome.pendingAzPadCommitJob = scope.launch {
+                                delay(85L)
+                                cb.onSelectAzLetter(chosen)
+                                gridState.scrollToItem(0)
+                            }
                         }
                     }
                     AzPadHitResult.InsideEmpty -> {
@@ -1674,9 +1665,13 @@ private fun DrawerAzPadControlCluster(
                             if (chrome.azPadHoveredLabel != AZ_PAD_ALL_SENTINEL) {
                                 chrome.azPadHoveredLabel = AZ_PAD_ALL_SENTINEL
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                chrome.cancelPendingAzCommit()
                                 if (data.selectedAzLetter != null) {
-                                    cb.onSelectAzLetter(null)
-                                    scope.launch { gridState.scrollToItem(0) }
+                                    chrome.pendingAzPadCommitJob = scope.launch {
+                                        delay(85L)
+                                        cb.onSelectAzLetter(null)
+                                        gridState.scrollToItem(0)
+                                    }
                                 }
                             }
                         }
@@ -1684,10 +1679,17 @@ private fun DrawerAzPadControlCluster(
                 }
             },
             onPadClose = {
-                chrome.isAzPadOverlayVisible = false
-                chrome.azPadHoveredLabel = null
-                chrome.azPadAnchorRect = null
-                chrome.hasEnteredAzPadInGesture = false
+                val finalHover = chrome.azPadHoveredLabel
+                chrome.closeAzPad()
+                if (finalHover == AZ_PAD_ALL_SENTINEL) {
+                    if (data.selectedAzLetter != null) {
+                        cb.onSelectAzLetter(null)
+                        scope.launch { gridState.scrollToItem(0) }
+                    }
+                } else if (finalHover != null && finalHover != data.selectedAzLetter) {
+                    cb.onSelectAzLetter(finalHover)
+                    scope.launch { gridState.scrollToItem(0) }
+                }
             },
             onOverflowExpandedChange = { expanded -> if (expanded) keyboardController?.hide(); chrome.overflowMenuExpanded = expanded },
             onCreateDrawerFolder = cb.onCreateDrawerFolder,
@@ -1823,6 +1825,69 @@ private fun DrawerBottomControlsSection(
                     modifier = Modifier.padding(bottom = if (data.isEmbeddedWidget) 2.dp else 10.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DrawerInternalAzPadHost(
+    chrome: AppDrawerChromeState,
+    rows: List<List<DrawerAzPadCell>>,
+    activeAzLetter: String?,
+    dimBackground: Boolean,
+    widthPercent: Int,
+    modifier: Modifier = Modifier
+) {
+    if (!chrome.isAzPadOverlayVisible) return
+    DrawerAzPadOverlay(
+        rows = rows,
+        activeAzLetter = activeAzLetter,
+        anchorButtonRect = chrome.azPadAnchorRect,
+        boundsHolder = chrome.azPadBoundsHolder,
+        dimBackground = dimBackground,
+        widthPercent = widthPercent,
+        hoveredLabelProvider = { chrome.azPadHoveredLabel },
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun DrawerExternalAzPadSyncEffect(
+    chrome: AppDrawerChromeState,
+    isBottomAzPadMode: Boolean,
+    azPadGridRows: List<List<DrawerAzPadCell>>,
+    activeAzLetter: String?,
+    onExternalAzPadOverlayChange: (ActiveAzPadOverlayState?) -> Unit
+) {
+    val visible = chrome.isAzPadOverlayVisible
+    val hovered = chrome.azPadHoveredLabel
+    val anchor = chrome.azPadAnchorRect
+    LaunchedEffect(
+        onExternalAzPadOverlayChange,
+        isBottomAzPadMode,
+        visible,
+        azPadGridRows,
+        hovered,
+        activeAzLetter,
+        anchor
+    ) {
+        if (isBottomAzPadMode && visible && azPadGridRows.isNotEmpty()) {
+            onExternalAzPadOverlayChange(
+                ActiveAzPadOverlayState(
+                    rows = azPadGridRows,
+                    hoveredLabel = hovered,
+                    activeAzLetter = activeAzLetter,
+                    anchorButtonRect = anchor,
+                    boundsHolder = chrome.azPadBoundsHolder
+                )
+            )
+        } else {
+            onExternalAzPadOverlayChange(null)
+        }
+    }
+    DisposableEffect(onExternalAzPadOverlayChange) {
+        onDispose {
+            onExternalAzPadOverlayChange(null)
         }
     }
 }

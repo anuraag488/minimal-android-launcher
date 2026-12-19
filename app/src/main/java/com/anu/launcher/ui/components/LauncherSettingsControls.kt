@@ -923,7 +923,6 @@ internal fun ThemeAccentPickerRow(
     }
 }
 
-
 @Composable
 internal fun ThemeContrastPickerRow(
     selectedContrast: ThemeContrastOption,

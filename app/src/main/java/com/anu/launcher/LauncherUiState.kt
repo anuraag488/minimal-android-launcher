@@ -2,7 +2,9 @@ package com.anu.launcher
 
 import android.content.Context
 import android.content.pm.LauncherApps
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -13,22 +15,21 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
-import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppShortcutItem
+import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
-import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
-import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.LauncherBuiltinShortcuts
-import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
@@ -37,10 +38,8 @@ import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.LauncherSettingsSection
-import com.anu.launcher.model.NotificationCardItemContainer
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
-
 
 internal data class FolderContextTarget(
     val folderId: String,
@@ -98,7 +97,64 @@ internal data class CanvasWidgetMenuTarget(
     val touchPosition: Offset? = null
 )
 
-@Stable
+internal sealed interface ContextMenuTarget {
+    data class App(val target: AppMenuTarget) : ContextMenuTarget
+    data class Folder(val target: FolderContextTarget) : ContextMenuTarget
+    data class Shortcut(val target: PinnedShortcutMenuTarget) : ContextMenuTarget
+    data class Contact(val target: ContactMenuTarget) : ContextMenuTarget
+    data class HomeWidget(
+        val itemId: String,
+        val smartHubContainerToken: String? = null
+    ) : ContextMenuTarget
+    data class CanvasWidget(val target: CanvasWidgetMenuTarget) : ContextMenuTarget
+}
+
+internal sealed interface LauncherDialog {
+    data object HomeMenu : LauncherDialog
+    data object HomeAddItemPicker : LauncherDialog
+    data object BackupExportConfirm : LauncherDialog
+    data class Settings(val initialSection: LauncherSettingsSection? = null) : LauncherDialog
+    data object WeatherConfig : LauncherDialog
+    data object NotificationRules : LauncherDialog
+    data class NotificationRuleEditor(val seed: RuleEditorSheetSeed) : LauncherDialog
+    data class NotificationContainers(val targetCardId: String? = null) : LauncherDialog
+    data class WeatherCalendarSectionSettings(val targetCardId: String? = null) : LauncherDialog
+    data class NotificationsSectionSettings(val targetCardId: String? = null) : LauncherDialog
+    data class AppDrawerSectionSettings(val targetCardId: String? = null) : LauncherDialog
+    data class NotificationContainerEditor(
+        val existing: NotificationCardItemContainer? = null,
+        val targetCardId: String? = null
+    ) : LauncherDialog
+    data class ConfiguringNotificationCard(val cardId: String) : LauncherDialog
+    data class ConfiguringNotificationsWidget(val widgetId: String) : LauncherDialog
+    data class ConfiguringAppDrawerWidget(val widgetId: String) : LauncherDialog
+    data class PickingCanvasIcons(val containerId: String) : LauncherDialog
+    data object SnoozedQueue : LauncherDialog
+    data class AppNotifications(val app: AppInfo) : LauncherDialog
+    data object AllNotifications : LauncherDialog
+    data object NotificationHistory : LauncherDialog
+    data object LogViewer : LauncherDialog
+    data object ReorderPinnedDrawer : LauncherDialog
+    data class RenameFolder(val folderId: String) : LauncherDialog
+    data class ManageFolderApps(val folderId: String) : LauncherDialog
+    data class FolderSettings(val folderId: String) : LauncherDialog
+    data class FolderIconPicker(val folderId: String) : LauncherDialog
+    data class CreateFolder(val location: FolderLocation) : LauncherDialog
+    data class CreateSubfolder(val parentFolderId: String) : LauncherDialog
+    data class MoveFolderToParent(val childFolderId: String) : LauncherDialog
+    data class MoveWidgetToFolder(val widgetItemId: String) : LauncherDialog
+    data class DeleteFolderConfirm(val folderId: String) : LauncherDialog
+    data class DeleteShortcutConfirm(val shortcutId: String) : LauncherDialog
+    data class DeleteContactConfirm(val lookupKey: String) : LauncherDialog
+    data class RemovePageConfirm(val pageIndex: Int) : LauncherDialog
+    data class PinSearchShortcutConfirm(val item: AvailableAppShortcutItem) : LauncherDialog
+    data class WidgetPicker(val destination: WidgetDestination) : LauncherDialog
+    data class ShortcutPicker(val destination: PinDestination) : LauncherDialog
+    data class ContactPicker(val destination: PinDestination) : LauncherDialog
+    data class LauncherActionPicker(val destination: PinDestination) : LauncherDialog
+}
+
+@Immutable
 internal class LauncherActivityCallbacks(
     val onRequestAddWidget: (WidgetProviderItem, WidgetDestination) -> Unit,
     val onRequestCreateShortcutActivity: (CreateShortcutActivityItem, PinDestination) -> Unit,
@@ -144,7 +200,10 @@ internal class LauncherActivityCallbacks(
     val onShowToast: (String) -> Unit
 )
 
+@Stable
 internal class LauncherUiState {
+    val layout = LauncherLayoutRegistry()
+
     var allApps by mutableStateOf<List<AppInfo>>(emptyList())
     var refreshTrigger by mutableIntStateOf(0)
     var widgetPackageRefreshEpoch by mutableIntStateOf(0)
@@ -162,107 +221,69 @@ internal class LauncherUiState {
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
     var editingSmartHubWidgetId by mutableStateOf<String?>(null)
-    var pickingCanvasIconsContainerId by mutableStateOf<String?>(null)
-    var widgetMenuTargetId by mutableStateOf<String?>(null)
-    var widgetMenuSmartHubContainerToken by mutableStateOf<String?>(null)
-    var canvasWidgetMenuTarget by mutableStateOf<CanvasWidgetMenuTarget?>(null)
+
+    var activeContextMenu by mutableStateOf<ContextMenuTarget?>(null)
+    val activeAppMenuTarget: AppMenuTarget?
+        get() = (activeContextMenu as? ContextMenuTarget.App)?.target
+
+    var activeDialogs by mutableStateOf<List<LauncherDialog>>(emptyList())
 
     var activeDrag by mutableStateOf<ActiveDrag?>(null)
     var rootSize by mutableStateOf(IntSize.Zero)
-    // Plain maps/floats (not Compose snapshot state) so scroll-time onGloballyPositioned
-    // updates NEVER trigger LauncherRoot/HomeScreen/AppDrawerOverlay recompositions.
-    val pageGridBounds = HashMap<Int, Rect>()
-    val pageScrollOffsetsPx = HashMap<Int, Float>()
-    val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val drawerWidgetSearchOverlayClosers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val notifCardScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    var fullDrawerScrollController: Pair<() -> Boolean, () -> Unit>? = null
-    var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
-    val homeTileBounds = HashMap<String, Rect>()
-    val drawerTileBounds = HashMap<String, Rect>()
-    val topPagePillBounds = HashMap<String, Rect>()
-    var topActionRowBottomY: Float = 0f
-    var fullDrawerTopY: Float = 0f
-    var embeddedDrawerTopY: Float = 0f
-    var lastTouchRootPos: Offset? = null
 
-    var isHomeMenuOpen by mutableStateOf(false)
     var isPagesOverviewOpen by mutableStateOf(false)
     var activePopupWidgetShortcutId by mutableStateOf<String?>(null)
-    var launcherActionPickerDestination by mutableStateOf<PinDestination?>(null)
-    var isBackupExportConfirmOpen by mutableStateOf(false)
-    var isHomeAddItemPickerOpen by mutableStateOf(false)
     var pickerAutoSelectToken by mutableStateOf<Pair<Int, String>?>(null)
 
     fun emitPickerAutoSelect(token: String) {
         val nextTick = (pickerAutoSelectToken?.first ?: 0) + 1
         pickerAutoSelectToken = nextTick to token
     }
-    var isSettingsOpen by mutableStateOf(false)
-    var initialSettingsSection by mutableStateOf<LauncherSettingsSection?>(null)
+
+    fun openDialog(dialog: LauncherDialog) {
+        val filtered = activeDialogs.filterNot { it::class == dialog::class }
+        activeDialogs = filtered + dialog
+    }
+
+    inline fun <reified T : LauncherDialog> closeDialog() {
+        if (activeDialogs.any { it is T }) {
+            activeDialogs = activeDialogs.filterNot { it is T }
+        }
+    }
+
+    inline fun <reified T : LauncherDialog> findDialog(): T? =
+        activeDialogs.lastOrNull { it is T } as? T
+
+    inline fun <reified T : LauncherDialog> hasDialog(): Boolean =
+        activeDialogs.any { it is T }
 
     fun openSettings(section: LauncherSettingsSection? = null) {
-        initialSettingsSection = section
-        isSettingsOpen = true
+        openDialog(LauncherDialog.Settings(section))
     }
-    var isWeatherConfigOpen by mutableStateOf(false)
-    var isNotificationRulesOpen by mutableStateOf(false)
-    var notificationRuleEditorSeed by mutableStateOf<RuleEditorSheetSeed?>(null)
-    var isNotificationContainersOpen by mutableStateOf(false)
-    var notificationContainersTargetCardId by mutableStateOf<String?>(null)
 
     fun openNotificationContainers(cardId: String? = null) {
-        notificationContainersTargetCardId = cardId
-        isNotificationContainersOpen = true
+        openDialog(LauncherDialog.NotificationContainers(cardId))
     }
 
-    var sectionSettingsTargetCardId by mutableStateOf<String?>(null)
-    var isEditingWeatherCalendarContainer by mutableStateOf(false)
-    var isEditingNotificationsContainer by mutableStateOf(false)
-    var isEditingAppDrawerContainer by mutableStateOf(false)
-
     fun openWeatherCalendarSectionSettings(cardId: String? = null) {
-        sectionSettingsTargetCardId = cardId
-        isEditingWeatherCalendarContainer = true
+        openDialog(LauncherDialog.WeatherCalendarSectionSettings(cardId))
     }
 
     fun openNotificationsSectionSettings(cardId: String? = null) {
-        sectionSettingsTargetCardId = cardId
-        isEditingNotificationsContainer = true
+        openDialog(LauncherDialog.NotificationsSectionSettings(cardId))
     }
 
     fun openAppDrawerSectionSettings(cardId: String? = null) {
-        sectionSettingsTargetCardId = cardId
-        isEditingAppDrawerContainer = true
+        openDialog(LauncherDialog.AppDrawerSectionSettings(cardId))
     }
 
-    var editingNotificationContainer by mutableStateOf<NotificationCardItemContainer?>(null)
-    var isCreatingNotificationContainer by mutableStateOf(false)
-    var configuringNotificationCardId by mutableStateOf<String?>(null)
-    var configuringNotificationsWidgetId by mutableStateOf<String?>(null)
-    var configuringAppDrawerWidgetId by mutableStateOf<String?>(null)
-    var isSnoozedQueueOpen by mutableStateOf(false)
-    var appNotificationDialogTarget by mutableStateOf<AppInfo?>(null)
-    var isAllNotificationsDialogOpen by mutableStateOf(false)
-    var isNotificationHistoryOpen by mutableStateOf(false)
-    var isLogViewerOpen by mutableStateOf(false)
-    var isReorderPinnedDrawerOpen by mutableStateOf(false)
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
     var openFolderTarget: FolderContextTarget?
         get() = openFolderStack.lastOrNull()
         set(value) {
             openFolderStack = if (value == null) emptyList() else listOf(value)
         }
-    var folderOptionsTarget by mutableStateOf<FolderContextTarget?>(null)
-    var renameFolderId by mutableStateOf<String?>(null)
-    var manageAppsFolderId by mutableStateOf<String?>(null)
-    var folderSettingsFolderId by mutableStateOf<String?>(null)
-    var folderIconPickerFolderId by mutableStateOf<String?>(null)
     var pendingReorderFolderId by mutableStateOf<String?>(null)
-    var creatingFolderLocation by mutableStateOf<FolderLocation?>(null)
-    var creatingSubfolderParentId by mutableStateOf<String?>(null)
-    var movingFolderToParentId by mutableStateOf<String?>(null)
 
     fun pushNestedFolder(childFolderId: String) {
         val current = openFolderStack.lastOrNull() ?: return
@@ -272,26 +293,21 @@ internal class LauncherUiState {
             location = current.location,
             anchorRect = current.anchorRect,
             parentFolderId = current.folderId,
-            touchPosition = lastTouchRootPos ?: current.touchPosition
+            touchPosition = layout.lastTouchRootPos ?: current.touchPosition
         )
     }
 
     fun popFolder() {
-        if (openFolderStack.isNotEmpty()) {
+        if (openFolderStack.size > 1) {
             openFolderStack = openFolderStack.dropLast(1)
+        } else {
+            openFolderStack = emptyList()
         }
     }
-    var movingWidgetToFolderId by mutableStateOf<String?>(null)
-    var shortcutMenuTarget by mutableStateOf<PinnedShortcutMenuTarget?>(null)
-    var contactMenuTarget by mutableStateOf<ContactMenuTarget?>(null)
-    var pendingDeleteFolderId by mutableStateOf<String?>(null)
-    var pendingDeleteShortcutId by mutableStateOf<String?>(null)
-    var pendingDeleteContactLookupKey by mutableStateOf<String?>(null)
-    var pendingRemovePageIndex by mutableStateOf<Int?>(null)
+
     var shortcutIcons by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
     var cachedContactPhotos by mutableStateOf<Map<String, ImageBitmap?>>(emptyMap())
     var appShortcutSearchResults by mutableStateOf<List<AvailableAppShortcutItem>>(emptyList())
-    var pendingPinSearchShortcut by mutableStateOf<AvailableAppShortcutItem?>(null)
     var contactSearchResults by mutableStateOf<List<ContactInfo>>(emptyList())
 
     var weatherRefreshTick by mutableIntStateOf(0)
@@ -301,94 +317,41 @@ internal class LauncherUiState {
     var lastWeatherFetchKey by mutableStateOf("")
     var upcomingCalendarEvents by mutableStateOf<List<UpcomingCalendarEvent>>(emptyList())
 
-    var appMenuTarget by mutableStateOf<AppMenuTarget?>(null)
     var appMenuShortcuts by mutableStateOf<List<AppShortcutItem>>(emptyList())
     var appMenuCreateShortcuts by mutableStateOf<List<CreateShortcutActivityItem>>(emptyList())
     var appMenuWidgets by mutableStateOf<List<WidgetProviderItem>>(emptyList())
     var hasShortcutPermission by mutableStateOf(false)
 
-    var widgetPickerDestination by mutableStateOf<WidgetDestination?>(null)
     var availableWidgets by mutableStateOf<List<WidgetProviderItem>>(emptyList())
     var isLoadingWidgets by mutableStateOf(false)
 
-    var shortcutPickerDestination by mutableStateOf<PinDestination?>(null)
     var availableAppShortcuts by mutableStateOf<List<AvailableAppShortcutItem>>(emptyList())
     var availableCreateShortcuts by mutableStateOf<List<CreateShortcutActivityItem>>(emptyList())
     var isLoadingShortcuts by mutableStateOf(false)
     var shortcutPickerHasHostPerm by mutableStateOf(false)
 
-    var contactPickerDestination by mutableStateOf<PinDestination?>(null)
     var availableContacts by mutableStateOf<List<ContactInfo>>(emptyList())
     var isLoadingContacts by mutableStateOf(false)
 
     fun dismissImmediateOverlays() {
-        appMenuTarget = null
-        folderOptionsTarget = null
-        shortcutMenuTarget = null
-        contactMenuTarget = null
-        widgetMenuTargetId = null
-        widgetMenuSmartHubContainerToken = null
-        canvasWidgetMenuTarget = null
+        activeContextMenu = null
     }
 
-    fun hasAnyGlassBackdropOverlayOpen(): Boolean =
+    val hasGlassBackdropOverlay: Boolean by derivedStateOf {
         isDrawerOpen ||
             openFolderTarget != null ||
             activeWidgetAzPadOverlay != null ||
-            isHomeMenuOpen ||
             isPagesOverviewOpen ||
             activePopupWidgetShortcutId != null ||
-            launcherActionPickerDestination != null ||
-            isBackupExportConfirmOpen ||
-            isHomeAddItemPickerOpen ||
-            pickingCanvasIconsContainerId != null ||
-            isSettingsOpen ||
-            isWeatherConfigOpen ||
-            isNotificationRulesOpen ||
-            notificationRuleEditorSeed != null ||
-            isNotificationContainersOpen ||
-            isEditingWeatherCalendarContainer ||
-            isEditingNotificationsContainer ||
-            isEditingAppDrawerContainer ||
-            editingNotificationContainer != null ||
-            isCreatingNotificationContainer ||
-            configuringNotificationCardId != null ||
-            configuringNotificationsWidgetId != null ||
-            configuringAppDrawerWidgetId != null ||
-            isSnoozedQueueOpen ||
-            appNotificationDialogTarget != null ||
-            isAllNotificationsDialogOpen ||
-            isNotificationHistoryOpen ||
-            isLogViewerOpen ||
-            isReorderPinnedDrawerOpen ||
-            renameFolderId != null ||
-            manageAppsFolderId != null ||
-            folderSettingsFolderId != null ||
-            folderIconPickerFolderId != null ||
-            creatingFolderLocation != null ||
-            creatingSubfolderParentId != null ||
-            movingFolderToParentId != null ||
-            movingWidgetToFolderId != null ||
-            widgetPickerDestination != null ||
-            shortcutPickerDestination != null ||
-            contactPickerDestination != null ||
-            pendingPinSearchShortcut != null ||
-            pendingDeleteFolderId != null ||
-            pendingDeleteShortcutId != null ||
-            pendingDeleteContactLookupKey != null ||
-            pendingRemovePageIndex != null
+            activeDialogs.isNotEmpty()
+    }
 
     fun hasAnyModalOverlayOpen(): Boolean =
-        hasAnyGlassBackdropOverlayOpen() ||
+        hasGlassBackdropOverlay ||
             activeDrag != null ||
             resizingWidgetId != null ||
             editingSmartHubWidgetId != null ||
-            appMenuTarget != null ||
-            folderOptionsTarget != null ||
-            shortcutMenuTarget != null ||
-            contactMenuTarget != null ||
-            widgetMenuTargetId != null ||
-            canvasWidgetMenuTarget != null ||
+            activeContextMenu != null ||
             pendingReorderFolderId != null
 
     fun dismissAllModalOverlays() {
@@ -400,50 +363,8 @@ internal class LauncherUiState {
         resizingWidgetId = null
         editingSmartHubWidgetId = null
         activeWidgetAzPadOverlay = null
-        isHomeMenuOpen = false
-        isSettingsOpen = false
-        initialSettingsSection = null
-        isWeatherConfigOpen = false
-        isNotificationRulesOpen = false
-        notificationRuleEditorSeed = null
-        isNotificationContainersOpen = false
-        notificationContainersTargetCardId = null
-        sectionSettingsTargetCardId = null
-        isEditingWeatherCalendarContainer = false
-        isEditingNotificationsContainer = false
-        isEditingAppDrawerContainer = false
-        editingNotificationContainer = null
-        isCreatingNotificationContainer = false
-        configuringNotificationCardId = null
-        configuringNotificationsWidgetId = null
-        configuringAppDrawerWidgetId = null
-        pickingCanvasIconsContainerId = null
-        isSnoozedQueueOpen = false
-        appNotificationDialogTarget = null
-        isAllNotificationsDialogOpen = false
-        isNotificationHistoryOpen = false
-        isLogViewerOpen = false
-        isReorderPinnedDrawerOpen = false
-        isHomeAddItemPickerOpen = false
-        isBackupExportConfirmOpen = false
-        launcherActionPickerDestination = null
-        renameFolderId = null
-        manageAppsFolderId = null
-        folderSettingsFolderId = null
-        folderIconPickerFolderId = null
         pendingReorderFolderId = null
-        creatingFolderLocation = null
-        creatingSubfolderParentId = null
-        movingFolderToParentId = null
-        movingWidgetToFolderId = null
-        pendingDeleteFolderId = null
-        pendingDeleteShortcutId = null
-        pendingDeleteContactLookupKey = null
-        pendingRemovePageIndex = null
-        pendingPinSearchShortcut = null
-        widgetPickerDestination = null
-        shortcutPickerDestination = null
-        contactPickerDestination = null
+        activeDialogs = emptyList()
         if (isDrawerOpen) {
             isDrawerOpen = false
             drawerAutoFocusSearch = false
@@ -453,156 +374,59 @@ internal class LauncherUiState {
         }
     }
 
-    private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {
-        val valid = candidates.filterNotNull()
-        if (valid.isEmpty()) return touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
-        if (touchPos == null || valid.size == 1) return valid.first()
-        return valid.minByOrNull { r ->
-            val dx = r.center.x - touchPos.x
-            val dy = r.center.y - touchPos.y
-            dx * dx + dy * dy
-        }
-    }
-
-    fun resolveAnchorRect(payload: DragPayload, touchPos: Offset? = null): Rect? {
-        val touchFallback = touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
-        return when (payload) {
-            is DragPayload.HomeApp -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
-            is DragPayload.HomeFolder -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
-            is DragPayload.HomePinnedShortcut -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
-            is DragPayload.HomeContact -> homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"] ?: touchFallback
-            is DragPayload.DrawerFolder -> closestDrawerRect(
-                listOf(
-                    drawerTileBounds["hidden_folder:${payload.folderId}"],
-                    drawerTileBounds["folder:${payload.folderId}"],
-                    drawerTileBounds["recent_folder:${payload.folderId}"]
-                ),
-                touchPos
-            )
-            is DragPayload.DrawerApp -> closestDrawerRect(
-                listOf(
-                    drawerTileBounds["pinned_app:${payload.appKey}"],
-                    drawerTileBounds["new_app:${payload.appKey}"],
-                    drawerTileBounds["notified_app:${payload.appKey}"],
-                    drawerTileBounds["most_used_app:${payload.appKey}"],
-                    drawerTileBounds["recent_app:${payload.appKey}"],
-                    drawerTileBounds["app:${payload.appKey}"]
-                ),
-                touchPos
-            )
-            is DragPayload.DrawerShortcut -> closestDrawerRect(
-                listOf(
-                    drawerTileBounds["pinned_sc:${payload.shortcutId}"],
-                    drawerTileBounds["most_used_sc:${payload.shortcutId}"],
-                    drawerTileBounds["recent_sc:${payload.shortcutId}"],
-                    drawerTileBounds["shortcut:${payload.shortcutId}"]
-                ),
-                touchPos
-            )
-            is DragPayload.DrawerContact -> closestDrawerRect(
-                listOf(
-                    drawerTileBounds["most_used_contact:${payload.lookupKey}"],
-                    drawerTileBounds["recent_contact:${payload.lookupKey}"],
-                    drawerTileBounds["contact:${payload.lookupKey}"]
-                ),
-                touchPos
-            )
-            is DragPayload.FolderApp,
-            is DragPayload.FolderShortcut,
-            is DragPayload.FolderContact,
-            is DragPayload.FolderSubfolder -> touchFallback
-            is DragPayload.HomeResizable -> touchFallback
-        }
-    }
-
-    fun resolveHomeFolderRect(state: LauncherState, pageIndex: Int, folderId: String): Rect? {
-        val ref = state.pages.getOrNull(pageIndex)?.items
-            ?.firstOrNull { it is HomeItem.FolderRef && it.folderId == folderId }
-            ?: return null
-        return homeTileBounds["$pageIndex:${ref.id}"]
-    }
-
     fun showImmediateLongPressOverlay(
         payload: DragPayload,
         stateHolder: LauncherStateHolder,
         appsByKey: Map<String, AppInfo>,
         touchPos: Offset? = null
     ) {
-        val anchor = resolveAnchorRect(payload, touchPos)
-        val resolvedTouch = touchPos ?: lastTouchRootPos
+        val anchor = layout.resolveAnchorRect(payload, touchPos)
+        val resolvedTouch = touchPos ?: layout.lastTouchRootPos
         val recentIds = stateHolder.state.recentSearchItems
         when (payload) {
             is DragPayload.DrawerFolder -> {
                 val recentId = recentIds.firstOrNull { it is RecentSearchItem.Folder && it.folderId == payload.folderId }?.id
-                folderOptionsTarget = FolderContextTarget(
-                    folderId = payload.folderId,
-                    location = FolderLocation.DRAWER,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId,
-                    touchPosition = resolvedTouch
+                activeContextMenu = ContextMenuTarget.Folder(
+                    FolderContextTarget(
+                        folderId = payload.folderId,
+                        location = FolderLocation.DRAWER,
+                        anchorRect = anchor,
+                        recentSearchItemId = recentId,
+                        touchPosition = resolvedTouch
+                    )
                 )
             }
             is DragPayload.HomeFolder -> {
-                folderOptionsTarget = FolderContextTarget(
-                    folderId = payload.folderId,
-                    location = FolderLocation.HOME,
-                    anchorRect = anchor,
-                    touchPosition = resolvedTouch
+                activeContextMenu = ContextMenuTarget.Folder(
+                    FolderContextTarget(
+                        folderId = payload.folderId,
+                        location = FolderLocation.HOME,
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
+                    )
                 )
             }
             is DragPayload.DrawerApp -> {
                 val recentId = recentIds.firstOrNull { it is RecentSearchItem.App && it.appKey == payload.appKey }?.id
                 appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(
-                        app = app,
-                        homeItemId = null,
-                        isInDrawer = true,
-                        anchorRect = anchor,
-                        recentSearchItemId = recentId,
-                        touchPosition = resolvedTouch
+                    activeContextMenu = ContextMenuTarget.App(
+                        AppMenuTarget(
+                            app = app,
+                            homeItemId = null,
+                            isInDrawer = true,
+                            anchorRect = anchor,
+                            recentSearchItemId = recentId,
+                            touchPosition = resolvedTouch
+                        )
                     )
                 }
             }
             is DragPayload.DrawerShortcut -> {
                 val inDrawer = stateHolder.state.isShortcutInDrawer(payload.shortcutId)
                 val recentId = recentIds.firstOrNull { it is RecentSearchItem.Shortcut && it.shortcutId == payload.shortcutId }?.id
-                shortcutMenuTarget = PinnedShortcutMenuTarget(
-                    shortcutId = payload.shortcutId,
-                    homeItemId = null,
-                    folderId = null,
-                    isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId,
-                    touchPosition = resolvedTouch
-                )
-            }
-            is DragPayload.HomeApp -> {
-                appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(
-                        app = app,
-                        homeItemId = payload.itemId,
-                        anchorRect = anchor,
-                        touchPosition = resolvedTouch
-                    )
-                }
-            }
-            is DragPayload.HomePinnedShortcut -> {
-                shortcutMenuTarget = PinnedShortcutMenuTarget(
-                    shortcutId = payload.shortcutId,
-                    homeItemId = payload.itemId,
-                    folderId = null,
-                    anchorRect = anchor,
-                    touchPosition = resolvedTouch
-                )
-            }
-            is DragPayload.DrawerContact -> {
-                val live = stateHolder.state
-                val recentId = recentIds.firstOrNull { it is RecentSearchItem.Contact && it.lookupKey == payload.lookupKey }?.id
-                live.cachedContacts[payload.lookupKey]?.let { c ->
-                    val inDrawer = live.isContactInDrawer(payload.lookupKey)
-                    contactMenuTarget = ContactMenuTarget(
-                        contact = c,
+                activeContextMenu = ContextMenuTarget.Shortcut(
+                    PinnedShortcutMenuTarget(
+                        shortcutId = payload.shortcutId,
                         homeItemId = null,
                         folderId = null,
                         isInDrawer = inDrawer,
@@ -611,66 +435,109 @@ internal class LauncherUiState {
                         recentSearchItemId = recentId,
                         touchPosition = resolvedTouch
                     )
+                )
+            }
+            is DragPayload.HomeApp -> {
+                appsByKey[payload.appKey]?.let { app ->
+                    activeContextMenu = ContextMenuTarget.App(
+                        AppMenuTarget(
+                            app = app,
+                            homeItemId = payload.itemId,
+                            anchorRect = anchor,
+                            touchPosition = resolvedTouch
+                        )
+                    )
+                }
+            }
+            is DragPayload.HomePinnedShortcut -> {
+                activeContextMenu = ContextMenuTarget.Shortcut(
+                    PinnedShortcutMenuTarget(
+                        shortcutId = payload.shortcutId,
+                        homeItemId = payload.itemId,
+                        folderId = null,
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
+                    )
+                )
+            }
+            is DragPayload.DrawerContact -> {
+                val live = stateHolder.state
+                val recentId = recentIds.firstOrNull { it is RecentSearchItem.Contact && it.lookupKey == payload.lookupKey }?.id
+                live.cachedContacts[payload.lookupKey]?.let { contact ->
+                    val inDrawer = live.isContactInDrawer(payload.lookupKey)
+                    activeContextMenu = ContextMenuTarget.Contact(
+                        ContactMenuTarget(
+                            contact = contact,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(payload.lookupKey) in live.appUsageStats || recentId != null),
+                            anchorRect = anchor,
+                            recentSearchItemId = recentId,
+                            touchPosition = resolvedTouch
+                        )
+                    )
                 }
             }
             is DragPayload.HomeContact -> {
-                stateHolder.state.cachedContacts[payload.lookupKey]?.let { c ->
-                    contactMenuTarget = ContactMenuTarget(
-                        contact = c,
-                        homeItemId = payload.itemId,
-                        folderId = null,
-                        isInDrawer = false,
-                        isMostUsedOnly = false,
-                        anchorRect = anchor,
-                        touchPosition = resolvedTouch
+                stateHolder.state.cachedContacts[payload.lookupKey]?.let { contact ->
+                    activeContextMenu = ContextMenuTarget.Contact(
+                        ContactMenuTarget(
+                            contact = contact,
+                            homeItemId = payload.itemId,
+                            anchorRect = anchor,
+                            touchPosition = resolvedTouch
+                        )
                     )
                 }
             }
             is DragPayload.FolderApp -> {
                 appsByKey[payload.appKey]?.let { app ->
-                    appMenuTarget = AppMenuTarget(
-                        app = app,
-                        homeItemId = null,
-                        folderId = if (payload.isSmartFolder) null else payload.folderId,
-                        anchorRect = anchor,
-                        touchPosition = resolvedTouch
+                    activeContextMenu = ContextMenuTarget.App(
+                        AppMenuTarget(
+                            app = app,
+                            homeItemId = null,
+                            folderId = payload.folderId,
+                            anchorRect = anchor,
+                            touchPosition = resolvedTouch
+                        )
                     )
                 }
             }
             is DragPayload.FolderShortcut -> {
-                shortcutMenuTarget = PinnedShortcutMenuTarget(
-                    shortcutId = payload.shortcutId,
-                    homeItemId = null,
-                    folderId = if (payload.isSmartFolder) null else payload.folderId,
-                    isInDrawer = false,
-                    isMostUsedOnly = payload.isSmartFolder,
-                    anchorRect = anchor,
-                    touchPosition = resolvedTouch
+                activeContextMenu = ContextMenuTarget.Shortcut(
+                    PinnedShortcutMenuTarget(
+                        shortcutId = payload.shortcutId,
+                        homeItemId = null,
+                        folderId = payload.folderId,
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch
+                    )
                 )
             }
             is DragPayload.FolderContact -> {
-                stateHolder.state.cachedContacts[payload.lookupKey]?.let { c ->
-                    contactMenuTarget = ContactMenuTarget(
-                        contact = c,
-                        homeItemId = null,
-                        folderId = if (payload.isSmartFolder) null else payload.folderId,
-                        isInDrawer = false,
-                        isMostUsedOnly = payload.isSmartFolder,
-                        anchorRect = anchor,
-                        touchPosition = resolvedTouch
+                stateHolder.state.cachedContacts[payload.lookupKey]?.let { contact ->
+                    activeContextMenu = ContextMenuTarget.Contact(
+                        ContactMenuTarget(
+                            contact = contact,
+                            homeItemId = null,
+                            folderId = payload.folderId,
+                            anchorRect = anchor,
+                            touchPosition = resolvedTouch
+                        )
                     )
                 }
             }
             is DragPayload.FolderSubfolder -> {
-                folderOptionsTarget = FolderContextTarget(
-                    folderId = payload.childFolderId,
-                    location = payload.fromLocation,
-                    anchorRect = anchor,
-                    parentFolderId = payload.parentFolderId,
-                    touchPosition = resolvedTouch
+                activeContextMenu = ContextMenuTarget.Folder(
+                    FolderContextTarget(
+                        folderId = payload.childFolderId,
+                        location = payload.fromLocation,
+                        anchorRect = anchor,
+                        parentFolderId = payload.parentFolderId,
+                        touchPosition = resolvedTouch
+                    )
                 )
             }
-            is DragPayload.HomeResizable -> Unit
+            else -> Unit
         }
     }
 }
@@ -678,13 +545,12 @@ internal class LauncherUiState {
 internal fun syncPinnedShortcutsForPkg(
     context: Context,
     stateHolder: LauncherStateHolder,
-    pkg: String
+    packageName: String
 ) {
-    if (pkg.isNotBlank() && pkg != LauncherBuiltinShortcuts.PACKAGE_NAME) {
-        AppRepository.syncSystemPinnedShortcutsForPackage(
-            context,
-            pkg,
-            stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
-        )
-    }
+    if (packageName.isBlank()) return
+    AppRepository.syncPinnedShortcutsForPackage(
+        context = context,
+        packageName = packageName,
+        shortcutIds = stateHolder.referencedLauncherShortcutIdsForPackage(packageName)
+    )
 }

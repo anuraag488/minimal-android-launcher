@@ -1075,6 +1075,7 @@ internal fun rememberAppDrawerAzData(
     // Complete A–Z catalog: includes ALL installed apps (even those inside folders/Home) plus
     // shortcuts & contacts from the Drawer and from inside folders (including nested folders).
     // Also populated when a letter is chosen from Smart Hub's floating A–Z pad even if Drawer rail is Off.
+    val needsAzCatalog = azRailPosition != DrawerAzRailPosition.OFF || selectedAzLetter != null
     val azCatalogTiles = remember(
         allApps,
         state.folders,
@@ -1087,10 +1088,8 @@ internal fun rememberAppDrawerAzData(
         manuallyHiddenContactKeys,
         isSearching,
         filterMode,
-        azRailPosition,
-        selectedAzLetter
+        needsAzCatalog
     ) {
-        val needsAzCatalog = azRailPosition != DrawerAzRailPosition.OFF || selectedAzLetter != null
         if (!needsAzCatalog || isSearching || filterMode != DrawerFilterMode.ALL) {
             emptyList()
         } else {
@@ -1155,42 +1154,50 @@ internal fun rememberAppDrawerAzData(
 
     // Active A–Z letter view: first all items starting with the letter, then all items containing it
     // (including items inside folders & nested folders, prioritizing word-initial matches).
+    // Cached per letter so gliding back and forth across letters is O(1).
+    val azFilterCache = remember(azCatalogTiles) { HashMap<String, AzLetterFilterResult>(28) }
     val azFilterResult = remember(selectedAzLetter, azCatalogTiles, isSearching) {
         val letter = selectedAzLetter?.takeIf { !isSearching && it != "★" }
             ?: return@remember null
-        if (letter == "#") {
-            val starts = azCatalogTiles
-                .filter { tile ->
-                    val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
-                    ch != null && ch !in 'A'..'Z'
+        azFilterCache.getOrPut(letter) {
+            if (letter == "#") {
+                val starts = azCatalogTiles
+                    .filter { tile ->
+                        val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                        ch != null && ch !in 'A'..'Z'
+                    }
+                    .sortedBy { it.sortLabel.lowercase() }
+                val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
+                val contains = azCatalogTiles
+                    .filter { tile ->
+                        tile.stableKey !in startsKeys && tile.sortLabel.any { it.isDigit() }
+                    }
+                    .sortedBy { it.sortLabel.lowercase() }
+                AzLetterFilterResult(letter = letter, startsWith = starts, contains = contains)
+            } else {
+                val targetChar = letter.firstOrNull()?.uppercaseChar()
+                if (targetChar == null) {
+                    AzLetterFilterResult(letter = letter, startsWith = emptyList(), contains = emptyList())
+                } else {
+                    val starts = azCatalogTiles
+                        .filter { tile ->
+                            tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar() == targetChar
+                        }
+                        .sortedBy { it.sortLabel.lowercase() }
+                    val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
+                    val contains = azCatalogTiles
+                        .filter { tile ->
+                            tile.stableKey !in startsKeys &&
+                                tile.sortLabel.contains(targetChar, ignoreCase = true)
+                        }
+                        .sortedWith(
+                            compareByDescending<DrawerUnifiedTile> { tile ->
+                                AppSearchMatcher.hasWordStartingWithChar(tile.sortLabel, targetChar)
+                            }.thenBy { it.sortLabel.lowercase() }
+                        )
+                    AzLetterFilterResult(letter = letter, startsWith = starts, contains = contains)
                 }
-                .sortedBy { it.sortLabel.lowercase() }
-            val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-            val contains = azCatalogTiles
-                .filter { tile ->
-                    tile.stableKey !in startsKeys && tile.sortLabel.any { it.isDigit() }
-                }
-                .sortedBy { it.sortLabel.lowercase() }
-            AzLetterFilterResult(letter = letter, startsWith = starts, contains = contains)
-        } else {
-            val targetChar = letter.firstOrNull()?.uppercaseChar() ?: return@remember null
-            val starts = azCatalogTiles
-                .filter { tile ->
-                    tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar() == targetChar
-                }
-                .sortedBy { it.sortLabel.lowercase() }
-            val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-            val contains = azCatalogTiles
-                .filter { tile ->
-                    tile.stableKey !in startsKeys &&
-                        tile.sortLabel.contains(targetChar, ignoreCase = true)
-                }
-                .sortedWith(
-                    compareByDescending<DrawerUnifiedTile> { tile ->
-                        AppSearchMatcher.hasWordStartingWithChar(tile.sortLabel, targetChar)
-                    }.thenBy { it.sortLabel.lowercase() }
-                )
-            AzLetterFilterResult(letter = letter, startsWith = starts, contains = contains)
+            }
         }
     }
 

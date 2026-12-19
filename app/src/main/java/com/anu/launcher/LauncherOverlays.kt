@@ -163,7 +163,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coords ->
-                        ui.topActionRowBottomY = coords.boundsInRoot().bottom
+                        ui.layout.topActionRowBottomY = coords.boundsInRoot().bottom
                     },
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
             ) {
@@ -228,13 +228,13 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 DisposableEffect(canAddLeft, canAddRight, pageCount) {
-                    if (!canAddLeft) ui.topPagePillBounds.remove("new_left")
-                    if (!canAddRight) ui.topPagePillBounds.remove("new_right")
-                    ui.topPagePillBounds.keys.toList().forEach { key ->
+                    if (!canAddLeft) ui.layout.topPagePillBounds.remove("new_left")
+                    if (!canAddRight) ui.layout.topPagePillBounds.remove("new_right")
+                    ui.layout.topPagePillBounds.keys.toList().forEach { key ->
                         if (key.startsWith("page:")) {
                             val idx = key.removePrefix("page:").toIntOrNull()
                             if (idx == null || idx !in 0 until pageCount) {
-                                ui.topPagePillBounds.remove(key)
+                                ui.layout.topPagePillBounds.remove(key)
                             }
                         }
                     }
@@ -248,7 +248,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         isCurrent = false,
                         isHovered = isHoveredLeft,
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            ui.topPagePillBounds["new_left"] = coords.boundsInRoot()
+                            ui.layout.topPagePillBounds["new_left"] = coords.boundsInRoot()
                         }
                     )
                 }
@@ -260,7 +260,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         isCurrent = idx == currentPageIndex,
                         isHovered = isHoveredPage,
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            ui.topPagePillBounds["page:$idx"] = coords.boundsInRoot()
+                            ui.layout.topPagePillBounds["page:$idx"] = coords.boundsInRoot()
                         }
                     )
                 }
@@ -272,7 +272,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         isCurrent = false,
                         isHovered = isHoveredRight,
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            ui.topPagePillBounds["new_right"] = coords.boundsInRoot()
+                            ui.layout.topPagePillBounds["new_right"] = coords.boundsInRoot()
                         }
                     )
                 }
@@ -332,14 +332,11 @@ internal fun LauncherInWindowOverlays(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
-    val hasItemMenu = ui.appMenuTarget != null ||
-        ui.folderOptionsTarget != null ||
-        ui.contactMenuTarget != null
-    val hasAnyOverlay = hasItemMenu ||
-        ui.openFolderTarget != null ||
-        ui.shortcutMenuTarget != null ||
-        ui.widgetMenuTargetId != null ||
-        ui.canvasWidgetMenuTarget != null
+    val activeMenu = ui.activeContextMenu
+    val hasItemMenu = activeMenu is ContextMenuTarget.App ||
+        activeMenu is ContextMenuTarget.Folder ||
+        activeMenu is ContextMenuTarget.Contact
+    val hasAnyOverlay = activeMenu != null || ui.openFolderTarget != null
     if (!hasAnyOverlay) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
@@ -373,8 +370,8 @@ internal fun LauncherInWindowOverlays(
     )
 
     // In-window App Long-Press overlay
-    ui.appMenuTarget?.let { target ->
-        val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
+    (activeMenu as? ContextMenuTarget.App)?.target?.let { target ->
+        val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
         val currentFolder = target.folderId?.let { launcherState.folders[it] }
         val currentCanvasTitle = target.canvasContainerId?.let { cid ->
             launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
@@ -394,7 +391,7 @@ internal fun LauncherInWindowOverlays(
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
             onCreateFolder = createFolderForPicker,
-            onDismiss = { ui.appMenuTarget = null },
+            onDismiss = { ui.activeContextMenu = null },
             onLaunchApp = {
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
@@ -497,7 +494,7 @@ internal fun LauncherInWindowOverlays(
                 null
             },
             onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
-                { ui.isReorderPinnedDrawerOpen = true }
+                { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
             } else {
                 null
             },
@@ -524,14 +521,14 @@ internal fun LauncherInWindowOverlays(
     }
 
     // In-window Folder Long-Press overlay
-    ui.folderOptionsTarget?.let { target ->
+    (activeMenu as? ContextMenuTarget.Folder)?.target?.let { target ->
         val folder = launcherState.resolveFolder(
             folderId = target.folderId,
             availableAppKeys = appsByKey.keys,
             notifiedAppKeys = notifiedAppKeys
         )
         if (folder == null) {
-            ui.folderOptionsTarget = null
+            ui.activeContextMenu = null
         } else {
             val isSmart = SmartFolders.isSmartFolder(folder.id)
             val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
@@ -540,7 +537,7 @@ internal fun LauncherInWindowOverlays(
             val currentCanvasTitle = target.canvasContainerId?.let { cid ->
                 launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
             }
-            val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
+            val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
             FolderOptionsOverlay(
                 folder = folder,
                 location = target.location,
@@ -556,7 +553,7 @@ internal fun LauncherInWindowOverlays(
                 cachedContacts = launcherState.cachedContacts,
                 cachedContactPhotos = ui.cachedContactPhotos,
                 allFolders = launcherState.folders,
-                onDismiss = { ui.folderOptionsTarget = null },
+                onDismiss = { ui.activeContextMenu = null },
                 onOpen = {
                     if (target.parentFolderId != null && ui.openFolderTarget?.folderId == target.parentFolderId) {
                         ui.pushNestedFolder(folder.id)
@@ -564,14 +561,14 @@ internal fun LauncherInWindowOverlays(
                         ui.openFolderTarget = target.copy(touchPosition = menuTouchPos)
                     }
                 },
-                onFolderSettings = { ui.folderSettingsFolderId = folder.id },
+                onFolderSettings = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
                 onCreateSubfolder = if (!isSmart) {
-                    { ui.creatingSubfolderParentId = folder.id }
+                    { ui.openDialog(LauncherDialog.CreateSubfolder(folder.id)) }
                 } else {
                     null
                 },
                 onMoveToFolder = if (!isSmart) {
-                    { ui.movingFolderToParentId = folder.id }
+                    { ui.openDialog(LauncherDialog.MoveFolderToParent(folder.id)) }
                 } else {
                     null
                 },
@@ -590,9 +587,9 @@ internal fun LauncherInWindowOverlays(
                     }
                     else -> null
                 },
-                onAddWidget = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
-                onRename = { ui.renameFolderId = folder.id },
-                onManageApps = { ui.manageAppsFolderId = folder.id },
+                onAddWidget = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.FolderTarget(folder.id))) },
+                onRename = { ui.openDialog(LauncherDialog.RenameFolder(folder.id)) },
+                onManageApps = { ui.openDialog(LauncherDialog.ManageFolderApps(folder.id)) },
                 onLinkToOther = {
                     if (target.location == FolderLocation.DRAWER) {
                         if (stateHolder.linkFolderToHome(folder.id, currentPageIndex)) {
@@ -614,7 +611,7 @@ internal fun LauncherInWindowOverlays(
                     }
                 },
                 onDeleteEverywhere = {
-                    ui.pendingDeleteFolderId = folder.id
+                    ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
                 },
                 onResetMostUsed = if (isMostUsedSmart) {
                     {
@@ -629,7 +626,7 @@ internal fun LauncherInWindowOverlays(
                         ui.openFolderTarget = null
                         ui.isDrawerOpen = false
                         ui.drawerAutoFocusSearch = false
-                        ui.isAllNotificationsDialogOpen = true
+                        ui.openDialog(LauncherDialog.AllNotifications)
                     }
                 } else {
                     null
@@ -685,7 +682,7 @@ internal fun LauncherInWindowOverlays(
     )
 
     // In-window Contact Long-Press overlay
-    ui.contactMenuTarget?.let { target ->
+    (activeMenu as? ContextMenuTarget.Contact)?.target?.let { target ->
         val contact = target.contact
         val usageKey = MostUsedKeys.forContact(contact.lookupKey)
         val isInMostUsed = usageKey in launcherState.appUsageStats
@@ -707,7 +704,7 @@ internal fun LauncherInWindowOverlays(
             target.isInDrawer ||
             (isTransientMostUsedOrRecent && (isInMostUsed || isInRecent))
 
-        val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
+        val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
         ContactOptionsOverlay(
             contact = contact,
             photo = photo,
@@ -723,7 +720,7 @@ internal fun LauncherInWindowOverlays(
             currentPageIndex = currentPageIndex,
             defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
             onCreateFolder = createFolderForPicker,
-            onDismiss = { ui.contactMenuTarget = null },
+            onDismiss = { ui.activeContextMenu = null },
             onOpenContact = {
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
@@ -818,7 +815,7 @@ internal fun LauncherInWindowOverlays(
                             callbacks.onShowToast("Removed '${contact.displayName}' from folder")
                         }
                         target.isInDrawer -> {
-                            ui.pendingDeleteContactLookupKey = contact.lookupKey
+                            ui.openDialog(LauncherDialog.DeleteContactConfirm(contact.lookupKey))
                         }
                         isInMostUsed || isInRecent -> {
                             if (isInMostUsed) stateHolder.removeFromMostUsed(usageKey)
@@ -843,7 +840,7 @@ internal fun LauncherInWindowOverlays(
                 contact.lookupKey in launcherState.cachedContacts
             ) {
                 {
-                    ui.pendingDeleteContactLookupKey = contact.lookupKey
+                    ui.openDialog(LauncherDialog.DeleteContactConfirm(contact.lookupKey))
                 }
             } else {
                 null
@@ -1034,17 +1031,17 @@ private fun LauncherInWindowOverlaysPart1(
                 },
                 onEndFolderDrag = onEndDrag,
                 onCancelFolderDrag = { ui.activeDrag = null },
-                onRenameClick = { ui.renameFolderId = folder.id },
-                onManageAppsClick = { ui.manageAppsFolderId = folder.id },
+                onRenameClick = { ui.openDialog(LauncherDialog.RenameFolder(folder.id)) },
+                onManageAppsClick = { ui.openDialog(LauncherDialog.ManageFolderApps(folder.id)) },
                 onCreateSubfolderClick = if (!isSmart) {
-                    { ui.creatingSubfolderParentId = folder.id }
+                    { ui.openDialog(LauncherDialog.CreateSubfolder(folder.id)) }
                 } else {
                     null
                 },
-                onFolderSettingsClick = { ui.folderSettingsFolderId = folder.id },
-                onChangeFolderIconClick = if (!isSmart) { { ui.folderIconPickerFolderId = folder.id } } else null,
+                onFolderSettingsClick = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
+                onChangeFolderIconClick = if (!isSmart) { { ui.openDialog(LauncherDialog.FolderIconPicker(folder.id)) } } else null,
                 onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
-                onAddWidgetClick = { ui.widgetPickerDestination = WidgetDestination.FolderTarget(folder.id) },
+                onAddWidgetClick = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.FolderTarget(folder.id))) },
                 defaultWidgetPaddingDp = launcherState.settings.widgetPaddingDp,
                 onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
                 onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
@@ -1087,12 +1084,12 @@ private fun LauncherInWindowOverlaysPart1(
                             callbacks.onShowToast("Hidden '${folder.name}' from Drawer")
                         }
                     } else {
-                        ui.pendingDeleteFolderId = folder.id
+                        ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
                     }
                 },
                 onDeleteEverywhereClick = if (!isSmart) {
                     {
-                        ui.pendingDeleteFolderId = folder.id
+                        ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
                     }
                 } else {
                     null
@@ -1111,7 +1108,7 @@ private fun LauncherInWindowOverlaysPart1(
                         ui.openFolderTarget = null
                         ui.isDrawerOpen = false
                         ui.drawerAutoFocusSearch = false
-                        ui.isAllNotificationsDialogOpen = true
+                        ui.openDialog(LauncherDialog.AllNotifications)
                     }
                 } else {
                     null
@@ -1147,198 +1144,196 @@ private fun LauncherInWindowOverlaysPart2(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder
 ) {
-    if (ui.shortcutMenuTarget == null) return
+    val target = (ui.activeContextMenu as? ContextMenuTarget.Shortcut)?.target ?: return
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
-    ui.shortcutMenuTarget?.let { target ->
-        val sc = launcherState.pinnedShortcuts[target.shortcutId]
-        if (sc == null) {
-            ui.shortcutMenuTarget = null
+    val sc = launcherState.pinnedShortcuts[target.shortcutId]
+    if (sc == null) {
+        ui.activeContextMenu = null
+    } else {
+        val resolvedPkg = if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
+            sc.popupWidgetProvider?.substringBefore('/')?.takeIf { it.isNotBlank() } ?: sc.packageName
         } else {
-            val resolvedPkg = if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
-                sc.popupWidgetProvider?.substringBefore('/')?.takeIf { it.isNotBlank() } ?: sc.packageName
-            } else {
-                sc.packageName
-            }
-            val parentApp = appsByKey.values.firstOrNull { it.packageName == resolvedPkg }
-            val parentIcon = appIconByPackage[resolvedPkg]
-            val menuTouchPos = remember(target) { target.touchPosition ?: ui.lastTouchRootPos }
-            PinnedShortcutOptionsOverlay(
-                shortcut = sc,
-                icon = ui.shortcutIcons[sc.id],
-                parentAppIcon = parentIcon,
-                parentAppLabel = parentApp?.label,
-                onOpenParentApp = parentApp?.let { app ->
-                    {
-                        ui.openFolderTarget = null
-                        ui.isDrawerOpen = false
-                        stateHolder.recordAppLaunch(app.key)
-                        callbacks.onLaunchApp(app)
-                    }
-                },
-                iconShape = launcherState.settings.iconShape,
-                isOnHomeContext = target.homeItemId != null,
-                isInDrawerContext = target.isInDrawer && target.canvasContainerId == null,
-                isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id),
-                isMostUsedOnly = target.isMostUsedOnly,
-                isPointerStillDown = isLongPressHeld,
-                anchorRect = target.anchorRect,
-                touchPosition = menuTouchPos,
-                folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
-                currentPageIndex = currentPageIndex,
-                defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
-                onCreateFolder = createFolderForPicker,
-                onDismiss = { ui.shortcutMenuTarget = null },
-                onOpen = {
+            sc.packageName
+        }
+        val parentApp = appsByKey.values.firstOrNull { it.packageName == resolvedPkg }
+        val parentIcon = appIconByPackage[resolvedPkg]
+        val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
+        PinnedShortcutOptionsOverlay(
+            shortcut = sc,
+            icon = ui.shortcutIcons[sc.id],
+            parentAppIcon = parentIcon,
+            parentAppLabel = parentApp?.label,
+            onOpenParentApp = parentApp?.let { app ->
+                {
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
-                    onLaunchPinnedShortcut(sc)
-                },
-                onMoveToHome = when {
-                    target.folderId != null -> {
-                        {
-                            if (stateHolder.moveFolderShortcutToHome(target.folderId, sc.id, currentPageIndex)) {
-                                ui.openFolderTarget = null
-                                ui.isDrawerOpen = false
-                                callbacks.onShowToast("Moved '${sc.label}' to Page ${currentPageIndex + 1}")
-                            }
-                        }
-                    }
-                    target.isInDrawer || target.isMostUsedOnly -> {
-                        {
-                            val added = stateHolder.pinDrawerShortcutToHome(sc.id, currentPageIndex)
-                            syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
-                            callbacks.onShowToast(
-                                if (added) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
-                                else "'${sc.label}' is already on this page"
-                            )
-                        }
-                    }
-                    else -> null
-                },
-                onAddToDrawer = if (!target.isInDrawer) {
+                    stateHolder.recordAppLaunch(app.key)
+                    callbacks.onLaunchApp(app)
+                }
+            },
+            iconShape = launcherState.settings.iconShape,
+            isOnHomeContext = target.homeItemId != null,
+            isInDrawerContext = target.isInDrawer && target.canvasContainerId == null,
+            isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id),
+            isMostUsedOnly = target.isMostUsedOnly,
+            isPointerStillDown = isLongPressHeld,
+            anchorRect = target.anchorRect,
+            touchPosition = menuTouchPos,
+            folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            currentPageIndex = currentPageIndex,
+            defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
+            onCreateFolder = createFolderForPicker,
+            onDismiss = { ui.activeContextMenu = null },
+            onOpen = {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                onLaunchPinnedShortcut(sc)
+            },
+            onMoveToHome = when {
+                target.folderId != null -> {
                     {
-                        if (stateHolder.linkPinnedShortcutToDrawer(sc.id)) {
-                            syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
-                            callbacks.onShowToast("Added '${sc.label}' to App Drawer")
-                        } else {
-                            callbacks.onShowToast("'${sc.label}' is already in App Drawer")
+                        if (stateHolder.moveFolderShortcutToHome(target.folderId, sc.id, currentPageIndex)) {
+                            ui.openFolderTarget = null
+                            ui.isDrawerOpen = false
+                            callbacks.onShowToast("Moved '${sc.label}' to Page ${currentPageIndex + 1}")
                         }
                     }
-                } else {
-                    null
-                },
-                onMoveToFolder = { folderId ->
-                    if (stateHolder.dropPinnedShortcutIntoFolder(
-                            folderId = folderId,
-                            shortcutId = sc.id,
-                            draggedHomeItemId = target.homeItemId,
-                            removeFromDrawer = target.isInDrawer
-                        )
-                    ) {
+                }
+                target.isInDrawer || target.isMostUsedOnly -> {
+                    {
+                        val added = stateHolder.pinDrawerShortcutToHome(sc.id, currentPageIndex)
                         syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
-                        val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
-                        callbacks.onShowToast("Moved '${sc.label}' into $fName")
-                    }
-                },
-                onRemove = {
-                    val pkg = sc.packageName
-                    when {
-                        target.canvasContainerId != null && target.canvasIconId != null -> {
-                            stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
-                            callbacks.onShowToast("Removed '${sc.label}' from canvas")
-                        }
-                        target.homeItemId != null -> {
-                            stateHolder.removeHomeItem(target.homeItemId)
-                            callbacks.onShowToast("Removed '${sc.label}' from Home")
-                        }
-                        target.folderId != null -> {
-                            stateHolder.removeShortcutFromFolder(target.folderId, sc.id)
-                            callbacks.onShowToast("Removed '${sc.label}' from folder")
-                        }
-                        target.isMostUsedOnly -> {
-                            val scUsageKey = MostUsedKeys.forShortcut(sc.id)
-                            val wasInMostUsed = scUsageKey in launcherState.appUsageStats
-                            val scRecentId = target.recentSearchItemId
-                                ?: launcherState.recentSearchItems.firstOrNull {
-                                    it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
-                                }?.id
-                            if (wasInMostUsed) stateHolder.removeFromMostUsed(scUsageKey)
-                            if (scRecentId != null) stateHolder.removeRecentSearchItem(scRecentId)
-                            val sourceLabel = when {
-                                wasInMostUsed && scRecentId != null -> "Most Used & Recent"
-                                wasInMostUsed -> "Most Used"
-                                else -> "Recently Used"
-                            }
-                            callbacks.onShowToast("Removed '${sc.label}' from $sourceLabel")
-                        }
-                        target.isInDrawer -> {
-                            ui.pendingDeleteShortcutId = sc.id
-                        }
-                    }
-                    if (!target.isInDrawer) {
-                        syncPinnedShortcutsForPkg(context, stateHolder, pkg)
-                    }
-                },
-                onDeleteEverywhere = {
-                    ui.pendingDeleteShortcutId = sc.id
-                },
-                isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
-                onTogglePinInDrawer = if (target.isInDrawer) {
-                    {
-                        val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
                         callbacks.onShowToast(
-                            if (pinned) "Pinned '${sc.label}' in App Drawer"
-                            else "Unpinned '${sc.label}' from App Drawer"
+                            if (added) "Pinned '${sc.label}' to Page ${currentPageIndex + 1}"
+                            else "'${sc.label}' is already on this page"
                         )
                     }
-                } else {
-                    null
-                },
-                onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
-                    { ui.isReorderPinnedDrawerOpen = true }
-                } else {
-                    null
-                },
-                isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
-                onToggleHideInDrawer = if (
-                    target.isInDrawer &&
-                    launcherState.isShortcutInDrawer(sc.id)
+                }
+                else -> null
+            },
+            onAddToDrawer = if (!target.isInDrawer) {
+                {
+                    if (stateHolder.linkPinnedShortcutToDrawer(sc.id)) {
+                        syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                        callbacks.onShowToast("Added '${sc.label}' to App Drawer")
+                    } else {
+                        callbacks.onShowToast("'${sc.label}' is already in App Drawer")
+                    }
+                }
+            } else {
+                null
+            },
+            onMoveToFolder = { folderId ->
+                if (stateHolder.dropPinnedShortcutIntoFolder(
+                        folderId = folderId,
+                        shortcutId = sc.id,
+                        draggedHomeItemId = target.homeItemId,
+                        removeFromDrawer = target.isInDrawer
+                    )
                 ) {
-                    {
-                        val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forShortcut(sc.id))
-                        callbacks.onShowToast(
-                            if (hidden) "Hidden '${sc.label}' from App Drawer"
-                            else "Unhidden '${sc.label}' in App Drawer"
-                        )
+                    syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
+                    val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
+                    callbacks.onShowToast("Moved '${sc.label}' into $fName")
+                }
+            },
+            onRemove = {
+                val pkg = sc.packageName
+                when {
+                    target.canvasContainerId != null && target.canvasIconId != null -> {
+                        stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
+                        callbacks.onShowToast("Removed '${sc.label}' from canvas")
                     }
-                } else {
-                    null
-                },
-                onRemoveFromRecentSearches = if (target.isMostUsedOnly && target.canvasContainerId == null && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
-                    null
-                } else {
-                    target.recentSearchItemId?.let { recentId ->
-                        {
-                            stateHolder.removeRecentSearchItem(recentId)
-                            callbacks.onShowToast("Removed from recently used")
+                    target.homeItemId != null -> {
+                        stateHolder.removeHomeItem(target.homeItemId)
+                        callbacks.onShowToast("Removed '${sc.label}' from Home")
+                    }
+                    target.folderId != null -> {
+                        stateHolder.removeShortcutFromFolder(target.folderId, sc.id)
+                        callbacks.onShowToast("Removed '${sc.label}' from folder")
+                    }
+                    target.isMostUsedOnly -> {
+                        val scUsageKey = MostUsedKeys.forShortcut(sc.id)
+                        val wasInMostUsed = scUsageKey in launcherState.appUsageStats
+                        val scRecentId = target.recentSearchItemId
+                            ?: launcherState.recentSearchItems.firstOrNull {
+                                it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
+                            }?.id
+                        if (wasInMostUsed) stateHolder.removeFromMostUsed(scUsageKey)
+                        if (scRecentId != null) stateHolder.removeRecentSearchItem(scRecentId)
+                        val sourceLabel = when {
+                            wasInMostUsed && scRecentId != null -> "Most Used & Recent"
+                            wasInMostUsed -> "Most Used"
+                            else -> "Recently Used"
                         }
+                        callbacks.onShowToast("Removed '${sc.label}' from $sourceLabel")
                     }
-                },
-                onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) {
-                    callbacks.onOpenAccessibilitySettings
-                } else {
-                    null
-                },
-                onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) {
-                    callbacks.onOpenNotificationAccessSettings
-                } else {
-                    null
-                },
-                isEditLocked = launcherState.settings.lockLayoutEditing
-            )
-        }
+                    target.isInDrawer -> {
+                        ui.openDialog(LauncherDialog.DeleteShortcutConfirm(sc.id))
+                    }
+                }
+                if (!target.isInDrawer) {
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                }
+            },
+            onDeleteEverywhere = {
+                ui.openDialog(LauncherDialog.DeleteShortcutConfirm(sc.id))
+            },
+            isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
+            onTogglePinInDrawer = if (target.isInDrawer) {
+                {
+                    val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
+                    callbacks.onShowToast(
+                        if (pinned) "Pinned '${sc.label}' in App Drawer"
+                        else "Unpinned '${sc.label}' from App Drawer"
+                    )
+                }
+            } else {
+                null
+            },
+            onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+                { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
+            } else {
+                null
+            },
+            isHiddenInDrawer = launcherState.isShortcutHiddenInDrawer(sc.id),
+            onToggleHideInDrawer = if (
+                target.isInDrawer &&
+                launcherState.isShortcutInDrawer(sc.id)
+            ) {
+                {
+                    val hidden = stateHolder.toggleHideDrawerItem(DrawerHiddenItemKeys.forShortcut(sc.id))
+                    callbacks.onShowToast(
+                        if (hidden) "Hidden '${sc.label}' from App Drawer"
+                        else "Unhidden '${sc.label}' in App Drawer"
+                    )
+                }
+            } else {
+                null
+            },
+            onRemoveFromRecentSearches = if (target.isMostUsedOnly && target.canvasContainerId == null && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
+                null
+            } else {
+                target.recentSearchItemId?.let { recentId ->
+                    {
+                        stateHolder.removeRecentSearchItem(recentId)
+                        callbacks.onShowToast("Removed from recently used")
+                    }
+                }
+            },
+            onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) {
+                callbacks.onOpenAccessibilitySettings
+            } else {
+                null
+            },
+            onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) {
+                callbacks.onOpenNotificationAccessSettings
+            } else {
+                null
+            },
+            isEditLocked = launcherState.settings.lockLayoutEditing
+        )
     }
 }
 
@@ -1351,20 +1346,24 @@ private fun LauncherInWindowOverlaysPart3(
     currentPageIndex: Int,
     callbacks: LauncherActivityCallbacks
 ) {
-    if (ui.widgetMenuTargetId == null && ui.canvasWidgetMenuTarget == null) return
+    val activeMenu = ui.activeContextMenu
+    val homeWidgetMenu = activeMenu as? ContextMenuTarget.HomeWidget
+    val canvasWidgetMenu = (activeMenu as? ContextMenuTarget.CanvasWidget)?.target
+    if (homeWidgetMenu == null && canvasWidgetMenu == null) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    ui.widgetMenuTargetId?.let { targetId ->
+    homeWidgetMenu?.let { widgetMenu ->
+        val targetId = widgetMenu.itemId
         val page = launcherState.pages.getOrNull(currentPageIndex)
         val item = page?.items?.firstOrNull { it.id == targetId }
             ?: launcherState.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == targetId }
         if (item == null) {
-            ui.widgetMenuTargetId = null
+            ui.activeContextMenu = null
         } else {
             val anchor = remember(targetId) {
                 resolveWidgetPopupAnchor(
-                    widgetBounds = ui.homeTileBounds["$currentPageIndex:$targetId"],
-                    touch = ui.lastTouchRootPos
+                    widgetBounds = ui.layout.homeTileBounds["$currentPageIndex:$targetId"],
+                    touch = ui.layout.lastTouchRootPos
                 )
             }
             val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells"
@@ -1402,7 +1401,7 @@ private fun LauncherInWindowOverlaysPart3(
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         isZeroPadding = effectivePad == 0,
-                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onDismiss = { ui.activeContextMenu = null },
                         openAppLabel = openWidgetAppLabel,
                         onOpenApp = onOpenWidgetApp,
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
@@ -1412,7 +1411,7 @@ private fun LauncherInWindowOverlaysPart3(
                             null
                         },
                         onTogglePadding = { stateHolder.toggleHomeWidgetPadding(item.id) },
-                        onMoveToFolder = { ui.movingWidgetToFolderId = item.id },
+                        onMoveToFolder = { ui.openDialog(LauncherDialog.MoveWidgetToFolder(item.id)) },
                         onRestoreWidget = if (canRestore) {
                             {
                                 item.providerComponent?.let { comp ->
@@ -1422,7 +1421,7 @@ private fun LauncherInWindowOverlaysPart3(
                         } else {
                             null
                         },
-                        onPageOptions = { ui.isHomeMenuOpen = true },
+                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             stateHolder.removeHomeItem(item.id)
@@ -1436,7 +1435,7 @@ private fun LauncherInWindowOverlaysPart3(
                         launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.NotificationCard } }
                     }
                     val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
-                    val pressedToken = ui.widgetMenuSmartHubContainerToken
+                    val pressedToken = widgetMenu.smartHubContainerToken
                     val pressedQuickContainer = pressedToken?.let { SmartHubSectionKeys.containerIdFrom(it) }
                         ?.let { cid -> launcherState.notificationCardContainers.firstOrNull { it.id == cid } }
                     val pressedCanvasWidget = pressedToken?.let { SmartHubSectionKeys.widgetIdFrom(it) }
@@ -1453,14 +1452,13 @@ private fun LauncherInWindowOverlaysPart3(
                     val onEditContainerAction: (() -> Unit)? = when {
                         pressedQuickContainer != null -> {
                             {
-                                ui.isCreatingNotificationContainer = false
-                                if (item.hasCustomOverrides || hubCount > 1) {
-                                    ui.notificationContainersTargetCardId = item.id
-                                    ui.editingNotificationContainer = pressedQuickContainer.copy(enabled = true)
-                                } else {
-                                    ui.notificationContainersTargetCardId = null
-                                    ui.editingNotificationContainer = pressedQuickContainer
-                                }
+                                val scoped = item.hasCustomOverrides || hubCount > 1
+                                ui.openDialog(
+                                    LauncherDialog.NotificationContainerEditor(
+                                        existing = if (scoped) pressedQuickContainer.copy(enabled = true) else pressedQuickContainer,
+                                        targetCardId = if (scoped) item.id else null
+                                    )
+                                )
                             }
                         }
                         pressedCanvasWidget != null -> {
@@ -1601,25 +1599,22 @@ private fun LauncherInWindowOverlaysPart3(
                             showsNotificationsInThisHub -> R.drawable.ic_notifications
                             else -> R.drawable.ic_widgets
                         },
-                        onDismiss = {
-                            ui.widgetMenuTargetId = null
-                            ui.widgetMenuSmartHubContainerToken = null
-                        },
+                        onDismiss = { ui.activeContextMenu = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         editContainerLabel = editContainerLabel,
                         onEditContainer = onEditContainerAction,
-                        onCustomizeHubWidget = { ui.configuringNotificationCardId = item.id },
+                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringNotificationCard(item.id)) },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
                         widgetSettingsLabel = "Smart Hub settings",
                         onManageQuickContainers = { ui.openNotificationContainers(item.id) },
                         onNotificationHistory = if (showNotificationHistoryAction) {
-                            { ui.isNotificationHistoryOpen = true }
+                            { ui.openDialog(LauncherDialog.NotificationHistory) }
                         } else {
                             null
                         },
                         removeContainerLabel = removeContainerLabel,
                         onRemoveContainer = onRemoveContainerAction,
-                        onPageOptions = { ui.isHomeMenuOpen = true },
+                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)
@@ -1638,7 +1633,7 @@ private fun LauncherInWindowOverlaysPart3(
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         headerIconRes = R.drawable.ic_weather,
-                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onDismiss = { ui.activeContextMenu = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         editContainerLabel = if (showW) "Hide Weather on this widget" else "Show Weather on this widget",
                         onEditContainer = {
@@ -1658,9 +1653,9 @@ private fun LauncherInWindowOverlaysPart3(
                                 showCalendarOverride = !showC
                             )
                         },
-                        onWidgetSettings = { ui.isEditingWeatherCalendarContainer = true },
+                        onWidgetSettings = { ui.openDialog(LauncherDialog.WeatherCalendarSectionSettings()) },
                         widgetSettingsLabel = "Weather & Calendar settings",
-                        onPageOptions = { ui.isHomeMenuOpen = true },
+                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             stateHolder.removeHomeItem(item.id)
@@ -1678,9 +1673,9 @@ private fun LauncherInWindowOverlaysPart3(
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         headerIconRes = R.drawable.ic_notifications,
-                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onDismiss = { ui.activeContextMenu = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onCustomizeHubWidget = { ui.configuringNotificationsWidgetId = item.id },
+                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringNotificationsWidget(item.id)) },
                         editContainerLabel = if (showHeader) "Hide header bar" else "Show header bar",
                         onEditContainer = {
                             stateHolder.updateNotificationsWidgetOverrides(
@@ -1707,10 +1702,10 @@ private fun LauncherInWindowOverlaysPart3(
                                 maxVisibleCountOverride = item.maxVisibleCountOverride
                             )
                         },
-                        onWidgetSettings = { ui.isEditingNotificationsContainer = true },
+                        onWidgetSettings = { ui.openDialog(LauncherDialog.NotificationsSectionSettings()) },
                         widgetSettingsLabel = "Notifications settings",
-                        onNotificationHistory = { ui.isNotificationHistoryOpen = true },
-                        onPageOptions = { ui.isHomeMenuOpen = true },
+                        onNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
+                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             NotificationUiRuntimeStore.clearCard(context, item.id)
@@ -1727,12 +1722,12 @@ private fun LauncherInWindowOverlaysPart3(
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         headerIconRes = R.drawable.ic_apps,
-                        onDismiss = { ui.widgetMenuTargetId = null },
+                        onDismiss = { ui.activeContextMenu = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onCustomizeHubWidget = { ui.configuringAppDrawerWidgetId = item.id },
+                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringAppDrawerWidget(item.id)) },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
                         widgetSettingsLabel = "App Drawer settings",
-                        onPageOptions = { ui.isHomeMenuOpen = true },
+                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
                             stateHolder.removeHomeItem(item.id)
@@ -1742,22 +1737,22 @@ private fun LauncherInWindowOverlaysPart3(
                 }
 
                 else -> {
-                    ui.widgetMenuTargetId = null
+                    ui.activeContextMenu = null
                 }
             }
         }
     }
 
-    ui.canvasWidgetMenuTarget?.let { target ->
+    canvasWidgetMenu?.let { target ->
         val canvas = launcherState.smartHubWidgets.firstOrNull { it.id == target.containerId }
         val slot = canvas?.slots?.firstOrNull { it.id == target.slotId }
         if (canvas == null || slot == null) {
-            ui.canvasWidgetMenuTarget = null
+            ui.activeContextMenu = null
         } else {
             val anchor = remember(target.containerId, target.slotId, target.anchorRect) {
                 resolveWidgetPopupAnchor(
                     widgetBounds = target.anchorRect,
-                    touch = ui.lastTouchRootPos
+                    touch = ui.layout.lastTouchRootPos
                 )
             }
             val info = remember(slot.appWidgetId) {
@@ -1794,7 +1789,7 @@ private fun LauncherInWindowOverlaysPart3(
                 anchorRect = anchor,
                 touchPosition = target.touchPosition ?: anchor?.center,
                 isZeroPadding = effectivePad == 0,
-                onDismiss = { ui.canvasWidgetMenuTarget = null },
+                onDismiss = { ui.activeContextMenu = null },
                 openAppLabel = openWidgetAppLabel,
                 onOpenApp = onOpenWidgetApp,
                 onResizeAndMove = {
@@ -1817,7 +1812,7 @@ private fun LauncherInWindowOverlaysPart3(
                 } else {
                     null
                 },
-                onPageOptions = { ui.isHomeMenuOpen = true },
+                onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                 onRemove = {
                     if (ui.editingSmartHubWidgetId == "${canvas.id}:slot:${slot.id}") {
                         ui.editingSmartHubWidgetId = null
@@ -1829,7 +1824,6 @@ private fun LauncherInWindowOverlaysPart3(
         }
     }
 }
-
 
 private fun resolveWidgetPopupAnchor(
     widgetBounds: Rect?,

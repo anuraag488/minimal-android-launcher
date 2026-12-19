@@ -63,6 +63,7 @@ import com.anu.launcher.data.renameFolder
 import com.anu.launcher.data.updateFolderContents
 import com.anu.launcher.data.updateFolderIcon
 import com.anu.launcher.data.updateFolderSettings
+import com.anu.launcher.ui.components.launcherActionIconRes
 
 @Composable
 internal fun LauncherFolderManagementDialogsHost(
@@ -74,20 +75,29 @@ internal fun LauncherFolderManagementDialogsHost(
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks
 ) {
-    val hasAnyOpen = ui.isHomeAddItemPickerOpen ||
-        ui.movingWidgetToFolderId != null ||
-        ui.creatingFolderLocation != null ||
-        ui.manageAppsFolderId != null ||
-        ui.creatingSubfolderParentId != null ||
-        ui.movingFolderToParentId != null ||
-        ui.folderSettingsFolderId != null ||
-        ui.folderIconPickerFolderId != null ||
-        ui.renameFolderId != null
+    val homeAddPickerOpen = ui.hasDialog<LauncherDialog.HomeAddItemPicker>()
+    val moveWidgetDialog = ui.findDialog<LauncherDialog.MoveWidgetToFolder>()
+    val createFolderDialog = ui.findDialog<LauncherDialog.CreateFolder>()
+    val manageAppsDialog = ui.findDialog<LauncherDialog.ManageFolderApps>()
+    val createSubfolderDialog = ui.findDialog<LauncherDialog.CreateSubfolder>()
+    val moveFolderDialog = ui.findDialog<LauncherDialog.MoveFolderToParent>()
+    val folderSettingsDialog = ui.findDialog<LauncherDialog.FolderSettings>()
+    val folderIconDialog = ui.findDialog<LauncherDialog.FolderIconPicker>()
+    val renameFolderDialog = ui.findDialog<LauncherDialog.RenameFolder>()
+    val hasAnyOpen = homeAddPickerOpen ||
+        moveWidgetDialog != null ||
+        createFolderDialog != null ||
+        manageAppsDialog != null ||
+        createSubfolderDialog != null ||
+        moveFolderDialog != null ||
+        folderSettingsDialog != null ||
+        folderIconDialog != null ||
+        renameFolderDialog != null
     if (!hasAnyOpen) return
     val launcherState = stateHolder.state
     val notifiedAppKeys = LocalNotifiedAppKeys.current
 
-    if (ui.isHomeAddItemPickerOpen) {
+    if (homeAddPickerOpen) {
         val currentPageItems = launcherState.pages.getOrNull(currentPageIndex)?.items.orEmpty()
         val pageAppKeys = remember(currentPageItems) {
             currentPageItems.filterIsInstance<HomeItem.AppShortcut>().mapTo(HashSet()) { it.appKey }
@@ -125,11 +135,11 @@ internal fun LauncherFolderManagementDialogsHost(
             requireNonEmptySelection = true,
             confirmLabel = "Add",
             autoSelectTokenEvent = ui.pickerAutoSelectToken,
-            onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-            onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
-            onDismiss = { ui.isHomeAddItemPickerOpen = false },
+            onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
+            onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
+            onDismiss = { ui.closeDialog<LauncherDialog.HomeAddItemPicker>() },
             onConfirm = { _, selection ->
-                ui.isHomeAddItemPickerOpen = false
+                ui.closeDialog<LauncherDialog.HomeAddItemPicker>()
                 val added = stateHolder.addItemsToHomePage(
                     pageIndex = currentPageIndex,
                     appKeys = selection.appKeys,
@@ -144,12 +154,12 @@ internal fun LauncherFolderManagementDialogsHost(
         )
     }
 
-    ui.movingWidgetToFolderId?.let { widgetItemId ->
+    moveWidgetDialog?.widgetItemId?.let { widgetItemId ->
         PickFolderForWidgetDialog(
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             currentPageIndex = currentPageIndex,
             onCreateFolder = createFolderForPicker,
-            onDismiss = { ui.movingWidgetToFolderId = null },
+            onDismiss = { ui.closeDialog<LauncherDialog.MoveWidgetToFolder>() },
             onSelectFolder = { folder ->
                 if (ui.resizingWidgetId == widgetItemId) ui.resizingWidgetId = null
                 if (stateHolder.moveHomeWidgetToFolder(widgetItemId, folder.id)) {
@@ -159,7 +169,7 @@ internal fun LauncherFolderManagementDialogsHost(
         )
     }
 
-    ui.creatingFolderLocation?.let { location ->
+    createFolderDialog?.location?.let { location ->
         DrawerItemPickerDialog(
             title = if (location == FolderLocation.DRAWER) "New Folder" else "New Home Folder",
             launcherState = launcherState,
@@ -171,9 +181,9 @@ internal fun LauncherFolderManagementDialogsHost(
             initialName = "",
             confirmLabel = "Create",
             autoSelectTokenEvent = ui.pickerAutoSelectToken,
-            onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-            onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
-            onDismiss = { ui.creatingFolderLocation = null },
+            onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
+            onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
+            onDismiss = { ui.closeDialog<LauncherDialog.CreateFolder>() },
             onConfirm = { name, selection ->
                 if (location == FolderLocation.DRAWER) {
                     stateHolder.createDrawerFolder(
@@ -193,15 +203,15 @@ internal fun LauncherFolderManagementDialogsHost(
                         childFolderIds = selection.folderIds
                     )
                 }
-                ui.creatingFolderLocation = null
+                ui.closeDialog<LauncherDialog.CreateFolder>()
             }
         )
     }
 
-    ui.manageAppsFolderId?.let { folderId ->
+    manageAppsDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.manageAppsFolderId = null
+            ui.closeDialog<LauncherDialog.ManageFolderApps>()
         } else {
             DrawerItemPickerDialog(
                 title = "Items in ${folder.name}",
@@ -219,9 +229,9 @@ internal fun LauncherFolderManagementDialogsHost(
                 initialSelectedFolderIds = folder.childFolderIds.toSet(),
                 confirmLabel = "Save",
                 autoSelectTokenEvent = ui.pickerAutoSelectToken,
-                onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-                onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
-                onDismiss = { ui.manageAppsFolderId = null },
+                onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
+                onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
+                onDismiss = { ui.closeDialog<LauncherDialog.ManageFolderApps>() },
                 onConfirm = { _, selection ->
                     stateHolder.updateFolderContents(
                         folderId = folderId,
@@ -230,16 +240,16 @@ internal fun LauncherFolderManagementDialogsHost(
                         contactLookupKeys = selection.contactLookupKeys,
                         childFolderIds = selection.folderIds
                     )
-                    ui.manageAppsFolderId = null
+                    ui.closeDialog<LauncherDialog.ManageFolderApps>()
                 }
             )
         }
     }
 
-    ui.creatingSubfolderParentId?.let { parentId ->
+    createSubfolderDialog?.parentFolderId?.let { parentId ->
         val parent = launcherState.folders[parentId]
         if (parent == null) {
-            ui.creatingSubfolderParentId = null
+            ui.closeDialog<LauncherDialog.CreateSubfolder>()
         } else {
             DrawerItemPickerDialog(
                 title = "New Subfolder in ${parent.name}",
@@ -253,9 +263,9 @@ internal fun LauncherFolderManagementDialogsHost(
                 editingFolderId = parentId,
                 confirmLabel = "Create",
                 autoSelectTokenEvent = ui.pickerAutoSelectToken,
-                onCreateShortcutClick = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-                onCreateContactClick = { ui.contactPickerDestination = PinDestination.DrawerTarget },
-                onDismiss = { ui.creatingSubfolderParentId = null },
+                onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
+                onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
+                onDismiss = { ui.closeDialog<LauncherDialog.CreateSubfolder>() },
                 onConfirm = { name, selection ->
                     val created = stateHolder.createNestedFolder(
                         parentFolderId = parentId,
@@ -265,7 +275,7 @@ internal fun LauncherFolderManagementDialogsHost(
                         contactLookupKeys = selection.contactLookupKeys,
                         childFolderIds = selection.folderIds
                     )
-                    ui.creatingSubfolderParentId = null
+                    ui.closeDialog<LauncherDialog.CreateSubfolder>()
                     if (created != null) {
                         callbacks.onShowToast("Created '${created.name}' inside ${parent.name}")
                     }
@@ -274,10 +284,10 @@ internal fun LauncherFolderManagementDialogsHost(
         }
     }
 
-    ui.movingFolderToParentId?.let { childId ->
+    moveFolderDialog?.childFolderId?.let { childId ->
         val child = launcherState.folders[childId]
         if (child == null) {
-            ui.movingFolderToParentId = null
+            ui.closeDialog<LauncherDialog.MoveFolderToParent>()
         } else {
             val prevParent = launcherState.parentFolderIdOf(childId)
             val eligibleParents = launcherState.folders.values
@@ -293,12 +303,12 @@ internal fun LauncherFolderManagementDialogsHost(
                 subtitle = "Choose a parent folder",
                 folders = eligibleParents,
                 emptyMessage = "No other eligible parent folders found.",
-                onDismiss = { ui.movingFolderToParentId = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.MoveFolderToParent>() },
                 onSelectFolder = { targetParent ->
                     val homeItemId = launcherState.pages
                         .asSequence()
                         .flatMap { it.items.asSequence() }
-                        .firstOrNull { it is com.anu.launcher.model.HomeItem.FolderRef && it.folderId == childId }
+                        .firstOrNull { it is HomeItem.FolderRef && it.folderId == childId }
                         ?.id
                     if (stateHolder.addExistingFolderToFolder(
                             parentFolderId = targetParent.id,
@@ -318,11 +328,11 @@ internal fun LauncherFolderManagementDialogsHost(
         }
     }
 
-    ui.folderSettingsFolderId?.let { folderId ->
+    folderSettingsDialog?.folderId?.let { folderId ->
         val installedKeys = remember(ui.allApps) { ui.allApps.mapTo(HashSet()) { it.key } }
         val folder = launcherState.resolveFolder(folderId, installedKeys)
         if (folder == null) {
-            ui.folderSettingsFolderId = null
+            ui.closeDialog<LauncherDialog.FolderSettings>()
         } else {
             val isSmart = SmartFolders.isSmartFolder(folder.id)
             val uninstalledPairs = remember(folder.appKeys, installedKeys, launcherState.rememberedAppLabels) {
@@ -339,7 +349,7 @@ internal fun LauncherFolderManagementDialogsHost(
                 defaultFolderSortMode = launcherState.settings.folderSortMode,
                 defaultShowFolderSections = launcherState.settings.showFolderSections,
                 uninstalledRememberedApps = uninstalledPairs,
-                onDismiss = { ui.folderSettingsFolderId = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.FolderSettings>() },
                 onUpdateFolderSettings = { cols, rows, sort, sections ->
                     stateHolder.updateFolderSettings(folder.id, cols, rows, sort, sections)
                 },
@@ -361,16 +371,16 @@ internal fun LauncherFolderManagementDialogsHost(
                 },
                 onOpenGlobalSettings = {
                     ui.openFolderTarget = null
-                    ui.isSettingsOpen = true
+                    ui.openDialog(LauncherDialog.Settings())
                 }
             )
         }
     }
 
-    ui.folderIconPickerFolderId?.let { folderId ->
+    folderIconDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.folderIconPickerFolderId = null
+            ui.closeDialog<LauncherDialog.FolderIconPicker>()
         } else {
             FolderIconPickerDialog(
                 folder = folder,
@@ -381,10 +391,10 @@ internal fun LauncherFolderManagementDialogsHost(
                 shortcutIcons = ui.shortcutIcons,
                 cachedContacts = launcherState.cachedContacts,
                 cachedContactPhotos = ui.cachedContactPhotos,
-                onDismiss = { ui.folderIconPickerFolderId = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.FolderIconPicker>() },
                 onSave = { iconCategory, iconColorArgb ->
                     stateHolder.updateFolderIcon(folder.id, iconCategory, iconColorArgb)
-                    ui.folderIconPickerFolderId = null
+                    ui.closeDialog<LauncherDialog.FolderIconPicker>()
                     callbacks.onShowToast(
                         if (iconCategory != null) "Updated icon for '${folder.name}'"
                         else "Reset '${folder.name}' to 2×2 grid"
@@ -394,17 +404,17 @@ internal fun LauncherFolderManagementDialogsHost(
         }
     }
 
-    ui.renameFolderId?.let { folderId ->
+    renameFolderDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.renameFolderId = null
+            ui.closeDialog<LauncherDialog.RenameFolder>()
         } else {
             RenameFolderDialog(
                 currentName = folder.name,
-                onDismiss = { ui.renameFolderId = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.RenameFolder>() },
                 onConfirm = { newName ->
                     stateHolder.renameFolder(folderId, newName)
-                    ui.renameFolderId = null
+                    ui.closeDialog<LauncherDialog.RenameFolder>()
                 }
             )
         }
@@ -419,15 +429,19 @@ internal fun LauncherItemPickerDialogsHost(
     hasContactsPermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
-    val hasAnyOpen = ui.widgetPickerDestination != null ||
-        ui.shortcutPickerDestination != null ||
-        ui.launcherActionPickerDestination != null ||
-        ui.contactPickerDestination != null
+    val widgetPickerDialog = ui.findDialog<LauncherDialog.WidgetPicker>()
+    val shortcutPickerDialog = ui.findDialog<LauncherDialog.ShortcutPicker>()
+    val actionPickerDialog = ui.findDialog<LauncherDialog.LauncherActionPicker>()
+    val contactPickerDialog = ui.findDialog<LauncherDialog.ContactPicker>()
+    val hasAnyOpen = widgetPickerDialog != null ||
+        shortcutPickerDialog != null ||
+        actionPickerDialog != null ||
+        contactPickerDialog != null
     if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
 
-    ui.widgetPickerDestination?.let { dest ->
+    widgetPickerDialog?.destination?.let { dest ->
         val pickerTitle = when (dest) {
             is WidgetDestination.HomePageTarget -> "Add Widget to Page ${dest.pageIndex + 1}"
             is WidgetDestination.FolderTarget -> "Add Widget to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
@@ -449,7 +463,7 @@ internal fun LauncherItemPickerDialogsHost(
                     iconRes = R.drawable.ic_widgets,
                     searchKeywords = "smart hub dashboard notification notifications weather calendar drawer card containers widgets",
                     onSelect = {
-                        ui.widgetPickerDestination = null
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
                         val hadHub = launcherState.pages.any { p -> p.items.any { it is HomeItem.NotificationCard } }
                         stateHolder.addNotificationCardToHome(dest.pageIndex)
                         callbacks.onShowToast(if (hadHub) "Empty Smart Hub added" else "Smart Hub added")
@@ -462,7 +476,7 @@ internal fun LauncherItemPickerDialogsHost(
                     iconRes = R.drawable.ic_weather,
                     searchKeywords = "weather forecast temperature calendar events schedule agenda date",
                     onSelect = {
-                        ui.widgetPickerDestination = null
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
                         stateHolder.addWeatherCalendarWidgetToHome(dest.pageIndex)
                         callbacks.onShowToast("Weather & Calendar widget added")
                     }
@@ -474,7 +488,7 @@ internal fun LauncherItemPickerDialogsHost(
                     iconRes = R.drawable.ic_notifications,
                     searchKeywords = "notifications alerts messages media reply snooze",
                     onSelect = {
-                        ui.widgetPickerDestination = null
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
                         stateHolder.addNotificationsWidgetToHome(dest.pageIndex)
                         callbacks.onShowToast("Notifications widget added")
                     }
@@ -486,7 +500,7 @@ internal fun LauncherItemPickerDialogsHost(
                     iconRes = R.drawable.ic_apps,
                     searchKeywords = "app drawer search folders apps grid",
                     onSelect = {
-                        ui.widgetPickerDestination = null
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
                         stateHolder.addAppDrawerWidgetToHome(dest.pageIndex)
                         callbacks.onShowToast("App Drawer widget added")
                     }
@@ -501,15 +515,15 @@ internal fun LauncherItemPickerDialogsHost(
             widgets = ui.availableWidgets,
             appIconsByPackage = appIconByPackage,
             isLoading = ui.isLoadingWidgets,
-            onDismiss = { ui.widgetPickerDestination = null },
+            onDismiss = { ui.closeDialog<LauncherDialog.WidgetPicker>() },
             onSelectWidget = { item ->
-                ui.widgetPickerDestination = null
+                ui.closeDialog<LauncherDialog.WidgetPicker>()
                 callbacks.onRequestAddWidget(item, dest)
             }
         )
     }
 
-    ui.shortcutPickerDestination?.let { dest ->
+    shortcutPickerDialog?.destination?.let { dest ->
         val pickerTitle = when (dest) {
             is PinDestination.HomePageTarget -> "Add Shortcut to Page ${dest.pageIndex + 1}"
             is PinDestination.FolderTarget -> "Add Shortcut to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
@@ -525,8 +539,8 @@ internal fun LauncherItemPickerDialogsHost(
                     iconRes = R.drawable.ic_widgets,
                     searchKeywords = "popup widget floating 3rd party third party appwidget",
                     onSelect = {
-                        ui.shortcutPickerDestination = null
-                        ui.widgetPickerDestination = WidgetDestination.PopupWidgetShortcutTarget(dest)
+                        ui.closeDialog<LauncherDialog.ShortcutPicker>()
+                        ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.PopupWidgetShortcutTarget(dest)))
                     }
                 )
             )
@@ -539,8 +553,8 @@ internal fun LauncherItemPickerDialogsHost(
                         iconRes = R.drawable.ic_star,
                         searchKeywords = "launcher action lock screen app drawer settings pull notification status bar quick settings recents search notifications",
                         onSelect = {
-                            ui.shortcutPickerDestination = null
-                            ui.launcherActionPickerDestination = dest
+                            ui.closeDialog<LauncherDialog.ShortcutPicker>()
+                            ui.openDialog(LauncherDialog.LauncherActionPicker(dest))
                         }
                     )
                 )
@@ -553,7 +567,7 @@ internal fun LauncherItemPickerDialogsHost(
                     iconRes = R.drawable.ic_history,
                     searchKeywords = "notification history log past dismissed alerts",
                     onSelect = {
-                        ui.shortcutPickerDestination = null
+                        ui.closeDialog<LauncherDialog.ShortcutPicker>()
                         placeShortcutAtDestination(
                             shortcut = LauncherBuiltinShortcuts.notificationHistoryShortcut(),
                             dest = dest,
@@ -573,9 +587,9 @@ internal fun LauncherItemPickerDialogsHost(
             appIconsByPackage = appIconByPackage,
             hasShortcutPermission = ui.shortcutPickerHasHostPerm,
             isLoading = ui.isLoadingShortcuts,
-            onDismiss = { ui.shortcutPickerDestination = null },
+            onDismiss = { ui.closeDialog<LauncherDialog.ShortcutPicker>() },
             onSelectAppShortcut = { item ->
-                ui.shortcutPickerDestination = null
+                ui.closeDialog<LauncherDialog.ShortcutPicker>()
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                 placeShortcutAtDestination(
                     shortcut = pinned,
@@ -587,19 +601,19 @@ internal fun LauncherItemPickerDialogsHost(
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
             },
             onSelectCreateActivity = { item ->
-                ui.shortcutPickerDestination = null
+                ui.closeDialog<LauncherDialog.ShortcutPicker>()
                 callbacks.onRequestCreateShortcutActivity(item, dest)
             }
         )
     }
 
-    ui.launcherActionPickerDestination?.let { dest ->
+    actionPickerDialog?.destination?.let { dest ->
         val palette = LocalLauncherPalette.current
         val actionIconShape = remember(launcherState.settings.iconShape) {
             iconComposeShape(launcherState.settings.iconShape)
         }
         LauncherBottomSheetDialog(
-            onDismiss = { ui.launcherActionPickerDestination = null },
+            onDismiss = { ui.closeDialog<LauncherDialog.LauncherActionPicker>() },
         ) {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier
@@ -626,7 +640,7 @@ internal fun LauncherItemPickerDialogsHost(
                             .fillMaxWidth()
                             .clip(androidx.compose.material3.MaterialTheme.shapes.small)
                             .clickable {
-                                ui.launcherActionPickerDestination = null
+                                ui.closeDialog<LauncherDialog.LauncherActionPicker>()
                                 placeShortcutAtDestination(
                                     shortcut = LauncherBuiltinShortcuts.actionShortcut(action),
                                     dest = dest,
@@ -646,7 +660,7 @@ internal fun LauncherItemPickerDialogsHost(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                painter = painterResource(com.anu.launcher.ui.components.launcherActionIconRes(action)),
+                                painter = painterResource(launcherActionIconRes(action)),
                                 contentDescription = action.label,
                                 tint = palette.primary,
                                 modifier = Modifier.size(20.dp)
@@ -674,7 +688,7 @@ internal fun LauncherItemPickerDialogsHost(
         }
     }
 
-    ui.contactPickerDestination?.let { dest ->
+    contactPickerDialog?.destination?.let { dest ->
         val pickerTitle = when (dest) {
             is PinDestination.HomePageTarget -> "Add Contact to Page ${dest.pageIndex + 1}"
             is PinDestination.FolderTarget -> "Add Contact to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
@@ -687,14 +701,14 @@ internal fun LauncherItemPickerDialogsHost(
             hasContactsPermission = hasContactsPermission,
             isLoading = ui.isLoadingContacts,
             iconShape = launcherState.settings.iconShape,
-            onDismiss = { ui.contactPickerDestination = null },
+            onDismiss = { ui.closeDialog<LauncherDialog.ContactPicker>() },
             onRequestPermission = callbacks.onRequestContactsPermission,
             onCreateNewContact = {
-                ui.contactPickerDestination = null
+                ui.closeDialog<LauncherDialog.ContactPicker>()
                 callbacks.onRequestCreateContact(dest)
             },
             onSelectContact = { contact ->
-                ui.contactPickerDestination = null
+                ui.closeDialog<LauncherDialog.ContactPicker>()
                 val cached = contact.toCachedContact()
                 when (dest) {
                     is PinDestination.HomePageTarget -> {

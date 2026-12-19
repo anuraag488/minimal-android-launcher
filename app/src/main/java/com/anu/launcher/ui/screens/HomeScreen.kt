@@ -1228,7 +1228,6 @@ fun HomeScreen(
     }
 }
 
-
 private class HomeViewportBoundsHolder {
     var rect: Rect? = null
 }

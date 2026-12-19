@@ -54,6 +54,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.model.HiddenFolderItemsInDrawer
 
 data class DrawerPickerSelection(
     val appKeys: List<String> = emptyList(),
@@ -233,7 +234,7 @@ fun DrawerItemPickerDialog(
                 nestedFolders.addAll(folder.childFolderIds)
             }
         }
-        com.anu.launcher.model.HiddenFolderItemsInDrawer(
+        HiddenFolderItemsInDrawer(
             appKeys = apps,
             shortcutIds = shortcuts,
             contactLookupKeys = contacts,

@@ -1121,7 +1121,6 @@ fun PopupWidgetShortcutIcon(
     }
 }
 
-
 @Composable
 fun AllNotificationsShortcutIcon(
     size: Dp = 50.dp,

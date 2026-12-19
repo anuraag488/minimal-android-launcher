@@ -1137,5 +1137,3 @@ private fun GroupedAppNotificationCard(
         }
     }
 }
-
-

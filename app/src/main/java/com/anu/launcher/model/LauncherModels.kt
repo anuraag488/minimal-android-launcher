@@ -217,7 +217,6 @@ data class LauncherState(
         return aligned.coerceIn(subRows, pageMaxSubRows(page))
     }
 
-
     fun topMostUsedEntries(
         limit: Int,
         availableAppKeys: Set<String>? = null,

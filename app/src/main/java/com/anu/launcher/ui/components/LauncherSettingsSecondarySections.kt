@@ -57,6 +57,7 @@ import com.anu.launcher.data.resetGesturesToDefaults
 import com.anu.launcher.data.resetIconBadgesToDefaults
 import com.anu.launcher.data.setBadgeCorner
 import com.anu.launcher.data.setHomeGesture
+import com.anu.launcher.model.IconShapeOption
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -900,7 +901,7 @@ internal fun GesturesSettingsSection(
 private fun GestureAppPickerDialog(
     title: String,
     allApps: List<AppInfo>,
-    iconShape: com.anu.launcher.model.IconShapeOption,
+    iconShape: IconShapeOption,
     onDismiss: () -> Unit,
     onSelectApp: (AppInfo) -> Unit
 ) {
@@ -994,7 +995,7 @@ private fun GestureSavedShortcutPickerDialog(
     shortcuts: List<PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
     appIconByPackage: Map<String, ImageBitmap?>,
-    iconShape: com.anu.launcher.model.IconShapeOption,
+    iconShape: IconShapeOption,
     onBrowseAllShortcuts: () -> Unit,
     onDismiss: () -> Unit,
     onSelectShortcut: (PinnedShortcut) -> Unit

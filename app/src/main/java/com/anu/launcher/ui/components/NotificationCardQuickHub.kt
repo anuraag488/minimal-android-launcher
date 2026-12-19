@@ -111,7 +111,6 @@ import com.anu.launcher.model.SmartHubWidget
 import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
 
-
 @Stable
 class NotificationCardQuickHubBridge(
     val launcherState: LauncherState = LauncherState(),

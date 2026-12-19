@@ -82,6 +82,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import com.anu.launcher.model.HomeGridConfig
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -371,7 +372,7 @@ fun HomeBackgroundMenuDialog(
                     onDismiss()
                     onAddFolder()
                 }
-                if (pageCount < com.anu.launcher.model.HomeGridConfig.MAX_PAGES) {
+                if (pageCount < HomeGridConfig.MAX_PAGES) {
                     ActionMenuRow(R.drawable.ic_page_add, "Add page to left") {
                         onDismiss()
                         onAddPageLeft()

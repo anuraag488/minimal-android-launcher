@@ -71,8 +71,9 @@ import com.anu.launcher.data.setHomeGridSize
 import com.anu.launcher.data.setPageVerticalScrollEnabled
 import com.anu.launcher.data.toggleDrawerBottomBarButtonVisibility
 import com.anu.launcher.data.toggleDrawerSectionVisibility
+import com.anu.launcher.model.LauncherSettings
 
-private val DefaultLauncherSettings = com.anu.launcher.model.LauncherSettings()
+private val DefaultLauncherSettings = LauncherSettings()
 
 @Composable
 internal fun SettingsGroupSubheader(
@@ -569,8 +570,6 @@ internal fun HomeGridSettingsSection(
             onCheckedChange = { stateHolder.setAutoRemoveEmptyPages(it) }
         )
 
-
-
         if (homePages.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
@@ -1016,8 +1015,6 @@ internal fun AppDrawerSettingsSection(
             labelOf = { it.label },
             onSelect = { stateHolder.updateSettings { copy(drawerScrollTopPosition = it) } }
         )
-
-
 
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = palette.divider)

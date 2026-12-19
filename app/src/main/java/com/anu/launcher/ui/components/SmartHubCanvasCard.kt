@@ -72,6 +72,7 @@ import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
+import com.anu.launcher.model.HomeGridConfig
 
 private class CanvasItemBoundsHolder {
     var bounds: Rect? = null
@@ -357,7 +358,7 @@ internal fun SmartHubCanvasCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${selectedWidget.label} • ${com.anu.launcher.model.HomeGridConfig.formatSubSpan(selectedWidget.colSpan)}×${com.anu.launcher.model.HomeGridConfig.formatSubSpan(selectedWidget.rowSpan)}",
+                        text = "${selectedWidget.label} • ${HomeGridConfig.formatSubSpan(selectedWidget.colSpan)}×${HomeGridConfig.formatSubSpan(selectedWidget.rowSpan)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.primary,
                         maxLines = 1,

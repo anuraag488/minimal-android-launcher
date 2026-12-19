@@ -20,7 +20,6 @@ import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
-
 fun LauncherStateHolder.addAppToHome(
     appKey: String,
     pageIndex: Int,

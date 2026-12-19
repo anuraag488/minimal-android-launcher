@@ -137,8 +137,7 @@ internal fun LauncherRoot(
         if (isEditLocked) {
             ui.resizingWidgetId = null
             ui.editingSmartHubWidgetId = null
-            ui.widgetMenuTargetId = null
-            ui.widgetMenuSmartHubContainerToken = null
+            ui.activeContextMenu = null
             ui.activeDrag = null
         }
     }
@@ -306,7 +305,7 @@ internal fun LauncherRoot(
             ui.focusedDrawerWidgetId = null
             keyboardController?.hide()
             focusManager.clearFocus()
-            ui.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
+            ui.layout.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
         }
     }
 
@@ -335,23 +334,23 @@ internal fun LauncherRoot(
         ui.widgetFilterModes.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.widgetFilterModes.remove(id)
         }
-        ui.drawerWidgetScrollControllers.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.drawerWidgetScrollControllers.remove(id)
+        ui.layout.drawerWidgetScrollControllers.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.layout.drawerWidgetScrollControllers.remove(id)
         }
-        ui.drawerWidgetSearchOverlayClosers.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.drawerWidgetSearchOverlayClosers.remove(id)
+        ui.layout.drawerWidgetSearchOverlayClosers.keys.toList().forEach { id ->
+            if (id !in activeWidgetIds) ui.layout.drawerWidgetSearchOverlayClosers.remove(id)
         }
         val activeNotifCardIds = launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
             .filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
             .mapTo(HashSet()) { it.id }
-        ui.notifCardScrollControllers.keys.toList().forEach { id ->
-            if (id !in activeNotifCardIds) ui.notifCardScrollControllers.remove(id)
+        ui.layout.notifCardScrollControllers.keys.toList().forEach { id ->
+            if (id !in activeNotifCardIds) ui.layout.notifCardScrollControllers.remove(id)
         }
         val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
-        ui.pageScrollControllers.keys.toList().forEach { pid ->
-            if (pid !in activePageIds) ui.pageScrollControllers.remove(pid)
+        ui.layout.pageScrollControllers.keys.toList().forEach { pid ->
+            if (pid !in activePageIds) ui.layout.pageScrollControllers.remove(pid)
         }
     }
 
@@ -366,13 +365,13 @@ internal fun LauncherRoot(
     )
 
     val topZoneHeightPx = with(density) { 96.dp.toPx() }
-    val effectiveTopRemoveBottomY = if (ui.topActionRowBottomY > 0f) ui.topActionRowBottomY + with(density) { 6.dp.toPx() } else topZoneHeightPx
+    val effectiveTopRemoveBottomY = if (ui.layout.topActionRowBottomY > 0f) ui.layout.topActionRowBottomY + with(density) { 6.dp.toPx() } else topZoneHeightPx
     val topChromeBlockY = maxOf(effectiveTopRemoveBottomY, with(density) { 148.dp.toPx() })
 
     LaunchedEffect(ui.activeDrag == null) {
         if (ui.activeDrag == null) {
-            ui.topPagePillBounds.clear()
-            ui.topActionRowBottomY = 0f
+            ui.layout.topPagePillBounds.clear()
+            ui.layout.topActionRowBottomY = 0f
         }
     }
 
@@ -452,7 +451,7 @@ internal fun LauncherRoot(
     }
     val drawerDropExtraPx = with(density) { 88.dp.toPx() }
     val getDrawerHomeDropY: () -> Float = {
-        val activeDrawerTopY = if (ui.isDrawerOpen) ui.fullDrawerTopY else ui.embeddedDrawerTopY
+        val activeDrawerTopY = if (ui.isDrawerOpen) ui.layout.fullDrawerTopY else ui.layout.embeddedDrawerTopY
         maxOf(effectiveTopRemoveBottomY, activeDrawerTopY + drawerDropExtraPx)
     }
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
@@ -469,11 +468,11 @@ internal fun LauncherRoot(
             rootSize = ui.rootSize,
             topZoneHeightPx = effectiveTopRemoveBottomY,
             drawerHomeDropY = getDrawerHomeDropY(),
-            gridBounds = ui.pageGridBounds[-1] ?: ui.pageGridBounds[currentPageIndex],
-            pageScrollY = ui.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
-            homeTileBounds = ui.homeTileBounds,
-            drawerTileBounds = ui.drawerTileBounds,
-            topPagePillBounds = ui.topPagePillBounds
+            gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
+            pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
+            homeTileBounds = ui.layout.homeTileBounds,
+            drawerTileBounds = ui.layout.drawerTileBounds,
+            topPagePillBounds = ui.layout.topPagePillBounds
         )
     }
 
@@ -563,14 +562,14 @@ internal fun LauncherRoot(
                 ui.resizingWidgetId = null
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
-                ui.isAllNotificationsDialogOpen = true
+                ui.openDialog(LauncherDialog.AllNotifications)
             }
             LauncherActionType.SETTINGS -> {
                 ui.openFolderTarget = null
                 ui.resizingWidgetId = null
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
-                ui.isSettingsOpen = true
+                ui.openDialog(LauncherDialog.Settings())
             }
         }
     }
@@ -592,7 +591,7 @@ internal fun LauncherRoot(
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
-                ui.isNotificationHistoryOpen = true
+                ui.openDialog(LauncherDialog.NotificationHistory)
             }
             else -> callbacks.onLaunchPinnedShortcut(sc)
         }
@@ -740,29 +739,29 @@ internal fun LauncherRoot(
             snoozedCount = NotificationSnoozeStore.entries.size,
             onOpenSnoozedQueue = {
                 ui.openFolderTarget = null
-                ui.isSnoozedQueueOpen = true
+                ui.openDialog(LauncherDialog.SnoozedQueue)
             },
             onOpenNotificationHistory = {
                 ui.openFolderTarget = null
-                ui.isNotificationHistoryOpen = true
+                ui.openDialog(LauncherDialog.NotificationHistory)
             },
             onOpenNotificationRules = {
                 ui.openFolderTarget = null
-                ui.isNotificationRulesOpen = true
+                ui.openDialog(LauncherDialog.NotificationRules)
             },
             onOpenAllNotifications = {
                 ui.openFolderTarget = null
-                ui.isAllNotificationsDialogOpen = true
+                ui.openDialog(LauncherDialog.AllNotifications)
             },
             onOpenSettings = {
                 ui.openFolderTarget = null
-                ui.isEditingNotificationsContainer = true
+                ui.openDialog(LauncherDialog.NotificationsSectionSettings())
             },
             onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
-                ui.notifCardScrollControllers[cardId] = isScrolled to scrollToTop
+                ui.layout.notifCardScrollControllers[cardId] = isScrolled to scrollToTop
             },
             onUnregisterScrollController = { cardId ->
-                ui.notifCardScrollControllers.remove(cardId)
+                ui.layout.notifCardScrollControllers.remove(cardId)
             }
         )
     }
@@ -798,7 +797,7 @@ internal fun LauncherRoot(
         val appNotifs = visibleNotifications.filter { it.packageName == app.packageName }
         if (launcherState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
             NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
-            ui.appNotificationDialogTarget = app
+            ui.openDialog(LauncherDialog.AppNotifications(app))
         } else {
             ui.openFolderTarget = null
             ui.isDrawerOpen = false
@@ -829,7 +828,7 @@ internal fun LauncherRoot(
     val requestBackupLayout: () -> Unit = {
         val s = stateHolder.state.settings
         if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
-            ui.isBackupExportConfirmOpen = true
+            ui.openDialog(LauncherDialog.BackupExportConfirm)
         } else {
             callbacks.onBackupLayout(false)
         }
@@ -858,33 +857,9 @@ internal fun LauncherRoot(
         callbacks = callbacks
     )
 
-    val isAnyGlassOverlayOpen = ui.hasAnyGlassBackdropOverlayOpen() ||
-        pendingSystemPinRequest != null ||
-        pendingLegacyPinRequest != null
-
-    val targetGlassBlurDp = if (
-        launcherState.settings.themeMode == ThemeModeOption.TRANSPARENT &&
-        launcherState.settings.glassBlurRadiusDp > 0 &&
-        isAnyGlassOverlayOpen &&
-        !isDraggingOverHomeGlobal
-    ) {
-        launcherState.settings.glassBlurRadiusDp.dp
-    } else {
-        0.dp
-    }
-    val animatedHomeBlurDp by animateDpAsState(
-        targetValue = targetGlassBlurDp,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "transparent_home_blur"
-    )
-    val targetWindowBlurPx = if (launcherState.settings.widgetBlurEnabled) {
-        0
-    } else {
-        with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
-    }
-    LaunchedEffect(targetWindowBlurPx) {
-        callbacks.onUpdateWindowBackdropBlur(targetWindowBlurPx)
-    }
+    val glassBlurEnabled = launcherState.settings.themeMode == ThemeModeOption.TRANSPARENT &&
+        launcherState.settings.glassBlurRadiusDp > 0
+    val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 
     val anyNotifCardHasSearch = remember(launcherState.settings.notificationCardSearchPosition, launcherState.pages) {
         launcherState.settings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF ||
@@ -973,21 +948,18 @@ internal fun LauncherRoot(
                         requireUnconsumed = false,
                         pass = PointerEventPass.Initial
                     )
-                    ui.lastTouchRootPos = down.position
+                    ui.layout.lastTouchRootPos = down.position
                 }
             }
     ) {
-        val animatedHomeBlurPx = with(density) { animatedHomeBlurDp.toPx() }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedHomeBlurPx > 0.5f) {
-                        BlurEffect(animatedHomeBlurPx, animatedHomeBlurPx, TileMode.Decal)
-                    } else {
-                        null
-                    }
-                }
+        LauncherGlassBlurContainer(
+            ui = ui,
+            glassBlurEnabled = glassBlurEnabled,
+            glassBlurRadiusDp = launcherState.settings.glassBlurRadiusDp,
+            widgetBlurEnabled = launcherState.settings.widgetBlurEnabled,
+            hasExternalPinOverlay = hasExternalPinOverlay,
+            isDraggingOverHome = isDraggingOverHomeGlobal,
+            onUpdateWindowBackdropBlur = callbacks.onUpdateWindowBackdropBlur
         ) {
         HomeScreen(
             state = launcherState,
@@ -1011,16 +983,16 @@ internal fun LauncherRoot(
             isDropTargetActive = ui.activeDrag?.isOverHomeCanvas == true && hoverTarget != HoverTarget.BottomCancelZone,
             isDragActive = ui.activeDrag?.hasEnteredDragMode == true,
             getDragPositionY = { ui.activeDrag?.takeIf { it.isOverHomeCanvas }?.currentPosition?.y },
-            onRegisterGridBounds = { pageIdx, rect -> ui.pageGridBounds[pageIdx] = rect },
-            onRegisterPageScrollY = { pageIdx, scrollY -> ui.pageScrollOffsetsPx[pageIdx] = scrollY },
+            onRegisterGridBounds = { pageIdx, rect -> ui.layout.pageGridBounds[pageIdx] = rect },
+            onRegisterPageScrollY = { pageIdx, scrollY -> ui.layout.pageScrollOffsetsPx[pageIdx] = scrollY },
             onRegisterPageScrollController = { pageId, isScrolled, scrollToTop ->
-                ui.pageScrollControllers[pageId] = isScrolled to scrollToTop
+                ui.layout.pageScrollControllers[pageId] = isScrolled to scrollToTop
             },
             onUnregisterPageScrollController = { pageId ->
-                ui.pageScrollControllers.remove(pageId)
+                ui.layout.pageScrollControllers.remove(pageId)
             },
-            onRegisterTileBounds = { pageIdx, itemId, rect -> ui.homeTileBounds["$pageIdx:$itemId"] = rect },
-            onUnregisterTileBounds = { pageIdx, itemId -> ui.homeTileBounds.remove("$pageIdx:$itemId") },
+            onRegisterTileBounds = { pageIdx, itemId, rect -> ui.layout.homeTileBounds["$pageIdx:$itemId"] = rect },
+            onUnregisterTileBounds = { pageIdx, itemId -> ui.layout.homeTileBounds.remove("$pageIdx:$itemId") },
             onDoubleTapEmptySpace = {
                 triggerHomeGestureAction(
                     launcherState.settings.doubleTapHomeAction,
@@ -1028,24 +1000,22 @@ internal fun LauncherRoot(
                 )
             },
             onLongPressEmptySpace = {
-                val touch = ui.lastTouchRootPos
+                val touch = ui.layout.lastTouchRootPos
                 val hitWidget = if (!isEditLocked && touch != null) {
                     launcherState.pages.getOrNull(currentPageIndex)?.items
                         ?.asReversed()
                         ?.firstOrNull { item ->
                             item is HomeItem.Resizable &&
-                                ui.homeTileBounds["$currentPageIndex:${item.id}"]?.contains(touch) == true
+                                ui.layout.homeTileBounds["$currentPageIndex:${item.id}"]?.contains(touch) == true
                         }
                 } else {
                     null
                 }
                 if (hitWidget != null) {
-                    ui.dismissImmediateOverlays()
                     ui.resizingWidgetId = null
-                    ui.widgetMenuSmartHubContainerToken = null
-                    ui.widgetMenuTargetId = hitWidget.id
+                    ui.activeContextMenu = ContextMenuTarget.HomeWidget(hitWidget.id)
                 } else {
-                    ui.isHomeMenuOpen = true
+                    ui.openDialog(LauncherDialog.HomeMenu)
                 }
             },
             onSwipeUpHome = {
@@ -1070,12 +1040,12 @@ internal fun LauncherRoot(
             },
             onFolderClick = { folder ->
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
-                val anchor = ui.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
+                val anchor = ui.layout.resolveHomeFolderRect(launcherState, currentPageIndex, folder.id)
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
                     location = FolderLocation.HOME,
                     anchorRect = anchor,
-                    touchPosition = ui.lastTouchRootPos
+                    touchPosition = ui.layout.lastTouchRootPos
                 )
             },
             onStartHomeDrag = { payload, startPos ->
@@ -1116,10 +1086,8 @@ internal fun LauncherRoot(
                 if (isEditLocked) {
                     callbacks.onShowToast("Layout editing is locked")
                 } else {
-                    ui.dismissImmediateOverlays()
                     ui.resizingWidgetId = null
-                    ui.widgetMenuSmartHubContainerToken = null
-                    ui.widgetMenuTargetId = widgetId
+                    ui.activeContextMenu = ContextMenuTarget.HomeWidget(widgetId)
                 }
             },
             onFinishResizeWidget = { ui.resizingWidgetId = null },
@@ -1130,7 +1098,7 @@ internal fun LauncherRoot(
                 }
             },
             onRefreshWeather = { ui.weatherRefreshTick++ },
-            onConfigureWeather = { ui.isWeatherConfigOpen = true },
+            onConfigureWeather = { ui.openDialog(LauncherDialog.WeatherConfig) },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
             onOpenWeatherDetails = {
                 val loc = when (val ws = ui.weatherState) {
@@ -1150,7 +1118,7 @@ internal fun LauncherRoot(
             onSendDirectReply = callbacks.onSendDirectReply,
             onDismissNotification = { key -> NotificationHub.dismiss(key) },
             onCreateRuleFromNotification = { notif ->
-                ui.notificationRuleEditorSeed = RuleEditorSheetSeed(fromNotification = notif)
+                ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromNotification = notif)))
             },
             onClearAllClearableNotifications = { NotificationHub.clearAllClearable() },
             onClickFolderInWidget = { folder, anchor ->
@@ -1159,7 +1127,7 @@ internal fun LauncherRoot(
                     folderId = folder.id,
                     location = FolderLocation.DRAWER,
                     anchorRect = anchor,
-                    touchPosition = ui.lastTouchRootPos
+                    touchPosition = ui.layout.lastTouchRootPos
                 )
             },
             onOpenPagesOverview = {
@@ -1302,5 +1270,57 @@ internal fun LauncherRoot(
         visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LauncherGlassBlurContainer(
+    ui: LauncherUiState,
+    glassBlurEnabled: Boolean,
+    glassBlurRadiusDp: Int,
+    widgetBlurEnabled: Boolean,
+    hasExternalPinOverlay: Boolean,
+    isDraggingOverHome: Boolean,
+    onUpdateWindowBackdropBlur: (Int) -> Unit,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val targetGlassBlurDp = if (
+        glassBlurEnabled &&
+        !isDraggingOverHome &&
+        (hasExternalPinOverlay || ui.hasGlassBackdropOverlay)
+    ) {
+        glassBlurRadiusDp.dp
+    } else {
+        0.dp
+    }
+    val animatedHomeBlurDpState = animateDpAsState(
+        targetValue = targetGlassBlurDp,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "transparent_home_blur"
+    )
+    val targetWindowBlurPx = if (widgetBlurEnabled) {
+        0
+    } else {
+        with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
+    }
+    LaunchedEffect(targetWindowBlurPx) {
+        onUpdateWindowBackdropBlur(targetWindowBlurPx)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val blurPx = animatedHomeBlurDpState.value.toPx()
+                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                    BlurEffect(blurPx, blurPx, TileMode.Decal)
+                } else {
+                    null
+                }
+            }
+    ) {
+        content()
     }
 }

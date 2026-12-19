@@ -952,8 +952,6 @@ private fun ResizeHandleGrip(
     }
 }
 
-
-
 private class WidgetBarOffsetHolder {
     var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero

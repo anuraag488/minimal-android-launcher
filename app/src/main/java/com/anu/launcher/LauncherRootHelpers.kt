@@ -71,18 +71,18 @@ internal fun LauncherBackHandler(
             val m = ui.widgetFilterModes[id]
             m != null && m != DrawerFilterMode.ALL
         }
-        val closeFullDrawerSearchOverlayAction = ui.fullDrawerSearchOverlayCloser
+        val closeFullDrawerSearchOverlayAction = ui.layout.fullDrawerSearchOverlayCloser
             ?.takeIf { ui.isDrawerOpen && it.first() }
             ?.second
         val closeWidgetSearchOverlayAction = currentPageDrawerWidgetIds.firstNotNullOfOrNull { id ->
-            val closer = ui.drawerWidgetSearchOverlayClosers[id]
+            val closer = ui.layout.drawerWidgetSearchOverlayClosers[id]
             if (closer != null && closer.first()) closer.second else null
         }
-        val scrolledFullDrawerAction = ui.fullDrawerScrollController
+        val scrolledFullDrawerAction = ui.layout.fullDrawerScrollController
             ?.takeIf { ui.isDrawerOpen && it.first() }
             ?.second
         val scrolledDrawerWidgetAction = currentPageDrawerWidgetIds.firstNotNullOfOrNull { id ->
-            val controller = ui.drawerWidgetScrollControllers[id]
+            val controller = ui.layout.drawerWidgetScrollControllers[id]
             if (controller != null && controller.first()) controller.second else null
         }
         val currentPageNotifCardIds = currentPage
@@ -97,12 +97,12 @@ internal fun LauncherBackHandler(
             ?.items
             ?.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
             ?.firstNotNullOfOrNull { card ->
-                val controller = ui.notifCardScrollControllers[card.id]
+                val controller = ui.layout.notifCardScrollControllers[card.id]
                 if (controller != null && controller.first()) controller.second else null
             }
         val scrolledVerticalPageAction = currentPage
             ?.let { page ->
-                val controller = ui.pageScrollControllers[page.id]
+                val controller = ui.layout.pageScrollControllers[page.id]
                 if (controller != null && controller.first()) controller.second else null
             }
 
@@ -114,15 +114,7 @@ internal fun LauncherBackHandler(
             ui.activePopupWidgetShortcutId != null -> ui.activePopupWidgetShortcutId = null
             ui.isPagesOverviewOpen -> ui.isPagesOverviewOpen = false
             ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
-            ui.widgetMenuTargetId != null -> {
-                ui.widgetMenuTargetId = null
-                ui.widgetMenuSmartHubContainerToken = null
-            }
-            ui.canvasWidgetMenuTarget != null -> ui.canvasWidgetMenuTarget = null
-            ui.contactMenuTarget != null -> ui.contactMenuTarget = null
-            ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
-            ui.appMenuTarget != null -> ui.appMenuTarget = null
-            ui.folderOptionsTarget != null -> ui.folderOptionsTarget = null
+            ui.activeContextMenu != null -> ui.activeContextMenu = null
             ui.openFolderStack.size > 1 -> ui.popFolder()
             ui.openFolderTarget != null -> ui.openFolderTarget = null
             ui.editingSmartHubWidgetId != null -> ui.editingSmartHubWidgetId = null
@@ -149,7 +141,7 @@ internal fun LauncherBackHandler(
                 ui.focusedDrawerWidgetId = null
                 keyboardController?.hide()
                 focusManager.clearFocus()
-                ui.drawerWidgetSearchOverlayClosers[activeSearchWidgetId]?.second?.invoke()
+                ui.layout.drawerWidgetSearchOverlayClosers[activeSearchWidgetId]?.second?.invoke()
             }
             ui.focusedDrawerWidgetId != null -> {
                 val prevFocused = ui.focusedDrawerWidgetId
@@ -157,7 +149,7 @@ internal fun LauncherBackHandler(
                 keyboardController?.hide()
                 focusManager.clearFocus()
                 if (prevFocused != null) {
-                    ui.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
+                    ui.layout.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
                 }
             }
             closeWidgetSearchOverlayAction != null -> closeWidgetSearchOverlayAction()
@@ -230,12 +222,14 @@ internal fun rememberQuickHubBridge(
             val recentId = stateHolder.state.recentSearchItems.firstOrNull {
                 it is RecentSearchItem.App && it.appKey == app.key
             }?.id
-            ui.appMenuTarget = AppMenuTarget(
-                app = app,
-                homeItemId = null,
-                isInDrawer = true,
-                anchorRect = anchor,
-                recentSearchItemId = recentId
+            ui.activeContextMenu = ContextMenuTarget.App(
+                AppMenuTarget(
+                    app = app,
+                    homeItemId = null,
+                    isInDrawer = true,
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
+                )
             )
         },
         onLaunchShortcut = onExecutePinnedShortcut,
@@ -245,14 +239,16 @@ internal fun rememberQuickHubBridge(
             val recentId = live.recentSearchItems.firstOrNull {
                 it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
             }?.id
-            ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
-                shortcutId = sc.id,
-                homeItemId = null,
-                folderId = null,
-                isInDrawer = inDrawer,
-                isMostUsedOnly = !inDrawer,
-                anchorRect = anchor,
-                recentSearchItemId = recentId
+            ui.activeContextMenu = ContextMenuTarget.Shortcut(
+                PinnedShortcutMenuTarget(
+                    shortcutId = sc.id,
+                    homeItemId = null,
+                    folderId = null,
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer,
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
+                )
             )
         },
         onOpenContact = { contact ->
@@ -265,12 +261,14 @@ internal fun rememberQuickHubBridge(
             val recentId = live.recentSearchItems.firstOrNull {
                 it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
             }?.id
-            ui.contactMenuTarget = ContactMenuTarget(
-                contact = contact,
-                isInDrawer = inDrawer,
-                isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats || recentId != null),
-                anchorRect = anchor,
-                recentSearchItemId = recentId
+            ui.activeContextMenu = ContextMenuTarget.Contact(
+                ContactMenuTarget(
+                    contact = contact,
+                    isInDrawer = inDrawer,
+                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats || recentId != null),
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
+                )
             )
         },
         onOpenFolder = { folder, anchor ->
@@ -280,7 +278,7 @@ internal fun rememberQuickHubBridge(
                 folderId = folder.id,
                 location = folderLoc,
                 anchorRect = anchor,
-                touchPosition = ui.lastTouchRootPos
+                touchPosition = ui.layout.lastTouchRootPos
             )
         },
         onLongPressFolder = { folder, anchor ->
@@ -288,11 +286,13 @@ internal fun rememberQuickHubBridge(
                 it is RecentSearchItem.Folder && it.folderId == folder.id
             }?.id
             val folderLoc = if (stateHolder.state.isFolderInDrawer(folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
-            ui.folderOptionsTarget = FolderContextTarget(
-                folderId = folder.id,
-                location = folderLoc,
-                anchorRect = anchor,
-                recentSearchItemId = recentId
+            ui.activeContextMenu = ContextMenuTarget.Folder(
+                FolderContextTarget(
+                    folderId = folder.id,
+                    location = folderLoc,
+                    anchorRect = anchor,
+                    recentSearchItemId = recentId
+                )
             )
         },
         onOpenDrawer = {
@@ -336,17 +336,17 @@ internal fun rememberQuickHubBridge(
             ui.drawerAutoFocusSearch = false
             ui.isDrawerOpen = true
         },
-        onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
-        onReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
-        onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-        onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
+        onCreateDrawerFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER)) },
+        onReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
+        onAddDrawerShortcut = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
+        onAddDrawerContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
         onCreateContact = { callbacks.onRequestCreateContact(null) },
         onOpenSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
         onBackupLayout = onRequestBackupLayout,
         onRestoreLayout = callbacks.onRestoreLayout,
         onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },
         onAddWidgetToSmartHubContainer = { containerId ->
-            ui.widgetPickerDestination = WidgetDestination.SmartHubContainerTarget(containerId)
+            ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.SmartHubContainerTarget(containerId)))
         },
         onToggleSmartHubWidgetSlotPadding = { containerId, slotId ->
             stateHolder.toggleSmartHubWidgetSlotPadding(containerId, slotId)
@@ -365,7 +365,7 @@ internal fun rememberQuickHubBridge(
             callbacks.onShowToast("Removed widget from container")
         },
         onAddIconsToSmartHubCanvas = { containerId ->
-            ui.pickingCanvasIconsContainerId = containerId
+            ui.openDialog(LauncherDialog.PickingCanvasIcons(containerId))
         },
         onMoveOrResizeSmartHubCanvasWidget = { containerId, slotId, newRect ->
             stateHolder.moveOrResizeSmartHubCanvasWidget(containerId, slotId, newRect)
@@ -393,48 +393,56 @@ internal fun rememberQuickHubBridge(
         onLongPressCanvasIcon = { containerId, iconId, tile, anchor ->
             when (tile) {
                 is QuickHubTileItem.AppTile -> {
-                    ui.appMenuTarget = AppMenuTarget(
-                        app = tile.app,
-                        homeItemId = null,
-                        isInDrawer = true,
-                        anchorRect = anchor,
-                        canvasContainerId = containerId,
-                        canvasIconId = iconId
+                    ui.activeContextMenu = ContextMenuTarget.App(
+                        AppMenuTarget(
+                            app = tile.app,
+                            homeItemId = null,
+                            isInDrawer = true,
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
                     )
                 }
                 is QuickHubTileItem.ShortcutTile -> {
                     val inDrawer = stateHolder.state.isShortcutInDrawer(tile.shortcut.id)
-                    ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
-                        shortcutId = tile.shortcut.id,
-                        homeItemId = null,
-                        folderId = null,
-                        isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer,
-                        anchorRect = anchor,
-                        canvasContainerId = containerId,
-                        canvasIconId = iconId
+                    ui.activeContextMenu = ContextMenuTarget.Shortcut(
+                        PinnedShortcutMenuTarget(
+                            shortcutId = tile.shortcut.id,
+                            homeItemId = null,
+                            folderId = null,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer,
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
                     )
                 }
                 is QuickHubTileItem.ContactTile -> {
                     val live = stateHolder.state
                     val inDrawer = live.isContactInDrawer(tile.contact.lookupKey)
-                    ui.contactMenuTarget = ContactMenuTarget(
-                        contact = tile.contact,
-                        isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(tile.contact.lookupKey) in live.appUsageStats),
-                        anchorRect = anchor,
-                        canvasContainerId = containerId,
-                        canvasIconId = iconId
+                    ui.activeContextMenu = ContextMenuTarget.Contact(
+                        ContactMenuTarget(
+                            contact = tile.contact,
+                            isInDrawer = inDrawer,
+                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(tile.contact.lookupKey) in live.appUsageStats),
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
                     )
                 }
                 is QuickHubTileItem.FolderTile -> {
                     val folderLoc = if (stateHolder.state.isFolderInDrawer(tile.folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
-                    ui.folderOptionsTarget = FolderContextTarget(
-                        folderId = tile.folder.id,
-                        location = folderLoc,
-                        anchorRect = anchor,
-                        canvasContainerId = containerId,
-                        canvasIconId = iconId
+                    ui.activeContextMenu = ContextMenuTarget.Folder(
+                        FolderContextTarget(
+                            folderId = tile.folder.id,
+                            location = folderLoc,
+                            anchorRect = anchor,
+                            canvasContainerId = containerId,
+                            canvasIconId = iconId
+                        )
                     )
                 }
             }
@@ -443,10 +451,12 @@ internal fun rememberQuickHubBridge(
             if (stateHolder.state.settings.lockLayoutEditing) {
                 callbacks.onShowToast("Layout editing is locked")
             } else {
-                ui.canvasWidgetMenuTarget = CanvasWidgetMenuTarget(
-                    containerId = containerId,
-                    slotId = slotId,
-                    anchorRect = anchor
+                ui.activeContextMenu = ContextMenuTarget.CanvasWidget(
+                    CanvasWidgetMenuTarget(
+                        containerId = containerId,
+                        slotId = slotId,
+                        anchorRect = anchor
+                    )
                 )
             }
         },
@@ -454,8 +464,10 @@ internal fun rememberQuickHubBridge(
             if (stateHolder.state.settings.lockLayoutEditing) {
                 callbacks.onShowToast("Layout editing is locked")
             } else {
-                ui.widgetMenuSmartHubContainerToken = sectionToken
-                ui.widgetMenuTargetId = cardId
+                ui.activeContextMenu = ContextMenuTarget.HomeWidget(
+                    itemId = cardId,
+                    smartHubContainerToken = sectionToken
+                )
             }
         }
     )

@@ -85,10 +85,7 @@ internal fun handleLauncherDragEnd(
     if (drag == null) return
 
     if (wasShortLongPress || !drag.hasEnteredDragMode) {
-        val alreadyShowingOverlay = ui.appMenuTarget != null ||
-            ui.folderOptionsTarget != null ||
-            ui.shortcutMenuTarget != null ||
-            ui.contactMenuTarget != null
+        val alreadyShowingOverlay = ui.activeContextMenu != null
         if (!alreadyShowingOverlay) {
             ui.showImmediateLongPressOverlay(drag.payload, stateHolder, appsByKey, drag.currentPosition)
         }
@@ -108,11 +105,11 @@ internal fun handleLauncherDragEnd(
         rootSize = ui.rootSize,
         topZoneHeightPx = topZoneHeightPx,
         drawerHomeDropY = drawerHomeDropY,
-        gridBounds = ui.pageGridBounds[-1] ?: ui.pageGridBounds[currentPageIndex],
-        pageScrollY = ui.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
-        homeTileBounds = ui.homeTileBounds,
-        drawerTileBounds = ui.drawerTileBounds,
-        topPagePillBounds = ui.topPagePillBounds
+        gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
+        pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
+        homeTileBounds = ui.layout.homeTileBounds,
+        drawerTileBounds = ui.layout.drawerTileBounds,
+        topPagePillBounds = ui.layout.topPagePillBounds
     )
 
     if (finalHover == HoverTarget.BottomCancelZone) {
@@ -203,7 +200,6 @@ internal fun handleLauncherDragEnd(
         }
     }
 }
-
 
 private class DragDropContext(
     val ui: LauncherUiState,
@@ -447,7 +443,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
                 val keptElsewhere = liveState.isFolderLinked(payload.folderId) ||
                     liveState.isFolderNestedInAnyParent(payload.folderId)
                 if (!isSmart && !keptElsewhere && payload.folderId in liveState.folders) {
-                    ui.pendingDeleteFolderId = payload.folderId
+                    ui.openDialog(LauncherDialog.DeleteFolderConfirm(payload.folderId))
                 } else {
                     stateHolder.removeHomeItem(payload.itemId)
                     callbacks.onShowToast("Removed from Home")

@@ -918,7 +918,7 @@ fun LauncherStateHolder.resetGesturesToDefaults() {
 }
 
 fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
-    val defaults = com.anu.launcher.model.LauncherSettings()
+    val defaults = LauncherSettings()
     updateSettings {
         copy(
             themeMode = defaults.themeMode,
@@ -945,7 +945,7 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
 }
 
 fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean = true) {
-    val defaults = com.anu.launcher.model.LauncherSettings()
+    val defaults = LauncherSettings()
     update { current ->
         val nextSettings = if (keepWeatherApiKeys) {
             defaults.copy(

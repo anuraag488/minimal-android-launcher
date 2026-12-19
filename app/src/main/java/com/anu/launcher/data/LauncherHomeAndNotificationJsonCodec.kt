@@ -35,7 +35,6 @@ import com.anu.launcher.model.SmartHubCanvasIconItem
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
 
-
 internal fun parseHomePagesJson(
     pagesArray: JSONArray?,
     foldersMap: Map<String, LauncherFolder>,

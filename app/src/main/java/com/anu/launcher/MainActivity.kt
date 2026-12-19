@@ -771,7 +771,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-
     private fun reconfigureWidget(appWidgetId: Int) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
@@ -1218,7 +1217,6 @@ class MainActivity : ComponentActivity() {
             showToast("Unable to open file picker")
         }
     }
-
 
     private fun clearSavedCrashLog() {
         val appCtx = applicationContext

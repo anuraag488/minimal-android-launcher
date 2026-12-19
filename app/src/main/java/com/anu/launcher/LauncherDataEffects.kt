@@ -471,8 +471,9 @@ private fun LauncherSearchAndPickerEffects(
         )
     }
 
-    LaunchedEffect(ui.appMenuTarget?.app?.key) {
-        val target = ui.appMenuTarget
+    val activeAppMenu = ui.activeAppMenuTarget
+    LaunchedEffect(activeAppMenu?.app?.key) {
+        val target = activeAppMenu
         if (target == null) {
             ui.appMenuShortcuts = emptyList()
             ui.appMenuCreateShortcuts = emptyList()
@@ -505,7 +506,7 @@ private fun LauncherSearchAndPickerEffects(
                     Triple(scDeferred.await(), createDeferred.await(), widgetsDeferred.await())
                 }
             }
-            if (ui.appMenuTarget?.app?.key == target.app.key) {
+            if (ui.activeAppMenuTarget?.app?.key == target.app.key) {
                 ui.appMenuShortcuts = shortcuts
                 ui.appMenuCreateShortcuts = createShortcuts
                 ui.appMenuWidgets = widgets
@@ -513,8 +514,9 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 
-    LaunchedEffect(ui.widgetPickerDestination) {
-        if (ui.widgetPickerDestination != null) {
+    val widgetPickerDest = ui.findDialog<LauncherDialog.WidgetPicker>()?.destination
+    LaunchedEffect(widgetPickerDest) {
+        if (widgetPickerDest != null) {
             ui.isLoadingWidgets = true
             ui.availableWidgets = WidgetRepository.loadAvailableWidgets(context, appWidgetManager)
             ui.isLoadingWidgets = false
@@ -526,8 +528,9 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 
-    LaunchedEffect(ui.shortcutPickerDestination) {
-        if (ui.shortcutPickerDestination != null) {
+    val shortcutPickerDest = ui.findDialog<LauncherDialog.ShortcutPicker>()?.destination
+    LaunchedEffect(shortcutPickerDest) {
+        if (shortcutPickerDest != null) {
             ui.isLoadingShortcuts = true
             ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(context)
             ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
@@ -554,21 +557,22 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 
+    val contactPickerDest = ui.findDialog<LauncherDialog.ContactPicker>()?.destination
     LaunchedEffect(
-        ui.contactPickerDestination,
+        contactPickerDest,
         hasContactsPermission,
         permissionTick,
         resumeTick,
         iconStyle.iconShape
     ) {
-        if (ui.contactPickerDestination != null && hasContactsPermission) {
+        if (contactPickerDest != null && hasContactsPermission) {
             ui.isLoadingContacts = true
             ui.availableContacts = ContactsRepository.loadAllContacts(
                 context = context,
                 iconShape = iconStyle.iconShape
             )
             ui.isLoadingContacts = false
-        } else if (ui.contactPickerDestination == null) {
+        } else if (contactPickerDest == null) {
             ui.isLoadingContacts = false
             if (ui.availableContacts.isNotEmpty()) {
                 ui.availableContacts = emptyList()

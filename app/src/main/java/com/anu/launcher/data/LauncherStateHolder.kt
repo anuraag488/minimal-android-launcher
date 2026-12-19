@@ -800,49 +800,6 @@ class LauncherStateHolder(
         }
     }
 
-    /**
-     * Updates Home Screen grid dimensions and safely reflows any out-of-bounds or overlapping items
-     * so shrinking the grid never loses icons or clips widgets.
-     */
-    // -----------------------------------------------------------------------
-    // Multi-page Home management
-    // -----------------------------------------------------------------------
-
-    /**
-     * Prepends a new Home page on the far left (index 0) and shifts [LauncherState.primaryPageIndex]
-     * by +1 so the user's main Home page stays primary.
-     */
-    // -----------------------------------------------------------------------
-    // Folder Creation, Merging, Linking & Editing
-    // -----------------------------------------------------------------------
-
-    /**
-     * Remembers labels for all apps placed in folders so uninstalled apps stay visible in
-     * Folder Settings and automatically restore into their folder when reinstalled — even if
-     * the app's launcher activity class name changed on reinstall.
-     */
-    // -----------------------------------------------------------------------
-    // Folder Widgets (Add, Rebind, Resize, Remove, Move Home <-> Folder)
-    // -----------------------------------------------------------------------
-
-    // -----------------------------------------------------------------------
-    // Home Screen Sub-Grid Placement, Movement & Resizing
-    // -----------------------------------------------------------------------
-
-    // -----------------------------------------------------------------------
-    // Pinned Shortcuts (Home & Folder management)
-    // -----------------------------------------------------------------------
-
-    // -----------------------------------------------------------------------
-    // Contacts Placement (Home Pages, Folders & App Drawer)
-    // -----------------------------------------------------------------------
-
-    /**
-     * Resizes a Home widget or built-in Notification card to an explicit sub-grid [GridRect],
-     * enabling smooth resizing from all 4 corners and all 4 edges (top, bottom, left, right).
-     * Automatically slides along obstacles on diagonal drags and stops cleanly at the closest
-     * valid boundary. Returns true only if the item's GridRect actually changed.
-     */
     companion object {
         internal const val USAGE_SAVE_DEBOUNCE_MS = 3_000L
         internal const val SLIDER_SAVE_DEBOUNCE_MS = 300L

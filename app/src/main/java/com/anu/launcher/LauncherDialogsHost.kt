@@ -78,6 +78,7 @@ import com.anu.launcher.data.setPrimaryHomePage
 import com.anu.launcher.data.setWeatherConfig
 import com.anu.launcher.data.togglePinAppInDrawer
 import com.anu.launcher.data.togglePinShortcutInDrawer
+import com.anu.launcher.model.PinnedShortcut
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -189,20 +190,24 @@ private fun LauncherPinConfirmDialogsHost(
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks
 ) {
-    val hasAnyOpen = ui.pendingDeleteFolderId != null ||
-        ui.pendingDeleteShortcutId != null ||
-        ui.pendingDeleteContactLookupKey != null ||
-        ui.pendingPinSearchShortcut != null ||
+    val deleteFolderDialog = ui.findDialog<LauncherDialog.DeleteFolderConfirm>()
+    val deleteShortcutDialog = ui.findDialog<LauncherDialog.DeleteShortcutConfirm>()
+    val deleteContactDialog = ui.findDialog<LauncherDialog.DeleteContactConfirm>()
+    val pinSearchShortcutDialog = ui.findDialog<LauncherDialog.PinSearchShortcutConfirm>()
+    val hasAnyOpen = deleteFolderDialog != null ||
+        deleteShortcutDialog != null ||
+        deleteContactDialog != null ||
+        pinSearchShortcutDialog != null ||
         pendingSystemPinRequest != null ||
         pendingLegacyPinRequest != null
     if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
 
-    ui.pendingDeleteFolderId?.let { folderId ->
+    deleteFolderDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.pendingDeleteFolderId = null
+            ui.closeDialog<LauncherDialog.DeleteFolderConfirm>()
         } else {
             val totalItems = folder.appKeys.size +
                 folder.shortcutIds.size +
@@ -230,7 +235,7 @@ private fun LauncherPinConfirmDialogsHost(
                         allFolders = launcherState.folders
                     )
                 },
-                onDismiss = { ui.pendingDeleteFolderId = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.DeleteFolderConfirm>() },
                 onConfirm = {
                     stateHolder.deleteFolderEverywhere(folder.id)
                     if (ui.openFolderStack.any { it.folderId == folder.id }) {
@@ -242,10 +247,10 @@ private fun LauncherPinConfirmDialogsHost(
         }
     }
 
-    ui.pendingDeleteShortcutId?.let { shortcutId ->
+    deleteShortcutDialog?.shortcutId?.let { shortcutId ->
         val sc = launcherState.pinnedShortcuts[shortcutId]
         if (sc == null) {
-            ui.pendingDeleteShortcutId = null
+            ui.closeDialog<LauncherDialog.DeleteShortcutConfirm>()
         } else {
             ConfirmDeleteItemDialog(
                 title = "Delete shortcut?",
@@ -262,7 +267,7 @@ private fun LauncherPinConfirmDialogsHost(
                         iconShape = launcherState.settings.iconShape
                     )
                 },
-                onDismiss = { ui.pendingDeleteShortcutId = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.DeleteShortcutConfirm>() },
                 onConfirm = {
                     val pkg = sc.packageName
                     stateHolder.deleteShortcutEverywhere(sc.id)
@@ -273,10 +278,10 @@ private fun LauncherPinConfirmDialogsHost(
         }
     }
 
-    ui.pendingDeleteContactLookupKey?.let { lookupKey ->
+    deleteContactDialog?.lookupKey?.let { lookupKey ->
         val contact = launcherState.cachedContacts[lookupKey]
         if (contact == null) {
-            ui.pendingDeleteContactLookupKey = null
+            ui.closeDialog<LauncherDialog.DeleteContactConfirm>()
         } else {
             ConfirmDeleteItemDialog(
                 title = "Delete contact?",
@@ -292,7 +297,7 @@ private fun LauncherPinConfirmDialogsHost(
                         iconShape = launcherState.settings.iconShape
                     )
                 },
-                onDismiss = { ui.pendingDeleteContactLookupKey = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.DeleteContactConfirm>() },
                 onConfirm = {
                     stateHolder.deleteContactEverywhere(contact.lookupKey)
                     callbacks.onShowToast("Deleted '${contact.displayName}'")
@@ -302,7 +307,7 @@ private fun LauncherPinConfirmDialogsHost(
     }
 
     // Pin an app shortcut directly from App Drawer search results
-    ui.pendingPinSearchShortcut?.let { item ->
+    pinSearchShortcutDialog?.item?.let { item ->
         ConfirmExternalPinDialog(
             isWidget = false,
             title = item.label,
@@ -312,9 +317,9 @@ private fun LauncherPinConfirmDialogsHost(
             folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             defaultFolderLocation = if (ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
             onCreateFolder = createFolderForPicker,
-            onDismiss = { ui.pendingPinSearchShortcut = null },
+            onDismiss = { ui.closeDialog<LauncherDialog.PinSearchShortcutConfirm>() },
             onConfirm = { dest ->
-                ui.pendingPinSearchShortcut = null
+                ui.closeDialog<LauncherDialog.PinSearchShortcutConfirm>()
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                 placeShortcutAtDestination(
                     shortcut = pinned,
@@ -450,27 +455,33 @@ private fun LauncherHomeAndSettingsDialogsHost(
     hasContactsPermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
-    val hasAnyOpen = ui.isHomeMenuOpen ||
-        ui.pendingRemovePageIndex != null ||
-        ui.isSettingsOpen ||
-        ui.isReorderPinnedDrawerOpen ||
-        ui.isBackupExportConfirmOpen ||
-        ui.isWeatherConfigOpen
+    val homeMenuOpen = ui.hasDialog<LauncherDialog.HomeMenu>()
+    val removePageDialog = ui.findDialog<LauncherDialog.RemovePageConfirm>()
+    val settingsDialog = ui.findDialog<LauncherDialog.Settings>()
+    val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
+    val backupConfirmOpen = ui.hasDialog<LauncherDialog.BackupExportConfirm>()
+    val weatherConfigOpen = ui.hasDialog<LauncherDialog.WeatherConfig>()
+    val hasAnyOpen = homeMenuOpen ||
+        removePageDialog != null ||
+        settingsDialog != null ||
+        reorderPinnedOpen ||
+        backupConfirmOpen ||
+        weatherConfigOpen
     if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
 
-    if (ui.isHomeMenuOpen) {
+    if (homeMenuOpen) {
         HomeBackgroundMenuDialog(
             currentPageIndex = currentPageIndex,
             pageCount = launcherState.pages.size,
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
             isVerticalScrollEnabled = launcherState.pages.getOrNull(currentPageIndex)?.verticalScrollEnabled == true,
             isEditLocked = launcherState.settings.lockLayoutEditing,
-            onDismiss = { ui.isHomeMenuOpen = false },
-            onAddItem = { ui.isHomeAddItemPickerOpen = true },
-            onAddWidget = { ui.widgetPickerDestination = WidgetDestination.HomePageTarget(currentPageIndex) },
-            onAddFolder = { ui.creatingFolderLocation = FolderLocation.HOME },
+            onDismiss = { ui.closeDialog<LauncherDialog.HomeMenu>() },
+            onAddItem = { ui.openDialog(LauncherDialog.HomeAddItemPicker) },
+            onAddWidget = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.HomePageTarget(currentPageIndex))) },
+            onAddFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.HOME)) },
             onAddPageLeft = {
                 if (stateHolder.addHomePageAtLeft()) {
                     scope.launch {
@@ -506,20 +517,20 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 val targetPage = currentPageIndex
                 val page = launcherState.pages.getOrNull(targetPage)
                 if (page != null && page.items.isNotEmpty()) {
-                    ui.pendingRemovePageIndex = targetPage
+                    ui.openDialog(LauncherDialog.RemovePageConfirm(targetPage))
                 } else if (stateHolder.removeHomePage(targetPage)) {
                     scope.launch { pagerState.scrollToPage((targetPage - 1).coerceAtLeast(0)) }
                 }
             },
             onChangeWallpaper = callbacks.onChangeWallpaper,
-            onOpenSettings = { ui.isSettingsOpen = true }
+            onOpenSettings = { ui.openDialog(LauncherDialog.Settings()) }
         )
     }
 
-    ui.pendingRemovePageIndex?.let { targetPageIdx ->
+    removePageDialog?.pageIndex?.let { targetPageIdx ->
         val page = launcherState.pages.getOrNull(targetPageIdx)
         if (page == null || launcherState.pages.size <= 1) {
-            ui.pendingRemovePageIndex = null
+            ui.closeDialog<LauncherDialog.RemovePageConfirm>()
         } else {
             val palette = LocalLauncherPalette.current
             var removePageContents by remember(targetPageIdx) { mutableStateOf(false) }
@@ -562,7 +573,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                         )
                     }
                 },
-                onDismiss = { ui.pendingRemovePageIndex = null },
+                onDismiss = { ui.closeDialog<LauncherDialog.RemovePageConfirm>() },
                 onConfirm = {
                     if (removePageContents) {
                         page.items.forEach { pageItem ->
@@ -583,18 +594,18 @@ private fun LauncherHomeAndSettingsDialogsHost(
         }
     }
 
-    if (ui.isSettingsOpen) {
+    if (settingsDialog != null) {
         val settingsUiCallbacks = remember(ui, callbacks) {
             LauncherSettingsUiCallbacks(
-                onOpenReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
-                onOpenNotificationHistory = { ui.isNotificationHistoryOpen = true },
-                onOpenNotificationRules = { ui.isNotificationRulesOpen = true },
+                onOpenReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
+                onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
+                onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
                 onOpenSmartHubSectionsForCard = { cardId -> ui.openNotificationContainers(cardId) },
-                onCustomizeSmartHubCard = { cardId -> ui.configuringNotificationCardId = cardId },
+                onCustomizeSmartHubCard = { cardId -> ui.openDialog(LauncherDialog.ConfiguringNotificationCard(cardId)) },
                 onOpenNotificationsContainerSettings = { ui.openNotificationsSectionSettings(null) },
                 onOpenWeatherCalendarContainerSettings = { ui.openWeatherCalendarSectionSettings(null) },
-                onPickGestureShortcut = { slot -> ui.shortcutPickerDestination = PinDestination.GestureTarget(slot) },
-                onConfigureWeatherClick = { ui.isWeatherConfigOpen = true },
+                onPickGestureShortcut = { slot -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.GestureTarget(slot))) },
+                onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) },
                 onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
@@ -602,13 +613,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onBackupLayout = {
                     val s = stateHolder.state.settings
                     if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
-                        ui.isBackupExportConfirmOpen = true
+                        ui.openDialog(LauncherDialog.BackupExportConfirm)
                     } else {
                         callbacks.onBackupLayout(false)
                     }
                 },
                 onRestoreLayout = callbacks.onRestoreLayout,
-                onOpenLogViewer = { ui.isLogViewerOpen = true },
+                onOpenLogViewer = { ui.openDialog(LauncherDialog.LogViewer) },
                 onExportDebugLogs = callbacks.onExportDebugLogs,
                 onExportErrorLogs = callbacks.onExportErrorLogs,
                 onClearCrashLog = callbacks.onClearCrashLog,
@@ -619,7 +630,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
         }
         LauncherSettingsDialog(
             stateHolder = stateHolder,
-            initialExpandedSection = ui.initialSettingsSection,
+            initialExpandedSection = settingsDialog.initialSection,
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             hasContactsPermission = hasContactsPermission,
@@ -627,14 +638,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
             allApps = ui.allApps,
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
-            onDismiss = {
-                ui.isSettingsOpen = false
-                ui.initialSettingsSection = null
-            }
+            onDismiss = { ui.closeDialog<LauncherDialog.Settings>() }
         )
     }
 
-    if (ui.isReorderPinnedDrawerOpen) {
+    if (reorderPinnedOpen) {
         ReorderPinnedDrawerItemsDialog(
             orderedTokens = launcherState.orderedPinnedDrawerItemTokens(),
             appsByKey = appsByKey,
@@ -651,11 +659,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
                 }
             },
-            onDismiss = { ui.isReorderPinnedDrawerOpen = false }
+            onDismiss = { ui.closeDialog<LauncherDialog.ReorderPinnedDrawer>() }
         )
     }
 
-    if (ui.isBackupExportConfirmOpen) {
+    if (backupConfirmOpen) {
         val palette = LocalLauncherPalette.current
         var includeApiKeys by remember { mutableStateOf(false) }
         val savedKeyNames = remember(
@@ -668,7 +676,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             }.joinToString(" & ")
         }
         LauncherBottomSheetDialog(
-            onDismiss = { ui.isBackupExportConfirmOpen = false },
+            onDismiss = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() },
         ) {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
@@ -705,7 +713,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
                     androidx.compose.material3.TextButton(
-                        onClick = { ui.isBackupExportConfirmOpen = false }
+                        onClick = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() }
                     ) {
                         androidx.compose.material3.Text(
                             text = "Cancel",
@@ -717,7 +725,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                         primaryIconRes = R.drawable.ic_backup,
                         onPrimaryClick = {
                             val exportWithKeys = includeApiKeys
-                            ui.isBackupExportConfirmOpen = false
+                            ui.closeDialog<LauncherDialog.BackupExportConfirm>()
                             callbacks.onBackupLayout(exportWithKeys)
                         },
                         menuOptions = listOf(
@@ -725,7 +733,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                                 label = "Export without API keys",
                                 iconRes = R.drawable.ic_backup,
                                 onClick = {
-                                    ui.isBackupExportConfirmOpen = false
+                                    ui.closeDialog<LauncherDialog.BackupExportConfirm>()
                                     callbacks.onBackupLayout(false)
                                 }
                             ),
@@ -733,7 +741,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                                 label = "Export with API keys",
                                 iconRes = R.drawable.ic_settings,
                                 onClick = {
-                                    ui.isBackupExportConfirmOpen = false
+                                    ui.closeDialog<LauncherDialog.BackupExportConfirm>()
                                     callbacks.onBackupLayout(true)
                                 }
                             )
@@ -744,7 +752,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
         }
     }
 
-    if (ui.isWeatherConfigOpen) {
+    if (weatherConfigOpen) {
         WeatherConfigDialog(
             currentProvider = launcherState.settings.weatherProvider,
             currentApiKey = launcherState.settings.weatherApiKey,
@@ -760,7 +768,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             currentShowSunrise = launcherState.settings.weatherShowSunrise,
             currentShowSunset = launcherState.settings.weatherShowSunset,
             hasLocationPermission = hasLocationPermission,
-            onDismiss = { ui.isWeatherConfigOpen = false },
+            onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
             onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
                 stateHolder.setWeatherConfig(
@@ -785,7 +793,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
 }
 
 internal fun placeShortcutAtDestination(
-    shortcut: com.anu.launcher.model.PinnedShortcut,
+    shortcut: PinnedShortcut,
     dest: PinDestination,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,

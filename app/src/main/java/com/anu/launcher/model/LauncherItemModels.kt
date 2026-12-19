@@ -274,7 +274,6 @@ object LauncherBuiltinShortcuts {
             !shortcut.popupWidgetProvider.isNullOrBlank() ||
             shortcut.intentUri?.startsWith(POPUP_WIDGET_URI_PREFIX) == true
 
-
     fun notificationHistoryShortcut(): PinnedShortcut = PinnedShortcut(
         id = NOTIFICATION_HISTORY_ID,
         label = "Notification History",
@@ -520,7 +519,6 @@ sealed interface HomeItem {
                 hideHomeAppsOverride != null ||
                 azRailPositionOverride != null
     }
-
 
     data class PinnedShortcutRef(
         override val id: String,

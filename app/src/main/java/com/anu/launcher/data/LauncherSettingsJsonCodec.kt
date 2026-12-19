@@ -48,7 +48,6 @@ import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 
-
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
     val parsedHiddenDrawerSections = buildSet {
         val arr = settingsObj?.optJSONArray("hiddenDrawerSections")

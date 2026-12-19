@@ -17,6 +17,7 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.model.SmartHubWidget
 
 internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
     if (current.pages.size <= 1) return current
@@ -87,7 +88,6 @@ internal fun findExistingContactLookupKey(
     }
     return null
 }
-
 
 internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
     val referencedShortcuts = buildSet {
@@ -440,7 +440,7 @@ internal fun prepareRestoredState(
     fun collectAllBoundWidgetIds(
         pages: List<HomePage>,
         folders: Map<String, LauncherFolder>,
-        hubWidgets: List<com.anu.launcher.model.SmartHubWidget>,
+        hubWidgets: List<SmartHubWidget>,
         shortcuts: Map<String, PinnedShortcut>
     ): Set<Int> = buildSet {
         pages.forEach { p -> p.items.filterIsInstance<HomeItem.Widget>().forEach { add(it.appWidgetId) } }
