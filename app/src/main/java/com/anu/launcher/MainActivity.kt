@@ -88,6 +88,7 @@ import com.anu.launcher.data.updateBoundHomeWidgetId
 import com.anu.launcher.data.updateBoundPopupWidgetShortcutId
 import com.anu.launcher.data.updateBoundSmartHubWidgetSlotId
 import com.anu.launcher.model.ContactDynamicAction
+import androidx.compose.runtime.withFrameNanos
 
 class MainActivity : ComponentActivity() {
 
@@ -401,6 +402,10 @@ class MainActivity : ComponentActivity() {
             if (!stateHolder.isStateLoaded) {
                 Box(modifier = Modifier.fillMaxSize())
                 return@setContent
+            }
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                runCatching { reportFullyDrawn() }
             }
             val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(

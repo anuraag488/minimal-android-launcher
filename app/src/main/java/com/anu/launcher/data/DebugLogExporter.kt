@@ -20,6 +20,7 @@ import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import androidx.profileinstaller.ProfileVerifier
 
 object DebugLogExporter {
 
@@ -133,6 +134,7 @@ object DebugLogExporter {
             appendLine("Build display: ${Build.DISPLAY}")
             appendLine("Screen: ${cfg.screenWidthDp}x${cfg.screenHeightDp}dp (${dm.widthPixels}x${dm.heightPixels}px, density=${dm.density})")
             appendLine("System night mode: $nightMode")
+            appendLine("Baseline Profile: ${resolveBaselineProfileStatus()}")
             appendLine()
 
             appendLine("=== Launcher State Summary ===")
@@ -325,6 +327,26 @@ object DebugLogExporter {
         ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "CACHED"
         ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "GONE"
         else -> importance.toString()
+    }
+
+    private fun resolveBaselineProfileStatus(): String {
+        return runCatching {
+            val status = ProfileVerifier.getCompilationStatusAsync().get(400L, TimeUnit.MILLISECONDS)
+            val code = status.profileInstallResultCode
+            val label = when (code) {
+                ProfileVerifier.CompilationStatus.RESULT_CODE_COMPILED_WITH_PROFILE -> "COMPILED_WITH_PROFILE"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_PROFILE_ENQUEUED_FOR_COMPILATION -> "ENQUEUED_FOR_COMPILATION"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_NO_PROFILE -> "NO_PROFILE"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_NO_PROFILE_EMBEDDED -> "ERROR_NO_PROFILE_EMBEDDED"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_UNSUPPORTED_API_VERSION -> "UNSUPPORTED_API_VERSION"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_PACKAGE_NAME_DOES_NOT_EXIST -> "ERROR_PACKAGE_NOT_FOUND"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_CANT_WRITE_PROFILE_VERIFICATION_RESULT_CACHE_FILE -> "ERROR_CACHE_WRITE_FAILED"
+                else -> "CODE_$code"
+            }
+            "$label (compiled=${status.isCompiledWithProfile}, hasRef=${status.hasProfileEnqueuedForCompilation()})"
+        }.getOrElse { err ->
+            "UNAVAILABLE (${err.javaClass.simpleName})"
+        }
     }
 
     private fun resolveVersionInfo(context: Context, packageName: String): Pair<String, Long> {
