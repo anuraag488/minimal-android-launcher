@@ -98,6 +98,7 @@ import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.data.IconPackRepository
+import com.anu.launcher.data.UserProfileRepository
 
 class MainActivity : ComponentActivity() {
 
@@ -562,6 +563,8 @@ class MainActivity : ComponentActivity() {
                         onPullStatusBar = ::performPullStatusBar,
                         onOpenRecents = ::performOpenRecents,
                         onAuthenticateUser = ::authenticateDeviceUser,
+                        onToggleProfileQuietMode = ::toggleProfileQuietMode,
+                        onOpenPrivateSpaceSettings = ::openPrivateSpaceSettings,
                         onShowToast = ::showToast
                     )
                 }
@@ -1191,6 +1194,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchAppDirect(app: AppInfo) {
+        if (app.isProfilePaused) {
+            showToast("Work profile is paused — turn on Work apps to open ${app.label}")
+            return
+        }
+        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
+            val launcherApps = getSystemService(LauncherApps::class.java)
+            val userHandle = UserProfileRepository.resolveUserHandle(this, app.userSerialNumber)
+            val component = ComponentName(app.packageName, app.activityName)
+            val started = runCatching {
+                launcherApps?.startMainActivity(component, userHandle, null, null)
+                launcherApps != null
+            }.onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "Failed to launch profile app ${app.key}", err)
+            }.getOrDefault(false)
+            if (!started) {
+                showToast("Unable to open ${app.label}")
+            }
+            return
+        }
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(app.packageName, app.activityName)
@@ -1199,6 +1221,21 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(intent) }.onFailure { err ->
             LauncherLogger.e(ERROR_TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
             showToast("Unable to open ${app.label}")
+        }
+    }
+
+    private fun toggleProfileQuietMode(serialNumber: Long, enableQuietMode: Boolean) {
+        if (!UserProfileRepository.requestQuietMode(this, serialNumber, enableQuietMode)) {
+            showToast(
+                if (enableQuietMode) "Unable to pause or lock profile"
+                else "Unable to unlock or resume profile"
+            )
+        }
+    }
+
+    private fun openPrivateSpaceSettings() {
+        if (!UserProfileRepository.openPrivateSpaceSettings(this)) {
+            showToast("Unable to open Private Space settings")
         }
     }
 
@@ -1322,6 +1359,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAppInfo(app: AppInfo) {
+        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
+            val launcherApps = getSystemService(LauncherApps::class.java)
+            val userHandle = UserProfileRepository.resolveUserHandle(this, app.userSerialNumber)
+            val opened = runCatching {
+                launcherApps?.startAppDetailsActivity(
+                    ComponentName(app.packageName, app.activityName),
+                    userHandle,
+                    null,
+                    null
+                )
+                launcherApps != null
+            }.getOrDefault(false)
+            if (opened) return
+        }
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", app.packageName, null)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1331,6 +1382,17 @@ class MainActivity : ComponentActivity() {
 
     private fun uninstallApp(app: AppInfo) {
         val pkgUri = Uri.fromParts("package", app.packageName, null)
+        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
+            val userHandle = UserProfileRepository.resolveUserHandle(this, app.userSerialNumber)
+            val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri).apply {
+                putExtra(Intent.EXTRA_USER, userHandle)
+            }
+            if (runCatching { startActivity(deleteIntent) }.isFailure) {
+                showToast("Opening App Info to uninstall")
+                openAppInfo(app)
+            }
+            return
+        }
         val appFlags = runCatching { packageManager.getApplicationInfo(app.packageName, 0).flags }.getOrDefault(0)
         val isNonUpdatedSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
             (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0

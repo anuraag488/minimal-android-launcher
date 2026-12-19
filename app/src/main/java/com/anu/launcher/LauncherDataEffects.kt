@@ -33,6 +33,12 @@ import com.anu.launcher.data.reconcileInstalledApps
 import androidx.compose.runtime.derivedStateOf
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.data.IconPackRepository
+import android.content.pm.LauncherApps
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.UserHandle
+import com.anu.launcher.data.UserProfileRepository
 
 private fun applyAppCustomizations(
     apps: List<AppInfo>,
@@ -116,6 +122,7 @@ internal fun LauncherDataEffects(
         ui = ui,
         stateHolder = stateHolder,
         hasContactsPermission = hasContactsPermission,
+        resumeTick = resumeTick,
         permissionTick = permissionTick
     )
 
@@ -172,6 +179,7 @@ private fun LauncherPackageAndAppSyncEffects(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     hasContactsPermission: Boolean,
+    resumeTick: Int,
     permissionTick: Int
 ) {
     val context = LocalContext.current
@@ -242,7 +250,66 @@ private fun LauncherPackageAndAppSyncEffects(
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+
+        val profileReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                ui.profileRefreshTick++
+                ui.refreshTrigger++
+            }
+        }
+        val profileFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNLOCKED)
+            addAction("android.intent.action.PROFILE_ADDED")
+            addAction("android.intent.action.PROFILE_REMOVED")
+            addAction("android.intent.action.PROFILE_AVAILABLE")
+            addAction("android.intent.action.PROFILE_UNAVAILABLE")
+            addAction("android.intent.action.PROFILE_ACCESSIBLE")
+            addAction("android.intent.action.PROFILE_INACCESSIBLE")
+        }
+        ContextCompat.registerReceiver(context, profileReceiver, profileFilter, ContextCompat.RECEIVER_EXPORTED)
+
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val myHandle = Process.myUserHandle()
+        val launcherAppsCallback = if (launcherApps != null) {
+            object : LauncherApps.Callback() {
+                private fun handleProfilePackageEvent(user: UserHandle) {
+                    if (user != myHandle) {
+                        ui.profileRefreshTick++
+                        ui.refreshTrigger++
+                    }
+                }
+                override fun onPackageRemoved(packageName: String, user: UserHandle) = handleProfilePackageEvent(user)
+                override fun onPackageAdded(packageName: String, user: UserHandle) = handleProfilePackageEvent(user)
+                override fun onPackageChanged(packageName: String, user: UserHandle) = handleProfilePackageEvent(user)
+                override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = handleProfilePackageEvent(user)
+                override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = handleProfilePackageEvent(user)
+            }.also { cb ->
+                runCatching { launcherApps.registerCallback(cb, Handler(Looper.getMainLooper())) }
+            }
+        } else {
+            null
+        }
+
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+            runCatching { context.unregisterReceiver(profileReceiver) }
+            if (launcherApps != null && launcherAppsCallback != null) {
+                runCatching { launcherApps.unregisterCallback(launcherAppsCallback) }
+            }
+        }
+    }
+
+    LaunchedEffect(context, resumeTick, ui.profileRefreshTick) {
+        val latestProfiles = UserProfileRepository.loadProfiles(context)
+        val prevProfiles = ui.deviceProfiles
+        ui.deviceProfiles = latestProfiles
+        if (prevProfiles.isNotEmpty() && prevProfiles != latestProfiles) {
+            ui.refreshTrigger++
+        }
     }
 
     LaunchedEffect(context) {
@@ -291,14 +358,14 @@ private fun LauncherPackageAndAppSyncEffects(
                         IconPackRepository.invalidateCache(pkg)
                         activeIconPackTouched = true
                     }
-                    val existingForPkg = currentApps.filter { it.packageName == pkg }
+                    val existingForPkg = currentApps.filter { it.packageName == pkg && it.isPersonalProfile }
                     val hasPlacedWidget = hasWidgetForPackage(pkg)
                     when (event) {
                         PendingPackageEvent.Removed -> {
                             AppRepository.evictPackageCache(pkg)
                             updatedPackages.add(pkg)
                             if (existingForPkg.isNotEmpty()) {
-                                currentApps = currentApps.filterNot { it.packageName == pkg }
+                                currentApps = currentApps.filterNot { it.packageName == pkg && it.isPersonalProfile }
                                 anyAppsChanged = true
                                 shouldRefreshWidgets = true
                             }
@@ -324,7 +391,7 @@ private fun LauncherPackageAndAppSyncEffects(
                             )
                             updatedPackages.add(pkg)
                             if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
-                                currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
+                                currentApps = (currentApps.filterNot { it.packageName == pkg && it.isPersonalProfile } + reloadedForPkg)
                                     .sortedBy { it.label.lowercase() }
                                 anyAppsChanged = true
                                 shouldRefreshWidgets = true
@@ -353,7 +420,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 updatedPackages.add(pkg)
                                 shouldRefreshWidgets = true
                                 if (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty()) {
-                                    currentApps = (currentApps.filterNot { it.packageName == pkg } + reloadedForPkg)
+                                    currentApps = (currentApps.filterNot { it.packageName == pkg && it.isPersonalProfile } + reloadedForPkg)
                                         .sortedBy { it.label.lowercase() }
                                     anyAppsChanged = true
                                 }

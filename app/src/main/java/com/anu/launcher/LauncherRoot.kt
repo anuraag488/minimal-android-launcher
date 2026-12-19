@@ -83,6 +83,10 @@ import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.ui.screens.LocalDeviceProfiles
+import com.anu.launcher.ui.screens.LocalOnLongPressProfileApp
+import com.anu.launcher.ui.screens.LocalOnOpenPrivateSpaceSettings
+import com.anu.launcher.ui.screens.LocalOnToggleProfileQuietMode
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -498,6 +502,16 @@ internal fun LauncherRoot(
         LocalWidgetThemeEpoch provides themeConfigTick,
         LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch,
         LocalWidgetPackageRefreshEpochs provides ui.widgetPackageEpochs,
+        LocalDeviceProfiles provides ui.deviceProfiles,
+        LocalOnToggleProfileQuietMode provides callbacks.onToggleProfileQuietMode,
+        LocalOnOpenPrivateSpaceSettings provides callbacks.onOpenPrivateSpaceSettings,
+        LocalOnLongPressProfileApp provides remember(ui) {
+            { app: AppInfo ->
+                ui.activeContextMenu = ContextMenuTarget.App(
+                    AppMenuTarget(app = app, isInDrawer = true)
+                )
+            }
+        },
         LocalOnLaunchContactDynamicAction provides remember(ui, stateHolder, callbacks) {
             { contact: CachedContact, action: ContactDynamicAction ->
                 ui.openFolderTarget = null

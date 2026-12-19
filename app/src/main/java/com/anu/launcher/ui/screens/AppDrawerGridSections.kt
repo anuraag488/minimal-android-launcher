@@ -86,6 +86,8 @@ import kotlinx.coroutines.launch
 import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.model.NotificationWidgetConfig
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import com.anu.launcher.model.DeviceProfileInfo
 
 internal class DrawerGridRenderEnv(
     val palette: LauncherPalette,
@@ -172,6 +174,11 @@ internal fun AppDrawerGridViewport(
     filterMode: DrawerFilterMode,
     sortMode: DrawerSortMode,
     showContactsPermissionBanner: Boolean,
+    privateProfile: DeviceProfileInfo? = null,
+    privateApps: List<AppInfo> = emptyList(),
+    onTogglePrivateSpaceLock: (Boolean) -> Unit = {},
+    onOpenPrivateSpaceSettings: () -> Unit = {},
+    onLongPressPrivateApp: ((AppInfo) -> Unit)? = null,
     isAnyDragActive: Boolean,
     azRailPosition: DrawerAzRailPosition,
     currentVisibleRailLabelState: State<String?>,
@@ -452,6 +459,24 @@ internal fun AppDrawerGridViewport(
                                 }
                             }
                             drawerSearchExtraSections(renderEnv, catalog, showContactsPermissionBanner)
+                        }
+                    }
+                    if (privateProfile != null) {
+                        item(
+                            key = "private_space_container_${privateProfile.serialNumber}",
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = "private_space_card"
+                        ) {
+                            PrivateSpaceDrawerCard(
+                                profile = privateProfile,
+                                privateApps = privateApps,
+                                columns = drawerCols,
+                                iconShape = iconShape,
+                                onToggleLock = onTogglePrivateSpaceLock,
+                                onOpenSettings = onOpenPrivateSpaceSettings,
+                                onLaunchApp = onLaunchApp,
+                                onLongPressApp = onLongPressPrivateApp
+                            )
                         }
                     }
                 }

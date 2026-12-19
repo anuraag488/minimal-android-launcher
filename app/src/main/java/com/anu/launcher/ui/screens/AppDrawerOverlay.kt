@@ -87,6 +87,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
+import com.anu.launcher.model.AppProfileType
 
 internal class AppDrawerChromeState {
     var overflowMenuExpanded by mutableStateOf(false)
@@ -298,13 +299,78 @@ fun AppDrawerOverlay(
 
     val drawerCols = state.settings.drawerColumns
     val isTransparentDrawerSurface = isEmbeddedWidget && (palette.isTransparentTheme || state.settings.surfaceOpacityPercent == 0)
+    val deviceProfiles = LocalDeviceProfiles.current
+    val onToggleProfileQuietMode = LocalOnToggleProfileQuietMode.current
+    val onOpenPrivateSpaceSettings = LocalOnOpenPrivateSpaceSettings.current
+    val onLongPressProfileApp = LocalOnLongPressProfileApp.current
+    val workProfile = remember(deviceProfiles) {
+        deviceProfiles.firstOrNull { it.type == AppProfileType.WORK }
+    }
+    val privateProfile = remember(deviceProfiles) {
+        deviceProfiles.firstOrNull { it.type == AppProfileType.PRIVATE }
+    }
+    val personalApps = remember(allApps) {
+        allApps.filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
+    }
+    val workApps = remember(allApps) {
+        allApps.filter { it.profileType == AppProfileType.WORK }
+    }
+    val privateApps = remember(allApps, privateProfile) {
+        if (privateProfile != null && !privateProfile.isQuietMode) {
+            allApps.filter { it.profileType == AppProfileType.PRIVATE }
+        } else {
+            emptyList()
+        }
+    }
+    val hasWorkProfile = workProfile != null || workApps.isNotEmpty()
+    var selectedProfileTab by remember { mutableStateOf(DrawerProfileTab.PERSONAL) }
+    LaunchedEffect(hasWorkProfile) {
+        if (!hasWorkProfile && selectedProfileTab != DrawerProfileTab.PERSONAL) {
+            selectedProfileTab = DrawerProfileTab.PERSONAL
+        }
+    }
+    val drawerEffectiveApps = remember(
+        personalApps,
+        workApps,
+        privateApps,
+        hasWorkProfile,
+        selectedProfileTab,
+        searchQuery
+    ) {
+        if (searchQuery.isNotBlank()) {
+            personalApps + workApps.filterNot { it.isProfilePaused } + privateApps
+        } else if (hasWorkProfile && selectedProfileTab == DrawerProfileTab.WORK) {
+            workApps
+        } else {
+            personalApps
+        }
+    }
+    val showPrivateSpaceCard = remember(
+        privateProfile,
+        state.settings.hidePrivateSpaceInDrawer,
+        filterMode,
+        selectedAzLetter,
+        selectedProfileTab,
+        searchQuery
+    ) {
+        val pp = privateProfile ?: return@remember false
+        if (filterMode != DrawerFilterMode.ALL || selectedAzLetter != null || selectedProfileTab != DrawerProfileTab.PERSONAL) {
+            return@remember false
+        }
+        val q = searchQuery.trim()
+        if (q.isNotEmpty()) {
+            "private space".contains(q, ignoreCase = true) || q.equals("private", ignoreCase = true)
+        } else {
+            !state.settings.hidePrivateSpaceInDrawer && !pp.isEntryPointHidden
+        }
+    }
     val appIconByPackage = remember(allApps) {
         allApps.associate { it.packageName to it.icon }
     }
 
     val catalog = rememberAppDrawerCatalogData(
         state = state,
-        allApps = allApps,
+        allApps = drawerEffectiveApps,
         appsByKey = appsByKey,
         appShortcutSearchResults = appShortcutSearchResults,
         contactSearchResults = contactSearchResults,
@@ -782,6 +848,31 @@ fun AppDrawerOverlay(
                     hintText = hintText
                 )
 
+                if (hasWorkProfile && !catalog.isSearching && filterMode == DrawerFilterMode.ALL) {
+                    DrawerProfileTabBar(
+                        selectedTab = selectedProfileTab,
+                        workAppsCount = workApps.size,
+                        workProfile = workProfile,
+                        onSelectTab = { tab ->
+                            selectedProfileTab = tab
+                            if (selectedAzLetter != null) onSelectAzLetter(null)
+                            scope.launch { gridState.scrollToItem(0) }
+                        },
+                        onToggleWorkQuietMode = workProfile?.let { wp ->
+                            onToggleProfileQuietMode?.let { toggle ->
+                                { enableQuiet -> toggle(wp.serialNumber, enableQuiet) }
+                            }
+                        }
+                    )
+                    if (selectedProfileTab == DrawerProfileTab.WORK && workProfile?.isQuietMode == true) {
+                        WorkProfilePausedBanner(
+                            onResumeWorkProfile = {
+                                onToggleProfileQuietMode?.invoke(workProfile.serialNumber, false)
+                            }
+                        )
+                    }
+                }
+
                 val showContactsPermissionBanner = catalog.isSearching && !hasContactsPermission
                 Box(
                     modifier = Modifier
@@ -795,7 +886,8 @@ fun AppDrawerOverlay(
                         (if (isFlatSorted) catalog.sortedFlatTiles.isEmpty() else azData.activeOrderedSections.isEmpty()) &&
                         catalog.visibleAppShortcuts.isEmpty() &&
                         catalog.visibleContacts.isEmpty() &&
-                        !showContactsPermissionBanner
+                        !showContactsPermissionBanner &&
+                        !showPrivateSpaceCard
                     ) {
                         DrawerEmptyState(
                             palette = palette,
@@ -829,6 +921,13 @@ fun AppDrawerOverlay(
                             filterMode = filterMode,
                             sortMode = state.settings.drawerSortMode,
                             showContactsPermissionBanner = showContactsPermissionBanner,
+                            privateProfile = if (showPrivateSpaceCard) privateProfile else null,
+                            privateApps = privateApps,
+                            onTogglePrivateSpaceLock = { lock ->
+                                privateProfile?.let { pp -> onToggleProfileQuietMode?.invoke(pp.serialNumber, lock) }
+                            },
+                            onOpenPrivateSpaceSettings = { onOpenPrivateSpaceSettings?.invoke() },
+                            onLongPressPrivateApp = onLongPressProfileApp,
                             isAnyDragActive = isAnyDragActive,
                             azRailPosition = azRailPosition,
                             currentVisibleRailLabelState = currentVisibleRailLabelState,

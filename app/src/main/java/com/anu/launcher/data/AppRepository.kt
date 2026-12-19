@@ -36,6 +36,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.time.LocalDate
+import android.os.UserHandle
+import android.os.UserManager
+import com.anu.launcher.model.AppProfileType
 
 private data class AppIconStyleKey(
     val iconShape: IconShapeOption,
@@ -113,18 +116,10 @@ object AppRepository {
         iconPackPackage: String = ""
     ): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-
-        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(mainIntent, 0)
-        }
-
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val userManager = context.getSystemService(UserManager::class.java)
         val selfPackage = context.packageName
+        val densityDpi = context.resources.displayMetrics.densityDpi
         // Render up to 192px so scaled icons remain sharp while cutting bitmap RAM by ~64%
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
         val loadedPack = iconPackPackage.trim().takeIf { it.isNotEmpty() }?.let { pkg ->
@@ -148,33 +143,123 @@ object AppRepository {
             }
         }
 
-        val filteredInfos = resolveInfos
-            .asSequence()
-            .filter { it.activityInfo.packageName != selfPackage }
-            .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
-            .toList()
-        val activeKeys = filteredInfos.mapTo(HashSet(filteredInfos.size)) {
-            "${it.activityInfo.packageName}/${it.activityInfo.name}"
+        data class ProfileActivityCandidate(
+            val pkg: String,
+            val act: String,
+            val appKey: String,
+            val userHandle: UserHandle,
+            val userSerial: Long,
+            val profileType: AppProfileType,
+            val isProfilePaused: Boolean,
+            val label: String,
+            val firstInstallTime: Long,
+            val isSystemApp: Boolean,
+            val loadDrawable: () -> Drawable
+        )
+
+        val candidates = ArrayList<ProfileActivityCandidate>(128)
+        val seenKeys = HashSet<String>(128)
+        val profiles = runCatching { launcherApps?.profiles }.getOrNull().orEmpty()
+
+        if (launcherApps != null && profiles.isNotEmpty()) {
+            profiles.forEach { userHandle ->
+                val (profileType, _) = UserProfileRepository.classifyProfile(launcherApps, userHandle)
+                val userSerial = runCatching { userManager?.getSerialNumberForUser(userHandle) }.getOrNull() ?: -1L
+                val isQuiet = if (profileType == AppProfileType.PERSONAL || userManager == null) {
+                    false
+                } else {
+                    runCatching { userManager.isQuietModeEnabled(userHandle) }.getOrDefault(false)
+                }
+                // Android 15+ requirement: never surface Private Space apps while Private Space is locked
+                if (profileType == AppProfileType.PRIVATE && isQuiet) {
+                    return@forEach
+                }
+                val activityInfos = runCatching { launcherApps.getActivityList(null, userHandle) }
+                    .getOrDefault(emptyList())
+                activityInfos.forEach { info ->
+                    val pkg = info.componentName.packageName
+                    if (pkg == selfPackage && profileType == AppProfileType.PERSONAL) return@forEach
+                    val act = info.componentName.className
+                    val appKey = if (profileType == AppProfileType.PERSONAL || userSerial < 0L) {
+                        "$pkg/$act"
+                    } else {
+                        "$pkg/$act#u$userSerial"
+                    }
+                    if (!seenKeys.add(appKey)) return@forEach
+                    val label = info.label?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                    val appFlags = info.applicationInfo?.flags ?: 0
+                    val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    candidates.add(
+                        ProfileActivityCandidate(
+                            pkg = pkg,
+                            act = act,
+                            appKey = appKey,
+                            userHandle = userHandle,
+                            userSerial = if (profileType == AppProfileType.PERSONAL) -1L else userSerial,
+                            profileType = profileType,
+                            isProfilePaused = profileType == AppProfileType.WORK && isQuiet,
+                            label = label,
+                            firstInstallTime = info.firstInstallTime,
+                            isSystemApp = isSystemApp,
+                            loadDrawable = { info.getBadgedIcon(densityDpi) }
+                        )
+                    )
+                }
+            }
+        } else {
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(mainIntent, 0)
+            }
+            val myHandle = Process.myUserHandle()
+            resolveInfos.forEach { info ->
+                val pkg = info.activityInfo.packageName
+                if (pkg == selfPackage) return@forEach
+                val act = info.activityInfo.name
+                val appKey = "$pkg/$act"
+                if (!seenKeys.add(appKey)) return@forEach
+                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
+                val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                candidates.add(
+                    ProfileActivityCandidate(
+                        pkg = pkg,
+                        act = act,
+                        appKey = appKey,
+                        userHandle = myHandle,
+                        userSerial = -1L,
+                        profileType = AppProfileType.PERSONAL,
+                        isProfilePaused = false,
+                        label = label,
+                        firstInstallTime = 0L,
+                        isSystemApp = isSystemApp,
+                        loadDrawable = { info.loadIcon(pm) }
+                    )
+                )
+            }
         }
+
+        val activeKeys = candidates.mapTo(HashSet(candidates.size)) { it.appKey }
         val pkgStampCache = ConcurrentHashMap<String, Triple<Long, Long, Long>>()
         val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val workerLimiter = Semaphore(workerCount)
 
         val apps = coroutineScope {
-            filteredInfos.map { info ->
+            candidates.map { item ->
                 async(Dispatchers.IO) {
                     workerLimiter.withPermit {
-                        val pkg = info.activityInfo.packageName
-                        val act = info.activityInfo.name
-                        val appKey = "$pkg/$act"
-
-                        val label = info.loadLabel(pm)?.toString()?.trim().orEmpty()
-                            .ifEmpty { pkg }
-                        val (firstInstallTime, lastUpdateTime, versionCode) = pkgStampCache.computeIfAbsent(pkg) {
-                            readPackageStamp(pm, pkg)
+                        val (firstInstallTime, lastUpdateTime, versionCode) = if (item.profileType == AppProfileType.PERSONAL) {
+                            pkgStampCache.computeIfAbsent(item.pkg) { readPackageStamp(pm, item.pkg) }
+                        } else {
+                            Triple(item.firstInstallTime, item.firstInstallTime.coerceAtLeast(1L), item.userSerial)
                         }
                         val cached = synchronized(iconCacheLock) {
-                            if (cachedIconStyle == styleKey) renderedAppIconCache[appKey] else null
+                            if (cachedIconStyle == styleKey) renderedAppIconCache[item.appKey] else null
                         }
                         val iconBitmap = if (
                             cached != null &&
@@ -186,12 +271,12 @@ object AppRepository {
                             cached.bitmap
                         } else {
                             val fresh = runCatching {
-                                val sysDrawable = info.loadIcon(pm)
-                                if (loadedPack != null) {
+                                val sysDrawable = item.loadDrawable()
+                                if (loadedPack != null && item.profileType == AppProfileType.PERSONAL) {
                                     IconPackRepository.renderAppIconWithPack(
                                         pack = loadedPack,
-                                        packageName = pkg,
-                                        activityName = act,
+                                        packageName = item.pkg,
+                                        activityName = item.act,
                                         fallbackDrawable = sysDrawable,
                                         sizePx = iconSizePx,
                                         iconShape = iconShape,
@@ -210,7 +295,7 @@ object AppRepository {
                             if (fresh != null && lastUpdateTime > 0L) {
                                 synchronized(iconCacheLock) {
                                     if (cachedIconStyle == styleKey) {
-                                        renderedAppIconCache[appKey] = CachedRenderedAppIcon(
+                                        renderedAppIconCache[item.appKey] = CachedRenderedAppIcon(
                                             lastUpdateTime = lastUpdateTime,
                                             versionCode = versionCode,
                                             bitmap = fresh
@@ -221,16 +306,17 @@ object AppRepository {
                             fresh
                         }
 
-                        val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
-                        val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
                         AppInfo(
-                            label = label,
-                            packageName = pkg,
-                            activityName = act,
+                            label = item.label,
+                            packageName = item.pkg,
+                            activityName = item.act,
                             icon = iconBitmap,
-                            firstInstallTime = firstInstallTime,
+                            firstInstallTime = if (firstInstallTime > 0L) firstInstallTime else item.firstInstallTime,
                             lastUpdateTime = lastUpdateTime,
-                            isSystemApp = isSystemApp
+                            isSystemApp = item.isSystemApp,
+                            userSerialNumber = item.userSerial,
+                            profileType = item.profileType,
+                            isProfilePaused = item.isProfilePaused
                         )
                     }
                 }
@@ -400,7 +486,7 @@ object AppRepository {
             LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
             LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
 
-        val userHandle = Process.myUserHandle()
+        val userHandle = UserProfileRepository.resolveUserHandle(context, app.userSerialNumber)
         val activityQuery = LauncherApps.ShortcutQuery().apply {
             setPackage(app.packageName)
             setActivity(ComponentName(app.packageName, app.activityName))

@@ -578,8 +578,20 @@ internal fun reconcileInstalledAppsState(
 
     fun remapAppKey(storedKey: String): String {
         if (storedKey in installedByKey) return storedKey
+        val hashIdx = storedKey.indexOf("#u")
+        val targetSerial = if (hashIdx >= 0) storedKey.substring(hashIdx + 2).toLongOrNull() else null
         val pkg = storedKey.substringBefore('/')
-        val replacement = if (pkg.isNotBlank()) installedByPkg[pkg]?.firstOrNull() else null
+        val replacement = if (pkg.isNotBlank()) {
+            installedByPkg[pkg]?.firstOrNull { candidate ->
+                if (targetSerial != null) {
+                    !candidate.isPersonalProfile && candidate.userSerialNumber == targetSerial
+                } else {
+                    candidate.isPersonalProfile
+                }
+            }
+        } else {
+            null
+        }
         return if (replacement != null && replacement.key != storedKey) replacement.key else storedKey
     }
 

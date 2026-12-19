@@ -66,6 +66,7 @@ import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.data.IconPackRepository
 import com.anu.launcher.data.setIconPackPackage
+import com.anu.launcher.data.setHidePrivateSpaceInDrawer
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -1294,6 +1295,14 @@ internal fun SystemPermissionsSettingsSection(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingToggleRow(
+            title = "Hide Private Space in App Drawer",
+            subtitle = "Hide the Private Space container from browsing (search "private space" in App Drawer anytime to access it)",
+            checked = settings.hidePrivateSpaceInDrawer,
+            onCheckedChange = { stateHolder.setHidePrivateSpaceInDrawer(it) }
+        )
 
         SettingsGroupSubheader("Backup & Diagnostics")
         ActionMenuRow(

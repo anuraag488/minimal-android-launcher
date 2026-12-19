@@ -506,6 +506,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("appLockTimeoutSeconds", AppLockConfig.DEFAULT_TIMEOUT_SECONDS)
                 ?: AppLockConfig.DEFAULT_TIMEOUT_SECONDS
         ),
+        hidePrivateSpaceInDrawer = settingsObj?.optBoolean("hidePrivateSpaceInDrawer", false) ?: false,
         enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
 }
@@ -716,5 +717,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("directCallContacts", settings.directCallContacts)
         put("lockHiddenItemsVault", settings.lockHiddenItemsVault)
         put("appLockTimeoutSeconds", AppLockConfig.sanitizeTimeoutSeconds(settings.appLockTimeoutSeconds))
+        put("hidePrivateSpaceInDrawer", settings.hidePrivateSpaceInDrawer)
     }
 }

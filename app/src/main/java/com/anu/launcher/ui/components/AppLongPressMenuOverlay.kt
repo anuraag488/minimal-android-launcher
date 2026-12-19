@@ -163,6 +163,8 @@ fun AppLongPressMenuOverlay(
                         Text(
                             text = when {
                                 isPointerStillDown -> "Lift to select • Drag to move"
+                                !app.isPersonalProfile && app.hasCustomLabel -> "${app.profileType.label} • ${app.originalLabel}"
+                                !app.isPersonalProfile -> "${app.profileType.label} • ${app.packageName}"
                                 app.hasCustomLabel -> "${app.originalLabel} • ${app.packageName}"
                                 else -> app.packageName
                             },

@@ -61,6 +61,9 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 
 @Immutable
 data class NotificationBadgeInfo(
@@ -410,12 +413,22 @@ fun AppIconImage(
     } else {
         null
     }
+    val pausedColorFilter = remember(app.isProfilePaused) {
+        if (app.isProfilePaused) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        } else {
+            null
+        }
+    }
     Box(modifier = modifier.size(size)) {
         if (app.icon != null) {
             Image(
                 bitmap = app.icon,
                 contentDescription = app.label,
-                modifier = Modifier.fillMaxSize()
+                colorFilter = pausedColorFilter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (app.isProfilePaused) 0.55f else 1f)
             )
         } else {
             val palette = LocalLauncherPalette.current

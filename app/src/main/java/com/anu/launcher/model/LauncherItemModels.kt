@@ -95,6 +95,24 @@ data class GridRect(
     }
 }
 
+enum class AppProfileType(
+    val storageKey: String,
+    val label: String
+) {
+    PERSONAL("personal", "Personal"),
+    WORK("work", "Work"),
+    PRIVATE("private", "Private Space"),
+    CLONE("clone", "Clone")
+}
+
+@Immutable
+data class DeviceProfileInfo(
+    val serialNumber: Long,
+    val type: AppProfileType,
+    val isQuietMode: Boolean = false,
+    val isEntryPointHidden: Boolean = false
+)
+
 @Immutable
 data class AppInfo(
     val label: String,
@@ -105,11 +123,22 @@ data class AppInfo(
     val lastUpdateTime: Long = 0L,
     val isSystemApp: Boolean = false,
     val originalLabel: String = label,
-    val searchAliases: String = ""
+    val searchAliases: String = "",
+    val userSerialNumber: Long = -1L,
+    val profileType: AppProfileType = AppProfileType.PERSONAL,
+    val isProfilePaused: Boolean = false
 ) {
-    val key: String get() = "$packageName/$activityName"
+    val key: String
+        get() = if (profileType == AppProfileType.PERSONAL || userSerialNumber < 0L) {
+            "$packageName/$activityName"
+        } else {
+            "$packageName/$activityName#u$userSerialNumber"
+        }
     val hasCustomLabel: Boolean get() = label != originalLabel
     val hasCustomAliases: Boolean get() = searchAliases.isNotBlank()
+    val isPersonalProfile: Boolean get() = profileType == AppProfileType.PERSONAL
+    val isWorkProfile: Boolean get() = profileType == AppProfileType.WORK
+    val isPrivateProfile: Boolean get() = profileType == AppProfileType.PRIVATE
 }
 
 object NewlyInstalledConfig {

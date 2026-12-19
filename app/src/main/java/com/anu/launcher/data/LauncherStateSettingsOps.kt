@@ -1154,6 +1154,10 @@ fun LauncherStateHolder.toggleAppLocked(appKey: String): Boolean {
     return nextLocked
 }
 
+fun LauncherStateHolder.setHidePrivateSpaceInDrawer(hidden: Boolean) {
+    updateSettings { copy(hidePrivateSpaceInDrawer = hidden) }
+}
+
 fun LauncherStateHolder.setLockHiddenItemsVault(enabled: Boolean) {
     updateSettings { copy(lockHiddenItemsVault = enabled) }
     if (enabled) {

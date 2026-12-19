@@ -42,6 +42,7 @@ import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.model.ContactDynamicAction
+import com.anu.launcher.model.DeviceProfileInfo
 
 internal data class FolderContextTarget(
     val folderId: String,
@@ -206,6 +207,8 @@ internal class LauncherActivityCallbacks(
     val onPullStatusBar: () -> Unit = {},
     val onOpenRecents: () -> Unit = {},
     val onAuthenticateUser: (title: String, subtitle: String, onSuccess: () -> Unit) -> Unit = { _, _, onSuccess -> onSuccess() },
+    val onToggleProfileQuietMode: (serialNumber: Long, enableQuietMode: Boolean) -> Unit = { _, _ -> },
+    val onOpenPrivateSpaceSettings: () -> Unit = {},
     val onShowToast: (String) -> Unit
 )
 
@@ -214,6 +217,8 @@ internal class LauncherUiState {
     val layout = LauncherLayoutRegistry()
 
     var allApps by mutableStateOf<List<AppInfo>>(emptyList())
+    var deviceProfiles by mutableStateOf<List<DeviceProfileInfo>>(emptyList())
+    var profileRefreshTick by mutableIntStateOf(0)
     var refreshTrigger by mutableIntStateOf(0)
     var widgetPackageRefreshEpoch by mutableIntStateOf(0)
     val widgetPackageEpochs = mutableStateMapOf<String, Int>()

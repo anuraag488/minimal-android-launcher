@@ -201,6 +201,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Permissions (Notification, Accessibility, Contacts)", "access grant"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Direct dial contacts", "call phone permission immediate dialer keypad contact default action"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "App lock & Hidden items vault", "lock app biometric fingerprint pin password privacy vault grace timeout"),
+    SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Private Space & Work Profile", "private space hide container work profile quiet mode pause resume"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Backup & restore layout", "export import json"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Log viewer, verbose debug logging & export logs", "log viewer logcat logging diagnostics crash log clear filter search"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Reset all settings to defaults", "factory reset restore default settings values"),

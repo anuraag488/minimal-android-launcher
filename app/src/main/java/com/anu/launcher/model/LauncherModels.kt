@@ -169,6 +169,7 @@ data class LauncherSettings(
     val directCallContacts: Boolean = false,
     val lockHiddenItemsVault: Boolean = false,
     val appLockTimeoutSeconds: Int = AppLockConfig.DEFAULT_TIMEOUT_SECONDS,
+    val hidePrivateSpaceInDrawer: Boolean = false,
     val enableDebugLogging: Boolean = false
 ) {
     val activeWeatherApiKey: String
