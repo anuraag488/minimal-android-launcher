@@ -136,15 +136,6 @@ internal fun LauncherRoot(
     }
 
     val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsState()
-    val legacyPersistVersion by LegacyPinShortcutHub.backgroundPersistVersion.collectAsState()
-    LaunchedEffect(legacyPersistVersion) {
-        if (legacyPersistVersion > 0) {
-            stateHolder.reloadFromStorageSuspending()
-            LegacyPinShortcutHub.drainBackgroundPersistedShortcuts().forEach { sc ->
-                stateHolder.ensureBackgroundPersistedShortcut(sc)
-            }
-        }
-    }
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
     val actionHandlers = rememberLauncherActionHandlers(
         ui = ui,

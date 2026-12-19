@@ -57,6 +57,7 @@ import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.computeNotifiedAppKeys
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
 
 @Composable
 internal fun LauncherBackHandler(
@@ -738,6 +739,11 @@ internal fun rememberLauncherNotificationUiState(
         computeNotifiedAppKeys(visibleNotifications, ui.allApps)
     }
 
+    val latestHomeSwipeUp by rememberUpdatedState(homeSwipeUpCallback)
+    val latestHomeSwipeDown by rememberUpdatedState(homeSwipeDownCallback)
+    val hasHomeSwipeUp = homeSwipeUpCallback != null
+    val hasHomeSwipeDown = homeSwipeDownCallback != null
+
     val notificationCardBehavior = remember(
         launcherState.settings.showNotificationsInNotificationCard,
         launcherState.settings.showWeatherCalendarCard,
@@ -748,10 +754,8 @@ internal fun rememberLauncherNotificationUiState(
         launcherState.settings.notificationSwipeLeftAction,
         launcherState.settings.notificationSwipeRightAction,
         launcherState.settings.notificationSnoozeMinutes,
-        launcherState.settings.swipeUpHomeAction,
-        launcherState.settings.swipeUpHomeTarget,
-        launcherState.settings.swipeDownHomeAction,
-        launcherState.settings.swipeDownHomeTarget,
+        hasHomeSwipeUp,
+        hasHomeSwipeDown,
         launcherState.settings.showWidgetBorders,
         launcherState.settings.notificationTextScalePercent,
         launcherState.settings.notificationHeaderTextScalePercent,
@@ -799,8 +803,8 @@ internal fun rememberLauncherNotificationUiState(
                     callbacks.onShowToast("Unable to snooze notification")
                 }
             },
-            onSwipeUpHome = homeSwipeUpCallback,
-            onSwipeDownHome = homeSwipeDownCallback,
+            onSwipeUpHome = if (hasHomeSwipeUp) ({ latestHomeSwipeUp?.invoke() }) else null,
+            onSwipeDownHome = if (hasHomeSwipeDown) ({ latestHomeSwipeDown?.invoke() }) else null,
             showWidgetBorders = launcherState.settings.showWidgetBorders,
             textScalePercent = launcherState.settings.notificationTextScalePercent,
             headerTextScalePercent = launcherState.settings.notificationHeaderTextScalePercent,

@@ -21,7 +21,6 @@ import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
@@ -31,7 +30,6 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAppearanceConfig
-import java.util.UUID
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.IconBadgeConfig
 
@@ -305,47 +303,6 @@ class LauncherStateHolder(
             } finally {
                 reloadInFlight.set(false)
             }
-        }
-    }
-
-    fun ensureBackgroundPersistedShortcut(shortcut: PinnedShortcut) {
-        update { current ->
-            val (resolvedId, merged) = mergeWithExistingShortcut(current, shortcut)
-            val primaryIdx = current.safePrimaryPageIndex
-            val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
-                it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
-            } == true
-            val alreadyInDrawer = resolvedId in current.drawerShortcutIds
-            if (current.pinnedShortcuts[resolvedId] == merged && alreadyOnPage && alreadyInDrawer) {
-                return@update current
-            }
-            val iconSpan = HomeGridConfig.SUBGRID_SCALE
-            val placed = if (alreadyOnPage) {
-                current
-            } else {
-                placeItemWithOverflowPage(
-                    current = current,
-                    targetPageIndex = primaryIdx,
-                    colSpan = iconSpan,
-                    rowSpan = iconSpan
-                ) { rect ->
-                    HomeItem.PinnedShortcutRef(
-                        id = UUID.randomUUID().toString(),
-                        shortcutId = resolvedId,
-                        col = rect.col,
-                        row = rect.row
-                    )
-                }
-            }
-            val nextDrawerShortcuts = if (alreadyInDrawer) {
-                placed.drawerShortcutIds
-            } else {
-                placed.drawerShortcutIds + resolvedId
-            }
-            placed.copy(
-                pinnedShortcuts = placed.pinnedShortcuts + (resolvedId to merged),
-                drawerShortcutIds = nextDrawerShortcuts
-            )
         }
     }
 

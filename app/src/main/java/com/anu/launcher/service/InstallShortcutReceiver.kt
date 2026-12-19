@@ -4,66 +4,64 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.anu.launcher.data.AppRepository
-import com.anu.launcher.data.AtomicJsonFileStore
 import com.anu.launcher.data.LauncherLogger
-import com.anu.launcher.data.LauncherStorage
-import com.anu.launcher.data.mergeWithExistingShortcut
-import com.anu.launcher.data.placeItemWithOverflowPage
-import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import java.util.UUID
 
 data class LegacyShortcutRequest(
     val shortcut: PinnedShortcut
 )
 
+/**
+ * Bounded FIFO queue of incoming legacy `INSTALL_SHORTCUT` requests awaiting explicit user
+ * confirmation in [com.anu.launcher.LauncherDialogsHost]. Prevents background apps from
+ * silently mutating the Home screen or App Drawer without user consent.
+ */
 object LegacyPinShortcutHub {
+    private const val MAX_PENDING_REQUESTS = 8
+
+    private val queueLock = Any()
+    private val pendingQueue = ArrayDeque<LegacyShortcutRequest>()
+
     private val _pendingRequest = MutableStateFlow<LegacyShortcutRequest?>(null)
     val pendingRequest: StateFlow<LegacyShortcutRequest?> = _pendingRequest.asStateFlow()
 
-    private val _backgroundPersistVersion = MutableStateFlow(0)
-    val backgroundPersistVersion: StateFlow<Int> = _backgroundPersistVersion.asStateFlow()
-
-    private val backgroundShortcutsLock = Any()
-    private val pendingBackgroundShortcuts = ArrayList<PinnedShortcut>()
-
-    @Volatile
-    var isActivityActive: Boolean = false
-
-    @Volatile
-    var flushPendingStateSave: (() -> Unit)? = null
-
     fun submit(request: LegacyShortcutRequest) {
-        _pendingRequest.value = request
+        val nextHead = synchronized(queueLock) {
+            val sc = request.shortcut
+            val isDuplicate = pendingQueue.any { existing ->
+                existing.shortcut.packageName == sc.packageName &&
+                    existing.shortcut.label == sc.label &&
+                    existing.shortcut.intentUri == sc.intentUri
+            }
+            if (!isDuplicate) {
+                while (pendingQueue.size >= MAX_PENDING_REQUESTS) {
+                    pendingQueue.removeFirst()
+                }
+                pendingQueue.addLast(request)
+            }
+            pendingQueue.firstOrNull()
+        }
+        _pendingRequest.value = nextHead
     }
 
     fun consume() {
-        _pendingRequest.value = null
-    }
-
-    internal fun recordBackgroundPersisted(shortcut: PinnedShortcut) {
-        synchronized(backgroundShortcutsLock) {
-            pendingBackgroundShortcuts.add(shortcut)
+        val nextHead = synchronized(queueLock) {
+            if (pendingQueue.isNotEmpty()) {
+                pendingQueue.removeFirst()
+            }
+            pendingQueue.firstOrNull()
         }
-        _backgroundPersistVersion.value = _backgroundPersistVersion.value + 1
-    }
-
-    fun drainBackgroundPersistedShortcuts(): List<PinnedShortcut> = synchronized(backgroundShortcutsLock) {
-        if (pendingBackgroundShortcuts.isEmpty()) return emptyList()
-        val copy = pendingBackgroundShortcuts.toList()
-        pendingBackgroundShortcuts.clear()
-        copy
+        _pendingRequest.value = nextHead
     }
 }
 
 /**
  * Fallback receiver for older Android apps that broadcast
  * `com.android.launcher.action.INSTALL_SHORTCUT` instead of using ShortcutManager.
+ * All requests are queued for explicit user confirmation on the next launcher resume.
  */
 class InstallShortcutReceiver : BroadcastReceiver() {
 
@@ -76,66 +74,12 @@ class InstallShortcutReceiver : BroadcastReceiver() {
             fallbackPackage = ""
         ) ?: return
 
-        if (LegacyPinShortcutHub.isActivityActive) {
-            LegacyPinShortcutHub.submit(LegacyShortcutRequest(pinned))
-            return
-        }
-
-        // Offload storage read/write off the main thread and find a free slot (with overflow page if full)
-        val pendingResult = goAsync()
-        val appContext = context.applicationContext
-        AtomicJsonFileStore.ioScope.launch {
-            try {
-                // Ensure any queued in-memory save from a live activity reaches disk before our atomic read-modify-write
-                runCatching { LegacyPinShortcutHub.flushPendingStateSave?.invoke() }
-                val storage = LauncherStorage(appContext)
-                var mergedShortcut = pinned
-                storage.updateLocked { current ->
-                    val (resolvedId, merged) = mergeWithExistingShortcut(current, pinned)
-                    mergedShortcut = merged
-                    val primaryIdx = current.safePrimaryPageIndex
-                    val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
-                        it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
-                    } == true
-                    val iconSpan = HomeGridConfig.SUBGRID_SCALE
-                    val placed = if (alreadyOnPage) {
-                        current
-                    } else {
-                        placeItemWithOverflowPage(
-                            current = current,
-                            targetPageIndex = primaryIdx,
-                            colSpan = iconSpan,
-                            rowSpan = iconSpan
-                        ) { rect ->
-                            HomeItem.PinnedShortcutRef(
-                                id = UUID.randomUUID().toString(),
-                                shortcutId = resolvedId,
-                                col = rect.col,
-                                row = rect.row
-                            )
-                        }
-                    }
-
-                    val nextDrawerShortcuts = if (resolvedId in placed.drawerShortcutIds) {
-                        placed.drawerShortcutIds
-                    } else {
-                        placed.drawerShortcutIds + resolvedId
-                    }
-                    placed.copy(
-                        pinnedShortcuts = placed.pinnedShortcuts + (resolvedId to merged),
-                        drawerShortcutIds = nextDrawerShortcuts
-                    )
-                }
-                LegacyPinShortcutHub.recordBackgroundPersisted(mergedShortcut)
-            } catch (t: Throwable) {
-                LauncherLogger.e("InstallShortcutReceiver", "Failed to persist legacy shortcut", t)
-            } finally {
-                pendingResult.finish()
-            }
-        }
+        LauncherLogger.i(TAG, "Queued legacy shortcut request for confirmation: pkg=${pinned.packageName} label=${pinned.label}")
+        LegacyPinShortcutHub.submit(LegacyShortcutRequest(pinned))
     }
 
     companion object {
+        private const val TAG = "InstallShortcutReceiver"
         const val ACTION_INSTALL_SHORTCUT = "com.android.launcher.action.INSTALL_SHORTCUT"
     }
 }

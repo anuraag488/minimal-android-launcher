@@ -176,6 +176,9 @@ internal fun rememberAppDrawerWidgetBridge(
 ): AppDrawerWidgetHostBridge {
     val context = LocalContext.current
     val latestLaunchOrPreviewApp by rememberUpdatedState(launchOrPreviewApp)
+    val latestExecutePinnedShortcut by rememberUpdatedState(executePinnedShortcut)
+    val latestRequestBackupLayout by rememberUpdatedState(requestBackupLayout)
+    val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
     val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
     val latestGetDrawerHomeDropY by rememberUpdatedState(getDrawerHomeDropY)
     val latestAppsByKey by rememberUpdatedState(appsByKey)
@@ -232,13 +235,13 @@ internal fun rememberAppDrawerWidgetBridge(
             onAddDrawerContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
             onCreateContact = { callbacks.onRequestCreateContact(null) },
             onOpenSettings = { ui.openDialog(LauncherDialog.Settings()) },
-            onBackupLayout = requestBackupLayout,
+            onBackupLayout = { latestRequestBackupLayout() },
             onRestoreLayout = callbacks.onRestoreLayout,
             onRequestContactsPermission = callbacks.onRequestContactsPermission,
             onLaunchApp = { app ->
                 latestLaunchOrPreviewApp(app)
             },
-            onLaunchPinnedShortcut = { sc -> executePinnedShortcut(sc) },
+            onLaunchPinnedShortcut = { sc -> latestExecutePinnedShortcut(sc) },
             onLaunchAvailableShortcut = { item ->
                 val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                 stateHolder.recordAppShortcutLaunch(cached)
@@ -283,7 +286,7 @@ internal fun rememberAppDrawerWidgetBridge(
             },
             onStartDrag = { payload, startPos ->
                 if (!stateHolder.state.settings.lockLayoutEditing) {
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
+                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
                 }
                 ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
             },

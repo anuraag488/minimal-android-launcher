@@ -55,7 +55,6 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.LauncherAccessibilityService
-import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
@@ -112,7 +111,6 @@ class MainActivity : ComponentActivity() {
     private var homeButtonPressTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
-    private var legacyShortcutFlushHook: (() -> Unit)? = null
     private val activityIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun runIoTask(task: suspend () -> Unit) {
@@ -392,10 +390,6 @@ class MainActivity : ComponentActivity() {
                 LauncherLogger.i(LIFECYCLE_TAG, createMsg)
             }
         )
-        val holderRef = stateHolder
-        val flushHook: () -> Unit = { holderRef.flushPendingSave(awaitCompletion = true) }
-        legacyShortcutFlushHook = flushHook
-        LegacyPinShortcutHub.flushPendingStateSave = flushHook
         val appCtx = applicationContext
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
 
@@ -556,7 +550,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        LegacyPinShortcutHub.isActivityActive = true
         val curNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (curNightMode != lastNightMode) {
             lastNightMode = curNightMode
@@ -569,7 +562,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        LegacyPinShortcutHub.isActivityActive = false
         stateHolder.flushPendingSave()
         super.onPause()
     }
@@ -605,10 +597,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
-        if (LegacyPinShortcutHub.flushPendingStateSave === legacyShortcutFlushHook) {
-            LegacyPinShortcutHub.flushPendingStateSave = null
-        }
-        legacyShortcutFlushHook = null
         cleanupPendingWidget()
         stateHolder.shutdown()
         activityIoScope.cancel()
