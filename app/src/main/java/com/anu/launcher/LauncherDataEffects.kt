@@ -339,7 +339,6 @@ private fun LauncherPackageAndAppSyncEffects(
                 }
 
                 if (anyAppsChanged) {
-                    ContactsRepository.invalidateSearchCache()
                     ui.allApps = currentApps
                     stateHolder.reconcileInstalledApps(currentApps)
                 }

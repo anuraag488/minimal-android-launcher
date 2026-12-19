@@ -251,7 +251,8 @@ internal fun rememberAppDrawerWidgetBridge(
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
             onOpenContact = { contact ->
-                ui.openDialog(LauncherDialog.ContactActions(contact))
+                stateHolder.recordContactInteraction(contact)
+                callbacks.onOpenContact(contact)
             },
             onDialContact = { contact ->
                 stateHolder.recordContactInteraction(contact)
@@ -446,7 +447,11 @@ internal fun LauncherAppDrawerOverlayHost(
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
             onOpenContact = { contact ->
-                ui.openDialog(LauncherDialog.ContactActions(contact))
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                stateHolder.recordContactInteraction(contact)
+                callbacks.onOpenContact(contact)
             },
             onDialContact = { contact ->
                 ui.isDrawerOpen = false

@@ -87,7 +87,6 @@ import com.anu.launcher.data.updateBoundFolderWidgetId
 import com.anu.launcher.data.updateBoundHomeWidgetId
 import com.anu.launcher.data.updateBoundPopupWidgetShortcutId
 import com.anu.launcher.data.updateBoundSmartHubWidgetSlotId
-import com.anu.launcher.model.ContactDynamicAction
 
 class MainActivity : ComponentActivity() {
 
@@ -497,8 +496,6 @@ class MainActivity : ComponentActivity() {
                         onOpenContact = ::openContactCard,
                         onDialContact = ::dialPhoneNumber,
                         onMessageContact = ::messagePhoneNumber,
-                        onEmailContact = ::emailContactAddress,
-                        onLaunchContactDynamicAction = ::launchContactDynamicAction,
                         onOpenCalendarEvent = ::openCalendarEvent,
                         onOpenCalendarApp = ::openCalendarApp,
                         onOpenWeatherDetails = ::openWeatherDetails,
@@ -1304,23 +1301,6 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { startActivity(intent) }.onFailure {
             showToast("No messaging app found")
-        }
-    }
-
-    private fun emailContactAddress(emailAddress: String) {
-        val cleaned = emailAddress.trim()
-        if (cleaned.isEmpty()) return
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(cleaned)}")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("No email app found")
-        }
-    }
-
-    private fun launchContactDynamicAction(action: ContactDynamicAction) {
-        if (!ContactsRepository.launchContactDynamicAction(this, action)) {
-            showToast("Unable to open ${action.appName}")
         }
     }
 

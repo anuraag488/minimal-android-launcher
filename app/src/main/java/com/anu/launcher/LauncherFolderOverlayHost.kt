@@ -20,6 +20,7 @@ import com.anu.launcher.data.clearAppLaunchCounts
 import com.anu.launcher.data.linkFolderToDrawer
 import com.anu.launcher.data.linkFolderToHome
 import com.anu.launcher.data.moveFolderWidgetToHome
+import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.removeWidgetFromFolder
 import com.anu.launcher.data.resizeFolderWidget
 import com.anu.launcher.data.toggleFolderWidgetPadding
@@ -135,7 +136,10 @@ internal fun LauncherFolderOverlayHost(
                     onLaunchPinnedShortcut(sc)
                 },
                 onOpenContact = { contact ->
-                    ui.openDialog(LauncherDialog.ContactActions(contact))
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    stateHolder.recordContactInteraction(contact)
+                    callbacks.onOpenContact(contact)
                 },
                 onOpenSubfolder = { sub ->
                     ui.pushNestedFolder(sub.id)

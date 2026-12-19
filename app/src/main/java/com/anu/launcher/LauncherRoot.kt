@@ -79,7 +79,6 @@ import com.anu.launcher.data.recordRecentSearchItem
 import com.anu.launcher.data.resizeWidgetRect
 import androidx.compose.ui.graphics.RenderEffect
 import kotlin.math.abs
-import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -462,14 +461,7 @@ internal fun LauncherRoot(
         LocalIsLauncherStarted provides isActivityStarted,
         LocalWidgetThemeEpoch provides themeConfigTick,
         LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch,
-        LocalWidgetPackageRefreshEpochs provides ui.widgetPackageEpochs,
-        LocalOnLaunchContactDynamicAction provides { contact, action ->
-            ui.isDrawerOpen = false
-            ui.drawerAutoFocusSearch = false
-            ui.drawerSearchQuery = ""
-            stateHolder.recordContactInteraction(contact)
-            callbacks.onLaunchContactDynamicAction(action)
-        }
+        LocalWidgetPackageRefreshEpochs provides ui.widgetPackageEpochs
     ) {
     Box(
         modifier = Modifier
@@ -568,7 +560,8 @@ internal fun LauncherRoot(
             },
             onLaunchPinnedShortcut = { sc -> executePinnedShortcut(sc) },
             onOpenContact = { contact ->
-                ui.openDialog(LauncherDialog.ContactActions(contact))
+                stateHolder.recordContactInteraction(contact)
+                callbacks.onOpenContact(contact)
             },
             onFolderClick = { folder ->
                 stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))

@@ -23,37 +23,14 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.createIconMaskPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import android.content.ContentUris
-import android.content.Intent
-import android.os.Build
-import com.anu.launcher.model.ContactActionDetails
-import com.anu.launcher.model.ContactDynamicAction
-import com.anu.launcher.model.ContactDynamicActionKind
-import com.anu.launcher.model.ContactEmailEntry
-import com.anu.launcher.model.ContactPhoneEntry
 
 object ContactsRepository {
 
     private const val TAG = "ContactsRepository"
     private const val PICKER_PHOTO_CACHE_SIZE = 64
-    private const val ACTION_ICON_CACHE_SIZE = 32
-    private const val MIME_HANDLER_CACHE_SIZE = 64
     private const val SEARCH_INDEX_TTL_MS = 60_000L
-    private const val DYNAMIC_MIME_PREFIX = "vnd.android.cursor.item/vnd."
-
-    private data class ResolvedMimeHandler(
-        val packageName: String,
-        val appName: String,
-        val activityLabel: String
-    )
-
-    private data class CachedMimeHandlerBox(
-        val handler: ResolvedMimeHandler?
-    )
 
     private val pickerPhotoCache = LruCache<String, ImageBitmap>(PICKER_PHOTO_CACHE_SIZE)
-    private val actionAppIconCache = LruCache<String, ImageBitmap>(ACTION_ICON_CACHE_SIZE)
-    private val mimeHandlerCache = LruCache<String, CachedMimeHandlerBox>(MIME_HANDLER_CACHE_SIZE)
 
     private fun pickerPhotoSizePx(context: Context): Int =
         (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
@@ -92,12 +69,10 @@ object ContactsRepository {
 
     fun invalidateSearchCache() {
         cachedContactIndex = null
-        mimeHandlerCache.evictAll()
     }
 
     fun clearMemoryCaches() {
         pickerPhotoCache.evictAll()
-        actionAppIconCache.evictAll()
         invalidateSearchCache()
     }
 
@@ -260,32 +235,25 @@ object ContactsRepository {
         if (matched.isEmpty()) return@withContext emptyList()
         val photoSizePx = pickerPhotoSizePx(context)
 
-        val topMatches = matched
+        matched
             .sortedWith(compareBy<Pair<Int, CachedContact>> { it.first }.thenBy { it.second.displayName.lowercase() })
             .take(limit)
-        val dynamicActionsByContactId = loadDynamicActionsForContactIdsInternal(
-            context = context,
-            contactIds = topMatches.map { it.second.contactId },
-            iconShape = iconShape
-        )
-
-        topMatches.map { (_, cached) ->
-            val photo = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                val cacheKey = "$uri|${iconShape.storageKey}|$photoSizePx"
-                pickerPhotoCache.get(cacheKey) ?: decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)?.also { bmp ->
-                    pickerPhotoCache.put(cacheKey, bmp)
+            .map { (_, cached) ->
+                val photo = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
+                    val cacheKey = "$uri|${iconShape.storageKey}|$photoSizePx"
+                    pickerPhotoCache.get(cacheKey) ?: decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)?.also { bmp ->
+                        pickerPhotoCache.put(cacheKey, bmp)
+                    }
                 }
+                ContactInfo(
+                    lookupKey = cached.lookupKey,
+                    contactId = cached.contactId,
+                    displayName = cached.displayName,
+                    primaryPhone = cached.primaryPhone,
+                    photoUri = cached.photoUri,
+                    photo = photo
+                )
             }
-            ContactInfo(
-                lookupKey = cached.lookupKey,
-                contactId = cached.contactId,
-                displayName = cached.displayName,
-                primaryPhone = cached.primaryPhone,
-                photoUri = cached.photoUri,
-                photo = photo,
-                dynamicActions = dynamicActionsByContactId[cached.contactId].orEmpty()
-            )
-        }
     }
 
     suspend fun loadContactPhotos(
@@ -487,386 +455,6 @@ object ContactsRepository {
         }
         return bestPhone
     }
-
-    suspend fun loadContactActionDetails(
-        context: Context,
-        contact: CachedContact,
-        iconShape: IconShapeOption = IconShapeOption.SYSTEM
-    ): ContactActionDetails = withContext(Dispatchers.IO) {
-        val fallbackPhones = contact.primaryPhone
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { listOf(ContactPhoneEntry(number = it, typeLabel = "Phone")) }
-            .orEmpty()
-
-        if (!hasContactsPermission(context)) {
-            return@withContext ContactActionDetails(
-                contact = contact,
-                resolvedContactId = contact.contactId,
-                phones = fallbackPhones
-            )
-        }
-
-        val resolver = context.contentResolver
-        val resolvedId = resolveLiveContactId(resolver, contact)
-        if (resolvedId <= 0L) {
-            return@withContext ContactActionDetails(
-                contact = contact,
-                resolvedContactId = contact.contactId,
-                phones = fallbackPhones
-            )
-        }
-
-        val rawPhones = ArrayList<Triple<Int, String, String>>()
-        val emails = ArrayList<ContactEmailEntry>()
-        val seenEmailKeys = HashSet<String>()
-        val rawDynamicActions = ArrayList<ContactDynamicAction>()
-        val seenDynamicKeys = HashSet<String>()
-
-        val projection = arrayOf(
-            ContactsContract.Data._ID,
-            ContactsContract.Data.MIMETYPE,
-            ContactsContract.Data.DATA1,
-            ContactsContract.Data.DATA2,
-            ContactsContract.Data.DATA3,
-            ContactsContract.Data.IS_SUPER_PRIMARY,
-            ContactsContract.Data.IS_PRIMARY
-        )
-
-        runCatching {
-            resolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                projection,
-                "${ContactsContract.Data.CONTACT_ID} = ?",
-                arrayOf(resolvedId.toString()),
-                null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
-                val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
-                val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
-                val d2Col = cursor.getColumnIndex(ContactsContract.Data.DATA2)
-                val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
-                val superCol = cursor.getColumnIndex(ContactsContract.Data.IS_SUPER_PRIMARY)
-                val primaryCol = cursor.getColumnIndex(ContactsContract.Data.IS_PRIMARY)
-
-                while (cursor.moveToNext()) {
-                    val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    if (rowId <= 0L) continue
-                    val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
-                    if (mimeType.isEmpty()) continue
-                    val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
-                    val data2 = if (d2Col >= 0) cursor.getString(d2Col)?.trim().orEmpty() else ""
-                    val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
-
-                    when {
-                        mimeType == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> {
-                            if (data1.isNotEmpty()) {
-                                val typeInt = data2.toIntOrNull() ?: ContactsContract.CommonDataKinds.Phone.TYPE_OTHER
-                                val typeLabel = ContactsContract.CommonDataKinds.Phone
-                                    .getTypeLabel(context.resources, typeInt, data3)
-                                    .toString()
-                                    .trim()
-                                    .ifEmpty { "Phone" }
-                                val score = when {
-                                    superCol >= 0 && cursor.getInt(superCol) != 0 -> 3
-                                    primaryCol >= 0 && cursor.getInt(primaryCol) != 0 -> 2
-                                    else -> 1
-                                }
-                                rawPhones.add(Triple(score, data1, typeLabel))
-                            }
-                        }
-                        mimeType == ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE -> {
-                            if (data1.isNotEmpty() && seenEmailKeys.add(data1.lowercase())) {
-                                val typeInt = data2.toIntOrNull() ?: ContactsContract.CommonDataKinds.Email.TYPE_OTHER
-                                val typeLabel = ContactsContract.CommonDataKinds.Email
-                                    .getTypeLabel(context.resources, typeInt, data3)
-                                    .toString()
-                                    .trim()
-                                    .ifEmpty { "Email" }
-                                emails.add(ContactEmailEntry(address = data1, typeLabel = typeLabel))
-                            }
-                        }
-                        mimeType.startsWith(DYNAMIC_MIME_PREFIX) -> {
-                            buildDynamicActionItem(
-                                context = context,
-                                rowId = rowId,
-                                mimeType = mimeType,
-                                data1 = data1,
-                                data3 = data3,
-                                iconShape = iconShape
-                            )?.let { action ->
-                                val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
-                                if (seenDynamicKeys.add(dedupKey)) {
-                                    rawDynamicActions.add(action)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }.onFailure { err ->
-            LauncherLogger.w(TAG, "Failed to load contact action details for id=$resolvedId", err)
-        }
-
-        val phones = ArrayList<ContactPhoneEntry>()
-        val seenPhoneNorm = HashSet<String>()
-        rawPhones
-            .sortedByDescending { it.first }
-            .forEach { (_, number, typeLabel) ->
-                val norm = number.filter { it.isDigit() }.ifEmpty { number.lowercase() }
-                if (seenPhoneNorm.add(norm)) {
-                    phones.add(ContactPhoneEntry(number = number, typeLabel = typeLabel))
-                }
-            }
-        if (phones.isEmpty() && fallbackPhones.isNotEmpty()) {
-            phones.addAll(fallbackPhones)
-        }
-
-        val sortedDynamic = sortDynamicActions(rawDynamicActions)
-        ContactActionDetails(
-            contact = contact,
-            resolvedContactId = resolvedId,
-            phones = phones,
-            emails = emails,
-            dynamicActions = sortedDynamic
-        )
-    }
-
-    fun launchContactDynamicAction(context: Context, action: ContactDynamicAction): Boolean {
-        val dataUri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, action.dataRowId)
-        val scopedIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(dataUri, action.mimeType)
-            if (action.packageName.isNotBlank()) {
-                setPackage(action.packageName)
-            }
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val launchedScoped = runCatching {
-            context.startActivity(scopedIntent)
-            true
-        }.getOrDefault(false)
-        if (launchedScoped) return true
-
-        val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(dataUri, action.mimeType)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return runCatching {
-            context.startActivity(fallbackIntent)
-            true
-        }.onFailure { err ->
-            LauncherLogger.w(TAG, "Failed to launch contact action ${action.packageName}/${action.mimeType}", err)
-        }.getOrDefault(false)
-    }
-
-    private fun resolveLiveContactId(resolver: ContentResolver, contact: CachedContact): Long {
-        if (contact.lookupKey.isNotBlank()) {
-            val lookupUri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
-            if (lookupUri != null) {
-                val resolvedUri = runCatching {
-                    ContactsContract.Contacts.lookupContact(resolver, lookupUri)
-                }.getOrNull()
-                val parsedId = resolvedUri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
-                if (parsedId != null && parsedId > 0L) {
-                    return parsedId
-                }
-            }
-        }
-        return contact.contactId
-    }
-
-    private fun loadDynamicActionsForContactIdsInternal(
-        context: Context,
-        contactIds: List<Long>,
-        iconShape: IconShapeOption
-    ): Map<Long, List<ContactDynamicAction>> {
-        val distinctIds = contactIds.filter { it > 0L }.distinct()
-        if (distinctIds.isEmpty()) return emptyMap()
-        val resolver = context.contentResolver
-        val placeholders = distinctIds.joinToString(",") { "?" }
-        val args = Array(distinctIds.size + 1) { idx ->
-            if (idx < distinctIds.size) distinctIds[idx].toString() else "$DYNAMIC_MIME_PREFIX%"
-        }
-        val projection = arrayOf(
-            ContactsContract.Data._ID,
-            ContactsContract.Data.CONTACT_ID,
-            ContactsContract.Data.MIMETYPE,
-            ContactsContract.Data.DATA1,
-            ContactsContract.Data.DATA3
-        )
-        val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(distinctIds.size)
-        val seenPerContact = HashMap<Long, MutableSet<String>>(distinctIds.size)
-
-        runCatching {
-            resolver.query(
-                ContactsContract.Data.CONTENT_URI,
-                projection,
-                "${ContactsContract.Data.CONTACT_ID} IN ($placeholders) AND ${ContactsContract.Data.MIMETYPE} LIKE ?",
-                args,
-                null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
-                val contactIdCol = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)
-                val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
-                val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
-                val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
-
-                while (cursor.moveToNext()) {
-                    val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    val cid = if (contactIdCol >= 0) cursor.getLong(contactIdCol) else -1L
-                    if (rowId <= 0L || cid <= 0L) continue
-                    val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
-                    if (!mimeType.startsWith(DYNAMIC_MIME_PREFIX)) continue
-                    val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
-                    val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
-
-                    buildDynamicActionItem(
-                        context = context,
-                        rowId = rowId,
-                        mimeType = mimeType,
-                        data1 = data1,
-                        data3 = data3,
-                        iconShape = iconShape
-                    )?.let { action ->
-                        val dedupSet = seenPerContact.getOrPut(cid) { HashSet() }
-                        val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
-                        if (dedupSet.add(dedupKey)) {
-                            grouped.getOrPut(cid) { ArrayList() }.add(action)
-                        }
-                    }
-                }
-            }
-        }.onFailure { err ->
-            LauncherLogger.w(TAG, "Failed to batch-load dynamic contact actions", err)
-        }
-
-        return grouped.mapValues { (_, list) -> sortDynamicActions(list) }
-    }
-
-    private fun buildDynamicActionItem(
-        context: Context,
-        rowId: Long,
-        mimeType: String,
-        data1: String,
-        data3: String,
-        iconShape: IconShapeOption
-    ): ContactDynamicAction? {
-        val handler = resolveMimeHandler(context, mimeType) ?: return null
-        val mimeLower = mimeType.lowercase()
-        val d3Lower = data3.lowercase()
-        val kind = when {
-            "video" in mimeLower || "video" in d3Lower -> ContactDynamicActionKind.VIDEO_CALL
-            "voip" in mimeLower ||
-                ".call" in mimeLower ||
-                "voice" in d3Lower ||
-                d3Lower.startsWith("call ") ||
-                d3Lower == "call" -> ContactDynamicActionKind.VOICE_CALL
-            "profile" in mimeLower ||
-                "chat" in mimeLower ||
-                "message" in mimeLower ||
-                "im" in mimeLower ||
-                d3Lower.startsWith("message") ||
-                d3Lower.startsWith("chat") -> ContactDynamicActionKind.MESSAGE
-            else -> ContactDynamicActionKind.OTHER
-        }
-        val actionLabel = when (kind) {
-            ContactDynamicActionKind.MESSAGE -> "Message"
-            ContactDynamicActionKind.VOICE_CALL -> "Voice call"
-            ContactDynamicActionKind.VIDEO_CALL -> "Video call"
-            ContactDynamicActionKind.OTHER -> data3.ifBlank { handler.activityLabel.ifBlank { handler.appName } }
-        }
-        val detailLabel = data3.ifBlank { data1.ifBlank { actionLabel } }
-        val appIcon = loadActionAppIcon(context, handler.packageName, iconShape)
-        return ContactDynamicAction(
-            dataRowId = rowId,
-            mimeType = mimeType,
-            packageName = handler.packageName,
-            appName = handler.appName,
-            actionLabel = actionLabel,
-            detailLabel = detailLabel,
-            kind = kind,
-            appIcon = appIcon
-        )
-    }
-
-    private fun resolveMimeHandler(context: Context, mimeType: String): ResolvedMimeHandler? {
-        mimeHandlerCache.get(mimeType)?.let { return it.handler }
-        val pm = context.packageManager
-        val probeIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, 1L), mimeType)
-        }
-        val candidates = runCatching {
-            val defaultMatches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(
-                    probeIntent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(probeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            }
-            if (defaultMatches.isNotEmpty()) {
-                defaultMatches
-            } else {
-                val allMatches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.queryIntentActivities(probeIntent, PackageManager.ResolveInfoFlags.of(0L))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.queryIntentActivities(probeIntent, 0)
-                }
-                allMatches.filter { it.activityInfo?.exported == true }
-            }
-        }.getOrDefault(emptyList())
-
-        val chosen = candidates.firstOrNull { info ->
-            val pkg = info.activityInfo?.packageName
-            !pkg.isNullOrBlank() && pkg != context.packageName
-        }
-        val resolved = chosen?.let { info ->
-            val pkg = info.activityInfo.packageName
-            val appName = runCatching {
-                pm.getApplicationLabel(info.activityInfo.applicationInfo).toString().trim()
-            }.getOrDefault(pkg).ifEmpty { pkg }
-            val activityLabel = runCatching {
-                info.loadLabel(pm).toString().trim()
-            }.getOrDefault(appName).ifEmpty { appName }
-            ResolvedMimeHandler(
-                packageName = pkg,
-                appName = appName,
-                activityLabel = activityLabel
-            )
-        }
-        mimeHandlerCache.put(mimeType, CachedMimeHandlerBox(resolved))
-        return resolved
-    }
-
-    private fun loadActionAppIcon(
-        context: Context,
-        packageName: String,
-        iconShape: IconShapeOption
-    ): ImageBitmap? {
-        if (packageName.isBlank()) return null
-        val sizePx = (36 * context.resources.displayMetrics.density).toInt().coerceIn(48, 128)
-        val cacheKey = "$packageName|${iconShape.storageKey}|$sizePx"
-        actionAppIconCache.get(cacheKey)?.let { return it }
-        return runCatching {
-            context.packageManager.getApplicationIcon(packageName).toShapedIconBitmap(
-                sizePx = sizePx,
-                iconShape = iconShape,
-                reshapeLegacy = false,
-                normalizeSize = false
-            )
-        }.getOrNull()?.also { bmp ->
-            actionAppIconCache.put(cacheKey, bmp)
-        }
-    }
-
-    private fun sortDynamicActions(actions: List<ContactDynamicAction>): List<ContactDynamicAction> =
-        actions.sortedWith(
-            compareBy<ContactDynamicAction> { it.appName.lowercase() }
-                .thenBy { it.kind.ordinal }
-                .thenBy { it.detailLabel.lowercase() }
-        )
 
     private fun decodeShapedContactPhoto(
         resolver: ContentResolver,

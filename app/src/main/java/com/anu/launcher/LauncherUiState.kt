@@ -41,7 +41,6 @@ import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
-import com.anu.launcher.model.ContactDynamicAction
 
 internal data class FolderContextTarget(
     val folderId: String,
@@ -153,7 +152,6 @@ internal sealed interface LauncherDialog {
     data class WidgetPicker(val destination: WidgetDestination) : LauncherDialog
     data class ShortcutPicker(val destination: PinDestination) : LauncherDialog
     data class ContactPicker(val destination: PinDestination) : LauncherDialog
-    data class ContactActions(val contact: CachedContact) : LauncherDialog
     data class LauncherActionPicker(val destination: PinDestination) : LauncherDialog
 }
 
@@ -187,8 +185,6 @@ internal class LauncherActivityCallbacks(
     val onOpenContact: (CachedContact) -> Unit,
     val onDialContact: (String) -> Unit,
     val onMessageContact: (String) -> Unit,
-    val onEmailContact: (String) -> Unit = {},
-    val onLaunchContactDynamicAction: (ContactDynamicAction) -> Unit = {},
     val onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
     val onOpenCalendarApp: () -> Unit,
     val onOpenWeatherDetails: (String?) -> Unit,
