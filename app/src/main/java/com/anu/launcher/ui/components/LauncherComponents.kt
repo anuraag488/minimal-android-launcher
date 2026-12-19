@@ -1021,7 +1021,7 @@ internal fun launcherActionIconRes(action: LauncherActionType): Int = when (acti
 }
 
 @Composable
-fun LauncherActionShortcutIcon(
+private fun LauncherActionShortcutIcon(
     action: LauncherActionType,
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
@@ -1056,7 +1056,7 @@ fun LauncherActionShortcutIcon(
 }
 
 @Composable
-fun PopupWidgetShortcutIcon(
+private fun PopupWidgetShortcutIcon(
     label: String,
     icon: ImageBitmap?,
     size: Dp = 50.dp,
@@ -1122,7 +1122,7 @@ fun PopupWidgetShortcutIcon(
 }
 
 @Composable
-fun AllNotificationsShortcutIcon(
+private fun AllNotificationsShortcutIcon(
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     isPinnedBadge: Boolean = false,
@@ -1162,7 +1162,7 @@ fun AllNotificationsShortcutIcon(
 }
 
 @Composable
-fun NotificationHistoryShortcutIcon(
+private fun NotificationHistoryShortcutIcon(
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     isPinnedBadge: Boolean = false,

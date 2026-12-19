@@ -354,7 +354,6 @@ data class ContactDynamicAction(
 @Immutable
 data class ContactActionDetails(
     val contact: CachedContact,
-    val resolvedContactId: Long,
     val phones: List<ContactPhoneEntry> = emptyList(),
     val emails: List<ContactEmailEntry> = emptyList(),
     val dynamicActions: List<ContactDynamicAction> = emptyList()

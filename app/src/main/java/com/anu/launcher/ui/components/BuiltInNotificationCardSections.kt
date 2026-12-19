@@ -588,7 +588,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SmartHubScrolledCollapsedHeadersTray(
+private fun SmartHubScrolledCollapsedHeadersTray(
     scrolledCollapsedHeaders: List<SmartHubScrolledCollapsedHeader>,
     innerRadius: Dp,
     effectiveViewportDp: Dp,
@@ -724,7 +724,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
 }
 
 @Composable
-internal fun SmartHubScrollableNotificationsCard(
+private fun SmartHubScrollableNotificationsCard(
     item: HomeItem.NotificationCard,
     notifListState: LazyListState,
     pageStickyIntoNotifListPx: () -> Float,

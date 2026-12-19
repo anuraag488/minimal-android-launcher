@@ -909,7 +909,7 @@ fun BuiltInNotificationCard(
 
         }
 
-        // Pure Option 2 resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
+        // Inline resize overlay: drag anywhere inside to move, drag 8 border handles to resize, tap ✓ or outside to finish
         if (isResizing) {
             HomeWidgetResizeFrame(
                 itemId = item.id,

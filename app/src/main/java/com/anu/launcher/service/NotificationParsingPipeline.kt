@@ -525,7 +525,7 @@ internal fun LauncherNotificationListenerService.extractMediaProgress(
     return null
 }
 
-internal fun LauncherNotificationListenerService.ensureMediaSessionHandle(
+private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
     sbnKey: String,
     token: MediaSession.Token
 ): ActiveMediaSessionHandle? {

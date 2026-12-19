@@ -65,7 +65,7 @@ internal fun parseHomePagesJson(
     }
 }
 
-internal fun parseHomeItemsJson(
+private fun parseHomeItemsJson(
     arr: JSONArray,
     foldersMap: Map<String, LauncherFolder>,
     shortcutsMap: Map<String, PinnedShortcut>,

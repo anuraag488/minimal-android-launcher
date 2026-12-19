@@ -573,7 +573,6 @@ object ContactsRepository {
         if (!hasContactsPermission(context)) {
             return@withContext ContactActionDetails(
                 contact = contact,
-                resolvedContactId = contact.contactId,
                 phones = fallbackPhones
             )
         }
@@ -583,7 +582,6 @@ object ContactsRepository {
         if (resolvedId <= 0L) {
             return@withContext ContactActionDetails(
                 contact = contact,
-                resolvedContactId = contact.contactId,
                 phones = fallbackPhones
             )
         }
@@ -740,7 +738,6 @@ object ContactsRepository {
         val sortedDynamic = sortDynamicActions(rawDynamicActions)
         ContactActionDetails(
             contact = contact,
-            resolvedContactId = resolvedId,
             phones = phones,
             emails = emails,
             dynamicActions = sortedDynamic

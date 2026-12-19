@@ -1068,7 +1068,7 @@ internal fun BoxScope.HomeWidgetResizeFrame(
 }
 
 @Composable
-internal fun WidgetResizeFloatingDoneChip(
+private fun WidgetResizeFloatingDoneChip(
     spanLabel: String,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier

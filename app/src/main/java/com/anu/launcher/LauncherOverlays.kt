@@ -625,7 +625,7 @@ internal fun LauncherInWindowOverlays(
         )
     }
 
-    // Option 2: Contextual Popup Menu on long-pressing any Home widget
+    // Contextual popup menu on long-pressing any Home widget
     LauncherWidgetMenusOverlay(
         ui = ui,
         stateHolder = stateHolder,

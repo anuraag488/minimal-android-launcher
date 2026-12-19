@@ -80,7 +80,7 @@ internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPa
     else -> payload
 }
 
-internal fun handleLauncherDragEnd(
+private fun handleLauncherDragEnd(
     wasShortLongPress: Boolean,
     ui: LauncherUiState,
     context: Context,

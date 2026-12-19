@@ -76,7 +76,7 @@ internal fun copyNotificationTextToClipboard(
     }
 }
 
-internal fun shareNotificationText(
+private fun shareNotificationText(
     context: Context,
     title: String,
     text: String,
@@ -105,7 +105,7 @@ internal fun shareNotificationText(
     }
 }
 
-internal fun openNotificationChannelSettings(
+private fun openNotificationChannelSettings(
     context: Context,
     packageName: String,
     channelId: String?

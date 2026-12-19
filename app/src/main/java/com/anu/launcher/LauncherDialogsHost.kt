@@ -220,7 +220,6 @@ private fun LauncherContactActionsDialogHost(
                         .orEmpty()
                     ContactActionDetails(
                         contact = contact,
-                        resolvedContactId = pre.contactId,
                         phones = seedPhones,
                         dynamicActions = pre.dynamicActions
                     )
