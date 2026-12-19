@@ -16,7 +16,6 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
@@ -32,7 +31,6 @@ object ContactsRepository {
     private const val SEARCH_INDEX_TTL_MS = 60_000L
 
     private val pickerPhotoCache = LruCache<String, ImageBitmap>(PICKER_PHOTO_CACHE_SIZE)
-    private val tilePhotoCache = LruCache<String, ImageBitmap>(PICKER_PHOTO_CACHE_SIZE)
 
     private fun pickerPhotoSizePx(context: Context): Int =
         (48 * context.resources.displayMetrics.density).toInt().coerceIn(48, 160)
@@ -71,6 +69,11 @@ object ContactsRepository {
 
     fun invalidateSearchCache() {
         cachedContactIndex = null
+    }
+
+    fun clearMemoryCaches() {
+        pickerPhotoCache.evictAll()
+        invalidateSearchCache()
     }
 
     private fun loadContactIndex(resolver: ContentResolver, forceRefresh: Boolean = false): List<CachedContact> {
@@ -262,12 +265,10 @@ object ContactsRepository {
         val resolver = context.contentResolver
         val sizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 256)
         contacts.mapValues { (_, cached) ->
-            val cacheKey = "${cached.lookupKey}|${cached.photoUri.orEmpty()}|${iconShape.storageKey}|$sizePx"
-            tilePhotoCache.get(cacheKey)?.let { return@mapValues it }
             val fromUri = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
                 decodeShapedContactPhoto(resolver, uri, sizePx, iconShape)
             }
-            val resolved = if (fromUri != null) {
+            if (fromUri != null) {
                 fromUri
             } else {
                 val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
@@ -287,7 +288,6 @@ object ContactsRepository {
                     null
                 }
             }
-            resolved?.also { tilePhotoCache.put(cacheKey, it) }
         }
     }
 
@@ -447,7 +447,7 @@ object ContactsRepository {
         iconShape: IconShapeOption
     ): ImageBitmap? {
         return runCatching {
-            val uri = photoUri.toUri()
+            val uri = Uri.parse(photoUri)
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, boundsOpts)

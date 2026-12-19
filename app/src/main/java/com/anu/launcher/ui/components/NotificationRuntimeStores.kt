@@ -5,10 +5,8 @@ import androidx.compose.runtime.mutableStateListOf
 import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
-import com.anu.launcher.data.LauncherJson
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
+import org.json.JSONObject
+import org.json.JSONArray
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -201,14 +199,13 @@ object NotificationUiRuntimeStore {
     }
 }
 
-@Serializable
 data class SnoozedNotificationEntry(
-    val key: String = "",
-    val packageName: String = "",
-    val appName: String = "",
-    val title: String = "",
-    val text: String = "",
-    val wakeAtMillis: Long = 0L
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String,
+    val wakeAtMillis: Long
 )
 
 object NotificationSnoozeStore {
@@ -237,12 +234,28 @@ object NotificationSnoozeStore {
         }.getOrNull() ?: return emptyList<SnoozedNotificationEntry>() to false
         val now = System.currentTimeMillis()
         return runCatching {
-            val decoded = LauncherJson.codec.decodeFromString<List<SnoozedNotificationEntry>>(raw)
+            val arr = JSONArray(raw)
             var prunedExpired = false
-            val valid = decoded.filter { entry ->
-                val keep = entry.key.isNotBlank() && entry.wakeAtMillis > now
-                if (!keep) prunedExpired = true
-                keep
+            val valid = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val key = obj.optString("key")
+                    val wakeAt = obj.optLong("wakeAtMillis", 0L)
+                    if (key.isBlank() || wakeAt <= now) {
+                        prunedExpired = true
+                        continue
+                    }
+                    add(
+                        SnoozedNotificationEntry(
+                            key = key,
+                            packageName = obj.optString("packageName", ""),
+                            appName = obj.optString("appName", ""),
+                            title = obj.optString("title", ""),
+                            text = obj.optString("text", ""),
+                            wakeAtMillis = wakeAt
+                        )
+                    )
+                }
             }
             valid to prunedExpired
         }.getOrDefault(emptyList<SnoozedNotificationEntry>() to false)
@@ -298,10 +311,22 @@ object NotificationSnoozeStore {
     private fun persist(context: Context?) {
         val appCtx = context?.applicationContext ?: return
         runCatching {
-            val payload = LauncherJson.codec.encodeToString(entries.toList())
+            val arr = JSONArray()
+            entries.forEach { e ->
+                arr.put(
+                    JSONObject().apply {
+                        put("key", e.key)
+                        put("packageName", e.packageName)
+                        put("appName", e.appName)
+                        put("title", e.title)
+                        put("text", e.text)
+                        put("wakeAtMillis", e.wakeAtMillis)
+                    }
+                )
+            }
             appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putString(KEY_ENTRIES_JSON, payload)
+                .putString(KEY_ENTRIES_JSON, arr.toString())
                 .apply()
         }
     }

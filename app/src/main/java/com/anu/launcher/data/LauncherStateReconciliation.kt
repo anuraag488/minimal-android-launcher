@@ -58,6 +58,23 @@ internal fun findExistingMatchingShortcut(
     return current.pinnedShortcuts.values.firstOrNull { shortcutCanonicalKey(it) == targetKey }
 }
 
+internal fun mergeWithExistingShortcut(
+    current: LauncherState,
+    candidate: PinnedShortcut
+): Pair<String, PinnedShortcut> {
+    val existing = findExistingMatchingShortcut(current, candidate)
+    val resolvedId = existing?.id ?: candidate.id
+    val merged = if (existing != null) {
+        existing.copy(
+            label = candidate.label.ifBlank { existing.label },
+            iconBase64 = candidate.iconBase64 ?: existing.iconBase64
+        )
+    } else {
+        candidate
+    }
+    return resolvedId to merged
+}
+
 internal fun findExistingContactLookupKey(
     current: LauncherState,
     candidate: CachedContact
@@ -403,19 +420,41 @@ internal fun prepareRestoredState(
     var widgetsNeedRebind = 0
     var skippedUnavailable = 0
 
+    fun <T> reconcileWidget(
+        item: T,
+        widgetId: Int,
+        provider: String?,
+        clearId: (T) -> T
+    ): T? = when {
+        widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(widgetId) -> item
+        provider != null && isProviderInstalled(provider) -> {
+            widgetsNeedRebind++
+            clearId(item)
+        }
+        else -> {
+            skippedUnavailable++
+            null
+        }
+    }
+
+    fun collectAllBoundWidgetIds(
+        pages: List<HomePage>,
+        folders: Map<String, LauncherFolder>,
+        hubWidgets: List<com.anu.launcher.model.SmartHubWidget>,
+        shortcuts: Map<String, PinnedShortcut>
+    ): Set<Int> = buildSet {
+        pages.forEach { p -> p.items.filterIsInstance<HomeItem.Widget>().forEach { add(it.appWidgetId) } }
+        folders.values.forEach { f -> f.widgets.forEach { add(it.appWidgetId) } }
+        hubWidgets.forEach { hw -> hw.slots.forEach { add(it.appWidgetId) } }
+        shortcuts.values.forEach { add(it.popupWidgetId) }
+        remove(AppWidgetManager.INVALID_APPWIDGET_ID)
+    }
+
     val cleanedPages = restoredRaw.pages.map { page ->
         val keptItems = page.items.mapNotNull { item ->
             if (item is HomeItem.Widget) {
-                when {
-                    item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(item.appWidgetId) -> item
-                    item.providerComponent != null && isProviderInstalled(item.providerComponent) -> {
-                        widgetsNeedRebind++
-                        item.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                    }
-                    else -> {
-                        skippedUnavailable++
-                        null
-                    }
+                reconcileWidget(item, item.appWidgetId, item.providerComponent) {
+                    it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
                 }
             } else {
                 item
@@ -425,104 +464,43 @@ internal fun prepareRestoredState(
     }.ifEmpty { listOf(HomePage(id = "page_default")) }
 
     val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->
-        val keptWidgets = folder.widgets.mapNotNull { fw ->
-            when {
-                fw.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(fw.appWidgetId) -> fw
-                fw.providerComponent != null && isProviderInstalled(fw.providerComponent) -> {
-                    widgetsNeedRebind++
-                    fw.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                }
-                else -> {
-                    skippedUnavailable++
-                    null
+        folder.copy(
+            widgets = folder.widgets.mapNotNull { fw ->
+                reconcileWidget(fw, fw.appWidgetId, fw.providerComponent) {
+                    it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
                 }
             }
-        }
-        folder.copy(widgets = keptWidgets)
+        )
     }
 
     val cleanedSmartHubWidgets = restoredRaw.smartHubWidgets.map { hw ->
-        val keptSlots = hw.slots.mapNotNull { slot ->
-            when {
-                slot.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(slot.appWidgetId) -> slot
-                slot.providerComponent != null && isProviderInstalled(slot.providerComponent) -> {
-                    widgetsNeedRebind++
-                    slot.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                }
-                else -> {
-                    skippedUnavailable++
-                    null
+        hw.copy(
+            slots = hw.slots.mapNotNull { slot ->
+                reconcileWidget(slot, slot.appWidgetId, slot.providerComponent) {
+                    it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
                 }
             }
-        }
-        hw.copy(slots = keptSlots)
-    }
-
-    val restoredWidgetIds = buildSet {
-        cleanedPages.forEach { page ->
-            page.items.filterIsInstance<HomeItem.Widget>()
-                .map { it.appWidgetId }
-                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                .forEach { add(it) }
-        }
-        cleanedFolders.values.forEach { folder ->
-            folder.widgets.map { it.appWidgetId }
-                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                .forEach { add(it) }
-        }
-        cleanedSmartHubWidgets.forEach { hw ->
-            hw.slots.map { it.appWidgetId }
-                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                .forEach { add(it) }
-        }
+        )
     }
 
     val cleanedPinnedShortcuts = linkedMapOf<String, PinnedShortcut>()
     restoredRaw.pinnedShortcuts.forEach { (scId, sc) ->
-        if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
-            when {
-                sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && isWidgetBound(sc.popupWidgetId) -> {
-                    cleanedPinnedShortcuts[scId] = sc
-                }
-                sc.popupWidgetProvider != null && isProviderInstalled(sc.popupWidgetProvider) -> {
-                    widgetsNeedRebind++
-                    cleanedPinnedShortcuts[scId] = sc.copy(popupWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                }
-                else -> {
-                    skippedUnavailable++
-                }
+        val kept = if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
+            reconcileWidget(sc, sc.popupWidgetId, sc.popupWidgetProvider) {
+                it.copy(popupWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
             }
         } else {
-            cleanedPinnedShortcuts[scId] = sc
+            sc
         }
+        if (kept != null) cleanedPinnedShortcuts[scId] = kept
     }
 
-    val allRestoredWidgetIds = restoredWidgetIds + cleanedPinnedShortcuts.values
-        .map { it.popupWidgetId }
-        .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-
-    val existingWidgetIds = buildSet {
-        currentState.pages.forEach { page ->
-            page.items.filterIsInstance<HomeItem.Widget>()
-                .map { it.appWidgetId }
-                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                .forEach { add(it) }
-        }
-        currentState.folders.values.forEach { folder ->
-            folder.widgets.map { it.appWidgetId }
-                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                .forEach { add(it) }
-        }
-        currentState.smartHubWidgets.forEach { hw ->
-            hw.slots.map { it.appWidgetId }
-                .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                .forEach { add(it) }
-        }
-        currentState.pinnedShortcuts.values
-            .map { it.popupWidgetId }
-            .filter { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-            .forEach { add(it) }
-    }
+    val allRestoredWidgetIds = collectAllBoundWidgetIds(
+        cleanedPages, cleanedFolders, cleanedSmartHubWidgets, cleanedPinnedShortcuts
+    )
+    val existingWidgetIds = collectAllBoundWidgetIds(
+        currentState.pages, currentState.folders, currentState.smartHubWidgets, currentState.pinnedShortcuts
+    )
     val widgetIdsToDelete = existingWidgetIds.filterNot { it in allRestoredWidgetIds }
 
     val droppedShortcutIds = restoredRaw.pinnedShortcuts.keys - cleanedPinnedShortcuts.keys

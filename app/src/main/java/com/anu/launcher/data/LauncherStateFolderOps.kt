@@ -37,7 +37,7 @@ internal fun pruneOrphanShortcutStats(
     )
 }
 
-internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeContents: Boolean): Boolean {
+fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean = false): Boolean {
     if (state.pages.size <= 1) return false
     if (pageIndex !in state.pages.indices) return false
     val targetPageSnapshot = state.pages[pageIndex]
@@ -159,12 +159,12 @@ internal fun LauncherStateHolder.removeHomePageImpl(pageIndex: Int, removeConten
     return true
 }
 
-internal fun LauncherStateHolder.createDrawerFolderImpl(
+fun LauncherStateHolder.createDrawerFolder(
     name: String,
     appKeys: List<String>,
-    shortcutIds: List<String>,
-    contactLookupKeys: List<String>,
-    childFolderIds: List<String>
+    shortcutIds: List<String> = emptyList(),
+    contactLookupKeys: List<String> = emptyList(),
+    childFolderIds: List<String> = emptyList()
 ): LauncherFolder {
     val newId = UUID.randomUUID().toString()
     val validChildren = childFolderIds
@@ -187,14 +187,14 @@ internal fun LauncherStateHolder.createDrawerFolderImpl(
     return folder
 }
 
-internal fun LauncherStateHolder.createHomeFolderImpl(
+fun LauncherStateHolder.createHomeFolder(
     name: String,
     appKeys: List<String>,
     pageIndex: Int,
-    preferredCell: GridCell?,
-    shortcutIds: List<String>,
-    contactLookupKeys: List<String>,
-    childFolderIds: List<String>
+    preferredCell: GridCell? = null,
+    shortcutIds: List<String> = emptyList(),
+    contactLookupKeys: List<String> = emptyList(),
+    childFolderIds: List<String> = emptyList()
 ): LauncherFolder {
     val newId = UUID.randomUUID().toString()
     val validChildren = childFolderIds
@@ -232,13 +232,13 @@ internal fun LauncherStateHolder.createHomeFolderImpl(
     return folder
 }
 
-internal fun LauncherStateHolder.mergeAppsIntoHomeFolderImpl(
+fun LauncherStateHolder.mergeAppsIntoHomeFolder(
     draggedAppKey: String,
     draggedHomeItemId: String?,
     targetHomeItemId: String,
     targetAppKey: String,
     targetPageIndex: Int,
-    folderName: String
+    folderName: String = "Folder"
 ): LauncherFolder? {
     if (draggedAppKey == targetAppKey) return null
     val folder = LauncherFolder(
@@ -296,10 +296,10 @@ internal fun LauncherStateHolder.mergeAppsIntoHomeFolderImpl(
     return folder
 }
 
-internal fun LauncherStateHolder.mergeAppsIntoDrawerFolderImpl(
+fun LauncherStateHolder.mergeAppsIntoDrawerFolder(
     firstAppKey: String,
     secondAppKey: String,
-    folderName: String
+    folderName: String = "Folder"
 ): LauncherFolder? {
     if (firstAppKey == secondAppKey) return null
     return createDrawerFolder(
@@ -308,10 +308,10 @@ internal fun LauncherStateHolder.mergeAppsIntoDrawerFolderImpl(
     )
 }
 
-internal fun LauncherStateHolder.dropAppIntoFolderImpl(
+fun LauncherStateHolder.dropAppIntoFolder(
     folderId: String,
     appKey: String,
-    draggedHomeItemId: String?
+    draggedHomeItemId: String? = null
 ) {
     if (SmartFolders.isSmartFolder(folderId)) return
     if (folderId !in state.folders) return
@@ -336,10 +336,10 @@ internal fun LauncherStateHolder.dropAppIntoFolderImpl(
     }
 }
 
-internal fun LauncherStateHolder.linkFolderToHomeImpl(
+fun LauncherStateHolder.linkFolderToHome(
     folderId: String,
     pageIndex: Int,
-    preferredCell: GridCell?
+    preferredCell: GridCell? = null
 ): Boolean {
     if (folderId !in state.folders && !SmartFolders.isSmartFolder(folderId)) return false
     if (state.isFolderOnHome(folderId)) return false
@@ -363,7 +363,7 @@ internal fun LauncherStateHolder.linkFolderToHomeImpl(
     return true
 }
 
-internal fun LauncherStateHolder.linkFolderToDrawerImpl(folderId: String): Boolean {
+fun LauncherStateHolder.linkFolderToDrawer(folderId: String): Boolean {
     if (folderId == SmartFolders.MOST_USED_ID) {
         if (state.settings.showMostUsedFolderInDrawer) return false
         updateSettings { copy(showMostUsedFolderInDrawer = true) }
@@ -382,7 +382,7 @@ internal fun LauncherStateHolder.linkFolderToDrawerImpl(folderId: String): Boole
     return true
 }
 
-internal fun LauncherStateHolder.removeAppFromFolderImpl(folderId: String, appKey: String) {
+fun LauncherStateHolder.removeAppFromFolder(folderId: String, appKey: String) {
     if (SmartFolders.isSmartFolder(folderId)) return
     val existing = state.folders[folderId] ?: return
     if (appKey !in existing.appKeys) return
@@ -400,7 +400,7 @@ internal fun LauncherStateHolder.removeAppFromFolderImpl(folderId: String, appKe
     }
 }
 
-internal fun LauncherStateHolder.renameFolderImpl(folderId: String, newName: String) {
+fun LauncherStateHolder.renameFolder(folderId: String, newName: String) {
     val cleaned = newName.trim()
     if (cleaned.isEmpty()) return
     if (folderId !in state.folders) return
@@ -412,7 +412,7 @@ internal fun LauncherStateHolder.renameFolderImpl(folderId: String, newName: Str
     }
 }
 
-internal fun LauncherStateHolder.updateFolderContentsImpl(
+fun LauncherStateHolder.updateFolderContents(
     folderId: String,
     appKeys: List<String>,
     shortcutIds: List<String>,
@@ -461,7 +461,7 @@ internal fun LauncherStateHolder.updateFolderContentsImpl(
     }
 }
 
-internal fun LauncherStateHolder.addItemsToHomePageImpl(
+fun LauncherStateHolder.addItemsToHomePage(
     pageIndex: Int,
     appKeys: List<String>,
     shortcutIds: List<String>,
@@ -583,11 +583,11 @@ internal fun LauncherStateHolder.addItemsToHomePageImpl(
     return addedCount
 }
 
-internal fun LauncherStateHolder.addAppToFolderImpl(folderId: String, appKey: String) {
+fun LauncherStateHolder.addAppToFolder(folderId: String, appKey: String) {
     dropAppIntoFolder(folderId = folderId, appKey = appKey, draggedHomeItemId = null)
 }
 
-internal fun LauncherStateHolder.updateFolderSettingsImpl(
+fun LauncherStateHolder.updateFolderSettings(
     folderId: String,
     gridColumns: Int?,
     gridRows: Int?,
@@ -639,7 +639,7 @@ internal fun LauncherStateHolder.updateFolderSettingsImpl(
     }
 }
 
-internal fun LauncherStateHolder.updateFolderIconImpl(
+fun LauncherStateHolder.updateFolderIcon(
     folderId: String,
     iconCategory: String?,
     iconColorArgb: Int?
@@ -661,10 +661,10 @@ internal fun LauncherStateHolder.updateFolderIconImpl(
     }
 }
 
-internal fun LauncherStateHolder.updateFolderCustomOrderImpl(
+fun LauncherStateHolder.updateFolderCustomOrder(
     folderId: String,
     newOrderTokens: List<String>,
-    switchToUserDefined: Boolean
+    switchToUserDefined: Boolean = true
 ) {
     if (SmartFolders.isSmartFolder(folderId)) return
     if (folderId !in state.folders) return
@@ -682,13 +682,13 @@ internal fun LauncherStateHolder.updateFolderCustomOrderImpl(
     }
 }
 
-internal fun LauncherStateHolder.createNestedFolderImpl(
+fun LauncherStateHolder.createNestedFolder(
     parentFolderId: String,
     name: String,
     appKeys: List<String>,
-    shortcutIds: List<String>,
-    contactLookupKeys: List<String>,
-    childFolderIds: List<String>
+    shortcutIds: List<String> = emptyList(),
+    contactLookupKeys: List<String> = emptyList(),
+    childFolderIds: List<String> = emptyList()
 ): LauncherFolder? {
     if (SmartFolders.isSmartFolder(parentFolderId)) return null
     if (parentFolderId !in state.folders) return null
@@ -730,12 +730,12 @@ internal fun LauncherStateHolder.createNestedFolderImpl(
     return child
 }
 
-internal fun LauncherStateHolder.addExistingFolderToFolderImpl(
+fun LauncherStateHolder.addExistingFolderToFolder(
     parentFolderId: String,
     childFolderId: String,
-    sourceParentFolderId: String?,
-    removeFromDrawer: Boolean,
-    draggedHomeItemId: String?
+    sourceParentFolderId: String? = null,
+    removeFromDrawer: Boolean = false,
+    draggedHomeItemId: String? = null
 ): Boolean {
     if (SmartFolders.isSmartFolder(parentFolderId) || SmartFolders.isSmartFolder(childFolderId)) return false
     if (parentFolderId == childFolderId) return false
@@ -793,7 +793,32 @@ internal fun LauncherStateHolder.addExistingFolderToFolderImpl(
     return true
 }
 
-internal fun LauncherStateHolder.removeChildFolderFromParentImpl(parentFolderId: String, childFolderId: String) {
+private fun removeDeletedFoldersFromState(
+    state: LauncherState,
+    toDelete: Set<String>,
+    folders: Map<String, LauncherFolder> = state.folders - toDelete,
+    pages: List<HomePage> = state.pages,
+    drawerFolderIds: List<String> = state.drawerFolderIds,
+    sourceFoldersForShortcuts: Map<String, LauncherFolder> = state.folders
+): LauncherState {
+    val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
+    val removedShortcutIds = toDelete.flatMap { delId -> sourceFoldersForShortcuts[delId]?.shortcutIds.orEmpty() }
+    val cleaned = pruneDeletedTokensFromHubs(
+        state.copy(
+            folders = folders,
+            pages = pages,
+            drawerFolderIds = drawerFolderIds,
+            hiddenDrawerItemKeys = state.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
+            recentSearchItems = state.recentSearchItems.filterNot {
+                it is RecentSearchItem.Folder && it.folderId in toDelete
+            }
+        ),
+        deletedFolderIds = toDelete
+    )
+    return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
+}
+
+fun LauncherStateHolder.removeChildFolderFromParent(parentFolderId: String, childFolderId: String) {
     val parent = state.folders[parentFolderId] ?: return
     if (childFolderId !in parent.childFolderIds) return
     val stillInOtherParent = state.folders.values.any { it.id != parentFolderId && childFolderId in it.childFolderIds }
@@ -830,31 +855,23 @@ internal fun LauncherStateHolder.removeChildFolderFromParentImpl(parentFolderId:
                     f
                 }
             }
-            val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
-            val cleaned = pruneDeletedTokensFromHubs(
-                current.copy(
-                    folders = nextFolders,
-                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                    recentSearchItems = current.recentSearchItems.filterNot {
-                        it is RecentSearchItem.Folder && it.folderId in toDelete
-                    }
-                ),
-                deletedFolderIds = toDelete
+            removeDeletedFoldersFromState(
+                state = current,
+                toDelete = toDelete,
+                folders = nextFolders
             )
-            pruneOrphanShortcutStats(cleaned, removedShortcutIds)
         } else {
             current.copy(folders = nextFolders)
         }
     }
 }
 
-internal fun LauncherStateHolder.moveChildFolderToHomeImpl(
+fun LauncherStateHolder.moveChildFolderToHome(
     parentFolderId: String,
     childFolderId: String,
     targetPageIndex: Int,
-    preferredCell: GridCell?,
-    removeFromParent: Boolean
+    preferredCell: GridCell? = null,
+    removeFromParent: Boolean = true
 ): Boolean {
     if (childFolderId !in state.folders) return false
     val alreadyOnHome = state.isFolderOnHome(childFolderId)
@@ -897,10 +914,10 @@ internal fun LauncherStateHolder.moveChildFolderToHomeImpl(
     return !alreadyOnHome
 }
 
-internal fun LauncherStateHolder.moveChildFolderToDrawerImpl(
+fun LauncherStateHolder.moveChildFolderToDrawer(
     parentFolderId: String,
     childFolderId: String,
-    removeFromParent: Boolean
+    removeFromParent: Boolean = true
 ): Boolean {
     if (childFolderId !in state.folders) return false
     update { current ->
@@ -929,17 +946,17 @@ internal fun LauncherStateHolder.moveChildFolderToDrawerImpl(
     return true
 }
 
-internal fun LauncherStateHolder.reconcileInstalledAppsImpl(installedApps: List<AppInfo>) {
+fun LauncherStateHolder.reconcileInstalledApps(installedApps: List<AppInfo>) {
     if (installedApps.isEmpty()) return
     val next = reconcileInstalledAppsState(state, installedApps) ?: return
     update { next }
 }
 
-internal fun LauncherStateHolder.forgetUninstalledAppInFolderImpl(folderId: String, appKey: String) {
+fun LauncherStateHolder.forgetUninstalledAppInFolder(folderId: String, appKey: String) {
     removeAppFromFolder(folderId, appKey)
 }
 
-internal fun LauncherStateHolder.unlinkFolderFromHomeImpl(folderId: String) {
+fun LauncherStateHolder.unlinkFolderFromHome(folderId: String) {
     val stillKeptElsewhere = folderId in state.drawerFolderIds || state.isFolderNestedInAnyParent(folderId)
     val toDelete = if (!stillKeptElsewhere && folderId in state.folders) {
         collectExclusivelyOwnedSubtree(state, folderId)
@@ -956,25 +973,16 @@ internal fun LauncherStateHolder.unlinkFolderFromHomeImpl(folderId: String) {
         if (toDelete.isEmpty()) {
             current.copy(pages = nextPages)
         } else {
-            val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
-            val cleaned = pruneDeletedTokensFromHubs(
-                current.copy(
-                    folders = current.folders - toDelete,
-                    pages = nextPages,
-                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                    recentSearchItems = current.recentSearchItems.filterNot {
-                        it is RecentSearchItem.Folder && it.folderId in toDelete
-                    }
-                ),
-                deletedFolderIds = toDelete
+            removeDeletedFoldersFromState(
+                state = current,
+                toDelete = toDelete,
+                pages = nextPages
             )
-            pruneOrphanShortcutStats(cleaned, removedShortcutIds)
         }
     }
 }
 
-internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
+fun LauncherStateHolder.unlinkFolderFromDrawer(folderId: String) {
     if (folderId == SmartFolders.MOST_USED_ID) {
         updateSettings { copy(showMostUsedFolderInDrawer = false) }
         return
@@ -997,25 +1005,16 @@ internal fun LauncherStateHolder.unlinkFolderFromDrawerImpl(folderId: String) {
         if (toDelete.isEmpty()) {
             current.copy(drawerFolderIds = nextDrawer)
         } else {
-            val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-            val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
-            val cleaned = pruneDeletedTokensFromHubs(
-                current.copy(
-                    folders = current.folders - toDelete,
-                    drawerFolderIds = nextDrawer,
-                    hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                    recentSearchItems = current.recentSearchItems.filterNot {
-                        it is RecentSearchItem.Folder && it.folderId in toDelete
-                    }
-                ),
-                deletedFolderIds = toDelete
+            removeDeletedFoldersFromState(
+                state = current,
+                toDelete = toDelete,
+                drawerFolderIds = nextDrawer
             )
-            pruneOrphanShortcutStats(cleaned, removedShortcutIds)
         }
     }
 }
 
-internal fun LauncherStateHolder.deleteFolderEverywhereImpl(folderId: String) {
+fun LauncherStateHolder.deleteFolderEverywhere(folderId: String) {
     if (folderId == SmartFolders.MOST_USED_ID) {
         unlinkFolderFromHome(folderId)
         updateSettings { copy(showMostUsedFolderInDrawer = false) }
@@ -1046,25 +1045,17 @@ internal fun LauncherStateHolder.deleteFolderEverywhereImpl(folderId: String) {
                 f
             }
         }
-        val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-        val removedShortcutIds = toDelete.flatMap { delId -> current.folders[delId]?.shortcutIds.orEmpty() }
-        val cleaned = pruneDeletedTokensFromHubs(
-            current.copy(
-                folders = cleanedFolders,
-                drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete },
-                pages = nextPages,
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Folder && it.folderId in toDelete
-                }
-            ),
-            deletedFolderIds = toDelete
+        removeDeletedFoldersFromState(
+            state = current,
+            toDelete = toDelete,
+            folders = cleanedFolders,
+            pages = nextPages,
+            drawerFolderIds = current.drawerFolderIds.filterNot { it in toDelete }
         )
-        pruneOrphanShortcutStats(cleaned, removedShortcutIds)
     }
 }
 
-internal fun LauncherStateHolder.addWidgetToFolderImpl(
+fun LauncherStateHolder.addWidgetToFolder(
     folderId: String,
     appWidgetId: Int,
     heightDp: Int,
@@ -1088,7 +1079,7 @@ internal fun LauncherStateHolder.addWidgetToFolderImpl(
     return added
 }
 
-internal fun LauncherStateHolder.updateBoundFolderWidgetIdImpl(
+fun LauncherStateHolder.updateBoundFolderWidgetId(
     folderId: String,
     folderWidgetId: String,
     newAppWidgetId: Int,
@@ -1118,11 +1109,7 @@ internal fun LauncherStateHolder.updateBoundFolderWidgetIdImpl(
     return updated
 }
 
-internal fun LauncherStateHolder.resizeFolderWidgetImpl(
-    folderId: String,
-    folderWidgetId: String,
-    deltaDp: Int
-) {
+fun LauncherStateHolder.resizeFolderWidget(folderId: String, folderWidgetId: String, deltaDp: Int) {
     update { current ->
         val folder = current.folders[folderId] ?: return@update current
         val nextWidgets = folder.widgets.map { fw ->
@@ -1136,7 +1123,7 @@ internal fun LauncherStateHolder.resizeFolderWidgetImpl(
     }
 }
 
-internal fun LauncherStateHolder.removeWidgetFromFolderImpl(folderId: String, folderWidgetId: String) {
+fun LauncherStateHolder.removeWidgetFromFolder(folderId: String, folderWidgetId: String) {
     val target = state.folders[folderId]?.widgets?.firstOrNull { it.id == folderWidgetId } ?: return
     safeDeleteWidgetId(target.appWidgetId)
     update { current ->
@@ -1149,7 +1136,7 @@ internal fun LauncherStateHolder.removeWidgetFromFolderImpl(folderId: String, fo
     }
 }
 
-internal fun LauncherStateHolder.moveHomeWidgetToFolderImpl(widgetItemId: String, targetFolderId: String): Boolean {
+fun LauncherStateHolder.moveHomeWidgetToFolder(widgetItemId: String, targetFolderId: String): Boolean {
     if (targetFolderId !in state.folders) return false
     val widget = state.pages.asSequence()
         .flatMap { it.items.asSequence() }
@@ -1179,7 +1166,7 @@ internal fun LauncherStateHolder.moveHomeWidgetToFolderImpl(widgetItemId: String
     return true
 }
 
-internal fun LauncherStateHolder.moveFolderWidgetToHomeImpl(
+fun LauncherStateHolder.moveFolderWidgetToHome(
     folderId: String,
     folderWidgetId: String,
     targetPageIndex: Int

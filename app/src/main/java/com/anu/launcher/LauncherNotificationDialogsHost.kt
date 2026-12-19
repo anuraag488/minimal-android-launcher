@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
-import com.anu.launcher.ui.components.LocalLauncherNotificationState
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.AppDrawerWidgetConfigDialog
@@ -24,6 +23,7 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AllNotificationsSheetDialog
 import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
@@ -38,6 +38,26 @@ import com.anu.launcher.ui.components.NotificationRulesSheetDialog
 import com.anu.launcher.ui.components.SmartHubAppDrawerSettingsDialog
 import com.anu.launcher.ui.components.SmartHubNotificationsSettingsDialog
 import com.anu.launcher.ui.components.SmartHubWeatherCalendarSettingsDialog
+import com.anu.launcher.data.addIconsToSmartHubCanvas
+import com.anu.launcher.data.addOrUpdateNotificationCardContainer
+import com.anu.launcher.data.addOrUpdateNotificationRule
+import com.anu.launcher.data.createSmartHubCanvas
+import com.anu.launcher.data.deleteNotificationCardContainer
+import com.anu.launcher.data.deleteNotificationRule
+import com.anu.launcher.data.deleteSmartHubWidget
+import com.anu.launcher.data.deleteSmartHubWidgetSlot
+import com.anu.launcher.data.moveSmartHubSection
+import com.anu.launcher.data.recordAppLaunch
+import com.anu.launcher.data.resetSmartHubSectionOrder
+import com.anu.launcher.data.toggleNotificationCardContainerEnabled
+import com.anu.launcher.data.toggleNotificationRuleEnabled
+import com.anu.launcher.data.toggleSmartHubWidgetEnabled
+import com.anu.launcher.data.updateAppDrawerWidgetOverrides
+import com.anu.launcher.data.updateNotificationCard
+import com.anu.launcher.data.updateNotificationsWidgetOverrides
+import com.anu.launcher.data.updateSmartHubWidget
+import com.anu.launcher.data.removeSmartHubContainerForHub
+import com.anu.launcher.data.removeSmartHubWidgetForHub
 
 @Composable
 internal fun LauncherNotificationsAndRulesDialogsHost(
@@ -45,6 +65,9 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
+    hasNotificationAccess: Boolean,
+    allActiveNotifications: List<ActiveNotificationItem>,
+    visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasAnyOpen = ui.appNotificationDialogTarget != null ||
@@ -57,10 +80,6 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    val notifState = LocalLauncherNotificationState.current
-    val hasNotificationAccess = notifState.hasNotificationAccess
-    val allActiveNotifications = notifState.allActive
-    val visibleNotifications = notifState.visible
     val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->
         val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
         val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
@@ -570,23 +589,11 @@ internal fun LauncherSmartHubContainersManagerHost(
                 if (ui.editingSmartHubWidgetId?.contains(id) == true) {
                     ui.editingSmartHubWidgetId = null
                 }
-                if (scopedHubCard != null) {
-                    val liveGlobal = launcherState.smartHubWidgets.firstOrNull { it.id == id }
-                    val usedByOtherHub = allHubCards.any { other ->
-                        other.id != scopedHubCard.id && (
-                            other.enabledHubWidgetIdsOverride?.contains(id)
-                                ?: (liveGlobal?.enabled == true)
-                            )
-                    }
-                    stateHolder.applyPerHubOverrides(scopedHubCard, hubWidgetIds = (effEnabledHubWidgetIds - id).toList())
-                    if (!usedByOtherHub) {
-                        stateHolder.deleteSmartHubWidget(id)
-                    }
-                    callbacks.onShowToast("Removed canvas from this Smart Hub")
-                } else {
-                    stateHolder.deleteSmartHubWidget(id)
-                    callbacks.onShowToast("Removed widget container from Smart Hub")
-                }
+                val scoped = stateHolder.removeSmartHubWidgetForHub(scopedHubCard?.id, id)
+                callbacks.onShowToast(
+                    if (scoped) "Removed canvas from this Smart Hub"
+                    else "Removed widget container from Smart Hub"
+                )
             },
             onDeleteHubWidgetSlot = { containerId, slotId ->
                 stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
@@ -639,23 +646,11 @@ internal fun LauncherSmartHubContainersManagerHost(
                 }
             },
             onDeleteContainer = { id ->
-                if (scopedHubCard != null) {
-                    val liveGlobal = launcherState.notificationCardContainers.firstOrNull { it.id == id }
-                    val usedByOtherHub = allHubCards.any { other ->
-                        other.id != scopedHubCard.id && (
-                            other.enabledContainerIdsOverride?.contains(id)
-                                ?: (liveGlobal?.enabled == true)
-                            )
-                    }
-                    stateHolder.applyPerHubOverrides(scopedHubCard, containerIds = (effEnabledContainerIds - id).toList())
-                    if (!usedByOtherHub) {
-                        stateHolder.deleteNotificationCardContainer(id)
-                    }
-                    callbacks.onShowToast("Removed container from this Smart Hub")
-                } else {
-                    stateHolder.deleteNotificationCardContainer(id)
-                    callbacks.onShowToast("Container deleted")
-                }
+                val scoped = stateHolder.removeSmartHubContainerForHub(scopedHubCard?.id, id)
+                callbacks.onShowToast(
+                    if (scoped) "Removed container from this Smart Hub"
+                    else "Container deleted"
+                )
             }
         )
     }

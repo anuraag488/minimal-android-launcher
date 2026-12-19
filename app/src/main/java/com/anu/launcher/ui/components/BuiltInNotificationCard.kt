@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -372,7 +371,6 @@ fun BuiltInNotificationCard(
                 isOnScrollableHomePage = isOnScrollableHomePage,
                 outerPaddingDp = outerPaddingDp,
                 outerCardHasFrame = outerCardHasFrame,
-                hideOuterBackground = hideOuterBackground,
                 showFrostedFrame = showFrostedFrame,
                 showWidgetBorder = showWidgetBorder,
                 hubGesturesEnabled = hubGesturesEnabled,
@@ -623,10 +621,10 @@ fun BuiltInNotificationCard(
                 }
             }
 
-            val pinnedNotifTracker = remember { NotifHubBoundarySwipeTracker() }
-            val pinnedNotifBoundarySwipe = rememberNotifHubBoundarySwipeConnection(
+            val pinnedNotifTracker = remember { BoundaryOverscrollTracker() }
+            val pinnedNotifBoundarySwipe = rememberBoundaryOverscrollConnection(
                 tracker = pinnedNotifTracker,
-                enabled = hubGesturesEnabled,
+                enableDown = hubGesturesEnabled,
                 dragThresholdPx = hubSwipeDragThresholdPx,
                 flingThresholdPx = hubSwipeFlingThresholdPx,
                 isAtTop = {

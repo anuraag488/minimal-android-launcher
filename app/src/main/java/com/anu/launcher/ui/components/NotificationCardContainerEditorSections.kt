@@ -25,8 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,7 +56,7 @@ import androidx.compose.runtime.Stable
 
 @Stable
 internal class ContainerEditorDraft(existing: NotificationCardItemContainer?) {
-    val titleState = TextFieldState(initialText = existing?.title ?: "")
+    var title by mutableStateOf(existing?.title ?: "")
     var enabled by mutableStateOf(existing?.enabled ?: true)
     var selectedSources by mutableStateOf(
         existing?.sources?.takeIf { it.isNotEmpty() } ?: listOf(NotificationCardContainerSource.PINNED)
@@ -94,10 +92,10 @@ internal class ContainerEditorDraft(existing: NotificationCardItemContainer?) {
         }
     )
     var selectedSourceFolderIds by mutableStateOf(existing?.sourceFolderIds ?: emptyList())
-    val folderSourceSearchState = TextFieldState()
+    var folderSourceSearch by mutableStateOf("")
     var showExcludedItemsPicker by mutableStateOf(false)
-    val excludeItemSearchState = TextFieldState()
-    val manualSearchState = TextFieldState()
+    var excludeItemSearch by mutableStateOf("")
+    var manualSearch by mutableStateOf("")
 }
 
 @Composable
@@ -110,7 +108,6 @@ internal fun ContainerEditorDraft.FolderContentsSourceSection(
     val userFoldersSorted = remember(launcherState.folders) {
         launcherState.folders.values.sortedBy { it.name.lowercase() }
     }
-    val folderSourceSearch = folderSourceSearchState.text.toString()
     val filteredFolders = remember(userFoldersSorted, folderSourceSearch) {
         val q = folderSourceSearch.trim()
         if (q.isEmpty()) userFoldersSorted
@@ -248,9 +245,10 @@ internal fun ContainerEditorDraft.FolderContentsSourceSection(
             }
             if (userFoldersSorted.size > 6) {
                 OutlinedTextField(
-                    state = folderSourceSearchState,
+                    value = folderSourceSearch,
+                    onValueChange = { folderSourceSearch = it },
                     placeholder = { Text("Search folders…") },
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -344,7 +342,6 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
                 .forEach { add(Triple("app:${it.key}", it.label, "App")) }
         }
     }
-    val manualSearch = manualSearchState.text.toString()
     val filteredCandidates = remember(manualCandidates, manualSearch) {
         val q = manualSearch.trim()
         if (q.isEmpty()) manualCandidates
@@ -478,18 +475,21 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
             }
         }
         OutlinedTextField(
-            state = manualSearchState,
+            value = manualSearch,
+            onValueChange = { manualSearch = it },
             placeholder = { Text("Search apps, folders, shortcuts, contacts…") },
-            lineLimits = TextFieldLineLimits.SingleLine,
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 180.dp)
-                .verticalScroll(rememberScrollState())
         ) {
-            filteredCandidates.take(80).forEach { (tok, lbl, kind) ->
+            itemsIndexed(
+                items = filteredCandidates,
+                key = { idx, item -> "manual_${item.first}_$idx" }
+            ) { _, (tok, lbl, kind) ->
                 val isChecked = tok in manualTokens
                 Row(
                     modifier = Modifier
@@ -903,7 +903,6 @@ internal fun ContainerEditorDraft.ExclusionsSection(
                         .forEach { add(Triple("app:${it.key}", it.label, "App")) }
                 }
             }
-            val excludeItemSearch = excludeItemSearchState.text.toString()
             val filteredExcludeCandidates = remember(excludeCandidates, excludeItemSearch, excludedItemTokens) {
                 val q = excludeItemSearch.trim()
                 val baseList = if (q.isEmpty()) {
@@ -925,9 +924,10 @@ internal fun ContainerEditorDraft.ExclusionsSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
-                    state = excludeItemSearchState,
+                    value = excludeItemSearch,
+                    onValueChange = { excludeItemSearch = it },
                     placeholder = { Text("Search items to hide…") },
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 if (excludedItemTokens.isNotEmpty()) {

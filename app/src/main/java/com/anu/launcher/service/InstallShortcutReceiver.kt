@@ -7,7 +7,7 @@ import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.AtomicJsonFileStore
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStorage
-import com.anu.launcher.data.findExistingMatchingShortcut
+import com.anu.launcher.data.mergeWithExistingShortcut
 import com.anu.launcher.data.placeItemWithOverflowPage
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -91,16 +91,7 @@ class InstallShortcutReceiver : BroadcastReceiver() {
                 val storage = LauncherStorage(appContext)
                 var mergedShortcut = pinned
                 storage.updateLocked { current ->
-                    val existing = findExistingMatchingShortcut(current, pinned)
-                    val resolvedId = existing?.id ?: pinned.id
-                    val merged = if (existing != null) {
-                        existing.copy(
-                            label = pinned.label.ifBlank { existing.label },
-                            iconBase64 = pinned.iconBase64 ?: existing.iconBase64
-                        )
-                    } else {
-                        pinned
-                    }
+                    val (resolvedId, merged) = mergeWithExistingShortcut(current, pinned)
                     mergedShortcut = merged
                     val primaryIdx = current.safePrimaryPageIndex
                     val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {

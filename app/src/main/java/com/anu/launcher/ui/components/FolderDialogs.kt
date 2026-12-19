@@ -24,11 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -721,12 +717,8 @@ fun RenameFolderDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    val nameState = remember(currentName) { TextFieldState(currentName) }
+    var name by remember(currentName) { mutableStateOf(currentName) }
     val palette = LocalLauncherPalette.current
-    val submitRename = {
-        val trimmed = nameState.text.toString().trim()
-        if (trimmed.isNotEmpty()) onConfirm(trimmed)
-    }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -739,11 +731,10 @@ fun RenameFolderDialog(
             )
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
-                state = nameState,
-                lineLimits = TextFieldLineLimits.SingleLine,
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
                 shape = MaterialTheme.shapes.medium,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                onKeyboardAction = { submitRename() },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -754,7 +745,12 @@ fun RenameFolderDialog(
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.cancel))
                 }
-                TextButton(onClick = submitRename) {
+                TextButton(
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isNotEmpty()) onConfirm(trimmed)
+                    }
+                ) {
                     Text(stringResource(R.string.save))
                 }
             }

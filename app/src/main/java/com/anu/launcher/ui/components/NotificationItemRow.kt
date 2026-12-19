@@ -31,10 +31,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -297,7 +295,7 @@ private fun SwipeableNotificationRowContent(
     val latestDefaultSnooze by rememberUpdatedState(defaultSnoozeMinutes)
 
     var activeReplyActionIndex by remember(notification.key) { mutableStateOf<Int?>(null) }
-    val replyState = remember(notification.key) { TextFieldState() }
+    var replyDraft by remember(notification.key) { mutableStateOf("") }
     var snoozeMenuExpanded by remember(notification.key) { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -567,19 +565,20 @@ private fun SwipeableNotificationRowContent(
                 Spacer(modifier = Modifier.height(8.dp))
                 NotificationInlineDirectReply(
                     replyAction = replyAction,
-                    replyState = replyState,
+                    replyDraft = replyDraft,
                     metrics = metrics,
                     actionShape = actionShape,
                     mediaBtnShape = mediaBtnShape,
                     replyInputShape = replyInputShape,
+                    onReplyDraftChange = { replyDraft = it },
                     onSendReply = { text, fromChoice ->
                         activeReplyActionIndex = null
-                        replyState.clearText()
+                        replyDraft = ""
                         onSendDirectReply(replyAction, text, fromChoice)
                     },
                     onCancelReply = {
                         activeReplyActionIndex = null
-                        replyState.clearText()
+                        replyDraft = ""
                     }
                 )
             }
@@ -1160,11 +1159,12 @@ private fun NotificationRowActions(
 @Composable
 private fun NotificationInlineDirectReply(
     replyAction: NotificationActionItem,
-    replyState: TextFieldState,
+    replyDraft: String,
     metrics: NotificationRowScaleMetrics,
     actionShape: RoundedCornerShape,
     mediaBtnShape: RoundedCornerShape,
     replyInputShape: RoundedCornerShape,
+    onReplyDraftChange: (String) -> Unit,
     onSendReply: (text: String, fromChoice: Boolean) -> Unit,
     onCancelReply: () -> Unit
 ) {
@@ -1208,9 +1208,8 @@ private fun NotificationInlineDirectReply(
         keyboardController?.show()
     }
 
-    val hasReplyText = replyState.text.isNotBlank()
     val submitReply = {
-        val trimmed = replyState.text.toString().trim()
+        val trimmed = replyDraft.trim()
         if (trimmed.isNotEmpty()) {
             onSendReply(trimmed, false)
         }
@@ -1222,11 +1221,12 @@ private fun NotificationInlineDirectReply(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         OutlinedTextField(
-            state = replyState,
+            value = replyDraft,
+            onValueChange = onReplyDraftChange,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focusRequester),
-            lineLimits = TextFieldLineLimits.SingleLine,
+            singleLine = true,
             textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary),
             shape = replyInputShape,
             placeholder = {
@@ -1239,7 +1239,7 @@ private fun NotificationInlineDirectReply(
                 )
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            onKeyboardAction = { submitReply() },
+            keyboardActions = KeyboardActions(onSend = { submitReply() }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = palette.cardSurfaceSubtle,
                 unfocusedContainerColor = palette.cardSurfaceSubtle.copy(alpha = 0.7f),
@@ -1251,16 +1251,16 @@ private fun NotificationInlineDirectReply(
 
         IconButton(
             onClick = submitReply,
-            enabled = hasReplyText,
+            enabled = replyDraft.isNotBlank(),
             modifier = Modifier
                 .size(36.dp)
                 .clip(mediaBtnShape)
-                .background(if (hasReplyText) palette.primary else palette.borderSubtle)
+                .background(if (replyDraft.isNotBlank()) palette.primary else palette.borderSubtle)
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_send),
                 contentDescription = "Send reply",
-                tint = if (hasReplyText) palette.onPrimary else palette.textMuted,
+                tint = if (replyDraft.isNotBlank()) palette.onPrimary else palette.textMuted,
                 modifier = Modifier.size(18.dp)
             )
         }

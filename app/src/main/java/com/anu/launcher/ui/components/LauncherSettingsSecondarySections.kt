@@ -39,8 +39,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +52,11 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.data.moveIconBadgeOrder
+import com.anu.launcher.data.resetGesturesToDefaults
+import com.anu.launcher.data.resetIconBadgesToDefaults
+import com.anu.launcher.data.setBadgeCorner
+import com.anu.launcher.data.setHomeGesture
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -902,8 +905,7 @@ private fun GestureAppPickerDialog(
     onSelectApp: (AppInfo) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val queryState = rememberTextFieldState()
-    val query = queryState.text.toString()
+    var query by remember { mutableStateOf("") }
     val filteredApps = remember(allApps, query) {
         val q = query.trim()
         if (q.isEmpty()) {
@@ -948,9 +950,10 @@ private fun GestureAppPickerDialog(
             }
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
-                state = queryState,
+                value = query,
+                onValueChange = { query = it },
                 placeholder = { Text("Search apps…") },
-                lineLimits = TextFieldLineLimits.SingleLine,
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -997,8 +1000,7 @@ private fun GestureSavedShortcutPickerDialog(
     onSelectShortcut: (PinnedShortcut) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val queryState = rememberTextFieldState()
-    val query = queryState.text.toString()
+    var query by remember { mutableStateOf("") }
     val filtered = remember(shortcuts, query) {
         val q = query.trim()
         if (q.isEmpty()) shortcuts
@@ -1044,9 +1046,10 @@ private fun GestureSavedShortcutPickerDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
-                state = queryState,
+                value = query,
+                onValueChange = { query = it },
                 placeholder = { Text("Search saved shortcuts…") },
-                lineLimits = TextFieldLineLimits.SingleLine,
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))

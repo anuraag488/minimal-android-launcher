@@ -74,6 +74,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.ui.components.AppIconImage
+import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.GridTileLabel
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
@@ -174,8 +175,7 @@ internal fun AppDrawerGridViewport(
     isAnyDragActive: Boolean,
     azRailPosition: DrawerAzRailPosition,
     currentVisibleRailLabelState: State<String?>,
-    swipeCloseTracker: DrawerSwipeCloseTracker,
-    swipeUpTracker: EmbeddedSwipeUpTracker,
+    boundaryTracker: BoundaryOverscrollTracker,
     swipeDownToCloseConnection: NestedScrollConnection,
     widgetHorizScrollBlocker: NestedScrollConnection,
     draggedAppKey: String?,
@@ -402,18 +402,16 @@ internal fun AppDrawerGridViewport(
                             Modifier.fillMaxSize()
                         }
                         )
-                        .pointerInput(gridState, swipeCloseTracker, swipeUpTracker) {
+                        .pointerInput(gridState, boundaryTracker) {
                             awaitEachGesture {
                                 awaitFirstDown(
                                     requireUnconsumed = false,
                                     pass = PointerEventPass.Initial
                                 )
-                                swipeCloseTracker.onTouchDown(
+                                boundaryTracker.onTouchDown(
                                     isRestingAtTop = gridState.firstVisibleItemIndex == 0 &&
                                         gridState.firstVisibleItemScrollOffset == 0 &&
-                                        !gridState.isScrollInProgress
-                                )
-                                swipeUpTracker.onTouchDown(
+                                        !gridState.isScrollInProgress,
                                     isRestingAtBottom = !gridState.canScrollForward &&
                                         !gridState.isScrollInProgress
                                 )

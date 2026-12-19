@@ -10,6 +10,13 @@ import com.anu.launcher.model.SmartHubWidgetSlot
 import java.util.UUID
 import kotlin.math.roundToInt
 
+private fun SmartHubWidget.withSyncedDynamicRows(): SmartHubWidget {
+    if (!dynamicCanvasHeight) return this
+    val syncedRows = ((occupiedSubRows + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
+        .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
+    return if (gridRows == syncedRows) this else copy(gridRows = syncedRows)
+}
+
 private fun findFirstFreeCanvasRect(
     occupied: List<GridRect>,
     subCols: Int,
@@ -41,12 +48,12 @@ private fun findFirstFreeCanvasRect(
     return null
 }
 
-internal fun LauncherStateHolder.createSmartHubCanvasImpl(
-    title: String,
-    gridColumns: Int,
-    gridRows: Int,
-    dynamicCanvasHeight: Boolean,
-    enabled: Boolean
+fun LauncherStateHolder.createSmartHubCanvas(
+    title: String = "Canvas",
+    gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
+    gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
+    dynamicCanvasHeight: Boolean = true,
+    enabled: Boolean = true
 ): SmartHubWidget {
     val cleanTitle = title.trim().ifEmpty { "Canvas" }
     val hw = SmartHubWidget(
@@ -78,7 +85,7 @@ internal fun LauncherStateHolder.createSmartHubCanvasImpl(
     return hw
 }
 
-internal fun LauncherStateHolder.addWidgetSlotToSmartHubContainerImpl(
+fun LauncherStateHolder.addWidgetSlotToSmartHubContainer(
     containerId: String,
     label: String,
     appWidgetId: Int,
@@ -148,12 +155,12 @@ internal fun LauncherStateHolder.addWidgetSlotToSmartHubContainerImpl(
     return true
 }
 
-internal fun LauncherStateHolder.addDirectWidgetToSmartHubImpl(
+fun LauncherStateHolder.addDirectWidgetToSmartHub(
     label: String,
     appWidgetId: Int,
     heightDp: Int,
     providerComponent: String?,
-    targetHubCardId: String?
+    targetHubCardId: String? = null
 ): SmartHubWidget? {
     if (targetHubCardId != null) {
         val hubExists = state.pages.any { page ->
@@ -246,7 +253,7 @@ internal fun LauncherStateHolder.addDirectWidgetToSmartHubImpl(
     return if (committed) hw else null
 }
 
-internal fun LauncherStateHolder.addIconsToSmartHubCanvasImpl(
+fun LauncherStateHolder.addIconsToSmartHubCanvas(
     containerId: String,
     appKeys: Collection<String>,
     shortcutIds: Collection<String>,
@@ -319,7 +326,7 @@ internal fun LauncherStateHolder.addIconsToSmartHubCanvasImpl(
     return addedCount
 }
 
-internal fun LauncherStateHolder.setSmartHubCanvasDynamicHeightImpl(containerId: String, dynamicHeight: Boolean) {
+fun LauncherStateHolder.setSmartHubCanvasDynamicHeight(containerId: String, dynamicHeight: Boolean) {
     update { current ->
         current.copy(
             smartHubWidgets = current.smartHubWidgets.map { hw ->
@@ -338,7 +345,7 @@ internal fun LauncherStateHolder.setSmartHubCanvasDynamicHeightImpl(containerId:
     }
 }
 
-internal fun LauncherStateHolder.moveOrResizeSmartHubCanvasWidgetImpl(
+fun LauncherStateHolder.moveOrResizeSmartHubCanvasWidget(
     containerId: String,
     slotId: String,
     newRect: GridRect
@@ -376,15 +383,7 @@ internal fun LauncherStateHolder.moveOrResizeSmartHubCanvasWidgetImpl(
                             )
                         } else s
                     }
-                    val nextMaxSubRow = (nextSlots.map { it.row + it.rowSpan } +
-                        cur.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
-                    val syncedRows = if (cur.dynamicCanvasHeight) {
-                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
-                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                    } else {
-                        cur.gridRows
-                    }
-                    cur.copy(slots = nextSlots, gridRows = syncedRows)
+                    cur.copy(slots = nextSlots).withSyncedDynamicRows()
                 }
             }
         )
@@ -392,7 +391,7 @@ internal fun LauncherStateHolder.moveOrResizeSmartHubCanvasWidgetImpl(
     return true
 }
 
-internal fun LauncherStateHolder.moveSmartHubCanvasIconImpl(
+fun LauncherStateHolder.moveSmartHubCanvasIcon(
     containerId: String,
     iconId: String,
     targetCol: Int,
@@ -442,15 +441,7 @@ internal fun LauncherStateHolder.moveSmartHubCanvasIconImpl(
                                 else -> ic
                             }
                         }
-                        val nextMaxSubRow = (cur.slots.map { it.row + it.rowSpan } +
-                            nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
-                        val syncedRows = if (cur.dynamicCanvasHeight) {
-                            ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
-                                .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                        } else {
-                            cur.gridRows
-                        }
-                        cur.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                        cur.copy(canvasIcons = nextIcons).withSyncedDynamicRows()
                     }
                 }
             )
@@ -466,15 +457,7 @@ internal fun LauncherStateHolder.moveSmartHubCanvasIconImpl(
                     val nextIcons = cur.canvasIcons.map { ic ->
                         if (ic.id == iconId) ic.copy(col = newRect.col, row = newRect.row) else ic
                     }
-                    val nextMaxSubRow = (cur.slots.map { it.row + it.rowSpan } +
-                        nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
-                    val syncedRows = if (cur.dynamicCanvasHeight) {
-                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
-                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                    } else {
-                        cur.gridRows
-                    }
-                    cur.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                    cur.copy(canvasIcons = nextIcons).withSyncedDynamicRows()
                 }
             }
         )
@@ -482,7 +465,7 @@ internal fun LauncherStateHolder.moveSmartHubCanvasIconImpl(
     return true
 }
 
-internal fun LauncherStateHolder.deleteSmartHubCanvasIconImpl(containerId: String, iconId: String) {
+fun LauncherStateHolder.deleteSmartHubCanvasIcon(containerId: String, iconId: String) {
     update { current ->
         val removedShortcutIds = current.smartHubWidgets
             .firstOrNull { it.id == containerId }
@@ -496,16 +479,7 @@ internal fun LauncherStateHolder.deleteSmartHubCanvasIconImpl(containerId: Strin
         val updated = current.copy(
             smartHubWidgets = current.smartHubWidgets.map { hw ->
                 if (hw.id == containerId) {
-                    val nextIcons = hw.canvasIcons.filterNot { it.id == iconId }
-                    val nextMaxSubRow = (hw.slots.map { it.row + it.rowSpan } +
-                        nextIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
-                    val syncedRows = if (hw.dynamicCanvasHeight) {
-                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
-                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                    } else {
-                        hw.gridRows
-                    }
-                    hw.copy(canvasIcons = nextIcons, gridRows = syncedRows)
+                    hw.copy(canvasIcons = hw.canvasIcons.filterNot { it.id == iconId }).withSyncedDynamicRows()
                 } else {
                     hw
                 }
@@ -515,10 +489,10 @@ internal fun LauncherStateHolder.deleteSmartHubCanvasIconImpl(containerId: Strin
     }
 }
 
-internal fun LauncherStateHolder.updateSmartHubCanvasGridSizeImpl(
+fun LauncherStateHolder.updateSmartHubCanvasGridSize(
     containerId: String,
-    gridColumns: Int?,
-    gridRows: Int?
+    gridColumns: Int? = null,
+    gridRows: Int? = null
 ): Boolean {
     val hw = state.smartHubWidgets.firstOrNull { it.id == containerId } ?: return false
     val nextCols = (gridColumns ?: hw.gridColumns).coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
@@ -549,7 +523,7 @@ internal fun LauncherStateHolder.updateSmartHubCanvasGridSizeImpl(
     return true
 }
 
-internal fun LauncherStateHolder.updateBoundSmartHubWidgetSlotIdImpl(
+fun LauncherStateHolder.updateBoundSmartHubWidgetSlotId(
     hubWidgetId: String,
     slotId: String,
     newAppWidgetId: Int,
@@ -591,7 +565,7 @@ internal fun LauncherStateHolder.updateBoundSmartHubWidgetSlotIdImpl(
     return updated
 }
 
-internal fun LauncherStateHolder.updateSmartHubWidgetImpl(widget: SmartHubWidget) {
+fun LauncherStateHolder.updateSmartHubWidget(widget: SmartHubWidget) {
     val safeCols = widget.gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS)
     val safeRows = widget.gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
     val sanitizedSlots = widget.slots.map { slot ->
@@ -685,7 +659,7 @@ internal fun LauncherStateHolder.updateSmartHubWidgetImpl(widget: SmartHubWidget
     }
 }
 
-internal fun LauncherStateHolder.toggleSmartHubWidgetEnabledImpl(hubWidgetId: String, enabled: Boolean) {
+fun LauncherStateHolder.toggleSmartHubWidgetEnabled(hubWidgetId: String, enabled: Boolean) {
     update { current ->
         current.copy(
             smartHubWidgets = current.smartHubWidgets.map { hw ->
@@ -695,7 +669,7 @@ internal fun LauncherStateHolder.toggleSmartHubWidgetEnabledImpl(hubWidgetId: St
     }
 }
 
-internal fun LauncherStateHolder.toggleSmartHubWidgetSlotPaddingImpl(hubWidgetId: String, slotId: String) {
+fun LauncherStateHolder.toggleSmartHubWidgetSlotPadding(hubWidgetId: String, slotId: String) {
     update { current ->
         val defaultZero = current.settings.widgetPaddingDp == 0
         current.copy(
@@ -720,7 +694,7 @@ internal fun LauncherStateHolder.toggleSmartHubWidgetSlotPaddingImpl(hubWidgetId
     }
 }
 
-internal fun LauncherStateHolder.deleteSmartHubWidgetSlotImpl(hubWidgetId: String, slotId: String) {
+fun LauncherStateHolder.deleteSmartHubWidgetSlot(hubWidgetId: String, slotId: String) {
     val container = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
     val targetSlot = container.slots.firstOrNull { it.id == slotId } ?: return
 
@@ -729,16 +703,7 @@ internal fun LauncherStateHolder.deleteSmartHubWidgetSlotImpl(hubWidgetId: Strin
         current.copy(
             smartHubWidgets = current.smartHubWidgets.map { hw ->
                 if (hw.id == hubWidgetId) {
-                    val nextSlots = hw.slots.filterNot { it.id == slotId }
-                    val nextMaxSubRow = (nextSlots.map { it.row + it.rowSpan } +
-                        hw.canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
-                    val syncedRows = if (hw.dynamicCanvasHeight) {
-                        ((nextMaxSubRow + SmartHubCanvasConfig.SUBGRID_SCALE - 1) / SmartHubCanvasConfig.SUBGRID_SCALE)
-                            .coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS)
-                    } else {
-                        hw.gridRows
-                    }
-                    hw.copy(slots = nextSlots, gridRows = syncedRows)
+                    hw.copy(slots = hw.slots.filterNot { it.id == slotId }).withSyncedDynamicRows()
                 } else {
                     hw
                 }
@@ -747,7 +712,79 @@ internal fun LauncherStateHolder.deleteSmartHubWidgetSlotImpl(hubWidgetId: Strin
     }
 }
 
-internal fun LauncherStateHolder.deleteSmartHubWidgetImpl(hubWidgetId: String) {
+fun LauncherStateHolder.removeSmartHubContainerForHub(
+    hubCardId: String?,
+    containerId: String
+): Boolean {
+    if (hubCardId == null) {
+        deleteNotificationCardContainer(containerId)
+        return false
+    }
+    val allHubs = state.pages
+        .asSequence()
+        .flatMap { it.items.asSequence() }
+        .filterIsInstance<HomeItem.NotificationCard>()
+        .toList()
+    val hub = allHubs.firstOrNull { it.id == hubCardId }
+    if (hub == null || (hub.enabledContainerIdsOverride == null && allHubs.size <= 1)) {
+        deleteNotificationCardContainer(containerId)
+        return false
+    }
+    val liveGlobal = state.notificationCardContainers.firstOrNull { it.id == containerId }
+    val usedByOtherHub = allHubs.any { other ->
+        other.id != hub.id && (
+            other.enabledContainerIdsOverride?.contains(containerId)
+                ?: (liveGlobal?.enabled == true)
+            )
+    }
+    val baseIds = hub.enabledContainerIdsOverride
+        ?: state.notificationCardContainers.filter { it.enabled }.map { it.id }
+    updateNotificationCard(hub.id) { card ->
+        card.copy(enabledContainerIdsOverride = baseIds.filterNot { it == containerId })
+    }
+    if (!usedByOtherHub) {
+        deleteNotificationCardContainer(containerId)
+    }
+    return true
+}
+
+fun LauncherStateHolder.removeSmartHubWidgetForHub(
+    hubCardId: String?,
+    widgetId: String
+): Boolean {
+    if (hubCardId == null) {
+        deleteSmartHubWidget(widgetId)
+        return false
+    }
+    val allHubs = state.pages
+        .asSequence()
+        .flatMap { it.items.asSequence() }
+        .filterIsInstance<HomeItem.NotificationCard>()
+        .toList()
+    val hub = allHubs.firstOrNull { it.id == hubCardId }
+    if (hub == null || (hub.enabledHubWidgetIdsOverride == null && allHubs.size <= 1)) {
+        deleteSmartHubWidget(widgetId)
+        return false
+    }
+    val liveGlobal = state.smartHubWidgets.firstOrNull { it.id == widgetId }
+    val usedByOtherHub = allHubs.any { other ->
+        other.id != hub.id && (
+            other.enabledHubWidgetIdsOverride?.contains(widgetId)
+                ?: (liveGlobal?.enabled == true)
+            )
+    }
+    val baseIds = hub.enabledHubWidgetIdsOverride
+        ?: state.smartHubWidgets.filter { it.enabled }.map { it.id }
+    updateNotificationCard(hub.id) { card ->
+        card.copy(enabledHubWidgetIdsOverride = baseIds.filterNot { it == widgetId })
+    }
+    if (!usedByOtherHub) {
+        deleteSmartHubWidget(widgetId)
+    }
+    return true
+}
+
+fun LauncherStateHolder.deleteSmartHubWidget(hubWidgetId: String) {
     val target = state.smartHubWidgets.firstOrNull { it.id == hubWidgetId } ?: return
     target.slots.forEach { slot -> safeDeleteWidgetId(slot.appWidgetId) }
     update { current ->

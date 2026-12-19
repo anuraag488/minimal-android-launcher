@@ -22,11 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
@@ -62,7 +59,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -83,30 +82,6 @@ import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
-
-internal class DrawerSwipeCloseTracker {
-    var gestureStartedAtTop: Boolean = false
-    var gestureScrolledGrid: Boolean = false
-    var gestureMovedUp: Boolean = false
-    var accumulatedDownPx: Float = 0f
-
-    fun onTouchDown(isRestingAtTop: Boolean) {
-        gestureStartedAtTop = isRestingAtTop
-        gestureScrolledGrid = false
-        gestureMovedUp = false
-        accumulatedDownPx = 0f
-    }
-
-    fun canTrigger(): Boolean =
-        gestureStartedAtTop && !gestureScrolledGrid && !gestureMovedUp
-
-    fun invalidate() {
-        gestureStartedAtTop = false
-        gestureScrolledGrid = true
-        gestureMovedUp = true
-        accumulatedDownPx = 0f
-    }
-}
 
 internal class DrawerRectHolder {
     var rect: Rect? = null
@@ -270,29 +245,35 @@ internal fun DrawerSearchAndOverflowRow(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    val textFieldState = rememberTextFieldState(initialText = searchQuery)
-                    val latestSearchQuery by rememberUpdatedState(searchQuery)
-                    val latestOnSearchQueryChange by rememberUpdatedState(onSearchQueryChange)
+                    var textFieldValueState by remember {
+                        mutableStateOf(TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length)))
+                    }
                     LaunchedEffect(searchQuery) {
-                        if (textFieldState.text.toString() != searchQuery) {
-                            textFieldState.setTextAndPlaceCursorAtEnd(searchQuery)
+                        if (textFieldValueState.text != searchQuery) {
+                            textFieldValueState = TextFieldValue(
+                                text = searchQuery,
+                                selection = TextRange(searchQuery.length)
+                            )
                         }
                     }
-                    LaunchedEffect(textFieldState) {
-                        snapshotFlow { textFieldState.text.toString() }
-                            .collect { nextText ->
-                                if (nextText != latestSearchQuery) {
-                                    latestOnSearchQueryChange(nextText)
-                                }
-                            }
+                    val currentTextFieldValue = if (textFieldValueState.text != searchQuery) {
+                        TextFieldValue(text = searchQuery, selection = TextRange(searchQuery.length))
+                    } else {
+                        textFieldValueState
                     }
                     BasicTextField(
-                        state = textFieldState,
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        value = currentTextFieldValue,
+                        onValueChange = { nextValue ->
+                            textFieldValueState = nextValue
+                            if (nextValue.text != searchQuery) {
+                                onSearchQueryChange(nextValue.text)
+                            }
+                        },
+                        singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                         cursorBrush = SolidColor(palette.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        onKeyboardAction = { onSearchSubmit() },
+                        keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(searchFocusRequester)
@@ -971,11 +952,11 @@ internal fun DraggableDrawerTile(
     val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
-    val latestDispose by rememberUpdatedState(onDisposeBounds)
+    val disposeForKey = onDisposeBounds
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
-        onDispose { latestDispose() }
+        onDispose { disposeForKey() }
     }
 
     Column(

@@ -56,7 +56,7 @@ private fun incrementUsageStat(
     return current + (usageKey to nextStats)
 }
 
-internal fun LauncherStateHolder.setNotificationIncludePackagesImpl(packages: List<String>) {
+fun LauncherStateHolder.setNotificationIncludePackages(packages: List<String>) {
     val clean = packages.filter { it.isNotBlank() }.distinct()
     update { current ->
         val nextExclude = current.settings.notificationExcludePackages.filterNot { it in clean }
@@ -69,7 +69,7 @@ internal fun LauncherStateHolder.setNotificationIncludePackagesImpl(packages: Li
     }
 }
 
-internal fun LauncherStateHolder.setNotificationExcludePackagesImpl(packages: List<String>) {
+fun LauncherStateHolder.setNotificationExcludePackages(packages: List<String>) {
     val clean = packages.filter { it.isNotBlank() }.distinct()
     update { current ->
         val nextInclude = current.settings.notificationIncludePackages.filterNot { it in clean }
@@ -82,7 +82,7 @@ internal fun LauncherStateHolder.setNotificationExcludePackagesImpl(packages: Li
     }
 }
 
-internal fun LauncherStateHolder.resetNotificationElementTextSizesImpl() {
+fun LauncherStateHolder.resetNotificationElementTextSizes() {
     updateSettings {
         copy(
             notificationHeaderTextScalePercent = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
@@ -92,7 +92,7 @@ internal fun LauncherStateHolder.resetNotificationElementTextSizesImpl() {
     }
 }
 
-internal fun LauncherStateHolder.resetNotificationElementImageSizesImpl() {
+fun LauncherStateHolder.resetNotificationElementImageSizes() {
     updateSettings {
         copy(
             notificationAppIconScalePercent = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
@@ -103,7 +103,7 @@ internal fun LauncherStateHolder.resetNotificationElementImageSizesImpl() {
     }
 }
 
-internal fun LauncherStateHolder.addOrUpdateNotificationRuleImpl(rule: NotificationRule) {
+fun LauncherStateHolder.addOrUpdateNotificationRule(rule: NotificationRule) {
     update { current ->
         val exists = current.notificationRules.any { it.id == rule.id }
         val next = if (exists) {
@@ -115,7 +115,7 @@ internal fun LauncherStateHolder.addOrUpdateNotificationRuleImpl(rule: Notificat
     }
 }
 
-internal fun LauncherStateHolder.toggleNotificationRuleEnabledImpl(ruleId: String, enabled: Boolean) {
+fun LauncherStateHolder.toggleNotificationRuleEnabled(ruleId: String, enabled: Boolean) {
     update { current ->
         current.copy(
             notificationRules = current.notificationRules.map {
@@ -125,7 +125,7 @@ internal fun LauncherStateHolder.toggleNotificationRuleEnabledImpl(ruleId: Strin
     }
 }
 
-internal fun LauncherStateHolder.deleteNotificationRuleImpl(ruleId: String) {
+fun LauncherStateHolder.deleteNotificationRule(ruleId: String) {
     update { current ->
         current.copy(
             notificationRules = current.notificationRules.filterNot { it.id == ruleId }
@@ -133,7 +133,7 @@ internal fun LauncherStateHolder.deleteNotificationRuleImpl(ruleId: String) {
     }
 }
 
-internal fun LauncherStateHolder.moveFloatingSearchButtonOrderImpl(button: FloatingSearchExtraButton, delta: Int) {
+fun LauncherStateHolder.moveFloatingSearchButtonOrder(button: FloatingSearchExtraButton, delta: Int) {
     update { current ->
         val list = FloatingSearchExtraButton.sanitizeOrder(current.settings.floatingSearchButtonOrder).toMutableList()
         val idx = list.indexOf(button)
@@ -145,7 +145,7 @@ internal fun LauncherStateHolder.moveFloatingSearchButtonOrderImpl(button: Float
     }
 }
 
-internal fun LauncherStateHolder.updateNotificationCardImpl(
+fun LauncherStateHolder.updateNotificationCard(
     itemId: String,
     transform: (HomeItem.NotificationCard) -> HomeItem.NotificationCard
 ) {
@@ -176,7 +176,7 @@ internal fun LauncherStateHolder.updateNotificationCardImpl(
     }
 }
 
-internal fun LauncherStateHolder.pruneOrphanedDisabledHubSectionsImpl(
+internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     current: LauncherState,
     candidateContainerIds: Set<String>,
     candidateWidgetIds: Set<String>
@@ -289,7 +289,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSectionsImpl(
     return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
 }
 
-internal fun LauncherStateHolder.updateWeatherCalendarWidgetOverridesImpl(
+fun LauncherStateHolder.updateWeatherCalendarWidgetOverrides(
     itemId: String,
     showWeatherOverride: Boolean?,
     showCalendarOverride: Boolean?
@@ -313,14 +313,15 @@ internal fun LauncherStateHolder.updateWeatherCalendarWidgetOverridesImpl(
     }
 }
 
-internal fun LauncherStateHolder.updateNotificationsWidgetOverridesImpl(
+fun LauncherStateHolder.updateNotificationsWidgetOverrides(
     itemId: String,
     showCardHeaderOverride: Boolean?,
     hideCardBackgroundOverride: Boolean?,
-    notificationIncludePackagesOverride: List<String>?,
-    notificationExcludePackagesOverride: List<String>?,
-    groupNotificationsOverride: Boolean?,
-    maxVisibleCountOverride: Int?) {
+    notificationIncludePackagesOverride: List<String>? = null,
+    notificationExcludePackagesOverride: List<String>? = null,
+    groupNotificationsOverride: Boolean? = null,
+    maxVisibleCountOverride: Int? = null
+) {
     val clampedMax = maxVisibleCountOverride?.coerceIn(
         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
         NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
@@ -348,7 +349,7 @@ internal fun LauncherStateHolder.updateNotificationsWidgetOverridesImpl(
     }
 }
 
-internal fun LauncherStateHolder.updateAppDrawerWidgetOverridesImpl(
+fun LauncherStateHolder.updateAppDrawerWidgetOverrides(
     itemId: String,
     layoutStyleOverride: DrawerLayoutStyle?,
     columnsOverride: Int?,
@@ -388,7 +389,7 @@ internal fun LauncherStateHolder.updateAppDrawerWidgetOverridesImpl(
     }
 }
 
-internal fun LauncherStateHolder.addOrUpdateNotificationCardContainerImpl(container: NotificationCardItemContainer) {
+fun LauncherStateHolder.addOrUpdateNotificationCardContainer(container: NotificationCardItemContainer) {
     update { current ->
         val exists = current.notificationCardContainers.any { it.id == container.id }
         val next = if (exists) {
@@ -412,7 +413,7 @@ internal fun LauncherStateHolder.addOrUpdateNotificationCardContainerImpl(contai
     }
 }
 
-internal fun LauncherStateHolder.toggleNotificationCardContainerEnabledImpl(containerId: String, enabled: Boolean) {
+fun LauncherStateHolder.toggleNotificationCardContainerEnabled(containerId: String, enabled: Boolean) {
     update { current ->
         current.copy(
             notificationCardContainers = current.notificationCardContainers.map {
@@ -422,7 +423,7 @@ internal fun LauncherStateHolder.toggleNotificationCardContainerEnabledImpl(cont
     }
 }
 
-internal fun LauncherStateHolder.deleteNotificationCardContainerImpl(containerId: String) {
+fun LauncherStateHolder.deleteNotificationCardContainer(containerId: String) {
     update { current ->
         val nextContainers = current.notificationCardContainers
             .filterNot { it.id == containerId }
@@ -473,7 +474,7 @@ internal fun LauncherStateHolder.deleteNotificationCardContainerImpl(containerId
     }
 }
 
-internal fun LauncherStateHolder.moveSmartHubSectionImpl(token: String, delta: Int) {
+fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
     update { current ->
         val sanitized = SmartHubSectionKeys.sanitizeOrder(
             rawOrder = current.settings.smartHubSectionOrder,
@@ -508,7 +509,7 @@ internal fun LauncherStateHolder.moveSmartHubSectionImpl(token: String, delta: I
     }
 }
 
-internal fun LauncherStateHolder.resetSmartHubSectionOrderImpl() {
+fun LauncherStateHolder.resetSmartHubSectionOrder() {
     update { current ->
         current.copy(
             settings = current.settings.copy(smartHubSectionOrder = emptyList())
@@ -516,7 +517,7 @@ internal fun LauncherStateHolder.resetSmartHubSectionOrderImpl() {
     }
 }
 
-internal fun LauncherStateHolder.toggleDrawerSectionVisibilityImpl(section: DrawerSectionOption) {
+fun LauncherStateHolder.toggleDrawerSectionVisibility(section: DrawerSectionOption) {
     update { current ->
         val nextHidden = if (section in current.settings.hiddenDrawerSections) {
             current.settings.hiddenDrawerSections - section
@@ -531,7 +532,7 @@ internal fun LauncherStateHolder.toggleDrawerSectionVisibilityImpl(section: Draw
     }
 }
 
-internal fun LauncherStateHolder.resetDrawerSectionOrderImpl() {
+fun LauncherStateHolder.resetDrawerSectionOrder() {
     update { current ->
         current.copy(
             settings = current.settings.copy(
@@ -542,26 +543,28 @@ internal fun LauncherStateHolder.resetDrawerSectionOrderImpl() {
     }
 }
 
-internal fun LauncherStateHolder.recordRecentSearchItemImpl(item: RecentSearchItem) {
+fun LauncherStateHolder.recordRecentSearchItem(item: RecentSearchItem) {
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(recentSearchItems = prependRecentUsedItem(current.recentSearchItems, item))
+        val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
+            .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
+        current.copy(recentSearchItems = next)
     }
 }
 
-internal fun LauncherStateHolder.removeRecentSearchItemImpl(itemId: String) {
+fun LauncherStateHolder.removeRecentSearchItem(itemId: String) {
     if (itemId.isBlank()) return
     update { current ->
         current.copy(recentSearchItems = current.recentSearchItems.filterNot { it.id == itemId })
     }
 }
 
-internal fun LauncherStateHolder.clearRecentSearchItemsImpl() {
+fun LauncherStateHolder.clearRecentSearchItems() {
     update { current ->
         current.copy(recentSearchItems = emptyList())
     }
 }
 
-internal fun LauncherStateHolder.moveIconBadgeOrderImpl(badge: IconBadgeType, delta: Int) {
+fun LauncherStateHolder.moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
     val currentOrder = IconBadgeType.sanitizeOrder(state.settings.iconBadgeOrder).toMutableList()
     val idx = currentOrder.indexOf(badge)
     val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
@@ -571,7 +574,7 @@ internal fun LauncherStateHolder.moveIconBadgeOrderImpl(badge: IconBadgeType, de
     updateSettings { copy(iconBadgeOrder = currentOrder) }
 }
 
-internal fun LauncherStateHolder.setBadgeCornerImpl(badge: IconBadgeType, corner: BadgeCornerPosition) {
+fun LauncherStateHolder.setBadgeCorner(badge: IconBadgeType, corner: BadgeCornerPosition) {
     update { current ->
         val s = current.settings
         val next = when (badge) {
@@ -584,7 +587,7 @@ internal fun LauncherStateHolder.setBadgeCornerImpl(badge: IconBadgeType, corner
     }
 }
 
-internal fun LauncherStateHolder.resetIconBadgesToDefaultsImpl() {
+fun LauncherStateHolder.resetIconBadgesToDefaults() {
     updateSettings {
         copy(
             iconBadgeSizePercent = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
@@ -598,20 +601,21 @@ internal fun LauncherStateHolder.resetIconBadgesToDefaultsImpl() {
     }
 }
 
-internal fun LauncherStateHolder.setWeatherConfigImpl(
-    provider: WeatherProviderOption,
+fun LauncherStateHolder.setWeatherConfig(
+    provider: WeatherProviderOption = state.settings.weatherProvider,
     apiKey: String,
-    openWeatherApiKey: String,
+    openWeatherApiKey: String = state.settings.openWeatherApiKey,
     manualLocation: String,
     useFahrenheit: Boolean,
-    updateIntervalMinutes: Int,
-    showFeelsLike: Boolean,
-    showHighLow: Boolean,
-    showHumidity: Boolean,
-    showPrecipitation: Boolean,
-    showWind: Boolean,
-    showSunrise: Boolean,
-    showSunset: Boolean) {
+    updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes,
+    showFeelsLike: Boolean = state.settings.weatherShowFeelsLike,
+    showHighLow: Boolean = state.settings.weatherShowHighLow,
+    showHumidity: Boolean = state.settings.weatherShowHumidity,
+    showPrecipitation: Boolean = state.settings.weatherShowPrecipitation,
+    showWind: Boolean = state.settings.weatherShowWind,
+    showSunrise: Boolean = state.settings.weatherShowSunrise,
+    showSunset: Boolean = state.settings.weatherShowSunset
+) {
     val clampedInterval = updateIntervalMinutes.coerceIn(
         WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
         WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
@@ -635,7 +639,7 @@ internal fun LauncherStateHolder.setWeatherConfigImpl(
     }
 }
 
-internal fun LauncherStateHolder.toggleHomeWidgetPaddingImpl(itemId: String) {
+fun LauncherStateHolder.toggleHomeWidgetPadding(itemId: String) {
     update { current ->
         val defaultZero = current.settings.widgetPaddingDp == 0
         val nextPages = current.pages.map { page ->
@@ -655,7 +659,7 @@ internal fun LauncherStateHolder.toggleHomeWidgetPaddingImpl(itemId: String) {
     }
 }
 
-internal fun LauncherStateHolder.toggleFolderWidgetPaddingImpl(folderId: String, folderWidgetId: String) {
+fun LauncherStateHolder.toggleFolderWidgetPadding(folderId: String, folderWidgetId: String) {
     update { current ->
         val folder = current.folders[folderId] ?: return@update current
         val defaultZero = current.settings.widgetPaddingDp == 0
@@ -672,7 +676,7 @@ internal fun LauncherStateHolder.toggleFolderWidgetPaddingImpl(folderId: String,
     }
 }
 
-internal fun LauncherStateHolder.recordAppLaunchImpl(appKey: String, nowMillis: Long) {
+fun LauncherStateHolder.recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
     if (appKey.isBlank()) return
     val recentEntry = RecentSearchItem.App(appKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
@@ -683,7 +687,7 @@ internal fun LauncherStateHolder.recordAppLaunchImpl(appKey: String, nowMillis: 
     }
 }
 
-internal fun LauncherStateHolder.recordShortcutLaunchImpl(shortcutId: String, nowMillis: Long) {
+fun LauncherStateHolder.recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) {
     if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return
     val usageKey = MostUsedKeys.forShortcut(shortcutId)
     val recentEntry = RecentSearchItem.Shortcut(shortcutId)
@@ -695,9 +699,10 @@ internal fun LauncherStateHolder.recordShortcutLaunchImpl(shortcutId: String, no
     }
 }
 
-internal fun LauncherStateHolder.recordAppShortcutLaunchImpl(
+fun LauncherStateHolder.recordAppShortcutLaunch(
     shortcut: PinnedShortcut,
-    nowMillis: Long): String {
+    nowMillis: Long = System.currentTimeMillis()
+): String {
     var resolvedId = shortcut.id
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
         val existing = current.pinnedShortcuts.values.firstOrNull { candidate ->
@@ -708,12 +713,12 @@ internal fun LauncherStateHolder.recordAppShortcutLaunchImpl(
         val targetId = existing?.id ?: shortcut.id
         resolvedId = targetId
         val nextShortcuts = if (existing != null) {
-            val updatedExisting = existing.copy(
-                label = shortcut.label,
-                iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
+            current.pinnedShortcuts + (
+                existing.id to existing.copy(
+                    label = shortcut.label,
+                    iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
+                )
             )
-            if (updatedExisting == existing) current.pinnedShortcuts
-            else current.pinnedShortcuts + (existing.id to updatedExisting)
         } else {
             current.pinnedShortcuts + (shortcut.id to shortcut)
         }
@@ -728,40 +733,36 @@ internal fun LauncherStateHolder.recordAppShortcutLaunchImpl(
     return resolvedId
 }
 
-internal fun LauncherStateHolder.recordContactInteractionImpl(
+fun LauncherStateHolder.recordContactInteraction(
     contact: CachedContact,
-    nowMillis: Long) {
+    nowMillis: Long = System.currentTimeMillis()
+) {
     if (contact.lookupKey.isBlank()) return
     val usageKey = MostUsedKeys.forContact(contact.lookupKey)
     val recentEntry = RecentSearchItem.Contact(contact.lookupKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        val nextContacts = if (current.cachedContacts[contact.lookupKey] == contact) {
-            current.cachedContacts
-        } else {
-            current.cachedContacts + (contact.lookupKey to contact)
-        }
         current.copy(
-            cachedContacts = nextContacts,
+            cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
             appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
             recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
         )
     }
 }
 
-internal fun LauncherStateHolder.removeFromMostUsedImpl(usageKey: String) {
+fun LauncherStateHolder.removeFromMostUsed(usageKey: String) {
     if (usageKey.isBlank()) return
     update { current ->
         current.copy(appUsageStats = current.appUsageStats - usageKey)
     }
 }
 
-internal fun LauncherStateHolder.clearAppLaunchCountsImpl() {
+fun LauncherStateHolder.clearAppLaunchCounts() {
     update { current ->
         current.copy(appUsageStats = emptyMap())
     }
 }
 
-internal fun LauncherStateHolder.toggleDrawerBottomBarButtonVisibilityImpl(button: DrawerControlBarButton) {
+fun LauncherStateHolder.toggleDrawerBottomBarButtonVisibility(button: DrawerControlBarButton) {
     update { current ->
         val nextHidden = if (button in current.settings.hiddenDrawerBottomBarButtons) {
             current.settings.hiddenDrawerBottomBarButtons - button
@@ -772,7 +773,7 @@ internal fun LauncherStateHolder.toggleDrawerBottomBarButtonVisibilityImpl(butto
     }
 }
 
-internal fun LauncherStateHolder.resetDrawerBottomBarButtonsImpl() {
+fun LauncherStateHolder.resetDrawerBottomBarButtons() {
     update { current ->
         current.copy(
             settings = current.settings.copy(
@@ -783,7 +784,7 @@ internal fun LauncherStateHolder.resetDrawerBottomBarButtonsImpl() {
     }
 }
 
-internal fun LauncherStateHolder.togglePinAppInDrawerImpl(appKey: String): Boolean {
+fun LauncherStateHolder.togglePinAppInDrawer(appKey: String): Boolean {
     if (appKey.isBlank()) return false
     var nowPinned = false
     val token = DrawerPinnedItemKeys.forApp(appKey)
@@ -806,7 +807,7 @@ internal fun LauncherStateHolder.togglePinAppInDrawerImpl(appKey: String): Boole
     return nowPinned
 }
 
-internal fun LauncherStateHolder.togglePinShortcutInDrawerImpl(shortcutId: String): Boolean {
+fun LauncherStateHolder.togglePinShortcutInDrawer(shortcutId: String): Boolean {
     if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return false
     var nowPinned = false
     val token = DrawerPinnedItemKeys.forShortcut(shortcutId)
@@ -835,7 +836,7 @@ internal fun LauncherStateHolder.togglePinShortcutInDrawerImpl(shortcutId: Strin
     return nowPinned
 }
 
-internal fun LauncherStateHolder.setPinnedDrawerItemOrderImpl(orderedTokens: List<String>) {
+fun LauncherStateHolder.setPinnedDrawerItemOrder(orderedTokens: List<String>) {
     val clean = orderedTokens.distinct()
     update { current ->
         val currentTokens = current.orderedPinnedDrawerItemTokens()
@@ -845,7 +846,7 @@ internal fun LauncherStateHolder.setPinnedDrawerItemOrderImpl(orderedTokens: Lis
     }
 }
 
-internal fun LauncherStateHolder.toggleHideDrawerItemImpl(hiddenKey: String): Boolean {
+fun LauncherStateHolder.toggleHideDrawerItem(hiddenKey: String): Boolean {
     if (hiddenKey.isBlank()) return false
     var nowHidden = false
     update { current ->
@@ -860,10 +861,21 @@ internal fun LauncherStateHolder.toggleHideDrawerItemImpl(hiddenKey: String): Bo
     return nowHidden
 }
 
-internal fun LauncherStateHolder.setHomeGestureImpl(
+private fun LauncherSettings.withHomeGesture(
     slot: HomeGestureSlot,
     action: HomeGestureAction,
-    target: String) {
+    target: String
+): LauncherSettings = when (slot) {
+    HomeGestureSlot.DOUBLE_TAP -> copy(doubleTapHomeAction = action, doubleTapHomeTarget = target)
+    HomeGestureSlot.SWIPE_UP -> copy(swipeUpHomeAction = action, swipeUpHomeTarget = target)
+    HomeGestureSlot.SWIPE_DOWN -> copy(swipeDownHomeAction = action, swipeDownHomeTarget = target)
+}
+
+fun LauncherStateHolder.setHomeGesture(
+    slot: HomeGestureSlot,
+    action: HomeGestureAction,
+    target: String = ""
+) {
     val cleanTarget = if (
         action == HomeGestureAction.LAUNCH_APP ||
         action == HomeGestureAction.LAUNCH_SHORTCUT
@@ -872,87 +884,41 @@ internal fun LauncherStateHolder.setHomeGestureImpl(
     } else {
         ""
     }
-    update { current ->
-        val s = current.settings
-        val nextSettings = when (slot) {
-            HomeGestureSlot.DOUBLE_TAP -> s.copy(
-                doubleTapHomeAction = action,
-                doubleTapHomeTarget = cleanTarget
-            )
-            HomeGestureSlot.SWIPE_UP -> s.copy(
-                swipeUpHomeAction = action,
-                swipeUpHomeTarget = cleanTarget
-            )
-            HomeGestureSlot.SWIPE_DOWN -> s.copy(
-                swipeDownHomeAction = action,
-                swipeDownHomeTarget = cleanTarget
-            )
-        }
-        pruneOrphanPinnedShortcuts(current.copy(settings = nextSettings))
-    }
+    updateSettings { withHomeGesture(slot, action, cleanTarget) }
 }
 
-internal fun LauncherStateHolder.assignPinnedShortcutToGestureImpl(
+fun LauncherStateHolder.assignPinnedShortcutToGesture(
     slot: HomeGestureSlot,
     shortcut: PinnedShortcut
 ): String {
     var resolvedId = shortcut.id
     update { current ->
-        val liveExisting = findExistingMatchingShortcut(current, shortcut)
-        resolvedId = liveExisting?.id ?: shortcut.id
-        val merged = if (liveExisting != null) {
-            liveExisting.copy(
-                label = shortcut.label.ifBlank { liveExisting.label },
-                iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
-            )
-        } else {
-            shortcut
-        }
-        val s = current.settings
-        val nextSettings = when (slot) {
-            HomeGestureSlot.DOUBLE_TAP -> s.copy(
-                doubleTapHomeAction = HomeGestureAction.LAUNCH_SHORTCUT,
-                doubleTapHomeTarget = resolvedId
-            )
-            HomeGestureSlot.SWIPE_UP -> s.copy(
-                swipeUpHomeAction = HomeGestureAction.LAUNCH_SHORTCUT,
-                swipeUpHomeTarget = resolvedId
-            )
-            HomeGestureSlot.SWIPE_DOWN -> s.copy(
-                swipeDownHomeAction = HomeGestureAction.LAUNCH_SHORTCUT,
-                swipeDownHomeTarget = resolvedId
-            )
-        }
-        pruneOrphanPinnedShortcuts(
-            current.copy(
-                pinnedShortcuts = current.pinnedShortcuts + (resolvedId to merged),
-                settings = nextSettings
-            )
+        val (id, merged) = mergeWithExistingShortcut(current, shortcut)
+        resolvedId = id
+        current.copy(
+            pinnedShortcuts = current.pinnedShortcuts + (resolvedId to merged),
+            settings = current.settings.withHomeGesture(slot, HomeGestureAction.LAUNCH_SHORTCUT, resolvedId)
         )
     }
     return resolvedId
 }
 
-internal fun LauncherStateHolder.resetGesturesToDefaultsImpl() {
-    update { current ->
-        pruneOrphanPinnedShortcuts(
-            current.copy(
-                settings = current.settings.copy(
-                    doubleTapHomeAction = HomeGestureAction.LOCK_SCREEN,
-                    doubleTapHomeTarget = "",
-                    swipeUpHomeAction = HomeGestureAction.OPEN_DRAWER,
-                    swipeUpHomeTarget = "",
-                    swipeDownHomeAction = HomeGestureAction.OPEN_SEARCH,
-                    swipeDownHomeTarget = "",
-                    drawerSwipeDownToClose = true
-                )
-            )
+fun LauncherStateHolder.resetGesturesToDefaults() {
+    updateSettings {
+        copy(
+            doubleTapHomeAction = HomeGestureAction.LOCK_SCREEN,
+            doubleTapHomeTarget = "",
+            swipeUpHomeAction = HomeGestureAction.OPEN_DRAWER,
+            swipeUpHomeTarget = "",
+            swipeDownHomeAction = HomeGestureAction.OPEN_SEARCH,
+            swipeDownHomeTarget = "",
+            drawerSwipeDownToClose = true
         )
     }
 }
 
-internal fun LauncherStateHolder.resetThemeAndSurfacesToDefaultsImpl() {
-    val defaults = LauncherSettings()
+fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
+    val defaults = com.anu.launcher.model.LauncherSettings()
     updateSettings {
         copy(
             themeMode = defaults.themeMode,
@@ -978,8 +944,8 @@ internal fun LauncherStateHolder.resetThemeAndSurfacesToDefaultsImpl() {
     }
 }
 
-internal fun LauncherStateHolder.resetAllSettingsToDefaultsImpl(keepWeatherApiKeys: Boolean) {
-    val defaults = LauncherSettings()
+fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean = true) {
+    val defaults = com.anu.launcher.model.LauncherSettings()
     update { current ->
         val nextSettings = if (keepWeatherApiKeys) {
             defaults.copy(
@@ -1001,7 +967,7 @@ internal fun LauncherStateHolder.resetAllSettingsToDefaultsImpl(keepWeatherApiKe
     LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
 }
 
-internal fun LauncherStateHolder.setHomeGridSizeImpl(columns: Int, rows: Int) {
+fun LauncherStateHolder.setHomeGridSize(columns: Int, rows: Int) {
     val clampedCols = columns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS)
     val clampedRows = rows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS)
     if (clampedCols == state.settings.homeColumns && clampedRows == state.settings.homeRows) return
@@ -1009,7 +975,7 @@ internal fun LauncherStateHolder.setHomeGridSizeImpl(columns: Int, rows: Int) {
     update { current -> reflowHomeGridSize(current, clampedCols, clampedRows) }
 }
 
-internal fun LauncherStateHolder.addHomePageImpl(): Int {
+fun LauncherStateHolder.addHomePage(): Int {
     if (state.pages.size >= HomeGridConfig.MAX_PAGES) {
         return state.pages.lastIndex.coerceAtLeast(0)
     }
@@ -1028,7 +994,7 @@ internal fun LauncherStateHolder.addHomePageImpl(): Int {
     return newIndex
 }
 
-internal fun LauncherStateHolder.addHomePageAtLeftImpl(): Boolean {
+fun LauncherStateHolder.addHomePageAtLeft(): Boolean {
     if (state.pages.size >= HomeGridConfig.MAX_PAGES) {
         return false
     }
@@ -1050,14 +1016,14 @@ internal fun LauncherStateHolder.addHomePageAtLeftImpl(): Boolean {
     return added
 }
 
-internal fun LauncherStateHolder.setPrimaryHomePageImpl(pageIndex: Int) {
+fun LauncherStateHolder.setPrimaryHomePage(pageIndex: Int) {
     update { current ->
         val safeIdx = pageIndex.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
         current.copy(primaryPageIndex = safeIdx)
     }
 }
 
-internal fun LauncherStateHolder.moveHomePageImpl(fromIndex: Int, toIndex: Int): Boolean {
+fun LauncherStateHolder.moveHomePage(fromIndex: Int, toIndex: Int): Boolean {
     if (fromIndex == toIndex) return false
     if (fromIndex !in state.pages.indices || toIndex !in state.pages.indices) return false
     update { current ->
@@ -1080,7 +1046,7 @@ internal fun LauncherStateHolder.moveHomePageImpl(fromIndex: Int, toIndex: Int):
     return true
 }
 
-internal fun LauncherStateHolder.updatePopupWidgetShortcutHeightImpl(shortcutId: String, heightDp: Int) {
+fun LauncherStateHolder.updatePopupWidgetShortcutHeight(shortcutId: String, heightDp: Int) {
     val clamped = heightDp.coerceIn(
         LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
         LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
@@ -1094,7 +1060,7 @@ internal fun LauncherStateHolder.updatePopupWidgetShortcutHeightImpl(shortcutId:
     }
 }
 
-internal fun LauncherStateHolder.updateBoundPopupWidgetShortcutIdImpl(
+fun LauncherStateHolder.updateBoundPopupWidgetShortcutId(
     shortcutId: String,
     newAppWidgetId: Int,
     providerComponent: String?
@@ -1118,7 +1084,7 @@ internal fun LauncherStateHolder.updateBoundPopupWidgetShortcutIdImpl(
     return updated
 }
 
-internal fun LauncherStateHolder.setPageVerticalScrollEnabledImpl(pageIndex: Int, enabled: Boolean) {
+fun LauncherStateHolder.setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) {
     if (pageIndex !in state.pages.indices) return
     if (state.pages[pageIndex].verticalScrollEnabled == enabled) return
     LauncherLogger.d("LauncherStateHolder", "Page $pageIndex verticalScrollEnabled=$enabled")

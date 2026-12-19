@@ -40,6 +40,8 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.data.setNotificationExcludePackages
+import com.anu.launcher.data.setNotificationIncludePackages
 
 @Composable
 fun SmartHubWeatherCalendarSettingsDialog(
@@ -52,7 +54,12 @@ fun SmartHubWeatherCalendarSettingsDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val settings = stateHolder.state.settings
-    var activeTab by remember { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
+    var activeTab by remember(onPinAtTopChange != null) {
+        mutableStateOf(
+            if (onPinAtTopChange != null) WidgetConfigEditorTab.THIS_WIDGET
+            else WidgetConfigEditorTab.SHARED_SETTINGS
+        )
+    }
     val effectivePinAtTop = if (onPinAtTopChange != null) {
         pinAtTopOverride ?: settings.pinWeatherCalendarInNotificationCard
     } else {
@@ -311,7 +318,9 @@ fun SmartHubNotificationsSettingsDialog(
     }
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
     var showIncludeAppsPicker by remember { mutableStateOf(false) }
+    var includeAppSearch by remember { mutableStateOf("") }
     var showExcludeAppsPicker by remember { mutableStateOf(false) }
+    var excludeAppSearch by remember { mutableStateOf("") }
     var showNotificationPreviewStudio by remember { mutableStateOf(false) }
 
     val uniqueApps = remember(allApps) {
@@ -546,17 +555,25 @@ fun SmartHubNotificationsSettingsDialog(
                         subtitle = "When selected, only notifications from these apps appear in this container",
                         expanded = showIncludeAppsPicker,
                         onToggleExpanded = { showIncludeAppsPicker = !showIncludeAppsPicker },
+                        searchQuery = includeAppSearch,
+                        onSearchQueryChange = { includeAppSearch = it },
                         selectedPackages = effIncludePackages,
                         uniqueApps = uniqueApps,
                         iconShape = settings.iconShape,
                         onTogglePackage = { pkg ->
-                            val next = if (pkg in effIncludePackages) {
-                                effIncludePackages - pkg
-                            } else {
+                            val adding = pkg !in effIncludePackages
+                            val next = if (adding) {
                                 (effIncludePackages + pkg).distinct()
+                            } else {
+                                effIncludePackages - pkg
                             }
                             if (isHubScoped) {
-                                updateScoped(includePkgs = next, excludePkgs = effExcludePackages - pkg)
+                                val nextExclude = if (adding && pkg in effExcludePackages) {
+                                    effExcludePackages - pkg
+                                } else {
+                                    scopedHubCard?.notificationExcludePackagesOverride
+                                }
+                                updateScoped(includePkgs = next, excludePkgs = nextExclude)
                             } else {
                                 stateHolder.setNotificationIncludePackages(next)
                             }
@@ -576,17 +593,25 @@ fun SmartHubNotificationsSettingsDialog(
                         subtitle = "Hide notifications from selected apps in this container",
                         expanded = showExcludeAppsPicker,
                         onToggleExpanded = { showExcludeAppsPicker = !showExcludeAppsPicker },
+                        searchQuery = excludeAppSearch,
+                        onSearchQueryChange = { excludeAppSearch = it },
                         selectedPackages = effExcludePackages,
                         uniqueApps = uniqueApps,
                         iconShape = settings.iconShape,
                         onTogglePackage = { pkg ->
-                            val next = if (pkg in effExcludePackages) {
-                                effExcludePackages - pkg
-                            } else {
+                            val adding = pkg !in effExcludePackages
+                            val next = if (adding) {
                                 (effExcludePackages + pkg).distinct()
+                            } else {
+                                effExcludePackages - pkg
                             }
                             if (isHubScoped) {
-                                updateScoped(excludePkgs = next, includePkgs = effIncludePackages - pkg)
+                                val nextInclude = if (adding && pkg in effIncludePackages) {
+                                    effIncludePackages - pkg
+                                } else {
+                                    scopedHubCard?.notificationIncludePackagesOverride
+                                }
+                                updateScoped(excludePkgs = next, includePkgs = nextInclude)
                             } else {
                                 stateHolder.setNotificationExcludePackages(next)
                             }

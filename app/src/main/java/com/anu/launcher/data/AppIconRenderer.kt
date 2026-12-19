@@ -6,13 +6,13 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.createIconMaskPath
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -91,7 +91,11 @@ private fun renderAdaptiveWithShape(
         drawWhiteIfNoBg = !normalizeSize && !reshapeLegacy
     )
     try {
-        if (normalizeSize || reshapeLegacy) {
+        val bg = adaptive.background
+        val hasOpaqueSolidBg = bg is ColorDrawable &&
+            AndroidColor.alpha(bg.color) == 255 &&
+            bg.alpha == 255
+        if ((normalizeSize || reshapeLegacy) && !hasOpaqueSolidBg) {
             val metrics = analyzeIconBitmap(unmasked)
             val isFullBleedAdaptive = metrics.opaqueSamples > 0 &&
                 metrics.cornersOpaque &&
@@ -716,7 +720,7 @@ private fun fillTransparentCornersFromInnerEdge(
             if (a >= 248) continue
             val dx = cx - x
             val dy = cy - y
-            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            val dist = sqrt(dx * dx + dy * dy)
             var found = 0
             if (dist >= 0.001f) {
                 val ux = dx / dist

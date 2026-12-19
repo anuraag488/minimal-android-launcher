@@ -39,21 +39,30 @@ import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import com.anu.launcher.ui.components.launcherActionIconRes
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
+import com.anu.launcher.data.addAppDrawerWidgetToHome
+import com.anu.launcher.data.addContactToDrawerReturningKey
+import com.anu.launcher.data.addContactToFolder
+import com.anu.launcher.data.addContactToHome
+import com.anu.launcher.data.addExistingFolderToFolder
+import com.anu.launcher.data.addItemsToHomePage
+import com.anu.launcher.data.addNotificationCardToHome
+import com.anu.launcher.data.addNotificationsWidgetToHome
+import com.anu.launcher.data.addWeatherCalendarWidgetToHome
+import com.anu.launcher.data.createDrawerFolder
+import com.anu.launcher.data.createHomeFolder
+import com.anu.launcher.data.createNestedFolder
+import com.anu.launcher.data.forgetUninstalledAppInFolder
+import com.anu.launcher.data.moveHomeWidgetToFolder
+import com.anu.launcher.data.renameFolder
+import com.anu.launcher.data.updateFolderContents
+import com.anu.launcher.data.updateFolderIcon
+import com.anu.launcher.data.updateFolderSettings
 
 @Composable
 internal fun LauncherFolderManagementDialogsHost(
@@ -289,7 +298,7 @@ internal fun LauncherFolderManagementDialogsHost(
                     val homeItemId = launcherState.pages
                         .asSequence()
                         .flatMap { it.items.asSequence() }
-                        .firstOrNull { it is HomeItem.FolderRef && it.folderId == childId }
+                        .firstOrNull { it is com.anu.launcher.model.HomeItem.FolderRef && it.folderId == childId }
                         ?.id
                     if (stateHolder.addExistingFolderToFolder(
                             parentFolderId = targetParent.id,
@@ -592,30 +601,30 @@ internal fun LauncherItemPickerDialogsHost(
         LauncherBottomSheetDialog(
             onDismiss = { ui.launcherActionPickerDestination = null },
         ) {
-            Column(
+            androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                Text(
+                androidx.compose.material3.Text(
                     text = "Launcher Action",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMediumEmphasized,
                     color = palette.textPrimary
                 )
-                Text(
+                androidx.compose.material3.Text(
                     text = "Choose a launcher action shortcut to pin",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                     color = palette.textMuted
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = palette.divider)
-                Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.HorizontalDivider(color = palette.divider)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
                 LauncherActionType.entries.forEach { action ->
-                    Row(
+                    androidx.compose.foundation.layout.Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(androidx.compose.material3.MaterialTheme.shapes.small)
                             .clickable {
                                 ui.launcherActionPickerDestination = null
                                 placeShortcutAtDestination(
@@ -637,26 +646,26 @@ internal fun LauncherItemPickerDialogsHost(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                painter = painterResource(launcherActionIconRes(action)),
+                                painter = painterResource(com.anu.launcher.ui.components.launcherActionIconRes(action)),
                                 contentDescription = action.label,
                                 tint = palette.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
+                        androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                            androidx.compose.material3.Text(
                                 text = action.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                                 color = palette.textPrimary
                             )
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = action.subtitle,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                                 color = palette.textMuted,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }

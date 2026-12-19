@@ -68,6 +68,8 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import com.anu.launcher.data.resetNotificationElementImageSizes
+import com.anu.launcher.data.resetNotificationElementTextSizes
 
 private enum class NotificationPreviewMode(val label: String) {
     RICH("Rich"),

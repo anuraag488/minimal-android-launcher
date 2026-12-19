@@ -301,6 +301,7 @@ internal fun resolveQuickHubItems(
                 val entries = state.topMostUsedEntries(
                     limit = limit,
                     availableAppKeys = eligibleAppKeys,
+                    nowMillis = nowMillis,
                     includeApps = container.includeApps,
                     includeShortcuts = container.includeShortcuts,
                     includeContacts = container.includeContacts

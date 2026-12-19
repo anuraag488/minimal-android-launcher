@@ -44,8 +44,6 @@ import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -425,6 +423,34 @@ internal fun ExpressiveOptionChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+internal fun <T> SettingsSegmentedOptionRow(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 4.dp
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { option ->
+            ExpressiveOptionChip(
+                label = labelOf(option),
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                unselectedSurface = palette.cardSurfaceElevated,
+                horizontalPadding = horizontalPadding,
+                verticalPadding = 8.dp,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -1257,10 +1283,9 @@ fun WeatherConfigDialog(
     ) -> Unit
 ) {
     var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
-    val googleApiKeyState = remember(currentApiKey) { TextFieldState(currentApiKey) }
-    val openWeatherApiKeyState = remember(currentOpenWeatherApiKey) { TextFieldState(currentOpenWeatherApiKey) }
-    val manualLocationState = remember(currentManualLocation) { TextFieldState(currentManualLocation) }
-    val manualLocation = manualLocationState.text.toString()
+    var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
+    var openWeatherApiKey by remember(currentOpenWeatherApiKey) { mutableStateOf(currentOpenWeatherApiKey) }
+    var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableIntStateOf(currentUpdateIntervalMinutes) }
     var showFeelsLike by remember(currentShowFeelsLike) { mutableStateOf(currentShowFeelsLike) }
@@ -1346,15 +1371,18 @@ fun WeatherConfigDialog(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                val activeKeyState = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                    openWeatherApiKeyState
-                } else {
-                    googleApiKeyState
-                }
+                val activeKeyInput = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) openWeatherApiKey else googleApiKey
                 OutlinedTextField(
-                    state = activeKeyState,
+                    value = activeKeyInput,
+                    onValueChange = { next ->
+                        if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
+                            openWeatherApiKey = next
+                        } else {
+                            googleApiKey = next
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    singleLine = true,
                     label = {
                         Text(
                             if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) "OpenWeatherMap API Key" else "Google Weather API Key"
@@ -1369,9 +1397,10 @@ fun WeatherConfigDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
-                    state = manualLocationState,
+                    value = manualLocation,
+                    onValueChange = { manualLocation = it },
                     modifier = Modifier.fillMaxWidth(),
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    singleLine = true,
                     label = { Text("City or lat,lon (optional)") },
                     placeholder = { Text("Leave blank for device location") }
                 )
@@ -1548,9 +1577,9 @@ fun WeatherConfigDialog(
                         onClick = {
                             onSave(
                                 provider,
-                                googleApiKeyState.text.toString().trim(),
-                                openWeatherApiKeyState.text.toString().trim(),
-                                manualLocationState.text.toString().trim(),
+                                googleApiKey.trim(),
+                                openWeatherApiKey.trim(),
+                                manualLocation.trim(),
                                 useFahrenheit,
                                 updateIntervalMinutes,
                                 showFeelsLike,

@@ -98,6 +98,7 @@ import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
+import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
@@ -115,28 +116,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.unit.Dp
-
-internal class EmbeddedSwipeUpTracker {
-    var startedAtBottom: Boolean = false
-    var gestureScrolledGrid: Boolean = false
-    var gestureMovedDown: Boolean = false
-    var accumulatedUpPx: Float = 0f
-
-    fun onTouchDown(isRestingAtBottom: Boolean) {
-        startedAtBottom = isRestingAtBottom
-        gestureScrolledGrid = false
-        gestureMovedDown = false
-        accumulatedUpPx = 0f
-    }
-
-    fun invalidate() {
-        startedAtBottom = false
-        accumulatedUpPx = 0f
-    }
-
-    fun canTrigger(): Boolean = startedAtBottom && !gestureScrolledGrid && !gestureMovedDown
-}
-
 
 internal class AppDrawerChromeState {
     var overflowMenuExpanded by mutableStateOf(false)
@@ -482,8 +461,7 @@ fun AppDrawerOverlay(
         }
     }
 
-    val swipeCloseTracker = remember { DrawerSwipeCloseTracker() }
-    val swipeUpTracker = remember { EmbeddedSwipeUpTracker() }
+    val boundaryTracker = remember { BoundaryOverscrollTracker() }
 
     val swipeDownToCloseConnection = rememberDrawerBoundarySwipeConnection(
         swipeDownActionAtTop = swipeDownActionAtTop,
@@ -499,8 +477,7 @@ fun AppDrawerOverlay(
         gridState = gridState,
         closeGridDragThresholdPx = closeGridDragThresholdPx,
         closeGridFlingThresholdPx = closeGridFlingThresholdPx,
-        swipeCloseTracker = swipeCloseTracker,
-        swipeUpTracker = swipeUpTracker,
+        boundaryTracker = boundaryTracker,
         clearSearchFocus = clearSearchFocus,
         keyboardController = keyboardController,
         canExpandSheetOnScroll = scrollToExpandEnabled,
@@ -920,8 +897,7 @@ fun AppDrawerOverlay(
                             isAnyDragActive = isAnyDragActive,
                             azRailPosition = azRailPosition,
                             currentVisibleRailLabelState = currentVisibleRailLabelState,
-                            swipeCloseTracker = swipeCloseTracker,
-                            swipeUpTracker = swipeUpTracker,
+                            boundaryTracker = boundaryTracker,
                             swipeDownToCloseConnection = swipeDownToCloseConnection,
                             widgetHorizScrollBlocker = widgetHorizScrollBlocker,
                             draggedAppKey = draggedAppKey,
@@ -1059,8 +1035,7 @@ private fun rememberDrawerBoundarySwipeConnection(
     gridState: LazyGridState,
     closeGridDragThresholdPx: Float,
     closeGridFlingThresholdPx: Float,
-    swipeCloseTracker: DrawerSwipeCloseTracker,
-    swipeUpTracker: EmbeddedSwipeUpTracker,
+    boundaryTracker: BoundaryOverscrollTracker,
     clearSearchFocus: () -> Unit,
     keyboardController: SoftwareKeyboardController?,
     canExpandSheetOnScroll: Boolean = false,
@@ -1091,8 +1066,7 @@ private fun rememberDrawerBoundarySwipeConnection(
 
     return remember(
         gridState,
-        swipeCloseTracker,
-        swipeUpTracker,
+        boundaryTracker,
         closeGridDragThresholdPx,
         closeGridFlingThresholdPx
     ) {
@@ -1106,8 +1080,7 @@ private fun rememberDrawerBoundarySwipeConnection(
                     }
                 }
                 if (latestAnyDragActive) {
-                    swipeCloseTracker.invalidate()
-                    swipeUpTracker.invalidate()
+                    boundaryTracker.invalidate()
                     return Offset.Zero
                 }
                 if (source == NestedScrollSource.UserInput && latestCanExpandSheet) {
@@ -1120,8 +1093,7 @@ private fun rememberDrawerBoundarySwipeConnection(
                             val consumeUp = minOf(-available.y, neededPx)
                             val nextFrac = (curFrac + consumeUp / vpH).coerceIn(baseFrac, 1f)
                             latestOnSheetSnap(nextFrac)
-                            swipeCloseTracker.gestureMovedUp = true
-                            swipeCloseTracker.accumulatedDownPx = 0f
+                            boundaryTracker.markMovedUp()
                             return Offset(0f, -consumeUp)
                         } else if (
                             available.y > 0f &&
@@ -1133,20 +1105,14 @@ private fun rememberDrawerBoundarySwipeConnection(
                             val consumeDown = minOf(available.y, shrinkablePx)
                             val nextFrac = (curFrac - consumeDown / vpH).coerceIn(baseFrac, 1f)
                             latestOnSheetSnap(nextFrac)
-                            swipeCloseTracker.invalidate()
+                            boundaryTracker.invalidate()
                             return Offset(0f, consumeDown)
                         }
                     }
                 }
                 if (source == NestedScrollSource.UserInput) {
-                    if (latestSwipeDownEnabled && available.y < -2f) {
-                        swipeCloseTracker.gestureMovedUp = true
-                        swipeCloseTracker.accumulatedDownPx = 0f
-                    }
-                    if (latestSwipeUpEnabled && available.y > 2f) {
-                        swipeUpTracker.gestureMovedDown = true
-                        swipeUpTracker.accumulatedUpPx = 0f
-                    }
+                    if (latestSwipeDownEnabled && available.y < -2f) boundaryTracker.markMovedUp()
+                    if (latestSwipeUpEnabled && available.y > 2f) boundaryTracker.markMovedDown()
                 }
                 return Offset.Zero
             }
@@ -1157,31 +1123,25 @@ private fun rememberDrawerBoundarySwipeConnection(
                 source: NestedScrollSource
             ): Offset {
                 if (latestAnyDragActive) {
-                    swipeCloseTracker.invalidate()
-                    swipeUpTracker.invalidate()
+                    boundaryTracker.invalidate()
                     return Offset.Zero
                 }
                 if (source == NestedScrollSource.UserInput) {
                     if (consumed.y != 0f) {
-                        swipeCloseTracker.gestureScrolledGrid = true
-                        swipeCloseTracker.accumulatedDownPx = 0f
-                        swipeUpTracker.gestureScrolledGrid = true
-                        swipeUpTracker.accumulatedUpPx = 0f
+                        boundaryTracker.markScrolled()
                     } else {
                         if (latestSwipeDownEnabled) {
                             if (available.y < 0f) {
-                                swipeCloseTracker.gestureMovedUp = true
-                                swipeCloseTracker.accumulatedDownPx = 0f
+                                boundaryTracker.markMovedUp()
                             } else if (
                                 available.y > 0f &&
-                                swipeCloseTracker.canTrigger() &&
+                                boundaryTracker.canTriggerDown() &&
                                 gridState.firstVisibleItemIndex == 0 &&
                                 gridState.firstVisibleItemScrollOffset == 0
                             ) {
-                                swipeCloseTracker.accumulatedDownPx += available.y
-                                if (swipeCloseTracker.accumulatedDownPx >= closeGridDragThresholdPx) {
-                                    swipeCloseTracker.invalidate()
-                                    swipeUpTracker.invalidate()
+                                boundaryTracker.accumulatedDownPx += available.y
+                                if (boundaryTracker.accumulatedDownPx >= closeGridDragThresholdPx) {
+                                    boundaryTracker.invalidate()
                                     latestKeyboardController?.hide()
                                     latestSwipeDownAction?.invoke()
                                 }
@@ -1189,17 +1149,15 @@ private fun rememberDrawerBoundarySwipeConnection(
                         }
                         if (latestSwipeUpEnabled) {
                             if (available.y > 0f) {
-                                swipeUpTracker.gestureMovedDown = true
-                                swipeUpTracker.accumulatedUpPx = 0f
+                                boundaryTracker.markMovedDown()
                             } else if (
                                 available.y < 0f &&
-                                swipeUpTracker.canTrigger() &&
+                                boundaryTracker.canTriggerUp() &&
                                 !gridState.canScrollForward
                             ) {
-                                swipeUpTracker.accumulatedUpPx += -available.y
-                                if (swipeUpTracker.accumulatedUpPx >= closeGridDragThresholdPx) {
-                                    swipeUpTracker.invalidate()
-                                    swipeCloseTracker.invalidate()
+                                boundaryTracker.accumulatedUpPx += -available.y
+                                if (boundaryTracker.accumulatedUpPx >= closeGridDragThresholdPx) {
+                                    boundaryTracker.invalidate()
                                     latestKeyboardController?.hide()
                                     latestSwipeUpAction?.invoke()
                                 }
@@ -1225,31 +1183,24 @@ private fun rememberDrawerBoundarySwipeConnection(
                         val target = if (expand) 1f else baseFrac
                         val velFrac = (-available.y / vpH).coerceIn(-6f, 6f)
                         latestOnSheetSettle(target, velFrac)
-                        swipeCloseTracker.invalidate()
+                        boundaryTracker.invalidate()
                         return Velocity(0f, available.y)
                     } else if (vpH > 1f && curFrac <= baseFrac + 0.002f && available.y < -600f) {
                         val velFrac = (-available.y / vpH).coerceIn(-6f, 6f)
                         latestOnSheetSettle(1f, velFrac)
-                        swipeCloseTracker.gestureMovedUp = true
-                        swipeCloseTracker.accumulatedDownPx = 0f
+                        boundaryTracker.markMovedUp()
                         return Velocity(0f, available.y * 0.5f)
                     }
                 }
-                if (available.y <= 0f) {
-                    swipeCloseTracker.gestureMovedUp = true
-                    swipeCloseTracker.accumulatedDownPx = 0f
-                }
-                if (available.y >= 0f) {
-                    swipeUpTracker.gestureMovedDown = true
-                    swipeUpTracker.accumulatedUpPx = 0f
-                }
+                if (available.y <= 0f) boundaryTracker.markMovedUp()
+                if (available.y >= 0f) boundaryTracker.markMovedDown()
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 val shouldTriggerDown = latestSwipeDownEnabled &&
                     !latestAnyDragActive &&
-                    swipeCloseTracker.canTrigger() &&
+                    boundaryTracker.canTriggerDown() &&
                     consumed.y == 0f &&
                     gridState.firstVisibleItemIndex == 0 &&
                     gridState.firstVisibleItemScrollOffset == 0 &&
@@ -1257,12 +1208,11 @@ private fun rememberDrawerBoundarySwipeConnection(
                 val shouldTriggerUp = !shouldTriggerDown &&
                     latestSwipeUpEnabled &&
                     !latestAnyDragActive &&
-                    swipeUpTracker.canTrigger() &&
+                    boundaryTracker.canTriggerUp() &&
                     consumed.y == 0f &&
                     !gridState.canScrollForward &&
                     available.y < -closeGridFlingThresholdPx
-                swipeCloseTracker.invalidate()
-                swipeUpTracker.invalidate()
+                boundaryTracker.invalidate()
                 if (shouldTriggerDown) {
                     latestKeyboardController?.hide()
                     latestSwipeDownAction?.invoke()

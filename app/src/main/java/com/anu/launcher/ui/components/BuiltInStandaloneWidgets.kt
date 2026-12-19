@@ -465,10 +465,10 @@ fun BuiltInNotificationsWidgetCard(
     val swipeEnabled = !isResizing &&
         !isOnScrollableHomePage &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
-    val listSwipeTracker = remember { NotifHubBoundarySwipeTracker() }
-    val listBoundarySwipe = rememberNotifHubBoundarySwipeConnection(
+    val listSwipeTracker = remember { BoundaryOverscrollTracker() }
+    val listBoundarySwipe = rememberBoundaryOverscrollConnection(
         tracker = listSwipeTracker,
-        enabled = swipeEnabled,
+        enableDown = swipeEnabled,
         dragThresholdPx = hubSwipeDragThresholdPx,
         flingThresholdPx = hubSwipeFlingThresholdPx,
         isAtTop = {

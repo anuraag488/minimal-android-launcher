@@ -1374,18 +1374,7 @@ fun DragFloatingPreview(
                 is DragPayload.DrawerFolder -> {
                     val folder = folders[payload.folderId]
                     if (folder != null) {
-                        FolderPreviewIcon(
-                            folder = folder,
-                            appsByKey = appsByKey,
-                            isLinked = true,
-                            size = 40.dp,
-                            iconShape = iconShape,
-                            pinnedShortcuts = pinnedShortcuts,
-                            shortcutIcons = shortcutIcons,
-                            cachedContacts = cachedContacts,
-                            cachedContactPhotos = cachedContactPhotos,
-                            allFolders = folders
-                        )
+                        FolderPreviewIcon(folder, appsByKey, isLinked = true, size = 40.dp, iconShape = iconShape)
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(folder.name, subtitle, accentColor)
                     }
@@ -1393,18 +1382,7 @@ fun DragFloatingPreview(
                 is DragPayload.HomeFolder -> {
                     val folder = folders[payload.folderId]
                     if (folder != null) {
-                        FolderPreviewIcon(
-                            folder = folder,
-                            appsByKey = appsByKey,
-                            isLinked = false,
-                            size = 40.dp,
-                            iconShape = iconShape,
-                            pinnedShortcuts = pinnedShortcuts,
-                            shortcutIcons = shortcutIcons,
-                            cachedContacts = cachedContacts,
-                            cachedContactPhotos = cachedContactPhotos,
-                            allFolders = folders
-                        )
+                        FolderPreviewIcon(folder, appsByKey, isLinked = false, size = 40.dp, iconShape = iconShape)
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(folder.name, subtitle, accentColor)
                     }

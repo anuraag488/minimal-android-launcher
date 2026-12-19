@@ -100,9 +100,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                     removeCallbacks(longPressRunnable)
                 }
             }
-            MotionEvent.ACTION_POINTER_DOWN,
-            MotionEvent.ACTION_UP,
-            MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPressRunnable)
             }
         }

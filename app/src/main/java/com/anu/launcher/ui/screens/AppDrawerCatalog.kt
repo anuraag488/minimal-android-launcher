@@ -601,46 +601,16 @@ internal fun rememberAppDrawerCatalogData(
         searchQuery,
         nowMillis
     ) {
-        val q = searchQuery.trim()
-        if (q.isEmpty() && !showFoldersSection) return@remember emptyList()
-        buildList {
-            if (state.settings.showMostUsedFolderInDrawer) {
-                state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
-                    if (q.isEmpty() || AppSearchMatcher.labelOrPackageMatchRank(smart.name, "", q) >= 0) {
-                        add(smart)
-                    }
-                }
-            }
-            if (state.settings.showNotificationsFolderInDrawer) {
-                state.resolveFolder(
-                    folderId = SmartFolders.NOTIFICATIONS_ID,
-                    availableAppKeys = appsByKey.keys,
-                    nowMillis = nowMillis,
-                    notifiedAppKeys = allNotifiedAppKeys
-                )?.let { notifSmart ->
-                    if (q.isEmpty() || AppSearchMatcher.labelOrPackageMatchRank(notifSmart.name, "", q) >= 0) {
-                        add(notifSmart)
-                    }
-                }
-            }
-            if (q.isEmpty()) {
-                state.drawerFolderIds
-                    .filterNot { it in hiddenFoldersInDrawer }
-                    .mapNotNull { state.folders[it] }
-                    .sortedBy { it.name.lowercase() }
-                    .forEach { add(it) }
-            } else {
-                // Keep all non-manually-hidden folders (including nested subfolders) searchable with T9/acronym/fuzzy
-                state.folders.values
-                    .filterNot { it.id in manuallyHiddenFolderIds }
-                    .mapNotNull { folder ->
-                        val rank = AppSearchMatcher.labelOrPackageMatchRank(folder.name, "", q)
-                        if (rank >= 0) folder to rank else null
-                    }
-                    .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
-                    .forEach { add(it.first) }
-            }
-        }
+        resolveDrawerFolders(
+            state = state,
+            appsByKey = appsByKey,
+            allNotifiedAppKeys = allNotifiedAppKeys,
+            showFoldersSection = showFoldersSection,
+            manuallyHiddenFolderIds = manuallyHiddenFolderIds,
+            hiddenFoldersInDrawer = hiddenFoldersInDrawer,
+            searchQuery = searchQuery,
+            nowMillis = nowMillis
+        )
     }
 
     // Unified Shortcuts + Pinned Contacts + Apps flowing right after Folders (no section headers)
@@ -660,75 +630,17 @@ internal fun rememberAppDrawerCatalogData(
         state.cachedContacts,
         searchQuery
     ) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            val shortcuts = state.drawerShortcutIds
-                .filterNot { it in hiddenShortcutsInDrawer }
-                .mapNotNull { state.pinnedShortcuts[it] }
-                .map { DrawerUnifiedTile.ShortcutTile(it) }
-            val contacts = state.drawerContactLookupKeys
-                .filterNot { it in hiddenContactsInDrawer }
-                .mapNotNull { state.cachedContacts[it] }
-                .map { DrawerUnifiedTile.ContactTile(it) }
-            val apps = allApps
-                .filterNot { it.key in hiddenAppsInDrawer }
-                .map { DrawerUnifiedTile.AppTile(it) }
-            (shortcuts + contacts + apps).sortedBy { it.sortLabel.lowercase() }
-        } else {
-            val appNameByPkg = allApps.associate { it.packageName to it.label }
-            val ranked = mutableListOf<Pair<Int, DrawerUnifiedTile>>()
-
-            state.pinnedShortcuts.values
-                .filterNot { it.id in manuallyHiddenShortcutIds }
-                .distinctBy { sc ->
-                    if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
-                }
-                .forEach { sc ->
-                    val directRank = AppSearchMatcher.labelOrPackageMatchRank(sc.label, sc.packageName, q)
-                    val parentLabel = appNameByPkg[sc.packageName]
-                    val parentRank = if (!parentLabel.isNullOrBlank()) {
-                        val pRank = AppSearchMatcher.labelOrPackageMatchRank(parentLabel, "", q)
-                        if (pRank >= 0) (pRank + 4).coerceAtMost(8) else -1
-                    } else {
-                        -1
-                    }
-                    val bestRank = listOf(directRank, parentRank).filter { it >= 0 }.minOrNull()
-                    if (bestRank != null) {
-                        ranked.add(bestRank to DrawerUnifiedTile.ShortcutTile(sc))
-                    }
-                }
-
-            val searchableContactKeys = LinkedHashSet<String>().apply {
-                addAll(state.drawerContactLookupKeys)
-                state.folders.values.forEach { addAll(it.contactLookupKeys) }
-            }
-            val digitsQ = q.filter { it.isDigit() }
-            searchableContactKeys
-                .filterNot { it in manuallyHiddenContactKeys }
-                .mapNotNull { state.cachedContacts[it] }
-                .forEach { c ->
-                    val bestRank = ContactsRepository.matchRank(c, q, digitsQ)
-                    if (bestRank >= 0) {
-                        ranked.add(bestRank to DrawerUnifiedTile.ContactTile(c))
-                    }
-                }
-
-            allApps
-                .filterNot { it.key in manuallyHiddenAppKeys }
-                .forEach { app ->
-                val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
-                if (rank >= 0) {
-                    ranked.add(rank to DrawerUnifiedTile.AppTile(app))
-                }
-            }
-
-            ranked
-                .sortedWith(
-                    compareBy<Pair<Int, DrawerUnifiedTile>> { it.first }
-                        .thenBy { it.second.sortLabel.lowercase() }
-                )
-                .map { it.second }
-        }
+        buildDrawerUnifiedTiles(
+            state = state,
+            allApps = allApps,
+            hiddenAppsInDrawer = hiddenAppsInDrawer,
+            hiddenShortcutsInDrawer = hiddenShortcutsInDrawer,
+            hiddenContactsInDrawer = hiddenContactsInDrawer,
+            manuallyHiddenAppKeys = manuallyHiddenAppKeys,
+            manuallyHiddenShortcutIds = manuallyHiddenShortcutIds,
+            manuallyHiddenContactKeys = manuallyHiddenContactKeys,
+            searchQuery = searchQuery
+        )
     }
 
     val isSearching = searchQuery.isNotBlank()
@@ -762,73 +674,40 @@ internal fun rememberAppDrawerCatalogData(
         if (!showRecentSearchesSection || isSearching) {
             emptyList()
         } else {
-            val shownFolderIds = drawerFolders.mapTo(HashSet()) { it.id }
-            val muApps = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().mapTo(HashSet()) { it.app.key }
-            val muShortcuts = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ShortcutTile>().mapTo(HashSet()) { it.shortcut.id }
-            val muContacts = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().mapTo(HashSet()) { it.contact.lookupKey }
-            val limit = state.settings.recentSearchLimit.coerceIn(
-                RecentSearchConfig.MIN_LIMIT,
-                RecentSearchConfig.MAX_LIMIT
+            buildDrawerRecentSearches(
+                state = state,
+                appsByKey = appsByKey,
+                allNotifiedAppKeys = allNotifiedAppKeys,
+                drawerFolders = drawerFolders,
+                pinnedDrawerAppKeySet = pinnedDrawerAppKeySet,
+                pinnedDrawerShortcutIdSet = pinnedDrawerShortcutIdSet,
+                newlyInstalledDrawerAppKeys = newlyInstalledDrawerAppKeys,
+                notifiedDrawerAppKeys = notifiedDrawerAppKeys,
+                mostUsedTiles = mostUsedTiles,
+                hiddenAppsInHighlights = hiddenAppsInHighlights,
+                hiddenShortcutsInHighlights = hiddenShortcutsInHighlights,
+                hiddenContactsInHighlights = hiddenContactsInHighlights,
+                hiddenFoldersInHighlights = hiddenFoldersInHighlights,
+                nowMillis = nowMillis
             )
-            state.recentSearchItems.mapNotNull { item ->
-                when (item) {
-                    is RecentSearchItem.App -> {
-                        if (!state.settings.recentSearchIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in newlyInstalledDrawerAppKeys || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
-                        else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
-                    }
-                    is RecentSearchItem.Shortcut -> {
-                        if (!state.settings.recentSearchIncludeShortcuts || item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
-                        else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentSearch.ShortcutItem(item, it) }
-                    }
-                    is RecentSearchItem.Folder -> {
-                        if (!state.settings.recentSearchIncludeFolders || item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
-                        else state.resolveFolder(
-                            folderId = item.folderId,
-                            availableAppKeys = appsByKey.keys,
-                            nowMillis = nowMillis,
-                            notifiedAppKeys = allNotifiedAppKeys
-                        )?.let {
-                            ResolvedRecentSearch.FolderItem(item, it)
-                        }
-                    }
-                    is RecentSearchItem.Contact -> {
-                        if (!state.settings.recentSearchIncludeContacts || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
-                        else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentSearch.ContactItem(item, it) }
-                    }
-                }
-            }.take(limit)
         }
     }
 
     // Exclude items already shown in Most Used or Recently Searched so
     // Folders -> Most Used -> Recently Searched -> Rest of Apps has zero duplicates
     val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, newlyInstalledDrawerAppKeys, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
-        if (isSearching || (pinnedDrawerAppKeySet.isEmpty() && pinnedDrawerShortcutIdSet.isEmpty() && newlyInstalledDrawerAppKeys.isEmpty() && notifiedDrawerAppKeys.isEmpty() && mostUsedTiles.isEmpty() && resolvedRecentSearches.isEmpty())) {
+        if (isSearching) {
             unifiedTiles
         } else {
-            val shownApps = HashSet<String>().apply {
-                addAll(pinnedDrawerAppKeySet)
-                addAll(newlyInstalledDrawerAppKeys)
-                addAll(notifiedDrawerAppKeys)
-                mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().forEach { add(it.app.key) }
-                resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.AppItem>().forEach { add(it.app.key) }
-            }
-            val shownShortcuts = HashSet<String>().apply {
-                addAll(pinnedDrawerShortcutIdSet)
-                mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ShortcutTile>().forEach { add(it.shortcut.id) }
-                resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.ShortcutItem>().forEach { add(it.shortcut.id) }
-            }
-            val shownContacts = HashSet<String>().apply {
-                mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().forEach { add(it.contact.lookupKey) }
-                resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.ContactItem>().forEach { add(it.contact.lookupKey) }
-            }
-            unifiedTiles.filterNot { tile ->
-                when (tile) {
-                    is DrawerUnifiedTile.AppTile -> tile.app.key in shownApps
-                    is DrawerUnifiedTile.ShortcutTile -> tile.shortcut.id in shownShortcuts
-                    is DrawerUnifiedTile.ContactTile -> tile.contact.lookupKey in shownContacts
-                }
-            }
+            excludeShownFromUnifiedTiles(
+                unifiedTiles = unifiedTiles,
+                pinnedDrawerAppKeySet = pinnedDrawerAppKeySet,
+                pinnedDrawerShortcutIdSet = pinnedDrawerShortcutIdSet,
+                newlyInstalledDrawerAppKeys = newlyInstalledDrawerAppKeys,
+                notifiedDrawerAppKeys = notifiedDrawerAppKeys,
+                mostUsedTiles = mostUsedTiles,
+                resolvedRecentSearches = resolvedRecentSearches
+            )
         }
     }
     val visibleAppShortcuts = remember(isSearching, appShortcutSearchResults, unifiedTiles) {
@@ -896,6 +775,312 @@ internal fun rememberAppDrawerCatalogData(
         visibleAppShortcuts = visibleAppShortcuts,
         visibleContacts = visibleContacts
     )
+}
+
+private fun matchAzRank(label: String, letter: String): Int {
+    val trimmed = label.trimStart()
+    if (letter == "#") {
+        val first = trimmed.firstOrNull()?.uppercaseChar()
+        return when {
+            first != null && first !in 'A'..'Z' -> 0
+            trimmed.any { it.isDigit() } -> 1
+            else -> -1
+        }
+    }
+    val targetChar = letter.firstOrNull()?.uppercaseChar() ?: return 0
+    return when {
+        trimmed.firstOrNull()?.uppercaseChar() == targetChar -> 0
+        AppSearchMatcher.hasWordStartingWithChar(trimmed, targetChar) -> 1
+        trimmed.contains(targetChar, ignoreCase = true) -> 2
+        else -> -1
+    }
+}
+
+private fun filterAndRankFolders(
+    source: List<LauncherFolder>,
+    query: String,
+    azLetter: String?
+): List<LauncherFolder> {
+    val q = query.trim()
+    if (q.isNotEmpty()) {
+        return source
+            .mapNotNull { f ->
+                val rank = AppSearchMatcher.labelOrPackageMatchRank(f.name, "", q)
+                if (rank >= 0) f to rank else null
+            }
+            .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+            .map { it.first }
+    }
+    val letter = azLetter?.takeIf { it != "★" } ?: return source
+    return source
+        .mapNotNull { f ->
+            val rank = matchAzRank(f.name, letter)
+            if (rank >= 0) f to rank else null
+        }
+        .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+        .map { it.first }
+}
+
+private fun filterAndRankTiles(
+    source: List<DrawerUnifiedTile>,
+    query: String,
+    azLetter: String?
+): List<DrawerUnifiedTile> {
+    val q = query.trim()
+    if (q.isNotEmpty()) {
+        return source
+            .mapNotNull { tile ->
+                val rank = when (tile) {
+                    is DrawerUnifiedTile.AppTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
+                    is DrawerUnifiedTile.ShortcutTile ->
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
+                    is DrawerUnifiedTile.ContactTile -> ContactsRepository.matchRank(tile.contact, q)
+                }
+                if (rank >= 0) tile to rank else null
+            }
+            .sortedWith(compareBy<Pair<DrawerUnifiedTile, Int>> { it.second }.thenBy { it.first.sortLabel.lowercase() })
+            .map { it.first }
+    }
+    val letter = azLetter?.takeIf { it != "★" } ?: return source
+    return source
+        .mapNotNull { tile ->
+            val rank = matchAzRank(tile.sortLabel, letter)
+            if (rank >= 0) tile to rank else null
+        }
+        .sortedWith(compareBy<Pair<DrawerUnifiedTile, Int>> { it.second }.thenBy { it.first.sortLabel.lowercase() })
+        .map { it.first }
+}
+
+private fun resolveDrawerFolders(
+    state: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    allNotifiedAppKeys: List<String>,
+    showFoldersSection: Boolean,
+    manuallyHiddenFolderIds: Set<String>,
+    hiddenFoldersInDrawer: Set<String>,
+    searchQuery: String,
+    nowMillis: Long
+): List<LauncherFolder> {
+    val q = searchQuery.trim()
+    if (q.isEmpty() && !showFoldersSection) return emptyList()
+    return buildList {
+        if (state.settings.showMostUsedFolderInDrawer) {
+            state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
+                if (q.isEmpty() || AppSearchMatcher.labelOrPackageMatchRank(smart.name, "", q) >= 0) {
+                    add(smart)
+                }
+            }
+        }
+        if (state.settings.showNotificationsFolderInDrawer) {
+            state.resolveFolder(
+                folderId = SmartFolders.NOTIFICATIONS_ID,
+                availableAppKeys = appsByKey.keys,
+                nowMillis = nowMillis,
+                notifiedAppKeys = allNotifiedAppKeys
+            )?.let { notifSmart ->
+                if (q.isEmpty() || AppSearchMatcher.labelOrPackageMatchRank(notifSmart.name, "", q) >= 0) {
+                    add(notifSmart)
+                }
+            }
+        }
+        if (q.isEmpty()) {
+            state.drawerFolderIds
+                .filterNot { it in hiddenFoldersInDrawer }
+                .mapNotNull { state.folders[it] }
+                .sortedBy { it.name.lowercase() }
+                .forEach { add(it) }
+        } else {
+            // Keep all non-manually-hidden folders (including nested subfolders) searchable with T9/acronym/fuzzy
+            state.folders.values
+                .filterNot { it.id in manuallyHiddenFolderIds }
+                .mapNotNull { folder ->
+                    val rank = AppSearchMatcher.labelOrPackageMatchRank(folder.name, "", q)
+                    if (rank >= 0) folder to rank else null
+                }
+                .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+                .forEach { add(it.first) }
+        }
+    }
+}
+
+private fun buildDrawerUnifiedTiles(
+    state: LauncherState,
+    allApps: List<AppInfo>,
+    hiddenAppsInDrawer: Set<String>,
+    hiddenShortcutsInDrawer: Set<String>,
+    hiddenContactsInDrawer: Set<String>,
+    manuallyHiddenAppKeys: Set<String>,
+    manuallyHiddenShortcutIds: Set<String>,
+    manuallyHiddenContactKeys: Set<String>,
+    searchQuery: String
+): List<DrawerUnifiedTile> {
+    val q = searchQuery.trim()
+    if (q.isEmpty()) {
+        val shortcuts = state.drawerShortcutIds
+            .filterNot { it in hiddenShortcutsInDrawer }
+            .mapNotNull { state.pinnedShortcuts[it] }
+            .map { DrawerUnifiedTile.ShortcutTile(it) }
+        val contacts = state.drawerContactLookupKeys
+            .filterNot { it in hiddenContactsInDrawer }
+            .mapNotNull { state.cachedContacts[it] }
+            .map { DrawerUnifiedTile.ContactTile(it) }
+        val apps = allApps
+            .filterNot { it.key in hiddenAppsInDrawer }
+            .map { DrawerUnifiedTile.AppTile(it) }
+        return (shortcuts + contacts + apps).sortedBy { it.sortLabel.lowercase() }
+    }
+
+    val appNameByPkg = allApps.associate { it.packageName to it.label }
+    val ranked = mutableListOf<Pair<Int, DrawerUnifiedTile>>()
+
+    state.pinnedShortcuts.values
+        .filterNot { it.id in manuallyHiddenShortcutIds }
+        .distinctBy { sc ->
+            if (!sc.shortcutId.isNullOrBlank()) "${sc.packageName}/${sc.shortcutId}" else sc.id
+        }
+        .forEach { sc ->
+            val directRank = AppSearchMatcher.labelOrPackageMatchRank(sc.label, sc.packageName, q)
+            val parentLabel = appNameByPkg[sc.packageName]
+            val parentRank = if (!parentLabel.isNullOrBlank()) {
+                val pRank = AppSearchMatcher.labelOrPackageMatchRank(parentLabel, "", q)
+                if (pRank >= 0) (pRank + 4).coerceAtMost(8) else -1
+            } else {
+                -1
+            }
+            val bestRank = listOf(directRank, parentRank).filter { it >= 0 }.minOrNull()
+            if (bestRank != null) {
+                ranked.add(bestRank to DrawerUnifiedTile.ShortcutTile(sc))
+            }
+        }
+
+    val searchableContactKeys = LinkedHashSet<String>().apply {
+        addAll(state.drawerContactLookupKeys)
+        state.folders.values.forEach { addAll(it.contactLookupKeys) }
+    }
+    val digitsQ = q.filter { it.isDigit() }
+    searchableContactKeys
+        .filterNot { it in manuallyHiddenContactKeys }
+        .mapNotNull { state.cachedContacts[it] }
+        .forEach { c ->
+            val bestRank = ContactsRepository.matchRank(c, q, digitsQ)
+            if (bestRank >= 0) {
+                ranked.add(bestRank to DrawerUnifiedTile.ContactTile(c))
+            }
+        }
+
+    allApps
+        .filterNot { it.key in manuallyHiddenAppKeys }
+        .forEach { app ->
+            val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+            if (rank >= 0) {
+                ranked.add(rank to DrawerUnifiedTile.AppTile(app))
+            }
+        }
+
+    return ranked
+        .sortedWith(
+            compareBy<Pair<Int, DrawerUnifiedTile>> { it.first }
+                .thenBy { it.second.sortLabel.lowercase() }
+        )
+        .map { it.second }
+}
+
+private fun buildDrawerRecentSearches(
+    state: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    allNotifiedAppKeys: List<String>,
+    drawerFolders: List<LauncherFolder>,
+    pinnedDrawerAppKeySet: Set<String>,
+    pinnedDrawerShortcutIdSet: Set<String>,
+    newlyInstalledDrawerAppKeys: Set<String>,
+    notifiedDrawerAppKeys: Set<String>,
+    mostUsedTiles: List<ResolvedMostUsedTile>,
+    hiddenAppsInHighlights: Set<String>,
+    hiddenShortcutsInHighlights: Set<String>,
+    hiddenContactsInHighlights: Set<String>,
+    hiddenFoldersInHighlights: Set<String>,
+    nowMillis: Long
+): List<ResolvedRecentSearch> {
+    val shownFolderIds = drawerFolders.mapTo(HashSet()) { it.id }
+    val muApps = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().mapTo(HashSet()) { it.app.key }
+    val muShortcuts = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ShortcutTile>().mapTo(HashSet()) { it.shortcut.id }
+    val muContacts = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().mapTo(HashSet()) { it.contact.lookupKey }
+    val limit = state.settings.recentSearchLimit.coerceIn(
+        RecentSearchConfig.MIN_LIMIT,
+        RecentSearchConfig.MAX_LIMIT
+    )
+    return state.recentSearchItems.mapNotNull { item ->
+        when (item) {
+            is RecentSearchItem.App -> {
+                if (!state.settings.recentSearchIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in newlyInstalledDrawerAppKeys || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
+                else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
+            }
+            is RecentSearchItem.Shortcut -> {
+                if (!state.settings.recentSearchIncludeShortcuts || item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
+                else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentSearch.ShortcutItem(item, it) }
+            }
+            is RecentSearchItem.Folder -> {
+                if (!state.settings.recentSearchIncludeFolders || item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
+                else state.resolveFolder(
+                    folderId = item.folderId,
+                    availableAppKeys = appsByKey.keys,
+                    nowMillis = nowMillis,
+                    notifiedAppKeys = allNotifiedAppKeys
+                )?.let {
+                    ResolvedRecentSearch.FolderItem(item, it)
+                }
+            }
+            is RecentSearchItem.Contact -> {
+                if (!state.settings.recentSearchIncludeContacts || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
+                else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentSearch.ContactItem(item, it) }
+            }
+        }
+    }.take(limit)
+}
+
+private fun excludeShownFromUnifiedTiles(
+    unifiedTiles: List<DrawerUnifiedTile>,
+    pinnedDrawerAppKeySet: Set<String>,
+    pinnedDrawerShortcutIdSet: Set<String>,
+    newlyInstalledDrawerAppKeys: Set<String>,
+    notifiedDrawerAppKeys: Set<String>,
+    mostUsedTiles: List<ResolvedMostUsedTile>,
+    resolvedRecentSearches: List<ResolvedRecentSearch>
+): List<DrawerUnifiedTile> {
+    if (
+        pinnedDrawerAppKeySet.isEmpty() &&
+        pinnedDrawerShortcutIdSet.isEmpty() &&
+        newlyInstalledDrawerAppKeys.isEmpty() &&
+        notifiedDrawerAppKeys.isEmpty() &&
+        mostUsedTiles.isEmpty() &&
+        resolvedRecentSearches.isEmpty()
+    ) {
+        return unifiedTiles
+    }
+    val shownApps = HashSet<String>().apply {
+        addAll(pinnedDrawerAppKeySet)
+        addAll(newlyInstalledDrawerAppKeys)
+        addAll(notifiedDrawerAppKeys)
+        mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().forEach { add(it.app.key) }
+        resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.AppItem>().forEach { add(it.app.key) }
+    }
+    val shownShortcuts = HashSet<String>().apply {
+        addAll(pinnedDrawerShortcutIdSet)
+        mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ShortcutTile>().forEach { add(it.shortcut.id) }
+        resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.ShortcutItem>().forEach { add(it.shortcut.id) }
+    }
+    val shownContacts = HashSet<String>().apply {
+        mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().forEach { add(it.contact.lookupKey) }
+        resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.ContactItem>().forEach { add(it.contact.lookupKey) }
+    }
+    return unifiedTiles.filterNot { tile ->
+        when (tile) {
+            is DrawerUnifiedTile.AppTile -> tile.app.key in shownApps
+            is DrawerUnifiedTile.ShortcutTile -> tile.shortcut.id in shownShortcuts
+            is DrawerUnifiedTile.ContactTile -> tile.contact.lookupKey in shownContacts
+        }
+    }
 }
 
 @Composable

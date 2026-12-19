@@ -42,6 +42,7 @@ import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.HomePagesOverviewOverlay
 import com.anu.launcher.ui.components.PopupWidgetDialog
@@ -55,6 +56,17 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.LauncherState
 import kotlinx.coroutines.CoroutineScope
+import com.anu.launcher.data.addHomePage
+import com.anu.launcher.data.addHomePageAtLeft
+import com.anu.launcher.data.clearRecentSearchItems
+import com.anu.launcher.data.moveHomePage
+import com.anu.launcher.data.recordAppLaunch
+import com.anu.launcher.data.recordAppShortcutLaunch
+import com.anu.launcher.data.recordContactInteraction
+import com.anu.launcher.data.recordRecentSearchItem
+import com.anu.launcher.data.removeHomePage
+import com.anu.launcher.data.setPrimaryHomePage
+import com.anu.launcher.data.updatePopupWidgetShortcutHeight
 
 @Composable
 internal fun rememberAppDrawerWidgetBridge(
@@ -313,6 +325,7 @@ internal fun LauncherAppDrawerOverlayHost(
     launcherState: LauncherState,
     appsByKey: Map<String, AppInfo>,
     hasContactsPermission: Boolean,
+    visibleNotifications: List<ActiveNotificationItem>,
     resumeTick: Int,
     isDraggingOverHomeGlobal: Boolean,
     isDraggingDrawerAppInDrawerGlobal: Boolean,
@@ -342,8 +355,7 @@ internal fun LauncherAppDrawerOverlayHost(
             appShortcutSearchResults = ui.appShortcutSearchResults,
             contactSearchResults = ui.contactSearchResults,
             hasContactsPermission = hasContactsPermission,
-            // LocalNotifiedAppKeys provides the live notified app list without recomposing on progress ticks
-            notifications = emptyList(),
+            notifications = visibleNotifications,
             searchQuery = ui.drawerSearchQuery,
             selectedAzLetter = ui.drawerAzFilterLetter,
             filterMode = ui.drawerFilterMode,

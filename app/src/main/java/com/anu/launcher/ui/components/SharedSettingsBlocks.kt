@@ -42,6 +42,7 @@ import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.data.moveFloatingSearchButtonOrder
 
 /**
  * Shared Notification swipe, default snooze duration, appearance preview/controls,

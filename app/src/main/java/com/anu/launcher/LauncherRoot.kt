@@ -3,12 +3,10 @@ package com.anu.launcher
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -16,8 +14,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -50,18 +51,18 @@ import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
@@ -75,14 +76,11 @@ import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
 import com.anu.launcher.ui.components.LocalWidgetPackageRefreshEpochs
 import com.anu.launcher.ui.components.LocalNotificationCardBehavior
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
-import com.anu.launcher.ui.components.NotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.buildNotificationCardAzPadRows
-import com.anu.launcher.ui.components.LauncherNotificationState
-import com.anu.launcher.ui.components.LauncherNotificationSyncEffect
-import com.anu.launcher.ui.components.LocalLauncherNotificationState
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
+import com.anu.launcher.ui.components.computeNotifiedAppKeys
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
-import com.anu.launcher.ui.components.rememberLauncherNotificationState
+import com.anu.launcher.ui.components.NotificationBadgeInfo
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
 import com.anu.launcher.ui.components.NotificationSnoozeStore
@@ -97,6 +95,13 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
+import com.anu.launcher.data.addHomePage
+import com.anu.launcher.data.addHomePageAtLeft
+import com.anu.launcher.data.recordAppLaunch
+import com.anu.launcher.data.recordContactInteraction
+import com.anu.launcher.data.recordRecentSearchItem
+import com.anu.launcher.data.recordShortcutLaunch
+import com.anu.launcher.data.resizeWidgetRect
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -167,23 +172,80 @@ internal fun LauncherRoot(
             }
         }
     }
-    val notificationState = rememberLauncherNotificationState(
-        context = context,
-        initialHideOngoing = launcherState.settings.hideOngoingNotifications,
-        initialRules = launcherState.notificationRules,
-        initialShowBadges = launcherState.settings.showNotificationBadges,
-        initialAllApps = ui.allApps
-    )
-    LauncherNotificationSyncEffect(
-        notificationState = notificationState,
-        context = context,
-        isActivityStarted = isActivityStarted,
-        resumeTick = resumeTick,
-        hideOngoingNotifications = launcherState.settings.hideOngoingNotifications,
-        showNotificationBadges = launcherState.settings.showNotificationBadges,
-        notificationRules = launcherState.notificationRules,
-        allApps = ui.allApps
-    )
+    val activeNotifications by NotificationHub.notifications.collectAsState()
+    LaunchedEffect(activeNotifications) {
+        NotificationSnoozeStore.ensureLoadedAsync(context)
+        NotificationSnoozeStore.pruneExpiredOrReappeared(
+            activeKeys = activeNotifications.mapTo(HashSet()) { it.key },
+            context = context
+        )
+    }
+
+    LaunchedEffect(isActivityStarted, NotificationSnoozeStore.entries.size) {
+        if (!isActivityStarted || NotificationSnoozeStore.entries.isEmpty()) return@LaunchedEffect
+        NotificationSnoozeStore.pruneExpiredOrReappeared(
+            activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
+            context = context
+        )
+        while (NotificationSnoozeStore.entries.isNotEmpty()) {
+            delay(15_000L)
+            NotificationSnoozeStore.pruneExpiredOrReappeared(
+                activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
+                context = context
+            )
+        }
+    }
+    var ruleTimeWindowTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isActivityStarted, launcherState.notificationRules, ruleTimeWindowTick) {
+        if (!isActivityStarted) return@LaunchedEffect
+        val waitMs = NotificationRuleEngine.nextTimeWindowBoundaryDelayMillis(launcherState.notificationRules)
+            ?: return@LaunchedEffect
+        delay(waitMs + 500L)
+        if (isActivityStarted) {
+            ruleTimeWindowTick++
+        }
+    }
+    val visibleNotifications = remember(
+        activeNotifications,
+        launcherState.settings.hideOngoingNotifications,
+        launcherState.notificationRules,
+        resumeTick,
+        ruleTimeWindowTick
+    ) {
+        val decorated = if (launcherState.notificationRules.isEmpty()) {
+            activeNotifications
+        } else {
+            val nowMs = System.currentTimeMillis()
+            activeNotifications.map { notif ->
+                val eval = NotificationRuleEngine.evaluateDisplay(
+                    notification = notif,
+                    rules = launcherState.notificationRules,
+                    nowMillis = nowMs
+                )
+                notif.copy(
+                    isRulePinned = eval.isPinned,
+                    ruleHighlightColorArgb = eval.highlightColorArgb,
+                    isRuleForceIncluded = eval.forceIncludeInCard
+                )
+            }
+        }
+        val filtered = if (launcherState.settings.hideOngoingNotifications) {
+            decorated.filter {
+                it.isMedia || (it.isClearable && !it.isOngoing) || it.isRuleForceIncluded
+            }
+        } else {
+            decorated
+        }
+        filtered.sortedWith(
+            compareByDescending<ActiveNotificationItem> { it.isRulePinned }
+                .thenByDescending { it.isMedia }
+                .thenByDescending { it.postTime }
+        )
+    }
+    val hiddenOngoingCount = (activeNotifications.size - visibleNotifications.size).coerceAtLeast(0)
+    val hasNotificationAccess = remember(resumeTick, activeNotifications) {
+        NotificationHub.hasNotificationAccess(context)
+    }
     val hasLockAccessibility = remember(resumeTick) {
         LauncherAccessibilityService.isServiceEnabled()
     }
@@ -198,6 +260,9 @@ internal fun LauncherRoot(
     }
 
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
+    val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
+        computeNotifiedAppKeys(visibleNotifications, ui.allApps)
+    }
     val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
     val tileDragThresholdPx = with(density) { 10.dp.toPx() }
     val folderDragThresholdPx = with(density) { 7.dp.toPx() }
@@ -294,151 +359,15 @@ internal fun LauncherRoot(
         }
     }
 
-    BackHandler(enabled = true) {
-        val currentPage = launcherState.pages.getOrNull(pagerState.currentPage)
-        val currentPageDrawerWidgetIds = buildList {
-            currentPage?.items?.forEach { item ->
-                when (item) {
-                    is HomeItem.AppDrawerWidget -> add(item.id)
-                    is HomeItem.NotificationCard -> {
-                        if (item.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub) {
-                            add("hub_drawer_${item.id}")
-                        }
-                    }
-                    else -> Unit
-                }
-            }
-        }
-        val activeSearchWidgetId = currentPageDrawerWidgetIds.firstOrNull { id ->
-            !ui.widgetSearchQueries[id].isNullOrEmpty()
-        }
-        val activeAzWidgetId = currentPageDrawerWidgetIds.firstOrNull { id ->
-            !ui.widgetAzFilterLetters[id].isNullOrEmpty()
-        }
-        val activeFilteredWidgetId = currentPageDrawerWidgetIds.firstOrNull { id ->
-            val m = ui.widgetFilterModes[id]
-            m != null && m != DrawerFilterMode.ALL
-        }
-        val closeFullDrawerSearchOverlayAction = ui.fullDrawerSearchOverlayCloser
-            ?.takeIf { ui.isDrawerOpen && it.first() }
-            ?.second
-        val closeWidgetSearchOverlayAction = currentPageDrawerWidgetIds.firstNotNullOfOrNull { id ->
-            val closer = ui.drawerWidgetSearchOverlayClosers[id]
-            if (closer != null && closer.first()) closer.second else null
-        }
-        val scrolledFullDrawerAction = ui.fullDrawerScrollController
-            ?.takeIf { ui.isDrawerOpen && it.first() }
-            ?.second
-        val scrolledDrawerWidgetAction = currentPageDrawerWidgetIds.firstNotNullOfOrNull { id ->
-            val controller = ui.drawerWidgetScrollControllers[id]
-            if (controller != null && controller.first()) controller.second else null
-        }
-        val currentPageNotifCardIds = currentPage
-            ?.items
-            ?.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
-            ?.mapTo(HashSet()) { it.id }
-            .orEmpty()
-        val hasExpandedAutoCollapseOnPage = launcherState.settings.collapseAutoCollapseContainersOnBack &&
-            currentPageNotifCardIds.isNotEmpty() &&
-            NotificationUiRuntimeStore.hasExpandedAutoCollapseSections(currentPageNotifCardIds)
-        val scrolledNotifCardAction = currentPage
-            ?.items
-            ?.filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
-            ?.firstNotNullOfOrNull { card ->
-                val controller = ui.notifCardScrollControllers[card.id]
-                if (controller != null && controller.first()) controller.second else null
-            }
-        val scrolledVerticalPageAction = currentPage
-            ?.let { page ->
-                val controller = ui.pageScrollControllers[page.id]
-                if (controller != null && controller.first()) controller.second else null
-            }
-
-        when {
-            ui.activeDrag != null -> {
-                ui.activeDrag = null
-                ui.dismissImmediateOverlays()
-            }
-            ui.activePopupWidgetShortcutId != null -> ui.activePopupWidgetShortcutId = null
-            ui.isPagesOverviewOpen -> ui.isPagesOverviewOpen = false
-            ui.activeWidgetAzPadOverlay != null -> ui.activeWidgetAzPadOverlay = null
-            ui.widgetMenuTargetId != null -> {
-                ui.widgetMenuTargetId = null
-                ui.widgetMenuSmartHubContainerToken = null
-            }
-            ui.canvasWidgetMenuTarget != null -> ui.canvasWidgetMenuTarget = null
-            ui.contactMenuTarget != null -> ui.contactMenuTarget = null
-            ui.shortcutMenuTarget != null -> ui.shortcutMenuTarget = null
-            ui.appMenuTarget != null -> ui.appMenuTarget = null
-            ui.folderOptionsTarget != null -> ui.folderOptionsTarget = null
-            ui.openFolderStack.size > 1 -> ui.popFolder()
-            ui.openFolderTarget != null -> ui.openFolderTarget = null
-            ui.editingSmartHubWidgetId != null -> ui.editingSmartHubWidgetId = null
-            ui.resizingWidgetId != null -> ui.resizingWidgetId = null
-            ui.drawerSearchQuery.isNotEmpty() -> {
-                ui.drawerSearchQuery = ""
-                closeFullDrawerSearchOverlayAction?.invoke()
-            }
-            closeFullDrawerSearchOverlayAction != null -> closeFullDrawerSearchOverlayAction()
-            ui.drawerAzFilterLetter != null -> ui.drawerAzFilterLetter = null
-            ui.drawerFilterMode != DrawerFilterMode.ALL -> ui.drawerFilterMode = DrawerFilterMode.ALL
-            ui.isDrawerOpen &&
-                launcherState.settings.resetDrawerSortOnBack &&
-                launcherState.settings.drawerSortMode != DrawerSortMode.SMART -> {
-                stateHolder.updateSettings { copy(drawerSortMode = DrawerSortMode.SMART) }
-            }
-            scrolledFullDrawerAction != null -> {
-                scrolledFullDrawerAction()
-            }
-            ui.isDrawerOpen -> {
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = false
-            }
-            activeSearchWidgetId != null -> {
-                ui.widgetSearchQueries.remove(activeSearchWidgetId)
-                ui.focusedDrawerWidgetId = null
-                keyboardController?.hide()
-                focusManager.clearFocus()
-                ui.drawerWidgetSearchOverlayClosers[activeSearchWidgetId]?.second?.invoke()
-            }
-            ui.focusedDrawerWidgetId != null -> {
-                val prevFocused = ui.focusedDrawerWidgetId
-                ui.focusedDrawerWidgetId = null
-                keyboardController?.hide()
-                focusManager.clearFocus()
-                if (prevFocused != null) {
-                    ui.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
-                }
-            }
-            closeWidgetSearchOverlayAction != null -> closeWidgetSearchOverlayAction()
-            activeAzWidgetId != null -> {
-                ui.widgetAzFilterLetters.remove(activeAzWidgetId)
-            }
-            activeFilteredWidgetId != null -> {
-                ui.widgetFilterModes.remove(activeFilteredWidgetId)
-            }
-            currentPageDrawerWidgetIds.isNotEmpty() &&
-                launcherState.settings.resetDrawerSortOnBack &&
-                launcherState.settings.drawerSortMode != DrawerSortMode.SMART -> {
-                stateHolder.updateSettings { copy(drawerSortMode = DrawerSortMode.SMART) }
-            }
-            scrolledDrawerWidgetAction != null -> {
-                scrolledDrawerWidgetAction()
-            }
-            hasExpandedAutoCollapseOnPage -> {
-                NotificationUiRuntimeStore.collapseAllAutoCollapseSections(currentPageNotifCardIds)
-            }
-            scrolledNotifCardAction != null -> {
-                scrolledNotifCardAction()
-            }
-            scrolledVerticalPageAction != null -> {
-                scrolledVerticalPageAction()
-            }
-            pagerState.currentPage != launcherState.safePrimaryPageIndex -> scope.launch {
-                pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex)
-            }
-        }
-    }
+    LauncherBackHandler(
+        ui = ui,
+        launcherState = launcherState,
+        stateHolder = stateHolder,
+        pagerState = pagerState,
+        scope = scope,
+        keyboardController = keyboardController,
+        focusManager = focusManager
+    )
 
     val topZoneHeightPx = with(density) { 96.dp.toPx() }
     val effectiveTopRemoveBottomY = if (ui.topActionRowBottomY > 0f) ui.topActionRowBottomY + with(density) { 6.dp.toPx() } else topZoneHeightPx
@@ -842,8 +771,35 @@ internal fun LauncherRoot(
         )
     }
 
+    LaunchedEffect(visibleNotifications) {
+        NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
+    }
+
+    val notificationBadgesByPackage by remember(
+        visibleNotifications,
+        launcherState.settings.showNotificationBadges
+    ) {
+        derivedStateOf {
+            if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
+                emptyMap()
+            } else {
+                val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
+                visibleNotifications.forEach { notif ->
+                    val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
+                    val prev = grouped[notif.packageName]
+                    grouped[notif.packageName] = if (prev == null) {
+                        NotificationBadgeInfo(count = 1, hasUnseen = unseen)
+                    } else {
+                        NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)
+                    }
+                }
+                grouped
+            }
+        }
+    }
+
     val launchOrPreviewApp: (AppInfo) -> Unit = { app ->
-        val appNotifs = notificationState.visible.filter { it.packageName == app.packageName }
+        val appNotifs = visibleNotifications.filter { it.packageName == app.packageName }
         if (launcherState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
             NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
             ui.appNotificationDialogTarget = app
@@ -961,273 +917,19 @@ internal fun LauncherRoot(
         }
     }
 
-    val quickHubBridgeFactory: (List<String>) -> NotificationCardQuickHubBridge = remember(
-        launcherState,
-        ui.allApps,
-        appsByKey,
-        appIconByPackage,
-        ui.shortcutIcons,
-        ui.cachedContactPhotos,
-        notifCardAzPadRows,
-        ui.editingSmartHubWidgetId
-    ) {
-        val foldersCount = launcherState.countCreatedFolders()
-        val addedCount = launcherState.countAddedShortcutsAndContacts()
-        val hiddenCount = launcherState.hiddenDrawerItemKeys.size
-        { currentNotifiedAppKeys ->
-        NotificationCardQuickHubBridge(
-            launcherState = launcherState,
-            allApps = ui.allApps,
-            appsByKey = appsByKey,
-            appIconByPackage = appIconByPackage,
-            shortcutIcons = ui.shortcutIcons,
-            cachedContactPhotos = ui.cachedContactPhotos,
-            notifiedAppKeys = currentNotifiedAppKeys,
-            searchPosition = launcherState.settings.notificationCardSearchPosition,
-            containers = launcherState.notificationCardContainers,
-            smartHubWidgets = launcherState.smartHubWidgets,
-            editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
-            azPadRows = notifCardAzPadRows,
-            foldersCount = foldersCount,
-            addedItemsCount = addedCount,
-            hiddenItemsCount = hiddenCount,
-            hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
-            onLaunchApp = { app -> latestLaunchOrPreviewApp(app) },
-            onLongPressApp = { app, anchor ->
-                val recentId = stateHolder.state.recentSearchItems.firstOrNull {
-                    it is RecentSearchItem.App && it.appKey == app.key
-                }?.id
-                ui.appMenuTarget = AppMenuTarget(
-                    app = app,
-                    homeItemId = null,
-                    isInDrawer = true,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId
-                )
-            },
-            onLaunchShortcut = { sc -> executePinnedShortcut(sc) },
-            onLongPressShortcut = { sc, anchor ->
-                val live = stateHolder.state
-                val inDrawer = live.isShortcutInDrawer(sc.id)
-                val recentId = live.recentSearchItems.firstOrNull {
-                    it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
-                }?.id
-                ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
-                    shortcutId = sc.id,
-                    homeItemId = null,
-                    folderId = null,
-                    isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId
-                )
-            },
-            onOpenContact = { contact ->
-                stateHolder.recordContactInteraction(contact)
-                callbacks.onOpenContact(contact)
-            },
-            onLongPressContact = { contact, anchor ->
-                val live = stateHolder.state
-                val inDrawer = live.isContactInDrawer(contact.lookupKey)
-                val recentId = live.recentSearchItems.firstOrNull {
-                    it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
-                }?.id
-                ui.contactMenuTarget = ContactMenuTarget(
-                    contact = contact,
-                    isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.appUsageStats || recentId != null),
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId
-                )
-            },
-            onOpenFolder = { folder, anchor ->
-                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
-                val folderLoc = if (stateHolder.state.isFolderInDrawer(folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
-                ui.openFolderTarget = FolderContextTarget(
-                    folderId = folder.id,
-                    location = folderLoc,
-                    anchorRect = anchor,
-                    touchPosition = ui.lastTouchRootPos
-                )
-            },
-            onLongPressFolder = { folder, anchor ->
-                val recentId = stateHolder.state.recentSearchItems.firstOrNull {
-                    it is RecentSearchItem.Folder && it.folderId == folder.id
-                }?.id
-                val folderLoc = if (stateHolder.state.isFolderInDrawer(folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
-                ui.folderOptionsTarget = FolderContextTarget(
-                    folderId = folder.id,
-                    location = folderLoc,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId
-                )
-            },
-            onOpenDrawer = {
-                ui.resizingWidgetId = null
-                ui.drawerSearchQuery = ""
-                ui.drawerAzFilterLetter = null
-                ui.drawerFilterMode = DrawerFilterMode.ALL
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
-            },
-            onOpenDrawerSearch = {
-                ui.resizingWidgetId = null
-                ui.drawerSearchQuery = ""
-                ui.drawerAzFilterLetter = null
-                ui.drawerFilterMode = DrawerFilterMode.ALL
-                ui.drawerAutoFocusSearch = true
-                ui.isDrawerOpen = true
-            },
-            onOpenDrawerWithAzLetter = { letter ->
-                ui.resizingWidgetId = null
-                ui.drawerSearchQuery = ""
-                ui.drawerFilterMode = DrawerFilterMode.ALL
-                ui.drawerAzFilterLetter = letter
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
-            },
-            onLockScreen = callbacks.onLockScreen,
-            onUpdateAzPadOverlay = { overlay ->
-                ui.activeWidgetAzPadOverlay = overlay
-            },
-            onSelectSortModeAndOpenDrawer = { mode ->
-                stateHolder.updateSettings { copy(drawerSortMode = mode) }
-                ui.resizingWidgetId = null
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
-            },
-            onSelectFilterModeAndOpenDrawer = { mode ->
-                ui.resizingWidgetId = null
-                ui.drawerAzFilterLetter = null
-                ui.drawerFilterMode = mode
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
-            },
-            onCreateDrawerFolder = { ui.creatingFolderLocation = FolderLocation.DRAWER },
-            onReorderPinnedItems = { ui.isReorderPinnedDrawerOpen = true },
-            onAddDrawerShortcut = { ui.shortcutPickerDestination = PinDestination.DrawerTarget },
-            onAddDrawerContact = { ui.contactPickerDestination = PinDestination.DrawerTarget },
-            onCreateContact = { callbacks.onRequestCreateContact(null) },
-            onOpenSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
-            onBackupLayout = requestBackupLayout,
-            onRestoreLayout = callbacks.onRestoreLayout,
-            onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },
-            onAddWidgetToSmartHubContainer = { containerId ->
-                ui.widgetPickerDestination = WidgetDestination.SmartHubContainerTarget(containerId)
-            },
-            onToggleSmartHubWidgetSlotPadding = { containerId, slotId ->
-                stateHolder.toggleSmartHubWidgetSlotPadding(containerId, slotId)
-            },
-            onOpenSmartHubWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
-            onRebindSmartHubWidgetSlot = { containerId, slot ->
-                slot.providerComponent?.let { comp ->
-                    callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindSmartHubWidget(containerId, slot.id))
-                }
-            },
-            onDeleteSmartHubWidgetSlot = { containerId, slotId ->
-                if (ui.editingSmartHubWidgetId == "$containerId:slot:$slotId") {
-                    ui.editingSmartHubWidgetId = null
-                }
-                stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
-                callbacks.onShowToast("Removed widget from container")
-            },
-            onAddIconsToSmartHubCanvas = { containerId ->
-                ui.pickingCanvasIconsContainerId = containerId
-            },
-            onMoveOrResizeSmartHubCanvasWidget = { containerId, slotId, newRect ->
-                stateHolder.moveOrResizeSmartHubCanvasWidget(containerId, slotId, newRect)
-            },
-            onMoveSmartHubCanvasIcon = { containerId, iconId, targetCol, targetRow ->
-                stateHolder.moveSmartHubCanvasIcon(containerId, iconId, targetCol, targetRow)
-            },
-            onDeleteSmartHubCanvasIcon = { containerId, iconId ->
-                if (ui.editingSmartHubWidgetId == "$containerId:icon:$iconId") {
-                    ui.editingSmartHubWidgetId = "canvas:$containerId"
-                }
-                stateHolder.deleteSmartHubCanvasIcon(containerId, iconId)
-                callbacks.onShowToast("Removed icon from canvas")
-            },
-            onUpdateSmartHubCanvasGridSize = { containerId, gridCols, gridRows ->
-                val ok = stateHolder.updateSmartHubCanvasGridSize(containerId, gridCols, gridRows)
-                if (!ok) {
-                    callbacks.onShowToast("Move or remove items at the edge before shrinking grid")
-                }
-                ok
-            },
-            onSetSmartHubCanvasDynamicHeight = { containerId, dynamicHeight ->
-                stateHolder.setSmartHubCanvasDynamicHeight(containerId, dynamicHeight)
-            },
-            onLongPressCanvasIcon = { containerId, iconId, tile, anchor ->
-                when (tile) {
-                    is com.anu.launcher.ui.components.QuickHubTileItem.AppTile -> {
-                        ui.appMenuTarget = AppMenuTarget(
-                            app = tile.app,
-                            homeItemId = null,
-                            isInDrawer = true,
-                            anchorRect = anchor,
-                            canvasContainerId = containerId,
-                            canvasIconId = iconId
-                        )
-                    }
-                    is com.anu.launcher.ui.components.QuickHubTileItem.ShortcutTile -> {
-                        val inDrawer = stateHolder.state.isShortcutInDrawer(tile.shortcut.id)
-                        ui.shortcutMenuTarget = PinnedShortcutMenuTarget(
-                            shortcutId = tile.shortcut.id,
-                            homeItemId = null,
-                            folderId = null,
-                            isInDrawer = inDrawer,
-                            isMostUsedOnly = !inDrawer,
-                            anchorRect = anchor,
-                            canvasContainerId = containerId,
-                            canvasIconId = iconId
-                        )
-                    }
-                    is com.anu.launcher.ui.components.QuickHubTileItem.ContactTile -> {
-                        val live = stateHolder.state
-                        val inDrawer = live.isContactInDrawer(tile.contact.lookupKey)
-                        ui.contactMenuTarget = ContactMenuTarget(
-                            contact = tile.contact,
-                            isInDrawer = inDrawer,
-                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(tile.contact.lookupKey) in live.appUsageStats),
-                            anchorRect = anchor,
-                            canvasContainerId = containerId,
-                            canvasIconId = iconId
-                        )
-                    }
-                    is com.anu.launcher.ui.components.QuickHubTileItem.FolderTile -> {
-                        val folderLoc = if (stateHolder.state.isFolderInDrawer(tile.folder.id)) FolderLocation.DRAWER else FolderLocation.HOME
-                        ui.folderOptionsTarget = FolderContextTarget(
-                            folderId = tile.folder.id,
-                            location = folderLoc,
-                            anchorRect = anchor,
-                            canvasContainerId = containerId,
-                            canvasIconId = iconId
-                        )
-                    }
-                }
-            },
-            onLongPressCanvasWidget = { containerId, slotId, anchor ->
-                if (stateHolder.state.settings.lockLayoutEditing) {
-                    callbacks.onShowToast("Layout editing is locked")
-                } else {
-                    ui.canvasWidgetMenuTarget = CanvasWidgetMenuTarget(
-                        containerId = containerId,
-                        slotId = slotId,
-                        anchorRect = anchor
-                    )
-                }
-            },
-            onLongPressSmartHubContainer = { cardId, sectionToken ->
-                if (stateHolder.state.settings.lockLayoutEditing) {
-                    callbacks.onShowToast("Layout editing is locked")
-                } else {
-                    ui.widgetMenuSmartHubContainerToken = sectionToken
-                    ui.widgetMenuTargetId = cardId
-                }
-            }
-        )
-        }
-    }
+    val notificationCardQuickHubBridge = rememberQuickHubBridge(
+        launcherState = launcherState,
+        ui = ui,
+        stateHolder = stateHolder,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        notifiedAppKeys = notifiedAppKeys,
+        notifCardAzPadRows = notifCardAzPadRows,
+        onLaunchApp = { app -> latestLaunchOrPreviewApp(app) },
+        onExecutePinnedShortcut = { sc -> executePinnedShortcut(sc) },
+        onRequestBackupLayout = requestBackupLayout,
+        callbacks = callbacks
+    )
 
     val iconBadgeAppearance = remember(
         launcherState.settings.iconBadgeSizePercent,
@@ -1249,14 +951,13 @@ internal fun LauncherRoot(
         )
     }
 
-    LauncherNotificationLocalsProvider(
-        notificationState = notificationState,
-        quickHubBridgeFactory = quickHubBridgeFactory
-    ) {
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
         LocalNotificationCardBehavior provides notificationCardBehavior,
+        LocalNotificationCardQuickHubBridge provides notificationCardQuickHubBridge,
+        LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
+        LocalNotifiedAppKeys provides notifiedAppKeys,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
         LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,
         LocalIconBadgeAppearance provides iconBadgeAppearance,
@@ -1297,11 +998,13 @@ internal fun LauncherRoot(
             pagerState = pagerState,
             allApps = ui.allApps,
             appsByKey = appsByKey,
-            appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
+            notifications = visibleNotifications,
+            hiddenOngoingCount = hiddenOngoingCount,
+            hasNotificationAccess = hasNotificationAccess,
             weatherState = ui.weatherState,
             hasCalendarPermission = hasCalendarPermission,
             upcomingCalendarEvents = ui.upcomingCalendarEvents,
@@ -1479,6 +1182,7 @@ internal fun LauncherRoot(
                 launcherState = launcherState,
                 appsByKey = appsByKey,
                 hasContactsPermission = hasContactsPermission,
+                visibleNotifications = visibleNotifications,
                 resumeTick = resumeTick,
                 isDraggingOverHomeGlobal = isDraggingOverHomeGlobal,
                 isDraggingDrawerAppInDrawerGlobal = isDraggingDrawerAppInDrawerGlobal,
@@ -1526,12 +1230,13 @@ internal fun LauncherRoot(
         }
 
         if (ui.activeDrag != null) {
-            LauncherDragChromeNotificationBridge(
+            LauncherDragChromeOverlay(
                 ui = ui,
                 launcherState = launcherState,
                 currentPageIndex = currentPageIndex,
                 hoverTarget = hoverTarget,
                 appsByKey = appsByKey,
+                notifiedAppKeys = notifiedAppKeys,
                 resumeTick = resumeTick
             )
         }
@@ -1550,7 +1255,7 @@ internal fun LauncherRoot(
             )
         }
 
-        LauncherInWindowOverlaysNotificationBridge(
+        LauncherInWindowOverlays(
             ui = ui,
             stateHolder = stateHolder,
             appWidgetHost = appWidgetHost,
@@ -1560,6 +1265,8 @@ internal fun LauncherRoot(
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
             getTopZoneHeightPx = getDrawerHomeDropY,
+            notifiedAppKeys = notifiedAppKeys,
+            hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
             resumeTick = resumeTick,
             callbacks = callbacks,
@@ -1591,91 +1298,13 @@ internal fun LauncherRoot(
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
         pendingLegacyPinRequest = pendingLegacyPinRequest,
+        hasNotificationAccess = hasNotificationAccess,
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
+        allActiveNotifications = activeNotifications,
+        visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
     }
-    }
-}
-
-@Composable
-private fun LauncherNotificationLocalsProvider(
-    notificationState: LauncherNotificationState,
-    quickHubBridgeFactory: (List<String>) -> NotificationCardQuickHubBridge,
-    content: @Composable () -> Unit
-) {
-    val notifiedKeys = notificationState.notifiedAppKeys
-    val badges = notificationState.badgesByPackage
-    val quickHubBridge = remember(quickHubBridgeFactory, notifiedKeys) {
-        quickHubBridgeFactory(notifiedKeys)
-    }
-    CompositionLocalProvider(
-        LocalLauncherNotificationState provides notificationState,
-        LocalNotificationBadgesByPackage provides badges,
-        LocalNotifiedAppKeys provides notifiedKeys,
-        LocalNotificationCardQuickHubBridge provides quickHubBridge,
-        content = content
-    )
-}
-
-@Composable
-private fun BoxScope.LauncherDragChromeNotificationBridge(
-    ui: LauncherUiState,
-    launcherState: LauncherState,
-    currentPageIndex: Int,
-    hoverTarget: HoverTarget?,
-    appsByKey: Map<String, AppInfo>,
-    resumeTick: Int
-) {
-    LauncherDragChromeOverlay(
-        ui = ui,
-        launcherState = launcherState,
-        currentPageIndex = currentPageIndex,
-        hoverTarget = hoverTarget,
-        appsByKey = appsByKey,
-        notifiedAppKeys = LocalNotifiedAppKeys.current,
-        resumeTick = resumeTick
-    )
-}
-
-@Composable
-private fun LauncherInWindowOverlaysNotificationBridge(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
-    appsByKey: Map<String, AppInfo>,
-    appIconByPackage: Map<String, androidx.compose.ui.graphics.ImageBitmap?>,
-    resolveDragThresholdPx: (DragPayload) -> Float,
-    currentPageIndex: Int,
-    getTopZoneHeightPx: () -> Float,
-    hasLockAccessibility: Boolean,
-    resumeTick: Int,
-    callbacks: LauncherActivityCallbacks,
-    onLaunchOrPreviewApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onEndDrag: (Boolean) -> Unit
-) {
-    val notifState = LocalLauncherNotificationState.current
-    LauncherInWindowOverlays(
-        ui = ui,
-        stateHolder = stateHolder,
-        appWidgetHost = appWidgetHost,
-        appWidgetManager = appWidgetManager,
-        appsByKey = appsByKey,
-        appIconByPackage = appIconByPackage,
-        resolveDragThresholdPx = resolveDragThresholdPx,
-        currentPageIndex = currentPageIndex,
-        getTopZoneHeightPx = getTopZoneHeightPx,
-        notifiedAppKeys = notifState.notifiedAppKeys,
-        hasNotificationAccess = notifState.hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
-        resumeTick = resumeTick,
-        callbacks = callbacks,
-        onLaunchOrPreviewApp = onLaunchOrPreviewApp,
-        onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-        onEndDrag = onEndDrag
-    )
 }

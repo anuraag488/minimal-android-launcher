@@ -19,39 +19,29 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Environment
 import android.view.WindowManager
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.GlobalPositionAwareModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
-import androidx.compose.ui.node.invalidateDraw
-import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -581,230 +571,105 @@ object WallpaperBlurRepository {
 
 /**
  * Draws the exact screen-aligned vibrant blurred system wallpaper slice + optional subtle frost
- * grain clipped to [shape] using a lightweight [ModifierNodeElement]. Avoids per-node `@Composable`
- * modifier allocations and recomposition when wallpaper blur state or cross-fade progress updates,
- * and aligns accurately inside both the main window and floating Popup/Dialog windows.
+ * grain clipped to [shape]. Supports smooth draw-phase cross-fade transitions when the wallpaper
+ * or blur settings change, and aligns accurately inside both the main window and floating Popup/Dialog windows.
  */
+@Composable
 fun Modifier.wallpaperBlurBackdrop(
     shape: Shape,
     enabled: Boolean = true,
     ignoreParentBlur: Boolean = false
-): Modifier = if (!enabled) {
-    this
-} else {
-    this then WallpaperBlurBackdropElement(
-        shape = shape,
-        ignoreParentBlur = ignoreParentBlur
-    )
-}
-
-private data class WallpaperBlurBackdropElement(
-    private val shape: Shape,
-    private val ignoreParentBlur: Boolean
-) : ModifierNodeElement<WallpaperBlurBackdropNode>() {
-
-    override fun create(): WallpaperBlurBackdropNode = WallpaperBlurBackdropNode(
-        shape = shape,
-        ignoreParentBlur = ignoreParentBlur
-    )
-
-    override fun update(node: WallpaperBlurBackdropNode) {
-        node.updateParams(shape = shape, ignoreParentBlur = ignoreParentBlur)
+): Modifier {
+    if (!enabled) return this
+    if (!ignoreParentBlur && LocalParentHasWallpaperBlur.current) return this
+    val renderState = LocalWallpaperBlurRenderState.current
+    if (!renderState.isEnabled) return this
+    val view = LocalView.current
+    val screenPosState = remember { mutableStateOf(Offset.Unspecified) }
+    val windowLoc = remember { IntArray(2) }
+    val grainRequested = renderState.grainEnabled
+    val grainBrush = remember(grainRequested) {
+        if (grainRequested) WallpaperBlurRepository.getFrostGrainBrush() else null
     }
+    val isDark = LocalLauncherPalette.current.isDark
 
-    override fun InspectorInfo.inspectableProperties() {
-        name = "wallpaperBlurBackdrop"
-        properties["shape"] = shape
-        properties["ignoreParentBlur"] = ignoreParentBlur
-    }
-}
-
-private class WallpaperBlurBackdropNode(
-    private var shape: Shape,
-    private var ignoreParentBlur: Boolean
-) : Modifier.Node(),
-    DrawModifierNode,
-    GlobalPositionAwareModifierNode,
-    CompositionLocalConsumerModifierNode {
-
-    private val windowLoc = IntArray(2)
-    private var lastCoordinates: LayoutCoordinates? = null
-    private var screenTopLeft: Offset = Offset.Unspecified
-
-    private var cachedOutlineShape: Shape? = null
-    private var cachedOutlineSize: Size = Size.Unspecified
-    private var cachedOutlineLayoutDir: LayoutDirection? = null
-    private var cachedOutline: Outline? = null
-    private val clipPath = Path()
-
-    fun updateParams(shape: Shape, ignoreParentBlur: Boolean) {
-        val shapeChanged = this.shape != shape
-        val parentFlagChanged = this.ignoreParentBlur != ignoreParentBlur
-        if (!shapeChanged && !parentFlagChanged) return
-        this.shape = shape
-        this.ignoreParentBlur = ignoreParentBlur
-        if (shapeChanged) {
-            cachedOutline = null
-            cachedOutlineShape = null
-        }
-        invalidateDraw()
-    }
-
-    override fun onDetach() {
-        lastCoordinates = null
-        screenTopLeft = Offset.Unspecified
-        cachedOutline = null
-        cachedOutlineShape = null
-        cachedOutlineSize = Size.Unspecified
-        cachedOutlineLayoutDir = null
-    }
-
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        lastCoordinates = coordinates
-        if (!isAttached || !coordinates.isAttached) return
-        val renderState = currentValueOf(LocalWallpaperBlurRenderState)
-        if (!renderState.isEnabled) {
-            screenTopLeft = Offset.Unspecified
-            return
-        }
-        if (!ignoreParentBlur && currentValueOf(LocalParentHasWallpaperBlur)) {
-            screenTopLeft = Offset.Unspecified
-            return
-        }
-        val nextPos = computeScreenPosition(coordinates)
-        if (screenTopLeft != nextPos) {
-            screenTopLeft = nextPos
-            invalidateDraw()
-        }
-    }
-
-    private fun computeScreenPosition(coordinates: LayoutCoordinates): Offset {
-        val view = currentValueOf(LocalView)
+    fun syncScreenPosition(coords: LayoutCoordinates) {
+        if (!coords.isAttached) return
         view.getLocationOnScreen(windowLoc)
-        val posInWindow = coordinates.positionInWindow()
-        return Offset(
+        val posInWindow = coords.positionInWindow()
+        val screenPos = Offset(
             x = windowLoc[0].toFloat() + posInWindow.x,
             y = windowLoc[1].toFloat() + posInWindow.y
         )
-    }
-
-    private fun ContentDrawScope.obtainOutline(): Outline {
-        val existing = cachedOutline
-        if (
-            existing != null &&
-            cachedOutlineShape == shape &&
-            cachedOutlineSize == size &&
-            cachedOutlineLayoutDir == layoutDirection
-        ) {
-            return existing
+        if (screenPosState.value != screenPos) {
+            screenPosState.value = screenPos
         }
-        val created = shape.createOutline(size, layoutDirection, this)
-        cachedOutline = created
-        cachedOutlineShape = shape
-        cachedOutlineSize = size
-        cachedOutlineLayoutDir = layoutDirection
-        if (created is Outline.Rounded) {
-            clipPath.rewind()
-            clipPath.addRoundRect(created.roundRect)
-        }
-        return created
     }
 
-    private fun DrawScope.drawCroppedBackdrop(
-        backdrop: WallpaperBlurBackdrop,
-        topLeft: Offset,
-        layerAlpha: Float
-    ) {
-        val bmp = backdrop.imageBitmap
-        val bmpW = bmp.width
-        val bmpH = bmp.height
-        val screenW = backdrop.screenWidthPx.coerceAtLeast(1)
-        val screenH = backdrop.screenHeightPx.coerceAtLeast(1)
-        if (bmpW <= 0 || bmpH <= 0 || size.width <= 0f || size.height <= 0f) return
-
-        val scaleX = bmpW.toFloat() / screenW.toFloat()
-        val scaleY = bmpH.toFloat() / screenH.toFloat()
-        val srcLeft = floor(topLeft.x * scaleX).toInt().coerceIn(0, bmpW)
-        val srcTop = floor(topLeft.y * scaleY).toInt().coerceIn(0, bmpH)
-        val srcRight = ceil((topLeft.x + size.width) * scaleX).toInt().coerceIn(0, bmpW)
-        val srcBottom = ceil((topLeft.y + size.height) * scaleY).toInt().coerceIn(0, bmpH)
-        val srcW = srcRight - srcLeft
-        val srcH = srcBottom - srcTop
-        if (srcW <= 0 || srcH <= 0) return
-
-        val dstLeft = (srcLeft / scaleX - topLeft.x).roundToInt()
-        val dstTop = (srcTop / scaleY - topLeft.y).roundToInt()
-        val dstRight = (srcRight / scaleX - topLeft.x).roundToInt()
-        val dstBottom = (srcBottom / scaleY - topLeft.y).roundToInt()
-        val dstW = (dstRight - dstLeft).coerceAtLeast(1)
-        val dstH = (dstBottom - dstTop).coerceAtLeast(1)
-
-        drawImage(
-            image = bmp,
-            srcOffset = IntOffset(srcLeft, srcTop),
-            srcSize = IntSize(srcW, srcH),
-            dstOffset = IntOffset(dstLeft, dstTop),
-            dstSize = IntSize(dstW, dstH),
-            alpha = layerAlpha,
-            filterQuality = FilterQuality.Low
-        )
-    }
-
-    override fun ContentDrawScope.draw() {
-        val renderState = currentValueOf(LocalWallpaperBlurRenderState)
-        val blockedByParent = !ignoreParentBlur && currentValueOf(LocalParentHasWallpaperBlur)
-        if (renderState.isEnabled && !blockedByParent) {
+    return this
+        .onGloballyPositioned { coords -> syncScreenPosition(coords) }
+        .clip(shape)
+        .drawBehind {
+            if (!enabled) return@drawBehind
             val prev = renderState.previous
             val curr = renderState.current
-            if (curr != null || prev != null) {
-                var topLeft = screenTopLeft
-                if (topLeft == Offset.Unspecified) {
-                    val coords = lastCoordinates
-                    if (coords != null && coords.isAttached) {
-                        topLeft = computeScreenPosition(coords)
-                        screenTopLeft = topLeft
-                    }
-                }
-                if (topLeft != Offset.Unspecified && size.width > 0f && size.height > 0f) {
-                    val progress = renderState.progressProvider().coerceIn(0f, 1f)
-                    val showGrain = renderState.grainEnabled && (curr?.grainEnabled ?: prev?.grainEnabled ?: false)
-                    val grainBrush = if (showGrain) WallpaperBlurRepository.getFrostGrainBrush() else null
-                    val isDark = if (grainBrush != null) currentValueOf(LocalLauncherPalette).isDark else false
+            if (curr == null && prev == null) return@drawBehind
+            val topLeft = screenPosState.value
+            if (topLeft == Offset.Unspecified) return@drawBehind
+            val progress = renderState.progressProvider().coerceIn(0f, 1f)
 
-                    val drawLayers: DrawScope.() -> Unit = {
-                        if (prev != null && progress < 0.999f) {
-                            drawCroppedBackdrop(prev, topLeft, 1f)
-                        }
-                        if (curr != null) {
-                            val currAlpha = if (prev != null) progress else 1f
-                            if (currAlpha > 0.001f) {
-                                drawCroppedBackdrop(curr, topLeft, currAlpha)
-                            }
-                        }
-                        if (grainBrush != null) {
-                            drawRect(
-                                brush = grainBrush,
-                                alpha = if (isDark) 0.045f else 0.032f
-                            )
-                        }
-                    }
+            fun drawCroppedBackdrop(backdrop: WallpaperBlurBackdrop, layerAlpha: Float) {
+                val bmp = backdrop.imageBitmap
+                val bmpW = bmp.width
+                val bmpH = bmp.height
+                val screenW = backdrop.screenWidthPx.coerceAtLeast(1)
+                val screenH = backdrop.screenHeightPx.coerceAtLeast(1)
+                if (bmpW <= 0 || bmpH <= 0 || size.width <= 0f || size.height <= 0f) return
 
-                    when (val outline = obtainOutline()) {
-                        is Outline.Rectangle -> {
-                            val r = outline.rect
-                            clipRect(
-                                left = r.left,
-                                top = r.top,
-                                right = r.right,
-                                bottom = r.bottom
-                            ) { drawLayers() }
-                        }
-                        is Outline.Rounded -> clipPath(clipPath) { drawLayers() }
-                        is Outline.Generic -> clipPath(outline.path) { drawLayers() }
-                    }
+                val scaleX = bmpW.toFloat() / screenW.toFloat()
+                val scaleY = bmpH.toFloat() / screenH.toFloat()
+                val srcLeft = floor(topLeft.x * scaleX).toInt().coerceIn(0, bmpW)
+                val srcTop = floor(topLeft.y * scaleY).toInt().coerceIn(0, bmpH)
+                val srcRight = ceil((topLeft.x + size.width) * scaleX).toInt().coerceIn(0, bmpW)
+                val srcBottom = ceil((topLeft.y + size.height) * scaleY).toInt().coerceIn(0, bmpH)
+                val srcW = srcRight - srcLeft
+                val srcH = srcBottom - srcTop
+                if (srcW <= 0 || srcH <= 0) return
+
+                val dstLeft = (srcLeft / scaleX - topLeft.x).roundToInt()
+                val dstTop = (srcTop / scaleY - topLeft.y).roundToInt()
+                val dstRight = (srcRight / scaleX - topLeft.x).roundToInt()
+                val dstBottom = (srcBottom / scaleY - topLeft.y).roundToInt()
+                val dstW = (dstRight - dstLeft).coerceAtLeast(1)
+                val dstH = (dstBottom - dstTop).coerceAtLeast(1)
+
+                drawImage(
+                    image = bmp,
+                    srcOffset = IntOffset(srcLeft, srcTop),
+                    srcSize = IntSize(srcW, srcH),
+                    dstOffset = IntOffset(dstLeft, dstTop),
+                    dstSize = IntSize(dstW, dstH),
+                    alpha = layerAlpha,
+                    filterQuality = FilterQuality.Low
+                )
+            }
+
+            if (prev != null && progress < 0.999f) {
+                drawCroppedBackdrop(prev, 1f)
+            }
+            if (curr != null) {
+                val currAlpha = if (prev != null) progress else 1f
+                if (currAlpha > 0.001f) {
+                    drawCroppedBackdrop(curr, currAlpha)
                 }
             }
+
+            val showGrain = curr?.grainEnabled ?: prev?.grainEnabled ?: false
+            if (showGrain && grainBrush != null) {
+                drawRect(
+                    brush = grainBrush,
+                    alpha = if (isDark) 0.045f else 0.032f
+                )
+            }
         }
-        drawContent()
-    }
 }

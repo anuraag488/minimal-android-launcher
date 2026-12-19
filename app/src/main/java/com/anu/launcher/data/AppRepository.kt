@@ -16,7 +16,6 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.util.Base64
-import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
@@ -70,7 +69,6 @@ object AppRepository {
     private val iconCacheLock = Any()
     private var cachedIconStyle: AppIconStyleKey? = null
     private val renderedAppIconCache = ConcurrentHashMap<String, CachedRenderedAppIcon>()
-    private val pinnedShortcutIconCache = LruCache<String, ImageBitmap>(64)
 
     @Volatile
     private var cachedShortcutIndex: CachedShortcutSearchIndex? = null
@@ -230,7 +228,6 @@ object AppRepository {
     fun evictPackageCache(packageName: String) {
         if (packageName.isBlank()) return
         invalidateShortcutSearchCache()
-        pinnedShortcutIconCache.evictAll()
         val pkgPrefix = "$packageName/"
         synchronized(iconCacheLock) {
             renderedAppIconCache.keys.removeAll { it.startsWith(pkgPrefix) }
@@ -528,7 +525,6 @@ object AppRepository {
             }
         }
 
-        val styleSig = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx"
         shortcuts.mapValues { (_, pinned) ->
             if (LauncherBuiltinShortcuts.isBuiltin(pinned) && !LauncherBuiltinShortcuts.isPopupWidget(pinned)) {
                 return@mapValues null
@@ -554,8 +550,7 @@ object AppRepository {
                     )
                 }.getOrNull()
             } else if (!pinned.iconBase64.isNullOrBlank()) {
-                val cacheKey = "b64|${pinned.id}|${pinned.iconBase64.hashCode()}|$styleSig"
-                pinnedShortcutIconCache.get(cacheKey) ?: runCatching {
+                runCatching {
                     val bytes = Base64.decode(pinned.iconBase64, Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
                     try {
@@ -568,17 +563,16 @@ object AppRepository {
                     } finally {
                         bmp.recycle()
                     }
-                }.getOrNull()?.also { pinnedShortcutIconCache.put(cacheKey, it) }
+                }.getOrNull()
             } else if (pinned.packageName.isNotBlank()) {
-                val cacheKey = "pkg|${pinned.packageName}|$styleSig"
-                pinnedShortcutIconCache.get(cacheKey) ?: runCatching {
+                runCatching {
                     context.packageManager.getApplicationIcon(pinned.packageName).toShapedIconBitmap(
                         sizePx = iconSizePx,
                         iconShape = iconShape,
                         reshapeLegacy = reshapeLegacyIcons,
                         normalizeSize = normalizeIconSizes
                     )
-                }.getOrNull()?.also { pinnedShortcutIconCache.put(cacheKey, it) }
+                }.getOrNull()
             } else {
                 null
             }

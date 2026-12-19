@@ -35,7 +35,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.ui.components.LocalLauncherNotificationState
+import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.components.ConfirmDeleteItemDialog
 import com.anu.launcher.ui.components.ConfirmExternalPinDialog
 import com.anu.launcher.ui.components.ContactAvatarIcon
@@ -52,23 +52,32 @@ import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.components.SettingToggleRow
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.anu.launcher.data.addHomePage
+import com.anu.launcher.data.addHomePageAtLeft
+import com.anu.launcher.data.addPinnedShortcutToDrawerReturningId
+import com.anu.launcher.data.addPinnedShortcutToFolder
+import com.anu.launcher.data.addPinnedShortcutToHome
+import com.anu.launcher.data.assignPinnedShortcutToGesture
+import com.anu.launcher.data.createDrawerFolder
+import com.anu.launcher.data.createHomeFolder
+import com.anu.launcher.data.deleteContactEverywhere
+import com.anu.launcher.data.deleteFolderEverywhere
+import com.anu.launcher.data.deleteShortcutEverywhere
+import com.anu.launcher.data.removeHomePage
+import com.anu.launcher.data.setPageVerticalScrollEnabled
+import com.anu.launcher.data.setPinnedDrawerItemOrder
+import com.anu.launcher.data.setPrimaryHomePage
+import com.anu.launcher.data.setWeatherConfig
+import com.anu.launcher.data.togglePinAppInDrawer
+import com.anu.launcher.data.togglePinShortcutInDrawer
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -81,9 +90,12 @@ internal fun LauncherDialogsHost(
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
     pendingLegacyPinRequest: LegacyShortcutRequest?,
+    hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
+    allActiveNotifications: List<ActiveNotificationItem>,
+    visibleNotifications: List<ActiveNotificationItem>,
     callbacks: LauncherActivityCallbacks
 ) {
     val createFolderForPicker: (String, FolderLocation) -> LauncherFolder = { name, location ->
@@ -114,6 +126,7 @@ internal fun LauncherDialogsHost(
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
+        hasNotificationAccess = hasNotificationAccess,
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
         hasContactsPermission = hasContactsPermission,
@@ -125,6 +138,9 @@ internal fun LauncherDialogsHost(
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
+        hasNotificationAccess = hasNotificationAccess,
+        allActiveNotifications = allActiveNotifications,
+        visibleNotifications = visibleNotifications,
         callbacks = callbacks
     )
 
@@ -428,6 +444,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
+    hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
     hasContactsPermission: Boolean,
@@ -442,7 +459,6 @@ private fun LauncherHomeAndSettingsDialogsHost(
     if (!hasAnyOpen) return
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    val hasNotificationAccess = LocalLauncherNotificationState.current.hasNotificationAccess
 
     if (ui.isHomeMenuOpen) {
         HomeBackgroundMenuDialog(
@@ -654,44 +670,44 @@ private fun LauncherHomeAndSettingsDialogsHost(
         LauncherBottomSheetDialog(
             onDismiss = { ui.isBackupExportConfirmOpen = false },
         ) {
-            Column(
+            androidx.compose.foundation.layout.Column(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                Text(
+                androidx.compose.material3.Text(
                     text = "Backup layout",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMediumEmphasized,
                     color = palette.textPrimary
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.material3.Text(
                     text = if (savedKeyNames.isNotEmpty()) {
                         "You have saved $savedKeyNames API key(s). Choose whether to include them in this backup file."
                     } else {
                         "Choose whether to include Weather API keys in this backup file."
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
                 SettingToggleRow(
                     title = "Include Weather API keys",
                     subtitle = "Keep off when sharing backups or storing them in cloud drives",
                     checked = includeApiKeys,
                     onCheckedChange = { includeApiKeys = it }
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = palette.divider)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.HorizontalDivider(color = palette.divider)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    TextButton(
+                    androidx.compose.material3.TextButton(
                         onClick = { ui.isBackupExportConfirmOpen = false }
                     ) {
-                        Text(
+                        androidx.compose.material3.Text(
                             text = "Cancel",
                             color = palette.textSecondary
                         )
@@ -769,7 +785,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
 }
 
 internal fun placeShortcutAtDestination(
-    shortcut: PinnedShortcut,
+    shortcut: com.anu.launcher.model.PinnedShortcut,
     dest: PinDestination,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,

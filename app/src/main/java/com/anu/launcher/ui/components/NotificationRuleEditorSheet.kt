@@ -29,9 +29,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -382,20 +379,16 @@ fun NotificationRuleEditorSheetDialog(
         }
     }
 
-    val nameState = remember(seed) { TextFieldState(initialName) }
-    val name = nameState.text.toString()
+    var name by remember(seed) { mutableStateOf(initialName) }
     var enabled by remember(seed) { mutableStateOf(existing?.enabled ?: true) }
     var selectedPackages by remember(seed) { mutableStateOf(initialPkgs) }
     var showAppPicker by remember { mutableStateOf(false) }
-    val appSearchState = rememberTextFieldState()
-    val appSearch = appSearchState.text.toString()
+    var appSearch by remember { mutableStateOf("") }
 
     var titleMatchMode by remember(seed) { mutableStateOf(initialTitleMode) }
-    val titlePatternState = remember(seed) { TextFieldState(initialTitle) }
-    val titlePattern = titlePatternState.text.toString()
+    var titlePattern by remember(seed) { mutableStateOf(initialTitle) }
     var textMatchMode by remember(seed) { mutableStateOf(initialTextMode) }
-    val textPatternState = remember(seed) { TextFieldState(initialText) }
-    val textPattern = textPatternState.text.toString()
+    var textPattern by remember(seed) { mutableStateOf(initialText) }
     var flagFilter by remember(seed) { mutableStateOf(existing?.flagFilter ?: NotificationFlagFilter.ANY) }
     var categoryFilter by remember(seed) {
         val initialCategory = when {
@@ -417,8 +410,7 @@ fun NotificationRuleEditorSheetDialog(
     }
     var actionAutoCopyOtp by remember(seed) { mutableStateOf(existing?.actionAutoCopyOtp ?: false) }
     var actionAutoTap by remember(seed) { mutableStateOf(existing?.actionAutoTap ?: false) }
-    val autoTapQueryState = remember(seed) { TextFieldState(existing?.autoTapActionQuery ?: "") }
-    val autoTapQuery = autoTapQueryState.text.toString()
+    var autoTapQuery by remember(seed) { mutableStateOf(existing?.autoTapActionQuery ?: "") }
     var actionSnooze by remember(seed) { mutableStateOf(existing?.actionSnooze ?: false) }
     var snoozeMinutes by remember(seed) {
         mutableIntStateOf(existing?.snoozeDurationMinutes ?: NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES)
@@ -529,9 +521,10 @@ fun NotificationRuleEditorSheetDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
-                    state = nameState,
+                    value = name,
+                    onValueChange = { name = it },
                     label = { Text("Rule name") },
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -594,9 +587,10 @@ fun NotificationRuleEditorSheetDialog(
                             .padding(8.dp)
                     ) {
                         OutlinedTextField(
-                            state = appSearchState,
+                            value = appSearch,
+                            onValueChange = { appSearch = it },
                             placeholder = { Text("Filter apps…") },
-                            lineLimits = TextFieldLineLimits.SingleLine,
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         if (selectedPackages.isNotEmpty()) {
@@ -691,13 +685,14 @@ fun NotificationRuleEditorSheetDialog(
                 )
                 if (titleMatchMode != NotificationTextMatchMode.IGNORE) {
                     OutlinedTextField(
-                        state = titlePatternState,
+                        value = titlePattern,
+                        onValueChange = { titlePattern = it },
                         label = { Text("Title ${titleMatchMode.label.lowercase()}") },
                         isError = titleRegexError != null,
                         supportingText = titleRegexError?.let { err ->
                             { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
                         },
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -715,13 +710,14 @@ fun NotificationRuleEditorSheetDialog(
                 )
                 if (textMatchMode != NotificationTextMatchMode.IGNORE) {
                     OutlinedTextField(
-                        state = textPatternState,
+                        value = textPattern,
+                        onValueChange = { textPattern = it },
                         label = { Text("Body ${textMatchMode.label.lowercase()}") },
                         isError = textRegexError != null,
                         supportingText = textRegexError?.let { err ->
                             { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
                         },
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -849,7 +845,8 @@ fun NotificationRuleEditorSheetDialog(
                 )
                 if (actionAutoTap) {
                     OutlinedTextField(
-                        state = autoTapQueryState,
+                        value = autoTapQuery,
+                        onValueChange = { autoTapQuery = it },
                         label = { Text("Button label contains") },
                         isError = autoTapQuery.isBlank(),
                         supportingText = if (autoTapQuery.isBlank()) {
@@ -863,7 +860,7 @@ fun NotificationRuleEditorSheetDialog(
                         } else {
                             null
                         },
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

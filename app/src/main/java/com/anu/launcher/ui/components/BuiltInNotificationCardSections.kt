@@ -94,7 +94,6 @@ internal fun BoxScope.SmartHubOuterFrameBox(
     isOnScrollableHomePage: Boolean,
     outerPaddingDp: Int,
     outerCardHasFrame: Boolean,
-    hideOuterBackground: Boolean,
     showFrostedFrame: Boolean,
     showWidgetBorder: Boolean,
     hubGesturesEnabled: Boolean,
@@ -150,8 +149,6 @@ internal fun BoxScope.SmartHubOuterFrameBox(
                         .clip(outerShape)
                         .background(palette.cardSurface)
                         .border(2.dp, palette.primary, outerShape)
-                    hideOuterBackground -> Modifier
-                        .clip(outerShape)
                     showFrostedFrame -> Modifier.frostedGlassSurface(
                         palette = palette,
                         shape = outerShape,
@@ -338,7 +335,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
     hubGesturesEnabled: Boolean,
     pinnedNotifMaxHeightDp: Dp,
     pinnedNotifListState: LazyListState,
-    pinnedNotifTracker: NotifHubBoundarySwipeTracker,
+    pinnedNotifTracker: BoundaryOverscrollTracker,
     pinnedNotifBoundarySwipe: NestedScrollConnection,
     otherPinnedHeightsPx: MutableMap<String, Int>,
     computeHeaderStickyOffsetPx: () -> Int,
@@ -955,10 +952,10 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
     val listModifier = Modifier
         .fillMaxWidth()
         .weight(1f)
-    val notifListTracker = remember { NotifHubBoundarySwipeTracker() }
-    val notifListBoundarySwipe = rememberNotifHubBoundarySwipeConnection(
+    val notifListTracker = remember { BoundaryOverscrollTracker() }
+    val notifListBoundarySwipe = rememberBoundaryOverscrollConnection(
         tracker = notifListTracker,
-        enabled = hubGesturesEnabled,
+        enableDown = hubGesturesEnabled,
         dragThresholdPx = hubSwipeDragThresholdPx,
         flingThresholdPx = hubSwipeFlingThresholdPx,
         isAtTop = {

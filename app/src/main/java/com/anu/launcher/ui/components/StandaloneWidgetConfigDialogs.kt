@@ -26,8 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -166,6 +164,8 @@ fun NotificationsWidgetConfigDialog(
     }
     var showIncludePicker by remember(widget.id) { mutableStateOf(false) }
     var showExcludePicker by remember(widget.id) { mutableStateOf(false) }
+    var includeSearch by remember(widget.id) { mutableStateOf("") }
+    var excludeSearch by remember(widget.id) { mutableStateOf("") }
 
     val uniqueApps = remember(allApps) {
         allApps.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
@@ -383,6 +383,8 @@ fun NotificationsWidgetConfigDialog(
                         subtitle = "When non-empty, only selected apps appear in this widget",
                         expanded = showIncludePicker,
                         onToggleExpanded = { showIncludePicker = !showIncludePicker },
+                        searchQuery = includeSearch,
+                        onSearchQueryChange = { includeSearch = it },
                         selectedPackages = customIncludePkgs,
                         uniqueApps = uniqueApps,
                         iconShape = iconShape,
@@ -402,6 +404,8 @@ fun NotificationsWidgetConfigDialog(
                         subtitle = "Hide notifications from selected apps in this widget",
                         expanded = showExcludePicker,
                         onToggleExpanded = { showExcludePicker = !showExcludePicker },
+                        searchQuery = excludeSearch,
+                        onSearchQueryChange = { excludeSearch = it },
                         selectedPackages = customExcludePkgs,
                         uniqueApps = uniqueApps,
                         iconShape = iconShape,
@@ -905,6 +909,8 @@ internal fun StandaloneAppFilterPickerBlock(
     subtitle: String,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
     selectedPackages: List<String>,
     uniqueApps: List<AppInfo>,
     iconShape: IconShapeOption,
@@ -912,8 +918,6 @@ internal fun StandaloneAppFilterPickerBlock(
     onClear: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val searchState = rememberTextFieldState()
-    val searchQuery = searchState.text.toString()
     val selectedSet = remember(selectedPackages) { selectedPackages.toSet() }
     val filteredApps = remember(uniqueApps, searchQuery, selectedSet) {
         val q = searchQuery.trim()
@@ -980,8 +984,9 @@ internal fun StandaloneAppFilterPickerBlock(
         }
         if (expanded) {
             OutlinedTextField(
-                state = searchState,
-                lineLimits = TextFieldLineLimits.SingleLine,
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                singleLine = true,
                 placeholder = { Text("Search apps…", style = MaterialTheme.typography.bodySmall) },
                 leadingIcon = {
                     Icon(

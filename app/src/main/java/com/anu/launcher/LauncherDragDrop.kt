@@ -23,6 +23,37 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.floor
+import com.anu.launcher.data.addAppToHome
+import com.anu.launcher.data.addExistingFolderToFolder
+import com.anu.launcher.data.addHomePage
+import com.anu.launcher.data.addHomePageAtLeft
+import com.anu.launcher.data.dropAppIntoFolder
+import com.anu.launcher.data.dropContactIntoFolder
+import com.anu.launcher.data.dropPinnedShortcutIntoFolder
+import com.anu.launcher.data.linkContactToDrawer
+import com.anu.launcher.data.linkFolderToHome
+import com.anu.launcher.data.linkPinnedShortcutToDrawer
+import com.anu.launcher.data.mergeAppsIntoDrawerFolder
+import com.anu.launcher.data.mergeAppsIntoHomeFolder
+import com.anu.launcher.data.moveChildFolderToDrawer
+import com.anu.launcher.data.moveChildFolderToHome
+import com.anu.launcher.data.moveFolderAppToFolder
+import com.anu.launcher.data.moveFolderAppToHome
+import com.anu.launcher.data.moveFolderContactToHome
+import com.anu.launcher.data.moveFolderShortcutToFolder
+import com.anu.launcher.data.moveFolderShortcutToHome
+import com.anu.launcher.data.moveHomeItemToCell
+import com.anu.launcher.data.moveHomeItemToPage
+import com.anu.launcher.data.moveHomeWidgetToFolder
+import com.anu.launcher.data.pinCachedContactToHome
+import com.anu.launcher.data.pinDrawerShortcutToHome
+import com.anu.launcher.data.removeAppFromFolder
+import com.anu.launcher.data.removeChildFolderFromParent
+import com.anu.launcher.data.removeContactFromFolder
+import com.anu.launcher.data.removeFromMostUsed
+import com.anu.launcher.data.removeHomeItem
+import com.anu.launcher.data.removeShortcutFromFolder
+import com.anu.launcher.data.swapHomeItemsOnPage
 
 internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPayload = when (payload) {
     is DragPayload.HomeApp -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
@@ -67,7 +98,6 @@ internal fun handleLauncherDragEnd(
     ui.dismissImmediateOverlays()
 
     val liveState = stateHolder.state
-    fun folderName(folderId: String): String = liveState.folders[folderId]?.name ?: "folder"
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (liveState.pages.size - 1).coerceAtLeast(0))
 
     val finalHover = computeHoverTarget(
@@ -131,17 +161,98 @@ internal fun handleLauncherDragEnd(
         else -> Unit
     }
 
+    val dropCtx = DragDropContext(
+        ui = ui,
+        context = context,
+        stateHolder = stateHolder,
+        liveState = liveState,
+        appsByKey = appsByKey,
+        drag = drag,
+        finalHover = finalHover,
+        livePageIndex = livePageIndex,
+        droppedOnPageBar = droppedOnPageBar,
+        callbacks = callbacks
+    )
     when (val payload = effectivePayload) {
+        is DragPayload.DrawerFolder,
+        is DragPayload.DrawerApp,
+        is DragPayload.DrawerShortcut,
+        is DragPayload.DrawerContact -> dropCtx.handleDrawerPayloadDrop(payload)
+
+        is DragPayload.HomeApp,
+        is DragPayload.HomeFolder,
+        is DragPayload.HomeResizable,
+        is DragPayload.HomePinnedShortcut,
+        is DragPayload.HomeContact -> dropCtx.handleHomePayloadDrop(payload)
+
+        is DragPayload.FolderApp,
+        is DragPayload.FolderShortcut,
+        is DragPayload.FolderContact,
+        is DragPayload.FolderSubfolder -> dropCtx.handleFolderPayloadDrop(payload)
+    }
+    stateHolder.pruneEmptyPagesIfEnabled()
+    scrollToPageAfterDrop?.let { targetIdx ->
+        val pagesAfterPrune = stateHolder.state.pages
+        val resolvedIdx = scrollToPageIdAfterDrop
+            ?.let { id -> pagesAfterPrune.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+            ?: targetIdx
+        val safeTarget = resolvedIdx.coerceIn(0, (pagesAfterPrune.size - 1).coerceAtLeast(0))
+        scope.launch {
+            delay(16L)
+            pagerState.animateScrollToPage(safeTarget)
+        }
+    }
+}
+
+
+private class DragDropContext(
+    val ui: LauncherUiState,
+    val context: Context,
+    val stateHolder: LauncherStateHolder,
+    val liveState: LauncherState,
+    val appsByKey: Map<String, AppInfo>,
+    val drag: ActiveDrag,
+    val finalHover: HoverTarget?,
+    val livePageIndex: Int,
+    val droppedOnPageBar: Boolean,
+    val callbacks: LauncherActivityCallbacks
+) {
+    fun folderName(folderId: String): String = liveState.folders[folderId]?.name ?: "folder"
+
+    fun preferredGridCell(): GridCell? = (finalHover as? HoverTarget.HomeGridSlot)?.let {
+        GridCell(it.rect.col, it.rect.row)
+    }
+
+    fun closeDrawerAfterDrop(clearAutoFocus: Boolean = true) {
+        ui.isDrawerOpen = false
+        if (clearAutoFocus) ui.drawerAutoFocusSearch = false
+        ui.drawerSearchQuery = ""
+    }
+
+    fun swapOrMoveHomeItem(itemId: String, sourcePageIndex: Int, targetItemId: String) {
+        if (sourcePageIndex == livePageIndex) {
+            stateHolder.swapHomeItemsOnPage(livePageIndex, itemId, targetItemId)
+        } else {
+            stateHolder.moveHomeItemToPage(itemId, livePageIndex)
+        }
+    }
+
+    fun moveHomeItemToGridSlot(itemId: String, slot: HoverTarget.HomeGridSlot): Boolean =
+        stateHolder.moveHomeItemToCell(
+            itemId = itemId,
+            targetPageIndex = livePageIndex,
+            targetCell = GridCell(slot.rect.col, slot.rect.row)
+        )
+}
+
+private fun DragDropContext.handleDrawerPayloadDrop(payload: DragPayload) {
+    val dropOnHome = drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone
+    when (payload) {
         is DragPayload.DrawerFolder -> {
             val folder = liveState.resolveFolder(payload.folderId, appsByKey.keys)
-            if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
-                val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                    GridCell(it.rect.col, it.rect.row)
-                }
-                val linked = stateHolder.linkFolderToHome(payload.folderId, livePageIndex, preferredCell)
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
+            if (dropOnHome) {
+                val linked = stateHolder.linkFolderToHome(payload.folderId, livePageIndex, preferredGridCell())
+                closeDrawerAfterDrop()
                 if (linked && folder != null) {
                     callbacks.onShowToast("Linked '${folder.name}' to Home Screen")
                 } else if (folder != null) {
@@ -154,20 +265,16 @@ internal fun handleLauncherDragEnd(
                     sourceParentFolderId = null,
                     removeFromDrawer = true
                 )
-                if (moved) {
-                    val name = folderName(finalHover.folderId)
-                    callbacks.onShowToast("Moved '${folder?.name ?: "folder"}' into $name")
-                } else {
-                    callbacks.onShowToast("Cannot nest a folder inside itself")
-                }
+                callbacks.onShowToast(
+                    if (moved) "Moved '${folder?.name ?: "folder"}' into ${folderName(finalHover.folderId)}"
+                    else "Cannot nest a folder inside itself"
+                )
             }
         }
 
         is DragPayload.DrawerApp -> {
-            if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
+            if (dropOnHome) {
+                closeDrawerAfterDrop()
                 when (finalHover) {
                     is HoverTarget.HomeApp -> {
                         val created = stateHolder.mergeAppsIntoHomeFolder(
@@ -177,25 +284,20 @@ internal fun handleLauncherDragEnd(
                             targetAppKey = finalHover.appKey,
                             targetPageIndex = livePageIndex
                         )
-                        if (created != null) {
-                            callbacks.onShowToast("Created Home folder")
-                        }
+                        if (created != null) callbacks.onShowToast("Created Home folder")
                     }
                     is HoverTarget.HomeFolder -> {
                         stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
-                        val name = folderName(finalHover.folderId)
-                        callbacks.onShowToast("Added to $name")
+                        callbacks.onShowToast("Added to ${folderName(finalHover.folderId)}")
                     }
                     else -> {
                         val app = appsByKey[payload.appKey]
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
-                        val added = stateHolder.addAppToHome(payload.appKey, livePageIndex, preferredCell)
-                        if (added && app != null) {
-                            callbacks.onShowToast("Pinned '${app.label}' to Page ${livePageIndex + 1}")
-                        } else if (app != null) {
-                            callbacks.onShowToast("'${app.label}' is already on this page")
+                        val added = stateHolder.addAppToHome(payload.appKey, livePageIndex, preferredGridCell())
+                        if (app != null) {
+                            callbacks.onShowToast(
+                                if (added) "Pinned '${app.label}' to Page ${livePageIndex + 1}"
+                                else "'${app.label}' is already on this page"
+                            )
                         }
                     }
                 }
@@ -203,14 +305,11 @@ internal fun handleLauncherDragEnd(
                 when (finalHover) {
                     is HoverTarget.DrawerApp -> {
                         val created = stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
-                        if (created != null) {
-                            callbacks.onShowToast("Created Drawer folder")
-                        }
+                        if (created != null) callbacks.onShowToast("Created Drawer folder")
                     }
                     is HoverTarget.DrawerFolder -> {
                         stateHolder.dropAppIntoFolder(finalHover.folderId, payload.appKey)
-                        val name = folderName(finalHover.folderId)
-                        callbacks.onShowToast("Added to $name")
+                        callbacks.onShowToast("Added to ${folderName(finalHover.folderId)}")
                     }
                     else -> Unit
                 }
@@ -219,10 +318,8 @@ internal fun handleLauncherDragEnd(
 
         is DragPayload.DrawerShortcut -> {
             val sc = liveState.pinnedShortcuts[payload.shortcutId]
-            if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
+            if (dropOnHome) {
+                closeDrawerAfterDrop()
                 when (finalHover) {
                     is HoverTarget.HomeFolder -> {
                         if (stateHolder.dropPinnedShortcutIntoFolder(
@@ -232,18 +329,14 @@ internal fun handleLauncherDragEnd(
                                 removeFromDrawer = false
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Added to $name")
+                            callbacks.onShowToast("Added to ${folderName(finalHover.folderId)}")
                         }
                     }
                     else -> {
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
                         val pinned = stateHolder.pinDrawerShortcutToHome(
                             shortcutId = payload.shortcutId,
                             pageIndex = livePageIndex,
-                            preferredCell = preferredCell
+                            preferredCell = preferredGridCell()
                         )
                         if (sc != null) {
                             callbacks.onShowToast(
@@ -253,121 +346,124 @@ internal fun handleLauncherDragEnd(
                         }
                     }
                 }
-            } else {
-                when (finalHover) {
-                    is HoverTarget.DrawerFolder -> {
-                        if (stateHolder.dropPinnedShortcutIntoFolder(
-                                folderId = finalHover.folderId,
-                                shortcutId = payload.shortcutId,
-                                draggedHomeItemId = null,
-                                removeFromDrawer = true
-                            )
-                        ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved shortcut into $name")
-                        }
-                    }
-                    else -> Unit
+            } else if (finalHover is HoverTarget.DrawerFolder) {
+                if (stateHolder.dropPinnedShortcutIntoFolder(
+                        folderId = finalHover.folderId,
+                        shortcutId = payload.shortcutId,
+                        draggedHomeItemId = null,
+                        removeFromDrawer = true
+                    )
+                ) {
+                    callbacks.onShowToast("Moved shortcut into ${folderName(finalHover.folderId)}")
                 }
             }
         }
 
-        is DragPayload.HomeApp -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
+        is DragPayload.DrawerContact -> {
+            val contact = liveState.cachedContacts[payload.lookupKey]
+            if (dropOnHome) {
+                closeDrawerAfterDrop()
+                when (finalHover) {
+                    is HoverTarget.HomeFolder -> {
+                        if (stateHolder.dropContactIntoFolder(
+                                folderId = finalHover.folderId,
+                                lookupKey = payload.lookupKey,
+                                draggedHomeItemId = null,
+                                removeFromDrawer = false
+                            )
+                        ) {
+                            callbacks.onShowToast("Added to ${folderName(finalHover.folderId)}")
+                        }
+                    }
+                    else -> {
+                        val pinned = stateHolder.pinCachedContactToHome(
+                            lookupKey = payload.lookupKey,
+                            pageIndex = livePageIndex,
+                            preferredCell = preferredGridCell()
+                        )
+                        if (contact != null) {
+                            callbacks.onShowToast(
+                                if (pinned) "Pinned '${contact.displayName}' to Page ${livePageIndex + 1}"
+                                else "'${contact.displayName}' is already on this page"
+                            )
+                        }
+                    }
+                }
+            } else if (finalHover is HoverTarget.DrawerFolder) {
+                if (stateHolder.dropContactIntoFolder(
+                        folderId = finalHover.folderId,
+                        lookupKey = payload.lookupKey,
+                        draggedHomeItemId = null,
+                        removeFromDrawer = liveState.isContactInDrawer(payload.lookupKey)
+                    )
+                ) {
+                    callbacks.onShowToast("Moved contact into ${folderName(finalHover.folderId)}")
+                }
+            }
+        }
+
+        else -> Unit
+    }
+}
+
+private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
+    when (payload) {
+        is DragPayload.HomeApp -> when (finalHover) {
+            HoverTarget.TopRemoveZone -> {
+                stateHolder.removeHomeItem(payload.itemId)
+                callbacks.onShowToast("Removed from Home")
+            }
+            HoverTarget.TopUninstallZone -> {
+                appsByKey[payload.appKey]?.let { callbacks.onUninstallApp(it) }
+            }
+            is HoverTarget.HomeApp -> {
+                val created = stateHolder.mergeAppsIntoHomeFolder(
+                    draggedAppKey = payload.appKey,
+                    draggedHomeItemId = payload.itemId,
+                    targetHomeItemId = finalHover.itemId,
+                    targetAppKey = finalHover.appKey,
+                    targetPageIndex = livePageIndex
+                )
+                if (created != null) callbacks.onShowToast("Created folder")
+            }
+            is HoverTarget.HomeFolder -> {
+                stateHolder.dropAppIntoFolder(
+                    folderId = finalHover.folderId,
+                    appKey = payload.appKey,
+                    draggedHomeItemId = payload.itemId
+                )
+                callbacks.onShowToast("Added to ${folderName(finalHover.folderId)}")
+            }
+            is HoverTarget.HomeGridSlot -> moveHomeItemToGridSlot(payload.itemId, finalHover)
+            else -> if (payload.sourcePageIndex != livePageIndex) {
+                val moved = stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                if (moved && droppedOnPageBar) callbacks.onShowToast("Moved to Page ${livePageIndex + 1}")
+            }
+        }
+
+        is DragPayload.HomeFolder -> when (finalHover) {
+            HoverTarget.TopRemoveZone -> {
+                val isSmart = SmartFolders.isSmartFolder(payload.folderId)
+                val keptElsewhere = liveState.isFolderLinked(payload.folderId) ||
+                    liveState.isFolderNestedInAnyParent(payload.folderId)
+                if (!isSmart && !keptElsewhere && payload.folderId in liveState.folders) {
+                    ui.pendingDeleteFolderId = payload.folderId
+                } else {
                     stateHolder.removeHomeItem(payload.itemId)
                     callbacks.onShowToast("Removed from Home")
                 }
-                HoverTarget.TopUninstallZone -> {
-                    appsByKey[payload.appKey]?.let { callbacks.onUninstallApp(it) }
-                }
-                is HoverTarget.HomeApp -> {
-                    val created = stateHolder.mergeAppsIntoHomeFolder(
-                        draggedAppKey = payload.appKey,
-                        draggedHomeItemId = payload.itemId,
-                        targetHomeItemId = finalHover.itemId,
-                        targetAppKey = finalHover.appKey,
-                        targetPageIndex = livePageIndex
-                    )
-                    if (created != null) {
-                        callbacks.onShowToast("Created folder")
-                    }
-                }
-                is HoverTarget.HomeFolder -> {
-                    stateHolder.dropAppIntoFolder(
-                        folderId = finalHover.folderId,
-                        appKey = payload.appKey,
-                        draggedHomeItemId = payload.itemId
-                    )
-                    val name = folderName(finalHover.folderId)
-                    callbacks.onShowToast("Added to $name")
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        val moved = stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                        if (moved && droppedOnPageBar) {
-                            callbacks.onShowToast("Moved to Page ${livePageIndex + 1}")
-                        }
-                    }
-                }
             }
-        }
-
-        is DragPayload.HomeFolder -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    val isSmart = SmartFolders.isSmartFolder(payload.folderId)
-                    val keptElsewhere = liveState.isFolderLinked(payload.folderId) ||
-                        liveState.isFolderNestedInAnyParent(payload.folderId)
-                    if (!isSmart && !keptElsewhere && payload.folderId in liveState.folders) {
-                        ui.pendingDeleteFolderId = payload.folderId
-                    } else {
-                        stateHolder.removeHomeItem(payload.itemId)
-                        callbacks.onShowToast("Removed from Home")
-                    }
-                }
-                is HoverTarget.HomeApp -> {
-                    if (payload.sourcePageIndex == livePageIndex) {
-                        stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
-                    } else {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-                is HoverTarget.HomeFolder -> {
-                    if (payload.sourcePageIndex == livePageIndex) {
-                        stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
-                    } else {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        val moved = stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                        if (moved && droppedOnPageBar) {
-                            callbacks.onShowToast("Moved folder to Page ${livePageIndex + 1}")
-                        }
-                    }
-                }
+            is HoverTarget.HomeApp -> swapOrMoveHomeItem(payload.itemId, payload.sourcePageIndex, finalHover.itemId)
+            is HoverTarget.HomeFolder -> swapOrMoveHomeItem(payload.itemId, payload.sourcePageIndex, finalHover.itemId)
+            is HoverTarget.HomeGridSlot -> moveHomeItemToGridSlot(payload.itemId, finalHover)
+            else -> if (payload.sourcePageIndex != livePageIndex) {
+                val moved = stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
+                if (moved && droppedOnPageBar) callbacks.onShowToast("Moved folder to Page ${livePageIndex + 1}")
             }
         }
 
         is DragPayload.HomeResizable -> {
             val itemId = payload.itemId
-            val sourcePageIndex = payload.sourcePageIndex
             val (removedToast, clearNotifRuntime) = when (payload) {
                 is DragPayload.HomeWidget -> "Widget removed" to false
                 is DragPayload.HomeNotificationCard -> "Notification widget removed" to true
@@ -386,31 +482,22 @@ internal fun handleLauncherDragEnd(
                     if (payload is DragPayload.HomeWidget) {
                         if (ui.resizingWidgetId == itemId) ui.resizingWidgetId = null
                         if (stateHolder.moveHomeWidgetToFolder(itemId, finalHover.folderId)) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Placed widget inside $name")
+                            callbacks.onShowToast("Placed widget inside ${folderName(finalHover.folderId)}")
                         }
                     }
                 }
                 is HoverTarget.HomeGridSlot -> {
-                    val moved = stateHolder.moveHomeItemToCell(
-                        itemId = itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                    if (!moved) {
+                    if (!moveHomeItemToGridSlot(itemId, finalHover)) {
                         callbacks.onShowToast("Not enough space there")
                     }
                 }
-                else -> {
-                    if (sourcePageIndex != livePageIndex) {
-                        if (!stateHolder.moveHomeItemToPage(itemId, livePageIndex)) {
-                            callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
-                        }
+                else -> if (payload.sourcePageIndex != livePageIndex) {
+                    if (!stateHolder.moveHomeItemToPage(itemId, livePageIndex)) {
+                        callbacks.onShowToast("Not enough space on Page ${livePageIndex + 1}")
                     }
                 }
             }
         }
-
 
         is DragPayload.HomePinnedShortcut -> {
             val pkg = liveState.pinnedShortcuts[payload.shortcutId]?.packageName.orEmpty()
@@ -427,137 +514,64 @@ internal fun handleLauncherDragEnd(
                             draggedHomeItemId = payload.itemId
                         )
                     ) {
-                        val name = folderName(finalHover.folderId)
-                        callbacks.onShowToast("Moved shortcut into $name")
+                        callbacks.onShowToast("Moved shortcut into ${folderName(finalHover.folderId)}")
                     }
                 }
-                is HoverTarget.HomeApp -> {
-                    if (payload.sourcePageIndex == livePageIndex) {
-                        stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
-                    } else {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
+                is HoverTarget.HomeApp -> swapOrMoveHomeItem(payload.itemId, payload.sourcePageIndex, finalHover.itemId)
+                is HoverTarget.HomeGridSlot -> moveHomeItemToGridSlot(payload.itemId, finalHover)
+                else -> if (payload.sourcePageIndex != livePageIndex) {
+                    stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
                 }
-                is HoverTarget.HomeGridSlot -> {
-                    stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
+            }
+        }
+
+        is DragPayload.HomeContact -> when (finalHover) {
+            HoverTarget.TopRemoveZone -> {
+                stateHolder.removeHomeItem(payload.itemId)
+                callbacks.onShowToast("Contact removed from Home")
+            }
+            is HoverTarget.HomeFolder -> {
+                if (stateHolder.dropContactIntoFolder(
+                        folderId = finalHover.folderId,
+                        lookupKey = payload.lookupKey,
+                        draggedHomeItemId = payload.itemId
                     )
+                ) {
+                    callbacks.onShowToast("Moved contact into ${folderName(finalHover.folderId)}")
                 }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
+            }
+            is HoverTarget.HomeApp -> swapOrMoveHomeItem(payload.itemId, payload.sourcePageIndex, finalHover.itemId)
+            is HoverTarget.HomeGridSlot -> moveHomeItemToGridSlot(payload.itemId, finalHover)
+            else -> if (payload.sourcePageIndex != livePageIndex) {
+                stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
             }
         }
 
-        is DragPayload.DrawerContact -> {
-            val contact = liveState.cachedContacts[payload.lookupKey]
-            if (drag.promotedToHome || finalHover == HoverTarget.TopHomeDropZone) {
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                when (finalHover) {
-                    is HoverTarget.HomeFolder -> {
-                        if (stateHolder.dropContactIntoFolder(
-                                folderId = finalHover.folderId,
-                                lookupKey = payload.lookupKey,
-                                draggedHomeItemId = null,
-                                removeFromDrawer = false
-                            )
-                        ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Added to $name")
-                        }
-                    }
-                    else -> {
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
-                        val pinned = stateHolder.pinCachedContactToHome(
-                            lookupKey = payload.lookupKey,
-                            pageIndex = livePageIndex,
-                            preferredCell = preferredCell
-                        )
-                        if (contact != null) {
-                            callbacks.onShowToast(
-                                if (pinned) "Pinned '${contact.displayName}' to Page ${livePageIndex + 1}"
-                                else "'${contact.displayName}' is already on this page"
-                            )
-                        }
-                    }
-                }
-            } else {
-                when (finalHover) {
-                    is HoverTarget.DrawerFolder -> {
-                        if (stateHolder.dropContactIntoFolder(
-                                folderId = finalHover.folderId,
-                                lookupKey = payload.lookupKey,
-                                draggedHomeItemId = null,
-                                removeFromDrawer = liveState.isContactInDrawer(payload.lookupKey)
-                            )
-                        ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved contact into $name")
-                        }
-                    }
-                    else -> Unit
-                }
-            }
-        }
+        else -> Unit
+    }
+}
 
-        is DragPayload.HomeContact -> {
-            when (finalHover) {
-                HoverTarget.TopRemoveZone -> {
-                    stateHolder.removeHomeItem(payload.itemId)
-                    callbacks.onShowToast("Contact removed from Home")
-                }
-                is HoverTarget.HomeFolder -> {
-                    if (stateHolder.dropContactIntoFolder(
-                            folderId = finalHover.folderId,
-                            lookupKey = payload.lookupKey,
-                            draggedHomeItemId = payload.itemId
-                        )
-                    ) {
-                        val name = folderName(finalHover.folderId)
-                        callbacks.onShowToast("Moved contact into $name")
-                    }
-                }
-                is HoverTarget.HomeApp -> {
-                    if (payload.sourcePageIndex == livePageIndex) {
-                        stateHolder.swapHomeItemsOnPage(livePageIndex, payload.itemId, finalHover.itemId)
-                    } else {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-                is HoverTarget.HomeGridSlot -> {
-                    stateHolder.moveHomeItemToCell(
-                        itemId = payload.itemId,
-                        targetPageIndex = livePageIndex,
-                        targetCell = GridCell(finalHover.rect.col, finalHover.rect.row)
-                    )
-                }
-                else -> {
-                    if (payload.sourcePageIndex != livePageIndex) {
-                        stateHolder.moveHomeItemToPage(payload.itemId, livePageIndex)
-                    }
-                }
-            }
-        }
+private fun DragDropContext.handleFolderPayloadDrop(payload: DragPayload) {
+    ui.openFolderTarget = null
+    val fromLocation = when (payload) {
+        is DragPayload.FolderApp -> payload.fromLocation
+        is DragPayload.FolderShortcut -> payload.fromLocation
+        is DragPayload.FolderContact -> payload.fromLocation
+        is DragPayload.FolderSubfolder -> payload.fromLocation
+        else -> return
+    }
+    val onHomeCanvas = fromLocation == FolderLocation.HOME ||
+        drag.promotedToHome ||
+        finalHover == HoverTarget.TopHomeDropZone
+    if (onHomeCanvas) {
+        closeDrawerAfterDrop(clearAutoFocus = false)
+    }
 
+    when (payload) {
         is DragPayload.FolderApp -> {
-            ui.openFolderTarget = null
             val app = appsByKey[payload.appKey]
             val removeFromSrc = !payload.isSmartFolder
-            val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
-                drag.promotedToHome ||
-                finalHover == HoverTarget.TopHomeDropZone
-
             if (onHomeCanvas) {
-                ui.isDrawerOpen = false
-                ui.drawerSearchQuery = ""
                 when (finalHover) {
                     HoverTarget.TopRemoveZone -> {
                         if (removeFromSrc) {
@@ -586,8 +600,7 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved to $name")
+                            callbacks.onShowToast("Moved to ${folderName(finalHover.folderId)}")
                         }
                     }
                     is HoverTarget.HomeApp -> {
@@ -600,22 +613,17 @@ internal fun handleLauncherDragEnd(
                                 targetPageIndex = livePageIndex
                             )
                             if (created != null) {
-                                if (removeFromSrc) {
-                                    stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
-                                }
+                                if (removeFromSrc) stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
                                 callbacks.onShowToast("Created Home folder")
                             }
                         }
                     }
                     else -> {
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
                         val placed = stateHolder.moveFolderAppToHome(
                             sourceFolderId = payload.folderId,
                             appKey = payload.appKey,
                             targetPageIndex = livePageIndex,
-                            preferredCell = preferredCell,
+                            preferredCell = preferredGridCell(),
                             removeFromSourceFolder = removeFromSrc
                         )
                         if (app != null) {
@@ -637,42 +645,30 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved to $name")
+                            callbacks.onShowToast("Moved to ${folderName(finalHover.folderId)}")
                         }
                     }
                     is HoverTarget.DrawerApp -> {
                         if (finalHover.appKey != payload.appKey) {
                             val created = stateHolder.mergeAppsIntoDrawerFolder(finalHover.appKey, payload.appKey)
                             if (created != null) {
-                                if (removeFromSrc) {
-                                    stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
-                                }
+                                if (removeFromSrc) stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
                                 callbacks.onShowToast("Created Drawer folder")
                             }
                         }
                     }
-                    else -> {
-                        if (removeFromSrc) {
-                            stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
-                            callbacks.onShowToast("Moved '${app?.label ?: "app"}' out of folder")
-                        }
+                    else -> if (removeFromSrc) {
+                        stateHolder.removeAppFromFolder(payload.folderId, payload.appKey)
+                        callbacks.onShowToast("Moved '${app?.label ?: "app"}' out of folder")
                     }
                 }
             }
         }
 
         is DragPayload.FolderShortcut -> {
-            ui.openFolderTarget = null
             val sc = liveState.pinnedShortcuts[payload.shortcutId]
             val removeFromSrc = !payload.isSmartFolder
-            val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
-                drag.promotedToHome ||
-                finalHover == HoverTarget.TopHomeDropZone
-
             if (onHomeCanvas) {
-                ui.isDrawerOpen = false
-                ui.drawerSearchQuery = ""
                 when (finalHover) {
                     HoverTarget.TopRemoveZone -> {
                         val pkg = sc?.packageName.orEmpty()
@@ -693,19 +689,15 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved shortcut into $name")
+                            callbacks.onShowToast("Moved shortcut into ${folderName(finalHover.folderId)}")
                         }
                     }
                     else -> {
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
                         val placed = stateHolder.moveFolderShortcutToHome(
                             folderId = payload.folderId,
                             shortcutId = payload.shortcutId,
                             targetPageIndex = livePageIndex,
-                            preferredCell = preferredCell,
+                            preferredCell = preferredGridCell(),
                             removeFromSourceFolder = removeFromSrc
                         )
                         if (sc != null) {
@@ -727,15 +719,12 @@ internal fun handleLauncherDragEnd(
                                 removeFromSourceFolder = removeFromSrc
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved shortcut into $name")
+                            callbacks.onShowToast("Moved shortcut into ${folderName(finalHover.folderId)}")
                         }
                     }
                     else -> {
                         stateHolder.linkPinnedShortcutToDrawer(payload.shortcutId)
-                        if (removeFromSrc) {
-                            stateHolder.removeShortcutFromFolder(payload.folderId, payload.shortcutId)
-                        }
+                        if (removeFromSrc) stateHolder.removeShortcutFromFolder(payload.folderId, payload.shortcutId)
                         if (sc != null) {
                             syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
                             callbacks.onShowToast("Moved '${sc.label}' to App Drawer")
@@ -746,16 +735,9 @@ internal fun handleLauncherDragEnd(
         }
 
         is DragPayload.FolderContact -> {
-            ui.openFolderTarget = null
             val contact = liveState.cachedContacts[payload.lookupKey]
             val removeFromSrc = !payload.isSmartFolder
-            val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
-                drag.promotedToHome ||
-                finalHover == HoverTarget.TopHomeDropZone
-
             if (onHomeCanvas) {
-                ui.isDrawerOpen = false
-                ui.drawerSearchQuery = ""
                 when (finalHover) {
                     HoverTarget.TopRemoveZone -> {
                         if (removeFromSrc) {
@@ -773,19 +755,15 @@ internal fun handleLauncherDragEnd(
                                 sourceFolderId = if (removeFromSrc) payload.folderId else null
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved contact into $name")
+                            callbacks.onShowToast("Moved contact into ${folderName(finalHover.folderId)}")
                         }
                     }
                     else -> {
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
                         val placed = stateHolder.moveFolderContactToHome(
                             folderId = payload.folderId,
                             lookupKey = payload.lookupKey,
                             targetPageIndex = livePageIndex,
-                            preferredCell = preferredCell,
+                            preferredCell = preferredGridCell(),
                             removeFromSourceFolder = removeFromSrc
                         )
                         if (contact != null) {
@@ -805,33 +783,21 @@ internal fun handleLauncherDragEnd(
                                 sourceFolderId = if (removeFromSrc) payload.folderId else null
                             )
                         ) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved contact into $name")
+                            callbacks.onShowToast("Moved contact into ${folderName(finalHover.folderId)}")
                         }
                     }
                     else -> {
                         stateHolder.linkContactToDrawer(payload.lookupKey)
-                        if (removeFromSrc) {
-                            stateHolder.removeContactFromFolder(payload.folderId, payload.lookupKey)
-                        }
-                        if (contact != null) {
-                            callbacks.onShowToast("Moved '${contact.displayName}' to App Drawer")
-                        }
+                        if (removeFromSrc) stateHolder.removeContactFromFolder(payload.folderId, payload.lookupKey)
+                        if (contact != null) callbacks.onShowToast("Moved '${contact.displayName}' to App Drawer")
                     }
                 }
             }
         }
 
         is DragPayload.FolderSubfolder -> {
-            ui.openFolderTarget = null
             val child = liveState.folders[payload.childFolderId]
-            val onHomeCanvas = payload.fromLocation == FolderLocation.HOME ||
-                drag.promotedToHome ||
-                finalHover == HoverTarget.TopHomeDropZone
-
             if (onHomeCanvas) {
-                ui.isDrawerOpen = false
-                ui.drawerSearchQuery = ""
                 when (finalHover) {
                     HoverTarget.TopRemoveZone -> {
                         stateHolder.removeChildFolderFromParent(payload.parentFolderId, payload.childFolderId)
@@ -843,22 +809,17 @@ internal fun handleLauncherDragEnd(
                             childFolderId = payload.childFolderId,
                             sourceParentFolderId = payload.parentFolderId
                         )
-                        if (moved) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved '${child?.name ?: "folder"}' into $name")
-                        } else {
-                            callbacks.onShowToast("Cannot nest a folder inside itself")
-                        }
+                        callbacks.onShowToast(
+                            if (moved) "Moved '${child?.name ?: "folder"}' into ${folderName(finalHover.folderId)}"
+                            else "Cannot nest a folder inside itself"
+                        )
                     }
                     else -> {
-                        val preferredCell = (finalHover as? HoverTarget.HomeGridSlot)?.let {
-                            GridCell(it.rect.col, it.rect.row)
-                        }
                         val placed = stateHolder.moveChildFolderToHome(
                             parentFolderId = payload.parentFolderId,
                             childFolderId = payload.childFolderId,
                             targetPageIndex = livePageIndex,
-                            preferredCell = preferredCell
+                            preferredCell = preferredGridCell()
                         )
                         if (child != null) {
                             callbacks.onShowToast(
@@ -876,34 +837,20 @@ internal fun handleLauncherDragEnd(
                             childFolderId = payload.childFolderId,
                             sourceParentFolderId = payload.parentFolderId
                         )
-                        if (moved) {
-                            val name = folderName(finalHover.folderId)
-                            callbacks.onShowToast("Moved '${child?.name ?: "folder"}' into $name")
-                        } else {
-                            callbacks.onShowToast("Cannot nest a folder inside itself")
-                        }
+                        callbacks.onShowToast(
+                            if (moved) "Moved '${child?.name ?: "folder"}' into ${folderName(finalHover.folderId)}"
+                            else "Cannot nest a folder inside itself"
+                        )
                     }
                     else -> {
                         stateHolder.moveChildFolderToDrawer(payload.parentFolderId, payload.childFolderId)
-                        if (child != null) {
-                            callbacks.onShowToast("Moved '${child.name}' to App Drawer")
-                        }
+                        if (child != null) callbacks.onShowToast("Moved '${child.name}' to App Drawer")
                     }
                 }
             }
         }
-    }
-    stateHolder.pruneEmptyPagesIfEnabled()
-    scrollToPageAfterDrop?.let { targetIdx ->
-        val pagesAfterPrune = stateHolder.state.pages
-        val resolvedIdx = scrollToPageIdAfterDrop
-            ?.let { id -> pagesAfterPrune.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
-            ?: targetIdx
-        val safeTarget = resolvedIdx.coerceIn(0, (pagesAfterPrune.size - 1).coerceAtLeast(0))
-        scope.launch {
-            delay(16L)
-            pagerState.animateScrollToPage(safeTarget)
-        }
+
+        else -> Unit
     }
 }
 

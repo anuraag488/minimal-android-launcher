@@ -1,33 +1,29 @@
 package com.anu.launcher.data
 
-import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.model.DrawerControlBarButton
-import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerScrollMode
 import com.anu.launcher.model.DrawerScrollTopPosition
+import com.anu.launcher.model.DrawerSortMode
+import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
-import com.anu.launcher.model.DrawerSortMode
-import com.anu.launcher.model.FloatingSearchExtraButton
-import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.IconAppearanceConfig
-import com.anu.launcher.model.IconBadgeConfig
-import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.IconShapeOption
-import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -37,654 +33,677 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.ThemeMotionStyleOption
-import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
-import kotlinx.serialization.Serializable
+import org.json.JSONArray
+import org.json.JSONObject
+import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.BadgeCornerPosition
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 
-@Serializable
-internal data class LauncherSettingsDto(
-    val showPageIndicator: Boolean = true,
-    val autoRemoveEmptyPages: Boolean = false,
-    val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
-    val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
-    val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
-    val widgetPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    val hideFolderAppsMode: String? = null,
-    val hideHomeAppsInDrawer: Boolean = false,
-    val hideFolderAppsInDrawerHighlights: Boolean = true,
-    val showFolderSections: Boolean = false,
-    val folderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
-    val folderRows: Int = FolderGridConfig.DEFAULT_ROWS,
-    val folderSortMode: String? = null,
-    val homeColumns: Int = HomeGridConfig.DEFAULT_COLUMNS,
-    val homeRows: Int = HomeGridConfig.DEFAULT_ROWS,
-    val drawerColumns: Int = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
-    val drawerLayoutStyle: String? = null,
-    val compactChipSizePercent: Int = CompactChipConfig.DEFAULT_SIZE_PERCENT,
-    val compactChipCornerRadiusDp: Int = CompactChipConfig.DEFAULT_CORNER_RADIUS_DP,
-    val drawerCompactChipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
-    val drawerHeightPercent: Int = DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT,
-    val drawerScrollToExpandHeight: Boolean = true,
-    val drawerScrollMode: String? = null,
-    val drawerSearchBarPosition: String? = null,
-    val showDrawerBottomBar: Boolean = true,
-    val drawerBottomBarOrder: List<String>? = null,
-    val hiddenDrawerBottomBarButtons: List<String> = emptyList(),
-    val drawerKeyboardMode: String? = null,
-    val drawerAzRailPosition: String? = null,
-    val drawerAzPadPosition: String? = null,
-    val drawerAzPadWidthPercent: Int = DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT,
-    val drawerAzPadDimBackground: Boolean = false,
-    val drawerScrollTopPosition: String? = null,
-    val drawerSortMode: String? = null,
-    val resetDrawerSortOnBack: Boolean = true,
-    val subGridPositioning: Boolean = true,
-    val lockLayoutEditing: Boolean = false,
-    val showNotificationsInNotificationCard: Boolean = true,
-    val showWeatherCalendarCard: Boolean = true,
-    val showAppDrawerInSmartHub: Boolean = false,
-    val smartHubAppDrawerHeightDp: Int = NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP,
-    val pinWeatherCalendarInNotificationCard: Boolean = false,
-    val showNotificationBadges: Boolean = true,
-    val openNotificationDialogOnAppTap: Boolean = false,
-    val hideOngoingNotifications: Boolean = false,
-    val notificationSwipeLeftAction: String? = null,
-    val notificationSwipeRightAction: String? = null,
-    val notificationSnoozeMinutes: Int = NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES,
-    val showNotificationCloseButton: Boolean = true,
-    val showNotificationSnoozeButton: Boolean = true,
-    val notificationCloseButtonOnLeft: Boolean = false,
-    val notificationControlButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT,
-    val notificationActionButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT,
-    val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    val notificationTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
-    val notificationHeaderTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
-    val notificationTitleTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
-    val notificationBodyTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
-    val notificationImageScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-    val notificationAppIconScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-    val notificationThumbScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-    val notificationBigPictureScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-    val notificationChatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
-    val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
-    val smartHubContainerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
-    val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
-    val hideNotificationCardBackground: Boolean = false,
-    val showNotificationCardHeader: Boolean = true,
-    val notificationMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
-    val autoCollapseEmptyNotifications: Boolean = false,
-    val groupNotificationsByApp: Boolean = false,
-    val notificationHistoryEnabled: Boolean = true,
-    val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
-    val notificationCardSearchPosition: String? = null,
-    val floatingSearchTapAction: String? = null,
-    val floatingSearchLongPressAction: String? = null,
-    val floatingSearchSwipeUpAction: String? = null,
-    val floatingSearchSlideAction: String? = null,
-    val floatingSearchButtonOrder: List<String> = emptyList(),
-    val smartHubSectionOrder: List<String> = emptyList(),
-    val collapseAutoCollapseContainersOnBack: Boolean = true,
-    val smartHubStickyContainerHeaders: Boolean = true,
-    val smartHubPinCollapsedScrolledHeaders: Boolean = false,
-    val pinNotificationsInSmartHub: Boolean = false,
-    val notificationIncludePackages: List<String> = emptyList(),
-    val notificationExcludePackages: List<String> = emptyList(),
-    val showMostUsedFolderInDrawer: Boolean = true,
-    val showNotificationsFolderInDrawer: Boolean = true,
-    val notificationsFolderSortMode: String? = null,
-    val notificationsFolderGridColumns: Int? = null,
-    val notificationsFolderGridRows: Int? = null,
-    val showDrawerSections: Boolean = false,
-    val drawerSectionOrder: List<String>? = null,
-    val hiddenDrawerSections: List<String> = emptyList(),
-    val showMostUsedFolderSections: Boolean = false,
-    val mostUsedFolderSortMode: String? = null,
-    val mostUsedFolderGridColumns: Int? = null,
-    val mostUsedFolderGridRows: Int? = null,
-    val mostUsedIncludeApps: Boolean = true,
-    val mostUsedIncludeShortcuts: Boolean = true,
-    val mostUsedIncludeContacts: Boolean = true,
-    val mostUsedDrawerLimit: Int = MostUsedConfig.DEFAULT_DRAWER_LIMIT,
-    val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
-    val recentSearchIncludeApps: Boolean = true,
-    val recentSearchIncludeShortcuts: Boolean = true,
-    val recentSearchIncludeContacts: Boolean = true,
-    val recentSearchIncludeFolders: Boolean = true,
-    val recentSearchLimit: Int = RecentSearchConfig.DEFAULT_LIMIT,
-    val recentSearchStyle: String? = null,
-    val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
-    val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
-    val showIconLabelBackground: Boolean = false,
-    val iconShape: String? = null,
-    val normalizeIconSizes: Boolean = true,
-    val reshapeLegacyIcons: Boolean = true,
-    val enableDebugLogging: Boolean = false,
-    val iconBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
-    val iconBadgeOrder: List<String>? = null,
-    val pinBadgeCorner: String? = null,
-    val countBadgeCorner: String? = null,
-    val linkBadgeCorner: String? = null,
-    val shortcutBadgeCorner: String? = null,
-    val showShortcutOwnerBadge: Boolean = true,
-    val transparentStatusBar: Boolean = true,
-    val transparentNavigationBar: Boolean = true,
-    val themeMode: String? = null,
-    val wallpaperThemeVariant: String? = null,
-    val useAmoledInSystemDark: Boolean = false,
-    val wallpaperColorSource: String? = null,
-    val themeAccent: String? = null,
-    val themeContrast: String? = null,
-    val themeSurfaceTint: String? = null,
-    val themeMotionStyle: String? = null,
-    val themeFontStyle: String? = null,
-    val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
-    val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
-    val widgetBlurEnabled: Boolean = false,
-    val widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
-    val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
-    val widgetBlurGrainEnabled: Boolean = true,
-    val showWidgetBorders: Boolean = true,
-    val showWeatherInNotificationCard: Boolean = true,
-    val weatherProvider: String? = null,
-    val weatherApiKey: String? = null,
-    val openWeatherApiKey: String? = null,
-    val weatherUseFahrenheit: Boolean = false,
-    val weatherManualLocation: String = "",
-    val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
-    val weatherShowFeelsLike: Boolean = true,
-    val weatherShowHighLow: Boolean = true,
-    val weatherShowHumidity: Boolean = false,
-    val weatherShowPrecipitation: Boolean = false,
-    val weatherShowWind: Boolean = false,
-    val weatherShowSunrise: Boolean = false,
-    val weatherShowSunset: Boolean = false,
-    val showCalendarInNotificationCard: Boolean = true,
-    val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT,
-    val doubleTapHomeAction: String? = null,
-    val doubleTapHomeTarget: String = "",
-    val swipeUpHomeAction: String? = null,
-    val swipeUpHomeTarget: String = "",
-    val swipeDownHomeAction: String? = null,
-    val swipeDownHomeTarget: String = "",
-    val drawerSwipeDownToClose: Boolean = true
-)
 
-internal fun LauncherSettingsDto?.toDomain(): LauncherSettings {
-    val d = this ?: return LauncherSettings()
-    return LauncherSettings(
-        showPageIndicator = d.showPageIndicator,
-        autoRemoveEmptyPages = d.autoRemoveEmptyPages,
-        homeHorizontalMarginDp = d.homeHorizontalMarginDp.coerceIn(
-            LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
-            LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
-        ),
-        homeVerticalMarginDp = d.homeVerticalMarginDp.coerceIn(
-            LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
-            LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
-        ),
-        iconTilePaddingDp = d.iconTilePaddingDp.coerceIn(
-            LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
-            LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
-        ),
-        widgetPaddingDp = d.widgetPaddingDp.coerceIn(
+internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
+    val parsedHiddenDrawerSections = buildSet {
+        val arr = settingsObj?.optJSONArray("hiddenDrawerSections")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                DrawerSectionOption.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+            }
+        }
+    }
+    val parsedWidgetPaddingDp = (
+        settingsObj?.optInt("widgetPaddingDp", LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP)
+            ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
+        ).coerceIn(
             LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+        )
+    return LauncherSettings(
+        showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
+        autoRemoveEmptyPages = settingsObj?.optBoolean("autoRemoveEmptyPages", false) ?: false,
+        homeHorizontalMarginDp = (
+            settingsObj?.optInt("homeHorizontalMarginDp", LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP)
+                ?: LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP
+            ).coerceIn(
+                LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
+                LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
+            ),
+        homeVerticalMarginDp = (
+            settingsObj?.optInt("homeVerticalMarginDp", LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP)
+                ?: LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP
+            ).coerceIn(
+                LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
+                LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
+            ),
+        iconTilePaddingDp = (
+            settingsObj?.optInt("iconTilePaddingDp", LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP)
+                ?: LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP
+            ).coerceIn(
+                LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
+                LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
+            ),
+        widgetPaddingDp = parsedWidgetPaddingDp,
+        hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(
+            settingsObj?.optString("hideFolderAppsMode")
         ),
-        hideFolderAppsMode = HideFolderAppsMode.fromStorageKey(d.hideFolderAppsMode),
-        hideHomeAppsInDrawer = d.hideHomeAppsInDrawer,
-        hideFolderAppsInDrawerHighlights = d.hideFolderAppsInDrawerHighlights,
-        showFolderSections = d.showFolderSections,
-        folderColumns = FolderGridConfig.sanitizeColumns(d.folderColumns),
-        folderRows = FolderGridConfig.sanitizeRows(d.folderRows),
-        folderSortMode = FolderSortMode.fromStorageKey(d.folderSortMode),
-        homeColumns = d.homeColumns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
-        homeRows = d.homeRows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS),
-        drawerColumns = d.drawerColumns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
-        drawerLayoutStyle = DrawerLayoutStyle.fromStorageKey(d.drawerLayoutStyle),
-        compactChipSizePercent = CompactChipConfig.sanitizeSizePercent(d.compactChipSizePercent),
-        compactChipCornerRadiusDp = CompactChipConfig.sanitizeCornerRadiusDp(d.compactChipCornerRadiusDp),
-        drawerCompactChipColumns = CompactChipConfig.sanitizeColumns(d.drawerCompactChipColumns),
-        drawerHeightPercent = d.drawerHeightPercent.coerceIn(
-            DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
-            DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+        hideHomeAppsInDrawer = settingsObj?.optBoolean("hideHomeAppsInDrawer", false) ?: false,
+        hideFolderAppsInDrawerHighlights = settingsObj?.optBoolean("hideFolderAppsInDrawerHighlights", true) ?: true,
+        showFolderSections = settingsObj?.optBoolean("showFolderSections", false) ?: false,
+        folderColumns = FolderGridConfig.sanitizeColumns(
+            settingsObj?.optInt("folderColumns", FolderGridConfig.DEFAULT_COLUMNS)
+                ?: FolderGridConfig.DEFAULT_COLUMNS
         ),
-        drawerScrollToExpandHeight = d.drawerScrollToExpandHeight,
-        drawerScrollMode = DrawerScrollMode.fromStorageKey(d.drawerScrollMode),
-        drawerSearchBarPosition = DrawerSearchBarPosition.fromStorageKey(d.drawerSearchBarPosition),
-        showDrawerBottomBar = d.showDrawerBottomBar,
+        folderRows = FolderGridConfig.sanitizeRows(
+            settingsObj?.optInt("folderRows", FolderGridConfig.DEFAULT_ROWS)
+                ?: FolderGridConfig.DEFAULT_ROWS
+        ),
+        folderSortMode = FolderSortMode.fromStorageKey(settingsObj?.optString("folderSortMode")),
+        homeColumns = (settingsObj?.optInt("homeColumns", HomeGridConfig.DEFAULT_COLUMNS)
+            ?: HomeGridConfig.DEFAULT_COLUMNS).coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
+        homeRows = (settingsObj?.optInt("homeRows", HomeGridConfig.DEFAULT_ROWS)
+            ?: HomeGridConfig.DEFAULT_ROWS).coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS),
+        drawerColumns = (settingsObj?.optInt("drawerColumns", HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
+            ?: HomeGridConfig.DEFAULT_DRAWER_COLUMNS)
+            .coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
+        drawerLayoutStyle = DrawerLayoutStyle.fromStorageKey(
+            settingsObj?.optString("drawerLayoutStyle")
+        ),
+        compactChipSizePercent = CompactChipConfig.sanitizeSizePercent(
+            settingsObj?.optInt("compactChipSizePercent", CompactChipConfig.DEFAULT_SIZE_PERCENT)
+                ?: CompactChipConfig.DEFAULT_SIZE_PERCENT
+        ),
+        compactChipCornerRadiusDp = CompactChipConfig.sanitizeCornerRadiusDp(
+            settingsObj?.optInt("compactChipCornerRadiusDp", CompactChipConfig.DEFAULT_CORNER_RADIUS_DP)
+                ?: CompactChipConfig.DEFAULT_CORNER_RADIUS_DP
+        ),
+        drawerCompactChipColumns = CompactChipConfig.sanitizeColumns(
+            settingsObj?.optInt("drawerCompactChipColumns", CompactChipConfig.DEFAULT_COLUMNS)
+                ?: CompactChipConfig.DEFAULT_COLUMNS
+        ),
+        drawerHeightPercent = (
+            settingsObj?.optInt("drawerHeightPercent", DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT)
+                ?: DrawerLayoutConfig.DEFAULT_HEIGHT_PERCENT
+            ).coerceIn(
+                DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
+                DrawerLayoutConfig.MAX_HEIGHT_PERCENT
+            ),
+        drawerScrollToExpandHeight = settingsObj?.optBoolean("drawerScrollToExpandHeight", true) ?: true,
+        drawerScrollMode = DrawerScrollMode.fromStorageKey(
+            settingsObj?.optString("drawerScrollMode")
+        ),
+        drawerSearchBarPosition = DrawerSearchBarPosition.fromStorageKey(
+            settingsObj?.optString("drawerSearchBarPosition")
+        ),
+        showDrawerBottomBar = settingsObj?.optBoolean("showDrawerBottomBar", true) ?: true,
         drawerBottomBarOrder = DrawerControlBarButton.sanitizeOrder(
-            d.drawerBottomBarOrder?.mapNotNull { DrawerControlBarButton.fromStorageKeyOrNull(it) }
+            settingsObj?.optJSONArray("drawerBottomBarOrder")?.let { arr ->
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        DrawerControlBarButton.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
         ),
-        hiddenDrawerBottomBarButtons = d.hiddenDrawerBottomBarButtons
-            .mapNotNullTo(linkedSetOf()) { DrawerControlBarButton.fromStorageKeyOrNull(it) },
-        drawerKeyboardMode = DrawerKeyboardMode.fromStorageKey(d.drawerKeyboardMode),
-        drawerAzRailPosition = DrawerAzRailPosition.fromStorageKey(d.drawerAzRailPosition),
-        drawerAzPadPosition = DrawerAzPadPosition.fromStorageKey(d.drawerAzPadPosition),
-        drawerAzPadWidthPercent = d.drawerAzPadWidthPercent.coerceIn(
-            DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
-            DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT
+        hiddenDrawerBottomBarButtons = buildSet {
+            val arr = settingsObj?.optJSONArray("hiddenDrawerBottomBarButtons")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    DrawerControlBarButton.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                }
+            }
+        },
+        drawerKeyboardMode = DrawerKeyboardMode.fromStorageKey(
+            settingsObj?.optString("drawerKeyboardMode")
         ),
-        drawerAzPadDimBackground = d.drawerAzPadDimBackground,
-        drawerScrollTopPosition = DrawerScrollTopPosition.fromStorageKey(d.drawerScrollTopPosition),
-        drawerSortMode = DrawerSortMode.fromStorageKey(d.drawerSortMode),
-        resetDrawerSortOnBack = d.resetDrawerSortOnBack,
-        subGridPositioning = d.subGridPositioning,
-        lockLayoutEditing = d.lockLayoutEditing,
-        showNotificationsInNotificationCard = d.showNotificationsInNotificationCard,
-        showWeatherCalendarCard = d.showWeatherCalendarCard,
-        showAppDrawerInSmartHub = d.showAppDrawerInSmartHub,
-        smartHubAppDrawerHeightDp = d.smartHubAppDrawerHeightDp.coerceIn(
+        drawerAzRailPosition = DrawerAzRailPosition.fromStorageKey(
+            settingsObj?.optString("drawerAzRailPosition")
+        ),
+        drawerAzPadPosition = DrawerAzPadPosition.fromStorageKey(
+            settingsObj?.optString("drawerAzPadPosition")
+        ),
+        drawerAzPadWidthPercent = (
+            settingsObj?.optInt("drawerAzPadWidthPercent", DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT)
+                ?: DrawerLayoutConfig.DEFAULT_AZ_PAD_WIDTH_PERCENT
+            ).coerceIn(
+                DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
+                DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT
+            ),
+        drawerAzPadDimBackground = settingsObj?.optBoolean("drawerAzPadDimBackground", false) ?: false,
+        drawerScrollTopPosition = DrawerScrollTopPosition.fromStorageKey(
+            settingsObj?.optString("drawerScrollTopPosition")
+        ),
+        drawerSortMode = DrawerSortMode.fromStorageKey(
+            settingsObj?.optString("drawerSortMode")
+        ),
+        resetDrawerSortOnBack = settingsObj?.optBoolean("resetDrawerSortOnBack", true) ?: true,
+        subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
+        lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
+        showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
+        showWeatherCalendarCard = settingsObj?.optBoolean("showWeatherCalendarCard", true) ?: true,
+        showAppDrawerInSmartHub = settingsObj?.optBoolean("showAppDrawerInSmartHub", false) ?: false,
+        smartHubAppDrawerHeightDp = (
+            settingsObj?.optInt("smartHubAppDrawerHeightDp", NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP)
+                ?: NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP
+            ).coerceIn(
             NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
             NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
         ),
-        pinWeatherCalendarInNotificationCard = d.pinWeatherCalendarInNotificationCard,
-        showNotificationBadges = d.showNotificationBadges,
-        openNotificationDialogOnAppTap = d.openNotificationDialogOnAppTap,
-        hideOngoingNotifications = d.hideOngoingNotifications,
+        pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
+        showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
+        openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
+        hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
         notificationSwipeLeftAction = NotificationSwipeAction.fromStorageKey(
-            d.notificationSwipeLeftAction,
+            settingsObj?.optString("notificationSwipeLeftAction"),
             NotificationSwipeAction.DISMISS
         ),
         notificationSwipeRightAction = NotificationSwipeAction.fromStorageKey(
-            d.notificationSwipeRightAction,
+            settingsObj?.optString("notificationSwipeRightAction"),
             NotificationSwipeAction.DISMISS
         ),
-        notificationSnoozeMinutes = d.notificationSnoozeMinutes.coerceIn(
-            NotificationWidgetConfig.MIN_SNOOZE_MINUTES,
-            NotificationWidgetConfig.MAX_SNOOZE_MINUTES
+        notificationSnoozeMinutes = (
+            settingsObj?.optInt("notificationSnoozeMinutes", NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES)
+                ?: NotificationWidgetConfig.DEFAULT_SNOOZE_MINUTES
+            ).coerceIn(NotificationWidgetConfig.MIN_SNOOZE_MINUTES, NotificationWidgetConfig.MAX_SNOOZE_MINUTES),
+        showNotificationCloseButton = settingsObj?.optBoolean("showNotificationCloseButton", true) ?: true,
+        showNotificationSnoozeButton = settingsObj?.optBoolean("showNotificationSnoozeButton", true) ?: true,
+        notificationCloseButtonOnLeft = settingsObj?.optBoolean("notificationCloseButtonOnLeft", false) ?: false,
+        notificationControlButtonScalePercent = (
+            settingsObj?.optInt("notificationControlButtonScalePercent", NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT
+            ).coerceIn(
+                NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
+            ),
+        notificationActionButtonScalePercent = (
+            settingsObj?.optInt("notificationActionButtonScalePercent", NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT
+            ).coerceIn(
+                NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
+            ),
+        notificationCornerRadiusDp = (
+            settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
+                ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
+            ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
+        notificationTextScalePercent = (
+            settingsObj?.optInt("notificationTextScalePercent", NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT),
+        notificationHeaderTextScalePercent = (
+            settingsObj?.optInt("notificationHeaderTextScalePercent", NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+        notificationTitleTextScalePercent = (
+            settingsObj?.optInt("notificationTitleTextScalePercent", NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+        notificationBodyTextScalePercent = (
+            settingsObj?.optInt("notificationBodyTextScalePercent", NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+        notificationImageScalePercent = (
+            settingsObj?.optInt("notificationImageScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationAppIconScalePercent = (
+            settingsObj?.optInt("notificationAppIconScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT),
+        notificationThumbScalePercent = (
+            settingsObj?.optInt("notificationThumbScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationBigPictureScalePercent = (
+            settingsObj?.optInt("notificationBigPictureScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationChatPhotoScalePercent = (
+            settingsObj?.optInt("notificationChatPhotoScalePercent", NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT)
+                ?: NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+            ).coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+        notificationItemSpacingDp = (
+            settingsObj?.optInt("notificationItemSpacingDp", NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP)
+                ?: NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP
+            ).coerceIn(NotificationWidgetConfig.MIN_ITEM_SPACING_DP, NotificationWidgetConfig.MAX_ITEM_SPACING_DP),
+        smartHubContainerSpacingDp = (
+            settingsObj?.optInt("smartHubContainerSpacingDp", NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP)
+                ?: NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP
+            ).coerceIn(NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP, NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP),
+        notificationCardPaddingDp = (
+            settingsObj?.optInt("notificationCardPaddingDp", NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP)
+                ?: NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP
+            ).coerceIn(NotificationWidgetConfig.MIN_CARD_PADDING_DP, NotificationWidgetConfig.MAX_CARD_PADDING_DP),
+        hideNotificationCardBackground = settingsObj?.optBoolean("hideNotificationCardBackground", false) ?: false,
+        showNotificationCardHeader = settingsObj?.optBoolean("showNotificationCardHeader", true) ?: true,
+        notificationMaxVisibleCount = (
+            settingsObj?.optInt("notificationMaxVisibleCount", NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT)
+                ?: NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT
+            ).coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT),
+        autoCollapseEmptyNotifications = settingsObj?.optBoolean("autoCollapseEmptyNotifications", false) ?: false,
+        groupNotificationsByApp = settingsObj?.optBoolean("groupNotificationsByApp", false) ?: false,
+        notificationHistoryEnabled = settingsObj?.optBoolean("notificationHistoryEnabled", true) ?: true,
+        notificationHistoryLimit = (
+            settingsObj?.optInt("notificationHistoryLimit", NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT)
+                ?: NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
+            ).coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
+        notificationCardSearchPosition = NotificationCardSearchPosition.fromStorageKey(
+            settingsObj?.optString("notificationCardSearchPosition")
         ),
-        showNotificationCloseButton = d.showNotificationCloseButton,
-        showNotificationSnoozeButton = d.showNotificationSnoozeButton,
-        notificationCloseButtonOnLeft = d.notificationCloseButtonOnLeft,
-        notificationControlButtonScalePercent = d.notificationControlButtonScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
-        ),
-        notificationActionButtonScalePercent = d.notificationActionButtonScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
-        ),
-        notificationCornerRadiusDp = d.notificationCornerRadiusDp.coerceIn(
-            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-        ),
-        notificationTextScalePercent = d.notificationTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
-        ),
-        notificationHeaderTextScalePercent = d.notificationHeaderTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        ),
-        notificationTitleTextScalePercent = d.notificationTitleTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        ),
-        notificationBodyTextScalePercent = d.notificationBodyTextScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        ),
-        notificationImageScalePercent = d.notificationImageScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        ),
-        notificationAppIconScalePercent = d.notificationAppIconScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
-        ),
-        notificationThumbScalePercent = d.notificationThumbScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        ),
-        notificationBigPictureScalePercent = d.notificationBigPictureScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        ),
-        notificationChatPhotoScalePercent = d.notificationChatPhotoScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        ),
-        notificationItemSpacingDp = d.notificationItemSpacingDp.coerceIn(
-            NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
-            NotificationWidgetConfig.MAX_ITEM_SPACING_DP
-        ),
-        smartHubContainerSpacingDp = d.smartHubContainerSpacingDp.coerceIn(
-            NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
-            NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
-        ),
-        notificationCardPaddingDp = d.notificationCardPaddingDp.coerceIn(
-            NotificationWidgetConfig.MIN_CARD_PADDING_DP,
-            NotificationWidgetConfig.MAX_CARD_PADDING_DP
-        ),
-        hideNotificationCardBackground = d.hideNotificationCardBackground,
-        showNotificationCardHeader = d.showNotificationCardHeader,
-        notificationMaxVisibleCount = d.notificationMaxVisibleCount.coerceIn(
-            NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-            NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-        ),
-        autoCollapseEmptyNotifications = d.autoCollapseEmptyNotifications,
-        groupNotificationsByApp = d.groupNotificationsByApp,
-        notificationHistoryEnabled = d.notificationHistoryEnabled,
-        notificationHistoryLimit = d.notificationHistoryLimit.coerceIn(
-            NotificationWidgetConfig.MIN_HISTORY_LIMIT,
-            NotificationWidgetConfig.MAX_HISTORY_LIMIT
-        ),
-        notificationCardSearchPosition = NotificationCardSearchPosition.fromStorageKey(d.notificationCardSearchPosition),
         floatingSearchTapAction = FloatingSearchGestureAction.fromStorageKey(
-            d.floatingSearchTapAction,
+            settingsObj?.optString("floatingSearchTapAction"),
             FloatingSearchGestureAction.OPEN_DRAWER
         ),
         floatingSearchLongPressAction = FloatingSearchGestureAction.fromStorageKey(
-            d.floatingSearchLongPressAction,
+            settingsObj?.optString("floatingSearchLongPressAction"),
             FloatingSearchGestureAction.OPEN_SEARCH
         ),
         floatingSearchSwipeUpAction = FloatingSearchGestureAction.fromStorageKey(
-            d.floatingSearchSwipeUpAction,
+            settingsObj?.optString("floatingSearchSwipeUpAction"),
             FloatingSearchGestureAction.OPEN_AZ_PAD
         ),
         floatingSearchSlideAction = FloatingSearchGestureAction.fromStorageKey(
-            d.floatingSearchSlideAction,
+            settingsObj?.optString("floatingSearchSlideAction"),
             FloatingSearchGestureAction.EXPAND_ACTIONS
         ),
         floatingSearchButtonOrder = FloatingSearchExtraButton.sanitizeOrder(
-            d.floatingSearchButtonOrder.mapNotNull { FloatingSearchExtraButton.fromStorageKey(it) }
+            buildList {
+                val arr = settingsObj?.optJSONArray("floatingSearchButtonOrder")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        FloatingSearchExtraButton.fromStorageKey(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
         ),
-        smartHubSectionOrder = d.smartHubSectionOrder.filter { it.isNotBlank() }.distinct(),
-        collapseAutoCollapseContainersOnBack = d.collapseAutoCollapseContainersOnBack,
-        smartHubStickyContainerHeaders = d.smartHubStickyContainerHeaders,
-        smartHubPinCollapsedScrolledHeaders = d.smartHubPinCollapsedScrolledHeaders,
-        pinNotificationsInSmartHub = d.pinNotificationsInSmartHub,
-        notificationIncludePackages = d.notificationIncludePackages.filter { it.isNotBlank() }.distinct(),
-        notificationExcludePackages = d.notificationExcludePackages.filter { it.isNotBlank() }.distinct(),
-        showMostUsedFolderInDrawer = d.showMostUsedFolderInDrawer,
-        showNotificationsFolderInDrawer = d.showNotificationsFolderInDrawer,
-        notificationsFolderSortMode = d.notificationsFolderSortMode
+        smartHubSectionOrder = settingsObj?.optNonBlankStringList("smartHubSectionOrder").orEmpty(),
+        collapseAutoCollapseContainersOnBack = settingsObj?.optBoolean("collapseAutoCollapseContainersOnBack", true) ?: true,
+        smartHubStickyContainerHeaders = settingsObj?.optBoolean("smartHubStickyContainerHeaders", true) ?: true,
+        smartHubPinCollapsedScrolledHeaders = settingsObj?.optBoolean("smartHubPinCollapsedScrolledHeaders", false) ?: false,
+        pinNotificationsInSmartHub = settingsObj?.optBoolean("pinNotificationsInSmartHub", false) ?: false,
+        notificationIncludePackages = settingsObj?.optNonBlankStringList("notificationIncludePackages").orEmpty(),
+        notificationExcludePackages = settingsObj?.optNonBlankStringList("notificationExcludePackages").orEmpty(),
+        showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
+        showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
+        notificationsFolderSortMode = settingsObj?.optStringOrNull("notificationsFolderSortMode")
             ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
             ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE },
-        notificationsFolderGridColumns = d.notificationsFolderGridColumns?.let { FolderGridConfig.sanitizeColumns(it) },
-        notificationsFolderGridRows = d.notificationsFolderGridRows?.let { FolderGridConfig.sanitizeRows(it) },
-        showDrawerSections = d.showDrawerSections,
+        notificationsFolderGridColumns = settingsObj?.optIntOrNull("notificationsFolderGridColumns")
+            ?.let { FolderGridConfig.sanitizeColumns(it) },
+        notificationsFolderGridRows = settingsObj?.optIntOrNull("notificationsFolderGridRows")
+            ?.let { FolderGridConfig.sanitizeRows(it) },
+        showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
         drawerSectionOrder = DrawerSectionOption.sanitizeOrder(
-            d.drawerSectionOrder?.mapNotNull { DrawerSectionOption.fromStorageKeyOrNull(it) }
+            settingsObj?.optJSONArray("drawerSectionOrder")?.let { arr ->
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        DrawerSectionOption.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
         ),
-        hiddenDrawerSections = d.hiddenDrawerSections
-            .mapNotNullTo(linkedSetOf()) { DrawerSectionOption.fromStorageKeyOrNull(it) },
-        showMostUsedFolderSections = d.showMostUsedFolderSections,
-        mostUsedFolderSortMode = d.mostUsedFolderSortMode
+        hiddenDrawerSections = parsedHiddenDrawerSections,
+        showMostUsedFolderSections = settingsObj?.optBoolean("showMostUsedFolderSections", false) ?: false,
+        mostUsedFolderSortMode = settingsObj?.optStringOrNull("mostUsedFolderSortMode")
             ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
             ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE },
-        mostUsedFolderGridColumns = d.mostUsedFolderGridColumns?.let { FolderGridConfig.sanitizeColumns(it) },
-        mostUsedFolderGridRows = d.mostUsedFolderGridRows?.let { FolderGridConfig.sanitizeRows(it) },
-        mostUsedIncludeApps = d.mostUsedIncludeApps,
-        mostUsedIncludeShortcuts = d.mostUsedIncludeShortcuts,
-        mostUsedIncludeContacts = d.mostUsedIncludeContacts,
-        mostUsedDrawerLimit = MostUsedConfig.sanitizeDrawerLimit(d.mostUsedDrawerLimit),
-        mostUsedFolderLimit = d.mostUsedFolderLimit.coerceIn(
-            SmartFolders.MIN_FOLDER_LIMIT,
-            SmartFolders.MAX_FOLDER_LIMIT
+        mostUsedFolderGridColumns = settingsObj?.optIntOrNull("mostUsedFolderGridColumns")
+            ?.let { FolderGridConfig.sanitizeColumns(it) },
+        mostUsedFolderGridRows = settingsObj?.optIntOrNull("mostUsedFolderGridRows")
+            ?.let { FolderGridConfig.sanitizeRows(it) },
+        mostUsedIncludeApps = settingsObj?.optBoolean("mostUsedIncludeApps", true) ?: true,
+        mostUsedIncludeShortcuts = settingsObj?.optBoolean("mostUsedIncludeShortcuts", true) ?: true,
+        mostUsedIncludeContacts = settingsObj?.optBoolean("mostUsedIncludeContacts", true) ?: true,
+        mostUsedDrawerLimit = MostUsedConfig.sanitizeDrawerLimit(
+            settingsObj?.optInt("mostUsedDrawerLimit", MostUsedConfig.DEFAULT_DRAWER_LIMIT)
+                ?: MostUsedConfig.DEFAULT_DRAWER_LIMIT
         ),
-        recentSearchIncludeApps = d.recentSearchIncludeApps,
-        recentSearchIncludeShortcuts = d.recentSearchIncludeShortcuts,
-        recentSearchIncludeContacts = d.recentSearchIncludeContacts,
-        recentSearchIncludeFolders = d.recentSearchIncludeFolders,
-        recentSearchLimit = d.recentSearchLimit.coerceIn(
-            RecentSearchConfig.MIN_LIMIT,
-            RecentSearchConfig.MAX_LIMIT
+        mostUsedFolderLimit = (
+            settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
+                ?: SmartFolders.SMART_FOLDER_APP_LIMIT
+            ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
+        recentSearchIncludeApps = settingsObj?.optBoolean("recentSearchIncludeApps", true) ?: true,
+        recentSearchIncludeShortcuts = settingsObj?.optBoolean("recentSearchIncludeShortcuts", true) ?: true,
+        recentSearchIncludeContacts = settingsObj?.optBoolean("recentSearchIncludeContacts", true) ?: true,
+        recentSearchIncludeFolders = settingsObj?.optBoolean("recentSearchIncludeFolders", true) ?: true,
+        recentSearchLimit = (
+            settingsObj?.optInt("recentSearchLimit", RecentSearchConfig.DEFAULT_LIMIT)
+                ?: RecentSearchConfig.DEFAULT_LIMIT
+            ).coerceIn(RecentSearchConfig.MIN_LIMIT, RecentSearchConfig.MAX_LIMIT),
+        recentSearchStyle = RecentSearchStyleOption.fromStorageKey(settingsObj?.optString("recentSearchStyle")),
+        iconSizePercent = (
+            settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
+            ).coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
+        iconLabelSizeSp = (
+            settingsObj?.optInt("iconLabelSizeSp", IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP)
+                ?: IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+            ).coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
+        showIconLabelBackground = settingsObj?.optBoolean("showIconLabelBackground", false) ?: false,
+        iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
+        normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
+        reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
+        iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
+            settingsObj?.optInt("iconBadgeSizePercent", IconBadgeConfig.DEFAULT_SIZE_PERCENT)
+                ?: IconBadgeConfig.DEFAULT_SIZE_PERCENT
         ),
-        recentSearchStyle = RecentSearchStyleOption.fromStorageKey(d.recentSearchStyle),
-        iconSizePercent = d.iconSizePercent.coerceIn(
-            IconAppearanceConfig.MIN_SIZE_PERCENT,
-            IconAppearanceConfig.MAX_SIZE_PERCENT
-        ),
-        iconLabelSizeSp = d.iconLabelSizeSp.coerceIn(
-            IconAppearanceConfig.MIN_LABEL_SIZE_SP,
-            IconAppearanceConfig.MAX_LABEL_SIZE_SP
-        ),
-        showIconLabelBackground = d.showIconLabelBackground,
-        iconShape = IconShapeOption.fromStorageKey(d.iconShape),
-        normalizeIconSizes = d.normalizeIconSizes,
-        reshapeLegacyIcons = d.reshapeLegacyIcons,
-        iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(d.iconBadgeSizePercent),
         iconBadgeOrder = IconBadgeType.sanitizeOrder(
-            d.iconBadgeOrder?.mapNotNull { IconBadgeType.fromStorageKeyOrNull(it) }
+            settingsObj?.optJSONArray("iconBadgeOrder")?.let { arr ->
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        IconBadgeType.fromStorageKeyOrNull(arr.optString(i))?.let { add(it) }
+                    }
+                }
+            }
         ),
-        pinBadgeCorner = BadgeCornerPosition.fromStorageKey(d.pinBadgeCorner, IconBadgeConfig.DEFAULT_PIN_CORNER),
-        countBadgeCorner = BadgeCornerPosition.fromStorageKey(d.countBadgeCorner, IconBadgeConfig.DEFAULT_COUNT_CORNER),
-        linkBadgeCorner = BadgeCornerPosition.fromStorageKey(d.linkBadgeCorner, IconBadgeConfig.DEFAULT_LINK_CORNER),
-        shortcutBadgeCorner = BadgeCornerPosition.fromStorageKey(d.shortcutBadgeCorner, IconBadgeConfig.DEFAULT_SHORTCUT_CORNER),
-        showShortcutOwnerBadge = d.showShortcutOwnerBadge,
-        transparentStatusBar = d.transparentStatusBar,
-        transparentNavigationBar = d.transparentNavigationBar,
-        themeMode = ThemeModeOption.fromStorageKey(d.themeMode),
-        wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(d.wallpaperThemeVariant),
-        useAmoledInSystemDark = d.useAmoledInSystemDark,
-        wallpaperColorSource = WallpaperColorSource.fromStorageKey(d.wallpaperColorSource),
-        themeAccent = ThemeAccentOption.fromStorageKey(d.themeAccent),
-        themeContrast = ThemeContrastOption.fromStorageKey(d.themeContrast),
-        themeSurfaceTint = ThemeSurfaceTintOption.fromStorageKey(d.themeSurfaceTint),
-        themeMotionStyle = ThemeMotionStyleOption.fromStorageKey(d.themeMotionStyle),
-        themeFontStyle = ThemeFontStyleOption.fromStorageKey(d.themeFontStyle),
-        surfaceOpacityPercent = d.surfaceOpacityPercent.coerceIn(
-            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        pinBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("pinBadgeCorner"),
+            IconBadgeConfig.DEFAULT_PIN_CORNER
         ),
-        glassBlurRadiusDp = d.glassBlurRadiusDp.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
-            ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
+        countBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("countBadgeCorner"),
+            IconBadgeConfig.DEFAULT_COUNT_CORNER
         ),
-        widgetBlurEnabled = d.widgetBlurEnabled,
-        widgetBlurRadiusDp = d.widgetBlurRadiusDp.coerceIn(
-            ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
-            ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
+        linkBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("linkBadgeCorner"),
+            IconBadgeConfig.DEFAULT_LINK_CORNER
         ),
-        widgetBlurVibrancyPercent = d.widgetBlurVibrancyPercent.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
-            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+        shortcutBadgeCorner = BadgeCornerPosition.fromStorageKey(
+            settingsObj?.optString("shortcutBadgeCorner"),
+            IconBadgeConfig.DEFAULT_SHORTCUT_CORNER
         ),
-        widgetBlurGrainEnabled = d.widgetBlurGrainEnabled,
-        showWidgetBorders = d.showWidgetBorders,
-        showWeatherInNotificationCard = d.showWeatherInNotificationCard,
-        weatherProvider = WeatherProviderOption.fromStorageKey(d.weatherProvider),
-        weatherApiKey = d.weatherApiKey.orEmpty(),
-        openWeatherApiKey = d.openWeatherApiKey.orEmpty(),
-        weatherUseFahrenheit = d.weatherUseFahrenheit,
-        weatherManualLocation = d.weatherManualLocation,
-        weatherUpdateIntervalMinutes = d.weatherUpdateIntervalMinutes.coerceIn(
-            WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
-            WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES
+        showShortcutOwnerBadge = settingsObj?.optBoolean("showShortcutOwnerBadge", true) ?: true,
+        transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
+        transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
+        themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
+        wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
+        useAmoledInSystemDark = settingsObj?.optBoolean("useAmoledInSystemDark", false) ?: false,
+        wallpaperColorSource = WallpaperColorSource.fromStorageKey(settingsObj?.optString("wallpaperColorSource")),
+        themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
+        themeContrast = ThemeContrastOption.fromStorageKey(settingsObj?.optString("themeContrast")),
+        themeSurfaceTint = ThemeSurfaceTintOption.fromStorageKey(settingsObj?.optString("themeSurfaceTint")),
+        themeMotionStyle = ThemeMotionStyleOption.fromStorageKey(settingsObj?.optString("themeMotionStyle")),
+        themeFontStyle = ThemeFontStyleOption.fromStorageKey(settingsObj?.optString("themeFontStyle")),
+        surfaceOpacityPercent = (
+            settingsObj?.optInt("surfaceOpacityPercent", ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT)
+                ?: ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+            ).coerceIn(
+                ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+            ),
+        glassBlurRadiusDp = (
+            settingsObj?.optInt("glassBlurRadiusDp", ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP)
+                ?: ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP
+            ).coerceIn(
+                ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+                ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
+            ),
+        widgetBlurEnabled = settingsObj?.optBoolean("widgetBlurEnabled", false) ?: false,
+        widgetBlurRadiusDp = (
+            settingsObj?.optInt("widgetBlurRadiusDp", ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP)
+                ?: ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP
+            ).coerceIn(
+                ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+                ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
+            ),
+        widgetBlurVibrancyPercent = (
+            settingsObj?.optInt("widgetBlurVibrancyPercent", ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT)
+                ?: ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT
+            ).coerceIn(
+                ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+                ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+            ),
+        widgetBlurGrainEnabled = settingsObj?.optBoolean("widgetBlurGrainEnabled", true) ?: true,
+        showWidgetBorders = settingsObj?.optBoolean("showWidgetBorders", true) ?: true,
+        showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
+        weatherProvider = WeatherProviderOption.fromStorageKey(settingsObj?.optString("weatherProvider")),
+        weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
+        openWeatherApiKey = settingsObj?.optString("openWeatherApiKey", "") ?: "",
+        weatherUseFahrenheit = settingsObj?.optBoolean("weatherUseFahrenheit", false) ?: false,
+        weatherManualLocation = settingsObj?.optString("weatherManualLocation", "") ?: "",
+        weatherUpdateIntervalMinutes = (
+            settingsObj?.optInt("weatherUpdateIntervalMinutes", WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES)
+                ?: WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES
+            ).coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
+        weatherShowFeelsLike = settingsObj?.optBoolean("weatherShowFeelsLike", true) ?: true,
+        weatherShowHighLow = settingsObj?.optBoolean("weatherShowHighLow", true) ?: true,
+        weatherShowHumidity = settingsObj?.optBoolean("weatherShowHumidity", false) ?: false,
+        weatherShowPrecipitation = settingsObj?.optBoolean("weatherShowPrecipitation", false) ?: false,
+        weatherShowWind = settingsObj?.optBoolean("weatherShowWind", false) ?: false,
+        weatherShowSunrise = settingsObj?.optBoolean("weatherShowSunrise", false) ?: false,
+        weatherShowSunset = settingsObj?.optBoolean("weatherShowSunset", false) ?: false,
+        showCalendarInNotificationCard = settingsObj?.optBoolean("showCalendarInNotificationCard", true) ?: true,
+        calendarEventCount = (
+            settingsObj?.optInt("calendarEventCount", CalendarWidgetConfig.DEFAULT_EVENT_COUNT)
+                ?: CalendarWidgetConfig.DEFAULT_EVENT_COUNT
+            ).coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT),
+        doubleTapHomeAction = HomeGestureAction.fromStorageKey(
+            settingsObj?.optString("doubleTapHomeAction"),
+            HomeGestureAction.LOCK_SCREEN
         ),
-        weatherShowFeelsLike = d.weatherShowFeelsLike,
-        weatherShowHighLow = d.weatherShowHighLow,
-        weatherShowHumidity = d.weatherShowHumidity,
-        weatherShowPrecipitation = d.weatherShowPrecipitation,
-        weatherShowWind = d.weatherShowWind,
-        weatherShowSunrise = d.weatherShowSunrise,
-        weatherShowSunset = d.weatherShowSunset,
-        showCalendarInNotificationCard = d.showCalendarInNotificationCard,
-        calendarEventCount = d.calendarEventCount.coerceIn(
-            CalendarWidgetConfig.MIN_EVENT_COUNT,
-            CalendarWidgetConfig.MAX_EVENT_COUNT
+        doubleTapHomeTarget = settingsObj?.optString("doubleTapHomeTarget", "")?.trim().orEmpty(),
+        swipeUpHomeAction = HomeGestureAction.fromStorageKey(
+            settingsObj?.optString("swipeUpHomeAction"),
+            HomeGestureAction.OPEN_DRAWER
         ),
-        doubleTapHomeAction = HomeGestureAction.fromStorageKey(d.doubleTapHomeAction, HomeGestureAction.LOCK_SCREEN),
-        doubleTapHomeTarget = d.doubleTapHomeTarget.trim(),
-        swipeUpHomeAction = HomeGestureAction.fromStorageKey(d.swipeUpHomeAction, HomeGestureAction.OPEN_DRAWER),
-        swipeUpHomeTarget = d.swipeUpHomeTarget.trim(),
-        swipeDownHomeAction = HomeGestureAction.fromStorageKey(d.swipeDownHomeAction, HomeGestureAction.OPEN_SEARCH),
-        swipeDownHomeTarget = d.swipeDownHomeTarget.trim(),
-        drawerSwipeDownToClose = d.drawerSwipeDownToClose,
-        enableDebugLogging = d.enableDebugLogging
+        swipeUpHomeTarget = settingsObj?.optString("swipeUpHomeTarget", "")?.trim().orEmpty(),
+        swipeDownHomeAction = HomeGestureAction.fromStorageKey(
+            settingsObj?.optString("swipeDownHomeAction"),
+            HomeGestureAction.OPEN_SEARCH
+        ),
+        swipeDownHomeTarget = settingsObj?.optString("swipeDownHomeTarget", "")?.trim().orEmpty(),
+        drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true,
+        enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
 }
 
-internal fun LauncherSettings.toDto(includeApiKeys: Boolean = true): LauncherSettingsDto = LauncherSettingsDto(
-    showPageIndicator = showPageIndicator,
-    autoRemoveEmptyPages = autoRemoveEmptyPages,
-    homeHorizontalMarginDp = homeHorizontalMarginDp,
-    homeVerticalMarginDp = homeVerticalMarginDp,
-    iconTilePaddingDp = iconTilePaddingDp,
-    widgetPaddingDp = widgetPaddingDp,
-    hideFolderAppsMode = hideFolderAppsMode.storageKey,
-    hideHomeAppsInDrawer = hideHomeAppsInDrawer,
-    hideFolderAppsInDrawerHighlights = hideFolderAppsInDrawerHighlights,
-    showFolderSections = showFolderSections,
-    folderColumns = folderColumns,
-    folderRows = folderRows,
-    folderSortMode = folderSortMode.storageKey,
-    homeColumns = homeColumns,
-    homeRows = homeRows,
-    drawerColumns = drawerColumns,
-    drawerLayoutStyle = drawerLayoutStyle.storageKey,
-    compactChipSizePercent = compactChipSizePercent,
-    compactChipCornerRadiusDp = compactChipCornerRadiusDp,
-    drawerCompactChipColumns = drawerCompactChipColumns,
-    drawerHeightPercent = drawerHeightPercent,
-    drawerScrollToExpandHeight = drawerScrollToExpandHeight,
-    drawerScrollMode = drawerScrollMode.storageKey,
-    drawerSearchBarPosition = drawerSearchBarPosition.storageKey,
-    showDrawerBottomBar = showDrawerBottomBar,
-    drawerBottomBarOrder = DrawerControlBarButton.sanitizeOrder(drawerBottomBarOrder).map { it.storageKey },
-    hiddenDrawerBottomBarButtons = hiddenDrawerBottomBarButtons.map { it.storageKey },
-    drawerKeyboardMode = drawerKeyboardMode.storageKey,
-    drawerAzRailPosition = drawerAzRailPosition.storageKey,
-    drawerAzPadPosition = drawerAzPadPosition.storageKey,
-    drawerAzPadWidthPercent = drawerAzPadWidthPercent,
-    drawerAzPadDimBackground = drawerAzPadDimBackground,
-    drawerScrollTopPosition = drawerScrollTopPosition.storageKey,
-    drawerSortMode = drawerSortMode.storageKey,
-    resetDrawerSortOnBack = resetDrawerSortOnBack,
-    subGridPositioning = subGridPositioning,
-    lockLayoutEditing = lockLayoutEditing,
-    showNotificationsInNotificationCard = showNotificationsInNotificationCard,
-    showWeatherCalendarCard = showWeatherCalendarCard,
-    showAppDrawerInSmartHub = showAppDrawerInSmartHub,
-    smartHubAppDrawerHeightDp = smartHubAppDrawerHeightDp,
-    pinWeatherCalendarInNotificationCard = pinWeatherCalendarInNotificationCard,
-    showNotificationBadges = showNotificationBadges,
-    openNotificationDialogOnAppTap = openNotificationDialogOnAppTap,
-    hideOngoingNotifications = hideOngoingNotifications,
-    notificationSwipeLeftAction = notificationSwipeLeftAction.storageKey,
-    notificationSwipeRightAction = notificationSwipeRightAction.storageKey,
-    notificationSnoozeMinutes = notificationSnoozeMinutes,
-    showNotificationCloseButton = showNotificationCloseButton,
-    showNotificationSnoozeButton = showNotificationSnoozeButton,
-    notificationCloseButtonOnLeft = notificationCloseButtonOnLeft,
-    notificationControlButtonScalePercent = notificationControlButtonScalePercent,
-    notificationActionButtonScalePercent = notificationActionButtonScalePercent,
-    notificationCornerRadiusDp = notificationCornerRadiusDp,
-    notificationTextScalePercent = notificationTextScalePercent,
-    notificationHeaderTextScalePercent = notificationHeaderTextScalePercent,
-    notificationTitleTextScalePercent = notificationTitleTextScalePercent,
-    notificationBodyTextScalePercent = notificationBodyTextScalePercent,
-    notificationImageScalePercent = notificationImageScalePercent,
-    notificationAppIconScalePercent = notificationAppIconScalePercent,
-    notificationThumbScalePercent = notificationThumbScalePercent,
-    notificationBigPictureScalePercent = notificationBigPictureScalePercent,
-    notificationChatPhotoScalePercent = notificationChatPhotoScalePercent,
-    notificationItemSpacingDp = notificationItemSpacingDp,
-    smartHubContainerSpacingDp = smartHubContainerSpacingDp,
-    notificationCardPaddingDp = notificationCardPaddingDp,
-    hideNotificationCardBackground = hideNotificationCardBackground,
-    showNotificationCardHeader = showNotificationCardHeader,
-    notificationMaxVisibleCount = notificationMaxVisibleCount,
-    autoCollapseEmptyNotifications = autoCollapseEmptyNotifications,
-    groupNotificationsByApp = groupNotificationsByApp,
-    notificationHistoryEnabled = notificationHistoryEnabled,
-    notificationHistoryLimit = notificationHistoryLimit,
-    notificationCardSearchPosition = notificationCardSearchPosition.storageKey,
-    floatingSearchTapAction = floatingSearchTapAction.storageKey,
-    floatingSearchLongPressAction = floatingSearchLongPressAction.storageKey,
-    floatingSearchSwipeUpAction = floatingSearchSwipeUpAction.storageKey,
-    floatingSearchSlideAction = floatingSearchSlideAction.storageKey,
-    floatingSearchButtonOrder = FloatingSearchExtraButton.sanitizeOrder(floatingSearchButtonOrder).map { it.storageKey },
-    smartHubSectionOrder = smartHubSectionOrder.distinct(),
-    collapseAutoCollapseContainersOnBack = collapseAutoCollapseContainersOnBack,
-    smartHubStickyContainerHeaders = smartHubStickyContainerHeaders,
-    smartHubPinCollapsedScrolledHeaders = smartHubPinCollapsedScrolledHeaders,
-    pinNotificationsInSmartHub = pinNotificationsInSmartHub,
-    notificationIncludePackages = notificationIncludePackages.distinct(),
-    notificationExcludePackages = notificationExcludePackages.distinct(),
-    showMostUsedFolderInDrawer = showMostUsedFolderInDrawer,
-    showNotificationsFolderInDrawer = showNotificationsFolderInDrawer,
-    notificationsFolderSortMode = notificationsFolderSortMode?.storageKey,
-    notificationsFolderGridColumns = notificationsFolderGridColumns,
-    notificationsFolderGridRows = notificationsFolderGridRows,
-    showDrawerSections = showDrawerSections,
-    drawerSectionOrder = DrawerSectionOption.sanitizeOrder(drawerSectionOrder).map { it.storageKey },
-    hiddenDrawerSections = hiddenDrawerSections.map { it.storageKey },
-    showMostUsedFolderSections = showMostUsedFolderSections,
-    mostUsedFolderSortMode = mostUsedFolderSortMode?.storageKey,
-    mostUsedFolderGridColumns = mostUsedFolderGridColumns,
-    mostUsedFolderGridRows = mostUsedFolderGridRows,
-    mostUsedIncludeApps = mostUsedIncludeApps,
-    mostUsedIncludeShortcuts = mostUsedIncludeShortcuts,
-    mostUsedIncludeContacts = mostUsedIncludeContacts,
-    mostUsedDrawerLimit = mostUsedDrawerLimit,
-    mostUsedFolderLimit = mostUsedFolderLimit,
-    recentSearchIncludeApps = recentSearchIncludeApps,
-    recentSearchIncludeShortcuts = recentSearchIncludeShortcuts,
-    recentSearchIncludeContacts = recentSearchIncludeContacts,
-    recentSearchIncludeFolders = recentSearchIncludeFolders,
-    recentSearchLimit = recentSearchLimit,
-    recentSearchStyle = recentSearchStyle.storageKey,
-    iconSizePercent = iconSizePercent,
-    iconLabelSizeSp = iconLabelSizeSp,
-    showIconLabelBackground = showIconLabelBackground,
-    iconShape = iconShape.storageKey,
-    normalizeIconSizes = normalizeIconSizes,
-    reshapeLegacyIcons = reshapeLegacyIcons,
-    enableDebugLogging = enableDebugLogging,
-    iconBadgeSizePercent = iconBadgeSizePercent,
-    iconBadgeOrder = IconBadgeType.sanitizeOrder(iconBadgeOrder).map { it.storageKey },
-    pinBadgeCorner = pinBadgeCorner.storageKey,
-    countBadgeCorner = countBadgeCorner.storageKey,
-    linkBadgeCorner = linkBadgeCorner.storageKey,
-    shortcutBadgeCorner = shortcutBadgeCorner.storageKey,
-    showShortcutOwnerBadge = showShortcutOwnerBadge,
-    transparentStatusBar = transparentStatusBar,
-    transparentNavigationBar = transparentNavigationBar,
-    themeMode = themeMode.storageKey,
-    wallpaperThemeVariant = wallpaperThemeVariant.storageKey,
-    useAmoledInSystemDark = useAmoledInSystemDark,
-    wallpaperColorSource = wallpaperColorSource.storageKey,
-    themeAccent = themeAccent.storageKey,
-    themeContrast = themeContrast.storageKey,
-    themeSurfaceTint = themeSurfaceTint.storageKey,
-    themeMotionStyle = themeMotionStyle.storageKey,
-    themeFontStyle = themeFontStyle.storageKey,
-    surfaceOpacityPercent = surfaceOpacityPercent,
-    glassBlurRadiusDp = glassBlurRadiusDp,
-    widgetBlurEnabled = widgetBlurEnabled,
-    widgetBlurRadiusDp = widgetBlurRadiusDp,
-    widgetBlurVibrancyPercent = widgetBlurVibrancyPercent,
-    widgetBlurGrainEnabled = widgetBlurGrainEnabled,
-    showWidgetBorders = showWidgetBorders,
-    showWeatherInNotificationCard = showWeatherInNotificationCard,
-    weatherProvider = weatherProvider.storageKey,
-    weatherApiKey = if (includeApiKeys) weatherApiKey else null,
-    openWeatherApiKey = if (includeApiKeys) openWeatherApiKey else null,
-    weatherUseFahrenheit = weatherUseFahrenheit,
-    weatherManualLocation = weatherManualLocation,
-    weatherUpdateIntervalMinutes = weatherUpdateIntervalMinutes,
-    weatherShowFeelsLike = weatherShowFeelsLike,
-    weatherShowHighLow = weatherShowHighLow,
-    weatherShowHumidity = weatherShowHumidity,
-    weatherShowPrecipitation = weatherShowPrecipitation,
-    weatherShowWind = weatherShowWind,
-    weatherShowSunrise = weatherShowSunrise,
-    weatherShowSunset = weatherShowSunset,
-    showCalendarInNotificationCard = showCalendarInNotificationCard,
-    calendarEventCount = calendarEventCount,
-    doubleTapHomeAction = doubleTapHomeAction.storageKey,
-    doubleTapHomeTarget = doubleTapHomeTarget,
-    swipeUpHomeAction = swipeUpHomeAction.storageKey,
-    swipeUpHomeTarget = swipeUpHomeTarget,
-    swipeDownHomeAction = swipeDownHomeAction.storageKey,
-    swipeDownHomeTarget = swipeDownHomeTarget,
-    drawerSwipeDownToClose = drawerSwipeDownToClose
-)
+internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
+    return JSONObject().apply {
+        put("showPageIndicator", settings.showPageIndicator)
+        put("autoRemoveEmptyPages", settings.autoRemoveEmptyPages)
+        put("homeHorizontalMarginDp", settings.homeHorizontalMarginDp)
+        put("homeVerticalMarginDp", settings.homeVerticalMarginDp)
+        put("iconTilePaddingDp", settings.iconTilePaddingDp)
+        put("widgetPaddingDp", settings.widgetPaddingDp)
+        put("hideFolderAppsMode", settings.hideFolderAppsMode.storageKey)
+        put("hideHomeAppsInDrawer", settings.hideHomeAppsInDrawer)
+        put("hideFolderAppsInDrawerHighlights", settings.hideFolderAppsInDrawerHighlights)
+        put("showFolderSections", settings.showFolderSections)
+        put("folderColumns", settings.folderColumns)
+        put("folderRows", settings.folderRows)
+        put("folderSortMode", settings.folderSortMode.storageKey)
+        put("homeColumns", settings.homeColumns)
+        put("homeRows", settings.homeRows)
+        put("drawerColumns", settings.drawerColumns)
+        put("drawerLayoutStyle", settings.drawerLayoutStyle.storageKey)
+        put("compactChipSizePercent", settings.compactChipSizePercent)
+        put("compactChipCornerRadiusDp", settings.compactChipCornerRadiusDp)
+        put("drawerCompactChipColumns", settings.drawerCompactChipColumns)
+        put("drawerHeightPercent", settings.drawerHeightPercent)
+        put("drawerScrollToExpandHeight", settings.drawerScrollToExpandHeight)
+        put("drawerScrollMode", settings.drawerScrollMode.storageKey)
+        put("drawerSearchBarPosition", settings.drawerSearchBarPosition.storageKey)
+        put("showDrawerBottomBar", settings.showDrawerBottomBar)
+        put(
+            "drawerBottomBarOrder",
+            JSONArray(DrawerControlBarButton.sanitizeOrder(settings.drawerBottomBarOrder).map { it.storageKey })
+        )
+        put(
+            "hiddenDrawerBottomBarButtons",
+            JSONArray(settings.hiddenDrawerBottomBarButtons.map { it.storageKey })
+        )
+        put("drawerKeyboardMode", settings.drawerKeyboardMode.storageKey)
+        put("drawerAzRailPosition", settings.drawerAzRailPosition.storageKey)
+        put("drawerAzPadPosition", settings.drawerAzPadPosition.storageKey)
+        put("drawerAzPadWidthPercent", settings.drawerAzPadWidthPercent)
+        put("drawerAzPadDimBackground", settings.drawerAzPadDimBackground)
+        put("drawerScrollTopPosition", settings.drawerScrollTopPosition.storageKey)
+        put("drawerSortMode", settings.drawerSortMode.storageKey)
+        put("resetDrawerSortOnBack", settings.resetDrawerSortOnBack)
+        put("subGridPositioning", settings.subGridPositioning)
+        put("lockLayoutEditing", settings.lockLayoutEditing)
+        put("showNotificationsInNotificationCard", settings.showNotificationsInNotificationCard)
+        put("showWeatherCalendarCard", settings.showWeatherCalendarCard)
+        put("showAppDrawerInSmartHub", settings.showAppDrawerInSmartHub)
+        put("smartHubAppDrawerHeightDp", settings.smartHubAppDrawerHeightDp)
+        put("pinWeatherCalendarInNotificationCard", settings.pinWeatherCalendarInNotificationCard)
+        put("showNotificationBadges", settings.showNotificationBadges)
+        put("openNotificationDialogOnAppTap", settings.openNotificationDialogOnAppTap)
+        put("hideOngoingNotifications", settings.hideOngoingNotifications)
+        put("notificationSwipeLeftAction", settings.notificationSwipeLeftAction.storageKey)
+        put("notificationSwipeRightAction", settings.notificationSwipeRightAction.storageKey)
+        put("notificationSnoozeMinutes", settings.notificationSnoozeMinutes)
+        put("showNotificationCloseButton", settings.showNotificationCloseButton)
+        put("showNotificationSnoozeButton", settings.showNotificationSnoozeButton)
+        put("notificationCloseButtonOnLeft", settings.notificationCloseButtonOnLeft)
+        put("notificationControlButtonScalePercent", settings.notificationControlButtonScalePercent)
+        put("notificationActionButtonScalePercent", settings.notificationActionButtonScalePercent)
+        put("notificationCornerRadiusDp", settings.notificationCornerRadiusDp)
+        put("notificationTextScalePercent", settings.notificationTextScalePercent)
+        put("notificationHeaderTextScalePercent", settings.notificationHeaderTextScalePercent)
+        put("notificationTitleTextScalePercent", settings.notificationTitleTextScalePercent)
+        put("notificationBodyTextScalePercent", settings.notificationBodyTextScalePercent)
+        put("notificationImageScalePercent", settings.notificationImageScalePercent)
+        put("notificationAppIconScalePercent", settings.notificationAppIconScalePercent)
+        put("notificationThumbScalePercent", settings.notificationThumbScalePercent)
+        put("notificationBigPictureScalePercent", settings.notificationBigPictureScalePercent)
+        put("notificationChatPhotoScalePercent", settings.notificationChatPhotoScalePercent)
+        put("notificationItemSpacingDp", settings.notificationItemSpacingDp)
+        put("smartHubContainerSpacingDp", settings.smartHubContainerSpacingDp)
+        put("notificationCardPaddingDp", settings.notificationCardPaddingDp)
+        put("hideNotificationCardBackground", settings.hideNotificationCardBackground)
+        put("showNotificationCardHeader", settings.showNotificationCardHeader)
+        put("notificationMaxVisibleCount", settings.notificationMaxVisibleCount)
+        put("autoCollapseEmptyNotifications", settings.autoCollapseEmptyNotifications)
+        put("groupNotificationsByApp", settings.groupNotificationsByApp)
+        put("notificationHistoryEnabled", settings.notificationHistoryEnabled)
+        put("notificationHistoryLimit", settings.notificationHistoryLimit)
+        put("notificationCardSearchPosition", settings.notificationCardSearchPosition.storageKey)
+        put("floatingSearchTapAction", settings.floatingSearchTapAction.storageKey)
+        put("floatingSearchLongPressAction", settings.floatingSearchLongPressAction.storageKey)
+        put("floatingSearchSwipeUpAction", settings.floatingSearchSwipeUpAction.storageKey)
+        put("floatingSearchSlideAction", settings.floatingSearchSlideAction.storageKey)
+        put(
+            "floatingSearchButtonOrder",
+            JSONArray(FloatingSearchExtraButton.sanitizeOrder(settings.floatingSearchButtonOrder).map { it.storageKey })
+        )
+        if (settings.smartHubSectionOrder.isNotEmpty()) {
+            put("smartHubSectionOrder", JSONArray(settings.smartHubSectionOrder.distinct()))
+        }
+        put("collapseAutoCollapseContainersOnBack", settings.collapseAutoCollapseContainersOnBack)
+        put("smartHubStickyContainerHeaders", settings.smartHubStickyContainerHeaders)
+        put("smartHubPinCollapsedScrolledHeaders", settings.smartHubPinCollapsedScrolledHeaders)
+        put("pinNotificationsInSmartHub", settings.pinNotificationsInSmartHub)
+        if (settings.notificationIncludePackages.isNotEmpty()) {
+            put("notificationIncludePackages", JSONArray(settings.notificationIncludePackages.distinct()))
+        }
+        if (settings.notificationExcludePackages.isNotEmpty()) {
+            put("notificationExcludePackages", JSONArray(settings.notificationExcludePackages.distinct()))
+        }
+        put("showMostUsedFolderInDrawer", settings.showMostUsedFolderInDrawer)
+        put("showNotificationsFolderInDrawer", settings.showNotificationsFolderInDrawer)
+        if (settings.notificationsFolderSortMode != null) {
+            put("notificationsFolderSortMode", settings.notificationsFolderSortMode.storageKey)
+        }
+        if (settings.notificationsFolderGridColumns != null) {
+            put("notificationsFolderGridColumns", settings.notificationsFolderGridColumns)
+        }
+        if (settings.notificationsFolderGridRows != null) {
+            put("notificationsFolderGridRows", settings.notificationsFolderGridRows)
+        }
+        put("showDrawerSections", settings.showDrawerSections)
+        put(
+            "drawerSectionOrder",
+            JSONArray(DrawerSectionOption.sanitizeOrder(settings.drawerSectionOrder).map { it.storageKey })
+        )
+        put(
+            "hiddenDrawerSections",
+            JSONArray(settings.hiddenDrawerSections.map { it.storageKey })
+        )
+        put("showMostUsedFolderSections", settings.showMostUsedFolderSections)
+        if (settings.mostUsedFolderSortMode != null) {
+            put("mostUsedFolderSortMode", settings.mostUsedFolderSortMode.storageKey)
+        }
+        if (settings.mostUsedFolderGridColumns != null) {
+            put("mostUsedFolderGridColumns", settings.mostUsedFolderGridColumns)
+        }
+        if (settings.mostUsedFolderGridRows != null) {
+            put("mostUsedFolderGridRows", settings.mostUsedFolderGridRows)
+        }
+        put("mostUsedIncludeApps", settings.mostUsedIncludeApps)
+        put("mostUsedIncludeShortcuts", settings.mostUsedIncludeShortcuts)
+        put("mostUsedIncludeContacts", settings.mostUsedIncludeContacts)
+        put("mostUsedDrawerLimit", settings.mostUsedDrawerLimit)
+        put("mostUsedFolderLimit", settings.mostUsedFolderLimit)
+        put("recentSearchIncludeApps", settings.recentSearchIncludeApps)
+        put("recentSearchIncludeShortcuts", settings.recentSearchIncludeShortcuts)
+        put("recentSearchIncludeContacts", settings.recentSearchIncludeContacts)
+        put("recentSearchIncludeFolders", settings.recentSearchIncludeFolders)
+        put("recentSearchLimit", settings.recentSearchLimit)
+        put("recentSearchStyle", settings.recentSearchStyle.storageKey)
+        put("iconSizePercent", settings.iconSizePercent)
+        put("iconLabelSizeSp", settings.iconLabelSizeSp)
+        put("showIconLabelBackground", settings.showIconLabelBackground)
+        put("iconShape", settings.iconShape.storageKey)
+        put("normalizeIconSizes", settings.normalizeIconSizes)
+        put("reshapeLegacyIcons", settings.reshapeLegacyIcons)
+        put("enableDebugLogging", settings.enableDebugLogging)
+        put("iconBadgeSizePercent", settings.iconBadgeSizePercent)
+        put(
+            "iconBadgeOrder",
+            JSONArray(IconBadgeType.sanitizeOrder(settings.iconBadgeOrder).map { it.storageKey })
+        )
+        put("pinBadgeCorner", settings.pinBadgeCorner.storageKey)
+        put("countBadgeCorner", settings.countBadgeCorner.storageKey)
+        put("linkBadgeCorner", settings.linkBadgeCorner.storageKey)
+        put("shortcutBadgeCorner", settings.shortcutBadgeCorner.storageKey)
+        put("showShortcutOwnerBadge", settings.showShortcutOwnerBadge)
+        put("transparentStatusBar", settings.transparentStatusBar)
+        put("transparentNavigationBar", settings.transparentNavigationBar)
+        put("themeMode", settings.themeMode.storageKey)
+        put("wallpaperThemeVariant", settings.wallpaperThemeVariant.storageKey)
+        put("useAmoledInSystemDark", settings.useAmoledInSystemDark)
+        put("wallpaperColorSource", settings.wallpaperColorSource.storageKey)
+        put("themeAccent", settings.themeAccent.storageKey)
+        put("themeContrast", settings.themeContrast.storageKey)
+        put("themeSurfaceTint", settings.themeSurfaceTint.storageKey)
+        put("themeMotionStyle", settings.themeMotionStyle.storageKey)
+        put("themeFontStyle", settings.themeFontStyle.storageKey)
+        put("surfaceOpacityPercent", settings.surfaceOpacityPercent)
+        put("glassBlurRadiusDp", settings.glassBlurRadiusDp)
+        put("widgetBlurEnabled", settings.widgetBlurEnabled)
+        put("widgetBlurRadiusDp", settings.widgetBlurRadiusDp)
+        put("widgetBlurVibrancyPercent", settings.widgetBlurVibrancyPercent)
+        put("widgetBlurGrainEnabled", settings.widgetBlurGrainEnabled)
+        put("showWidgetBorders", settings.showWidgetBorders)
+        put("showWeatherInNotificationCard", settings.showWeatherInNotificationCard)
+        put("weatherProvider", settings.weatherProvider.storageKey)
+        put("weatherApiKey", settings.weatherApiKey)
+        put("openWeatherApiKey", settings.openWeatherApiKey)
+        put("weatherUseFahrenheit", settings.weatherUseFahrenheit)
+        put("weatherManualLocation", settings.weatherManualLocation)
+        put("weatherUpdateIntervalMinutes", settings.weatherUpdateIntervalMinutes)
+        put("weatherShowFeelsLike", settings.weatherShowFeelsLike)
+        put("weatherShowHighLow", settings.weatherShowHighLow)
+        put("weatherShowHumidity", settings.weatherShowHumidity)
+        put("weatherShowPrecipitation", settings.weatherShowPrecipitation)
+        put("weatherShowWind", settings.weatherShowWind)
+        put("weatherShowSunrise", settings.weatherShowSunrise)
+        put("weatherShowSunset", settings.weatherShowSunset)
+        put("showCalendarInNotificationCard", settings.showCalendarInNotificationCard)
+        put("calendarEventCount", settings.calendarEventCount)
+        put("doubleTapHomeAction", settings.doubleTapHomeAction.storageKey)
+        put("doubleTapHomeTarget", settings.doubleTapHomeTarget)
+        put("swipeUpHomeAction", settings.swipeUpHomeAction.storageKey)
+        put("swipeUpHomeTarget", settings.swipeUpHomeTarget)
+        put("swipeDownHomeAction", settings.swipeDownHomeAction.storageKey)
+        put("swipeDownHomeTarget", settings.swipeDownHomeTarget)
+        put("drawerSwipeDownToClose", settings.drawerSwipeDownToClose)
+    }
+}

@@ -188,11 +188,11 @@ private fun DraggableDrawerChip(
     val latestDragDelta by rememberUpdatedState(onDragDelta)
     val latestEndDrag by rememberUpdatedState(onEndDrag)
     val latestCancelDrag by rememberUpdatedState(onCancelDrag)
-    val latestOnDisposeBounds by rememberUpdatedState(onDisposeBounds)
+    val disposeForKey = onDisposeBounds
     val chipShape = RoundedCornerShape(chipMetrics.cornerRadiusDp.dp)
 
     DisposableEffect(boundsKey) {
-        onDispose { latestOnDisposeBounds() }
+        onDispose { disposeForKey() }
     }
 
     Row(

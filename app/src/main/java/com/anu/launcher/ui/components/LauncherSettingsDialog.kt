@@ -83,6 +83,7 @@ import kotlin.math.roundToInt
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
+import com.anu.launcher.data.resetAllSettingsToDefaults
 
 enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),

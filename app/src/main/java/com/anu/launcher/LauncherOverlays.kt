@@ -70,6 +70,56 @@ import com.anu.launcher.ui.components.WidgetOptionsOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
+import com.anu.launcher.data.addAppToFolder
+import com.anu.launcher.data.addAppToHome
+import com.anu.launcher.data.addContactToDrawer
+import com.anu.launcher.data.addContactToFolder
+import com.anu.launcher.data.addContactToHome
+import com.anu.launcher.data.addPinnedShortcutToDrawer
+import com.anu.launcher.data.addPinnedShortcutToFolder
+import com.anu.launcher.data.addPinnedShortcutToHome
+import com.anu.launcher.data.clearAppLaunchCounts
+import com.anu.launcher.data.createDrawerFolder
+import com.anu.launcher.data.createHomeFolder
+import com.anu.launcher.data.deleteNotificationCardContainer
+import com.anu.launcher.data.deleteSmartHubCanvasIcon
+import com.anu.launcher.data.deleteSmartHubWidget
+import com.anu.launcher.data.deleteSmartHubWidgetSlot
+import com.anu.launcher.data.dropContactIntoFolder
+import com.anu.launcher.data.dropPinnedShortcutIntoFolder
+import com.anu.launcher.data.linkFolderToDrawer
+import com.anu.launcher.data.linkFolderToHome
+import com.anu.launcher.data.linkPinnedShortcutToDrawer
+import com.anu.launcher.data.moveFolderContactToHome
+import com.anu.launcher.data.moveFolderShortcutToHome
+import com.anu.launcher.data.moveFolderWidgetToHome
+import com.anu.launcher.data.pinDrawerShortcutToHome
+import com.anu.launcher.data.recordAppLaunch
+import com.anu.launcher.data.recordAppShortcutLaunch
+import com.anu.launcher.data.recordContactInteraction
+import com.anu.launcher.data.removeAppFromFolder
+import com.anu.launcher.data.removeChildFolderFromParent
+import com.anu.launcher.data.removeContactFromFolder
+import com.anu.launcher.data.removeFromMostUsed
+import com.anu.launcher.data.removeHomeItem
+import com.anu.launcher.data.removeRecentSearchItem
+import com.anu.launcher.data.removeShortcutFromFolder
+import com.anu.launcher.data.removeWidgetFromFolder
+import com.anu.launcher.data.resizeFolderWidget
+import com.anu.launcher.data.toggleFolderWidgetPadding
+import com.anu.launcher.data.toggleHideDrawerItem
+import com.anu.launcher.data.toggleHomeWidgetPadding
+import com.anu.launcher.data.togglePinAppInDrawer
+import com.anu.launcher.data.togglePinShortcutInDrawer
+import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
+import com.anu.launcher.data.unlinkFolderFromDrawer
+import com.anu.launcher.data.unlinkFolderFromHome
+import com.anu.launcher.data.updateFolderCustomOrder
+import com.anu.launcher.data.updateNotificationCard
+import com.anu.launcher.data.updateNotificationsWidgetOverrides
+import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
+import com.anu.launcher.data.removeSmartHubContainerForHub
+import com.anu.launcher.data.removeSmartHubWidgetForHub
 
 @Composable
 internal fun BoxScope.LauncherDragChromeOverlay(
@@ -1466,29 +1516,11 @@ private fun LauncherInWindowOverlaysPart3(
                     val onRemoveContainerAction: (() -> Unit)? = when {
                         pressedQuickContainer != null -> {
                             {
-                                val cid = pressedQuickContainer.id
-                                if (item.enabledContainerIdsOverride != null || hubCount > 1) {
-                                    val usedByOtherHub = launcherState.pages
-                                        .asSequence()
-                                        .flatMap { it.items.asSequence() }
-                                        .filterIsInstance<HomeItem.NotificationCard>()
-                                        .any { other ->
-                                            other.id != item.id && (
-                                                other.enabledContainerIdsOverride?.contains(cid)
-                                                    ?: pressedQuickContainer.enabled
-                                                )
-                                        }
-                                    val baseIds = item.enabledContainerIdsOverride
-                                        ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }
-                                    applyHubOverride(containerIds = baseIds.filterNot { it == cid })
-                                    if (!usedByOtherHub) {
-                                        stateHolder.deleteNotificationCardContainer(cid)
-                                    }
-                                    callbacks.onShowToast("Removed '${pressedQuickContainer.title}' from this Smart Hub")
-                                } else {
-                                    stateHolder.deleteNotificationCardContainer(cid)
-                                    callbacks.onShowToast("Removed '${pressedQuickContainer.title}' container")
-                                }
+                                val scoped = stateHolder.removeSmartHubContainerForHub(item.id, pressedQuickContainer.id)
+                                callbacks.onShowToast(
+                                    if (scoped) "Removed '${pressedQuickContainer.title}' from this Smart Hub"
+                                    else "Removed '${pressedQuickContainer.title}' container"
+                                )
                             }
                         }
                         pressedCanvasWidget != null -> {
@@ -1497,28 +1529,11 @@ private fun LauncherInWindowOverlaysPart3(
                                 if (ui.editingSmartHubWidgetId?.contains(wid) == true) {
                                     ui.editingSmartHubWidgetId = null
                                 }
-                                if (item.enabledHubWidgetIdsOverride != null || hubCount > 1) {
-                                    val usedByOtherHub = launcherState.pages
-                                        .asSequence()
-                                        .flatMap { it.items.asSequence() }
-                                        .filterIsInstance<HomeItem.NotificationCard>()
-                                        .any { other ->
-                                            other.id != item.id && (
-                                                other.enabledHubWidgetIdsOverride?.contains(wid)
-                                                    ?: pressedCanvasWidget.enabled
-                                                )
-                                        }
-                                    val baseIds = item.enabledHubWidgetIdsOverride
-                                        ?: launcherState.smartHubWidgets.filter { it.enabled }.map { it.id }
-                                    applyHubOverride(hubWidgetIds = baseIds.filterNot { it == wid })
-                                    if (!usedByOtherHub) {
-                                        stateHolder.deleteSmartHubWidget(wid)
-                                    }
-                                    callbacks.onShowToast("Removed '${pressedCanvasWidget.title}' from this Smart Hub")
-                                } else {
-                                    stateHolder.deleteSmartHubWidget(wid)
-                                    callbacks.onShowToast("Removed '${pressedCanvasWidget.title}' canvas")
-                                }
+                                val scoped = stateHolder.removeSmartHubWidgetForHub(item.id, wid)
+                                callbacks.onShowToast(
+                                    if (scoped) "Removed '${pressedCanvasWidget.title}' from this Smart Hub"
+                                    else "Removed '${pressedCanvasWidget.title}' canvas"
+                                )
                             }
                         }
                         pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {

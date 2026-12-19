@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
@@ -43,11 +44,13 @@ import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.LauncherStorage
+import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
+import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
@@ -70,6 +73,21 @@ import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import com.anu.launcher.data.addContactToDrawer
+import com.anu.launcher.data.addContactToFolder
+import com.anu.launcher.data.addContactToHome
+import com.anu.launcher.data.addDirectWidgetToSmartHub
+import com.anu.launcher.data.addPinnedShortcutToDrawer
+import com.anu.launcher.data.addPinnedShortcutToFolder
+import com.anu.launcher.data.addPinnedShortcutToHome
+import com.anu.launcher.data.addWidgetSlotToSmartHubContainer
+import com.anu.launcher.data.addWidgetToFolder
+import com.anu.launcher.data.addWidgetToHome
+import com.anu.launcher.data.assignPinnedShortcutToGesture
+import com.anu.launcher.data.updateBoundFolderWidgetId
+import com.anu.launcher.data.updateBoundHomeWidgetId
+import com.anu.launcher.data.updateBoundPopupWidgetShortcutId
+import com.anu.launcher.data.updateBoundSmartHubWidgetSlotId
 
 class MainActivity : ComponentActivity() {
 
@@ -193,28 +211,7 @@ class MainActivity : ComponentActivity() {
                 fallbackPackage = fallbackPackage
             )
             if (pinned != null) {
-                when (val dest = destination) {
-                    is PinDestination.HomePageTarget -> {
-                        stateHolder.addPinnedShortcutToHome(pinned, dest.pageIndex)
-                        showToast("Shortcut '${pinned.label}' added to Home")
-                    }
-                    is PinDestination.FolderTarget -> {
-                        stateHolder.addPinnedShortcutToFolder(pinned, dest.folderId)
-                        val fName = stateHolder.state.folders[dest.folderId]?.name ?: "folder"
-                        showToast("Shortcut '${pinned.label}' added to $fName")
-                    }
-                    PinDestination.DrawerTarget -> {
-                        val added = stateHolder.addPinnedShortcutToDrawer(pinned)
-                        showToast(
-                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
-                            else "'${pinned.label}' is already in App Drawer"
-                        )
-                    }
-                    is PinDestination.GestureTarget -> {
-                        stateHolder.assignPinnedShortcutToGesture(dest.slot, pinned)
-                        showToast("Shortcut '${pinned.label}' set for ${dest.slot.label}")
-                    }
-                }
+                commitPinnedShortcut(pinned, destination)
             } else {
                 showToast("No shortcut returned")
             }
@@ -596,6 +593,15 @@ class MainActivity : ComponentActivity() {
         LauncherLogger.d(LIFECYCLE_TAG, cfgMsg)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            ContactsRepository.clearMemoryCaches()
+            WeatherRepository.clearMemoryCaches()
+            AppRepository.invalidateShortcutSearchCache()
+        }
+    }
+
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
@@ -646,28 +652,7 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(this, info)
-                when (destination) {
-                    is PinDestination.HomePageTarget -> {
-                        stateHolder.addPinnedShortcutToHome(pinned, destination.pageIndex)
-                        showToast("Shortcut '${pinned.label}' added to Home")
-                    }
-                    is PinDestination.FolderTarget -> {
-                        stateHolder.addPinnedShortcutToFolder(pinned, destination.folderId)
-                        val fName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
-                        showToast("Shortcut '${pinned.label}' added to $fName")
-                    }
-                    PinDestination.DrawerTarget -> {
-                        val added = stateHolder.addPinnedShortcutToDrawer(pinned)
-                        showToast(
-                            if (added) "Shortcut '${pinned.label}' added to App Drawer"
-                            else "'${pinned.label}' is already in App Drawer"
-                        )
-                    }
-                    is PinDestination.GestureTarget -> {
-                        stateHolder.assignPinnedShortcutToGesture(destination.slot, pinned)
-                        showToast("Shortcut '${pinned.label}' set for ${destination.slot.label}")
-                    }
-                }
+                commitPinnedShortcut(pinned, destination)
                 AppRepository.syncSystemPinnedShortcutsForPackage(
                     this,
                     pinned.packageName,
@@ -1044,27 +1029,8 @@ class MainActivity : ComponentActivity() {
                     ),
                     iconBase64 = iconBase64
                 )
-                when (val pinDest = destination.pinDestination) {
-                    is PinDestination.HomePageTarget -> {
-                        stateHolder.addPinnedShortcutToHome(popupSc, pinDest.pageIndex)
-                        showToast("Popup widget '${popupSc.label}' added to Page ${pinDest.pageIndex + 1}")
-                    }
-                    is PinDestination.FolderTarget -> {
-                        if (stateHolder.addPinnedShortcutToFolder(popupSc, pinDest.folderId)) {
-                            val fName = stateHolder.state.folders[pinDest.folderId]?.name ?: "folder"
-                            showToast("Popup widget '${popupSc.label}' added to $fName")
-                        } else {
-                            runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
-                        }
-                    }
-                    PinDestination.DrawerTarget -> {
-                        stateHolder.addPinnedShortcutToDrawer(popupSc)
-                        showToast("Popup widget '${popupSc.label}' added to App Drawer")
-                    }
-                    is PinDestination.GestureTarget -> {
-                        stateHolder.assignPinnedShortcutToGesture(pinDest.slot, popupSc)
-                        showToast("Popup widget '${popupSc.label}' set for ${pinDest.slot.label}")
-                    }
+                if (!commitPinnedShortcut(popupSc, destination.pinDestination, itemKind = "Popup widget")) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
                 }
             }
             is WidgetDestination.RebindPopupWidgetShortcut -> {
@@ -1079,6 +1045,39 @@ class MainActivity : ComponentActivity() {
                     showToast("Popup widget restored")
                 }
             }
+        }
+    }
+
+    private fun commitPinnedShortcut(
+        shortcut: PinnedShortcut,
+        destination: PinDestination,
+        itemKind: String = "Shortcut"
+    ): Boolean = when (destination) {
+        is PinDestination.HomePageTarget -> {
+            stateHolder.addPinnedShortcutToHome(shortcut, destination.pageIndex)
+            showToast("$itemKind '${shortcut.label}' added to Page ${destination.pageIndex + 1}")
+            true
+        }
+        is PinDestination.FolderTarget -> {
+            val ok = stateHolder.addPinnedShortcutToFolder(shortcut, destination.folderId)
+            if (ok) {
+                val fName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
+                showToast("$itemKind '${shortcut.label}' added to $fName")
+            }
+            ok
+        }
+        PinDestination.DrawerTarget -> {
+            val added = stateHolder.addPinnedShortcutToDrawer(shortcut)
+            showToast(
+                if (added) "$itemKind '${shortcut.label}' added to App Drawer"
+                else "'${shortcut.label}' is already in App Drawer"
+            )
+            true
+        }
+        is PinDestination.GestureTarget -> {
+            stateHolder.assignPinnedShortcutToGesture(destination.slot, shortcut)
+            showToast("$itemKind '${shortcut.label}' set for ${destination.slot.label}")
+            true
         }
     }
 

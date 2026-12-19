@@ -22,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +66,7 @@ fun NotificationCardContainerEditorDialog(
             launcherState.notificationCardContainers.filter { it.id != existing?.id }
         }
 
-        val resolvedTitle = titleState.text.toString().trim().ifEmpty {
+        val resolvedTitle = title.trim().ifEmpty {
             if (selectedSources == listOf(NotificationCardContainerSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
                 val names = selectedSourceFolderIds.mapNotNull { fid ->
                     launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.name
@@ -115,10 +114,11 @@ fun NotificationCardContainerEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
-                        state = titleState,
+                        value = title,
+                        onValueChange = { title = it },
                         label = { Text("Container title") },
                         placeholder = { Text(resolvedTitle) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 

@@ -63,6 +63,15 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.data.clearAppLaunchCounts
+import com.anu.launcher.data.clearRecentSearchItems
+import com.anu.launcher.data.resetDrawerBottomBarButtons
+import com.anu.launcher.data.resetDrawerSectionOrder
+import com.anu.launcher.data.resetThemeAndSurfacesToDefaults
+import com.anu.launcher.data.setHomeGridSize
+import com.anu.launcher.data.setPageVerticalScrollEnabled
+import com.anu.launcher.data.toggleDrawerBottomBarButtonVisibility
+import com.anu.launcher.data.toggleDrawerSectionVisibility
 
 private val DefaultLauncherSettings = com.anu.launcher.model.LauncherSettings()
 
@@ -685,36 +694,12 @@ internal fun AppDrawerSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerLayoutStyle.entries.forEach { option ->
-                val isSelected = option == settings.drawerLayoutStyle
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(drawerLayoutStyle = option) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = DrawerLayoutStyle.entries,
+            selected = settings.drawerLayoutStyle,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(drawerLayoutStyle = it) } }
+        )
 
         if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
             Spacer(modifier = Modifier.height(6.dp))
@@ -780,36 +765,12 @@ internal fun AppDrawerSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerScrollMode.entries.forEach { mode ->
-                val isSelected = mode == settings.drawerScrollMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(drawerScrollMode = mode) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = DrawerScrollMode.entries,
+            selected = settings.drawerScrollMode,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(drawerScrollMode = it) } }
+        )
 
         SettingsGroupSubheader("Controls & Navigation")
         SettingToggleRow(
@@ -949,36 +910,12 @@ internal fun AppDrawerSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerSearchBarPosition.entries.forEach { pos ->
-                val isSelected = pos == settings.drawerSearchBarPosition
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(drawerSearchBarPosition = pos) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = pos.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = DrawerSearchBarPosition.entries,
+            selected = settings.drawerSearchBarPosition,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(drawerSearchBarPosition = it) } }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
@@ -992,36 +929,12 @@ internal fun AppDrawerSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerKeyboardMode.entries.forEach { kbMode ->
-                val isSelected = kbMode == settings.drawerKeyboardMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(drawerKeyboardMode = kbMode) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = kbMode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = DrawerKeyboardMode.entries,
+            selected = settings.drawerKeyboardMode,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(drawerKeyboardMode = it) } }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
@@ -1035,36 +948,12 @@ internal fun AppDrawerSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerAzRailPosition.entries.forEach { pos ->
-                val isSelected = pos == settings.drawerAzRailPosition
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(drawerAzRailPosition = pos) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = pos.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = DrawerAzRailPosition.entries,
+            selected = settings.drawerAzRailPosition,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(drawerAzRailPosition = it) } }
+        )
 
         if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -1079,37 +968,12 @@ internal fun AppDrawerSettingsSection(
                 color = palette.textMuted
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DrawerAzPadPosition.entries.forEach { padPos ->
-                    val isSelected = padPos == settings.drawerAzPadPosition
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable { stateHolder.updateSettings { copy(drawerAzPadPosition = padPos) } }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = padPos.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            SettingsSegmentedOptionRow(
+                options = DrawerAzPadPosition.entries,
+                selected = settings.drawerAzPadPosition,
+                labelOf = { it.label },
+                onSelect = { stateHolder.updateSettings { copy(drawerAzPadPosition = it) } }
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             SettingSliderRow(
@@ -1147,36 +1011,12 @@ internal fun AppDrawerSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DrawerScrollTopPosition.entries.forEach { topPos ->
-                val isSelected = topPos == settings.drawerScrollTopPosition
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(drawerScrollTopPosition = topPos) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = topPos.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = DrawerScrollTopPosition.entries,
+            selected = settings.drawerScrollTopPosition,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(drawerScrollTopPosition = it) } }
+        )
 
 
 
@@ -1431,37 +1271,12 @@ internal fun FoldersSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FolderSortMode.entries.forEach { mode ->
-                val isSelected = mode == settings.folderSortMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(folderSortMode = mode) } }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = FolderSortMode.entries,
+            selected = settings.folderSortMode,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(folderSortMode = it) } }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = palette.divider)
@@ -1498,37 +1313,12 @@ internal fun FoldersSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HideFolderAppsMode.entries.forEach { mode ->
-                val isSelected = mode == settings.hideFolderAppsMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(hideFolderAppsMode = mode) } }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = HideFolderAppsMode.entries,
+            selected = settings.hideFolderAppsMode,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(hideFolderAppsMode = it) } }
+        )
 
         if (settings.hideFolderAppsMode != HideFolderAppsMode.OFF) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -1693,36 +1483,12 @@ internal fun FoldersSettingsSection(
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            RecentSearchStyleOption.entries.forEach { option ->
-                val isSelected = option == settings.recentSearchStyle
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { stateHolder.updateSettings { copy(recentSearchStyle = option) } }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        SettingsSegmentedOptionRow(
+            options = RecentSearchStyleOption.entries,
+            selected = settings.recentSearchStyle,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(recentSearchStyle = it) } }
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
         ActionMenuRow(

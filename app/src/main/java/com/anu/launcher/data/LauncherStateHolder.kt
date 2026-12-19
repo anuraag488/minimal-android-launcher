@@ -2,9 +2,7 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,47 +10,28 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DrawerLayoutConfig
-import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerControlBarButton
-import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.FolderGridConfig
-import com.anu.launcher.model.FolderSortMode
-import com.anu.launcher.model.GridCell
 import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGestureAction
-import com.anu.launcher.model.HomeGestureSlot
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationCardItemContainer
-import com.anu.launcher.model.FloatingSearchExtraButton
-import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.RecentSearchConfig
-import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAppearanceConfig
-import com.anu.launcher.model.WeatherProviderOption
 import java.util.UUID
 import com.anu.launcher.model.MostUsedConfig
-import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
-import com.anu.launcher.model.IconBadgeType
-import com.anu.launcher.model.SmartHubCanvasConfig
-import com.anu.launcher.model.SmartHubWidget
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -184,8 +163,8 @@ class LauncherStateHolder(
             pendingPreLoadUpdates.clear()
         }
         if (isStateLoaded) {
-            diskWriter.flush(awaitCompletion = false)
-            telemetryWriter.flush(awaitCompletion = false)
+            diskWriter.shutdown()
+            telemetryWriter.shutdown()
         }
     }
 
@@ -233,23 +212,8 @@ class LauncherStateHolder(
                 transformed.cachedContacts === previousState.cachedContacts &&
                 transformed.notificationCardContainers === previousState.notificationCardContainers &&
                 transformed.smartHubWidgets === previousState.smartHubWidgets &&
-                (
-                    transformed.recentSearchItems === previousState.recentSearchItems ||
-                        previousState.recentSearchItems.all { prev ->
-                            (prev !is RecentSearchItem.Shortcut && prev !is RecentSearchItem.Contact) ||
-                                transformed.recentSearchItems.any { it.id == prev.id }
-                        }
-                    ) &&
-                (
-                    transformed.appUsageStats === previousState.appUsageStats ||
-                        (
-                            transformed.appUsageStats.size >= previousState.appUsageStats.size &&
-                                previousState.appUsageStats.keys.all { key ->
-                                    (!MostUsedKeys.isShortcutKey(key) && !MostUsedKeys.isContactKey(key)) ||
-                                        key in transformed.appUsageStats
-                                }
-                            )
-                    ) &&
+                transformed.recentSearchItems === previousState.recentSearchItems &&
+                transformed.appUsageStats === previousState.appUsageStats &&
                 transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&
                 transformed.settings.doubleTapHomeTarget == previousState.settings.doubleTapHomeTarget &&
                 transformed.settings.swipeUpHomeAction == previousState.settings.swipeUpHomeAction &&
@@ -344,16 +308,7 @@ class LauncherStateHolder(
 
     fun ensureBackgroundPersistedShortcut(shortcut: PinnedShortcut) {
         update { current ->
-            val existing = findExistingMatchingShortcut(current, shortcut)
-            val resolvedId = existing?.id ?: shortcut.id
-            val merged = if (existing != null) {
-                existing.copy(
-                    label = shortcut.label.ifBlank { existing.label },
-                    iconBase64 = shortcut.iconBase64 ?: existing.iconBase64
-                )
-            } else {
-                shortcut
-            }
+            val (resolvedId, merged) = mergeWithExistingShortcut(current, shortcut)
             val primaryIdx = current.safePrimaryPageIndex
             val alreadyOnPage = current.pages.getOrNull(primaryIdx)?.items?.any {
                 it is HomeItem.PinnedShortcutRef && it.shortcutId == resolvedId
@@ -535,10 +490,6 @@ class LauncherStateHolder(
         updateSettings { copy(smartHubAppDrawerHeightDp = clamped) }
     }
 
-    fun setNotificationIncludePackages(packages: List<String>) = setNotificationIncludePackagesImpl(packages)
-
-    fun setNotificationExcludePackages(packages: List<String>) = setNotificationExcludePackagesImpl(packages)
-
     fun setNotificationSnoozeMinutes(minutes: Int) {
         val clamped = minutes.coerceIn(
             NotificationWidgetConfig.MIN_SNOOZE_MINUTES,
@@ -612,8 +563,6 @@ class LauncherStateHolder(
         updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBodyTextScalePercent = clamped) }
     }
 
-    fun resetNotificationElementTextSizes() = resetNotificationElementTextSizesImpl()
-
     fun setNotificationImageScalePercent(percent: Int) {
         val clamped = percent.coerceIn(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
@@ -653,8 +602,6 @@ class LauncherStateHolder(
         )
         updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationChatPhotoScalePercent = clamped) }
     }
-
-    fun resetNotificationElementImageSizes() = resetNotificationElementImageSizesImpl()
 
     fun setNotificationItemSpacingDp(spacingDp: Int) {
         val clamped = spacingDp.coerceIn(
@@ -714,148 +661,10 @@ class LauncherStateHolder(
         updateSettings { copy(notificationHistoryLimit = clamped) }
     }
 
-    fun addOrUpdateNotificationRule(rule: NotificationRule) = addOrUpdateNotificationRuleImpl(rule)
-
-    fun toggleNotificationRuleEnabled(ruleId: String, enabled: Boolean) = toggleNotificationRuleEnabledImpl(ruleId, enabled)
-
-    fun deleteNotificationRule(ruleId: String) = deleteNotificationRuleImpl(ruleId)
-
-    fun moveFloatingSearchButtonOrder(button: FloatingSearchExtraButton, delta: Int) = moveFloatingSearchButtonOrderImpl(button, delta)
-
-    fun updateNotificationCard(
-        itemId: String,
-        transform: (HomeItem.NotificationCard) -> HomeItem.NotificationCard
-    ) = updateNotificationCardImpl(itemId, transform)
-
-    internal fun pruneOrphanedDisabledHubSections(
-        current: LauncherState,
-        candidateContainerIds: Set<String>,
-        candidateWidgetIds: Set<String>
-    ): LauncherState = pruneOrphanedDisabledHubSectionsImpl(current, candidateContainerIds, candidateWidgetIds)
-
-    fun updateWeatherCalendarWidgetOverrides(
-        itemId: String,
-        showWeatherOverride: Boolean?,
-        showCalendarOverride: Boolean?
-    ) = updateWeatherCalendarWidgetOverridesImpl(itemId, showWeatherOverride, showCalendarOverride)
-
-    fun updateNotificationsWidgetOverrides(
-        itemId: String,
-        showCardHeaderOverride: Boolean?,
-        hideCardBackgroundOverride: Boolean?,
-        notificationIncludePackagesOverride: List<String>? = null,
-        notificationExcludePackagesOverride: List<String>? = null,
-        groupNotificationsOverride: Boolean? = null,
-        maxVisibleCountOverride: Int? = null
-    ) = updateNotificationsWidgetOverridesImpl(itemId, showCardHeaderOverride, hideCardBackgroundOverride, notificationIncludePackagesOverride, notificationExcludePackagesOverride, groupNotificationsOverride, maxVisibleCountOverride)
-
-    fun updateAppDrawerWidgetOverrides(
-        itemId: String,
-        layoutStyleOverride: DrawerLayoutStyle?,
-        columnsOverride: Int?,
-        searchBarPositionOverride: DrawerSearchBarPosition?,
-        showBottomBarOverride: Boolean?,
-        showSectionsOverride: Boolean?,
-        hiddenSectionsOverride: Set<DrawerSectionOption>?,
-        hideHomeAppsOverride: Boolean?,
-        azRailPositionOverride: DrawerAzRailPosition?
-    ) = updateAppDrawerWidgetOverridesImpl(itemId, layoutStyleOverride, columnsOverride, searchBarPositionOverride, showBottomBarOverride, showSectionsOverride, hiddenSectionsOverride, hideHomeAppsOverride, azRailPositionOverride)
-
-    fun addOrUpdateNotificationCardContainer(container: NotificationCardItemContainer) = addOrUpdateNotificationCardContainerImpl(container)
-
-    fun toggleNotificationCardContainerEnabled(containerId: String, enabled: Boolean) = toggleNotificationCardContainerEnabledImpl(containerId, enabled)
-
-    fun deleteNotificationCardContainer(containerId: String) = deleteNotificationCardContainerImpl(containerId)
-
-    fun moveSmartHubSection(token: String, delta: Int) = moveSmartHubSectionImpl(token, delta)
-
-    fun resetSmartHubSectionOrder() = resetSmartHubSectionOrderImpl()
-
-    fun createSmartHubCanvas(
-        title: String = "Canvas",
-        gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
-        gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
-        dynamicCanvasHeight: Boolean = true,
-        enabled: Boolean = true
-    ): SmartHubWidget = createSmartHubCanvasImpl(title, gridColumns, gridRows, dynamicCanvasHeight, enabled)
-
-    fun addWidgetSlotToSmartHubContainer(
-        containerId: String,
-        label: String,
-        appWidgetId: Int,
-        heightDp: Int,
-        providerComponent: String?
-    ): Boolean = addWidgetSlotToSmartHubContainerImpl(containerId, label, appWidgetId, heightDp, providerComponent)
-
-    fun addDirectWidgetToSmartHub(
-        label: String,
-        appWidgetId: Int,
-        heightDp: Int,
-        providerComponent: String?,
-        targetHubCardId: String? = null
-    ): SmartHubWidget? = addDirectWidgetToSmartHubImpl(label, appWidgetId, heightDp, providerComponent, targetHubCardId)
-
-    fun addIconsToSmartHubCanvas(
-        containerId: String,
-        appKeys: Collection<String>,
-        shortcutIds: Collection<String>,
-        contactLookupKeys: Collection<String>,
-        folderIds: Collection<String>
-    ): Int = addIconsToSmartHubCanvasImpl(containerId, appKeys, shortcutIds, contactLookupKeys, folderIds)
-
-    fun setSmartHubCanvasDynamicHeight(containerId: String, dynamicHeight: Boolean) =
-        setSmartHubCanvasDynamicHeightImpl(containerId, dynamicHeight)
-
-    fun moveOrResizeSmartHubCanvasWidget(
-        containerId: String,
-        slotId: String,
-        newRect: GridRect
-    ): Boolean = moveOrResizeSmartHubCanvasWidgetImpl(containerId, slotId, newRect)
-
-    fun moveSmartHubCanvasIcon(
-        containerId: String,
-        iconId: String,
-        targetCol: Int,
-        targetRow: Int
-    ): Boolean = moveSmartHubCanvasIconImpl(containerId, iconId, targetCol, targetRow)
-
-    fun deleteSmartHubCanvasIcon(containerId: String, iconId: String) =
-        deleteSmartHubCanvasIconImpl(containerId, iconId)
-
-    fun updateSmartHubCanvasGridSize(
-        containerId: String,
-        gridColumns: Int? = null,
-        gridRows: Int? = null
-    ): Boolean = updateSmartHubCanvasGridSizeImpl(containerId, gridColumns, gridRows)
-
-    fun updateBoundSmartHubWidgetSlotId(
-        hubWidgetId: String,
-        slotId: String,
-        newAppWidgetId: Int,
-        providerComponent: String?
-    ): Boolean = updateBoundSmartHubWidgetSlotIdImpl(hubWidgetId, slotId, newAppWidgetId, providerComponent)
-
-    fun updateSmartHubWidget(widget: SmartHubWidget) = updateSmartHubWidgetImpl(widget)
-
-    fun toggleSmartHubWidgetEnabled(hubWidgetId: String, enabled: Boolean) =
-        toggleSmartHubWidgetEnabledImpl(hubWidgetId, enabled)
-
-    fun toggleSmartHubWidgetSlotPadding(hubWidgetId: String, slotId: String) =
-        toggleSmartHubWidgetSlotPaddingImpl(hubWidgetId, slotId)
-
-    fun deleteSmartHubWidgetSlot(hubWidgetId: String, slotId: String) =
-        deleteSmartHubWidgetSlotImpl(hubWidgetId, slotId)
-
-    fun deleteSmartHubWidget(hubWidgetId: String) = deleteSmartHubWidgetImpl(hubWidgetId)
-
     fun setDrawerSectionOrder(order: List<DrawerSectionOption>) {
         val sanitized = DrawerSectionOption.sanitizeOrder(order)
         updateSettings { copy(drawerSectionOrder = sanitized) }
     }
-
-    fun toggleDrawerSectionVisibility(section: DrawerSectionOption) = toggleDrawerSectionVisibilityImpl(section)
-
-    fun resetDrawerSectionOrder() = resetDrawerSectionOrderImpl()
 
     fun setMostUsedDrawerLimit(limit: Int) {
         val sanitized = MostUsedConfig.sanitizeDrawerLimit(limit)
@@ -880,12 +689,6 @@ class LauncherStateHolder(
         updateSettings { copy(compactChipCornerRadiusDp = clamped) }
     }
 
-    fun recordRecentSearchItem(item: RecentSearchItem) = recordRecentSearchItemImpl(item)
-
-    fun removeRecentSearchItem(itemId: String) = removeRecentSearchItemImpl(itemId)
-
-    fun clearRecentSearchItems() = clearRecentSearchItemsImpl()
-
     fun setIconSizePercent(percent: Int) {
         val clamped = percent.coerceIn(
             IconAppearanceConfig.MIN_SIZE_PERCENT,
@@ -906,12 +709,6 @@ class LauncherStateHolder(
         val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
         updateSettings { copy(iconBadgeSizePercent = clamped) }
     }
-
-    fun moveIconBadgeOrder(badge: IconBadgeType, delta: Int) = moveIconBadgeOrderImpl(badge, delta)
-
-    fun setBadgeCorner(badge: IconBadgeType, corner: BadgeCornerPosition) = setBadgeCornerImpl(badge, corner)
-
-    fun resetIconBadgesToDefaults() = resetIconBadgesToDefaultsImpl()
 
     fun setSurfaceOpacityPercent(percent: Int) {
         val clamped = percent.coerceIn(
@@ -945,22 +742,6 @@ class LauncherStateHolder(
         updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurVibrancyPercent = clamped) }
     }
 
-    fun setWeatherConfig(
-        provider: WeatherProviderOption = state.settings.weatherProvider,
-        apiKey: String,
-        openWeatherApiKey: String = state.settings.openWeatherApiKey,
-        manualLocation: String,
-        useFahrenheit: Boolean,
-        updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes,
-        showFeelsLike: Boolean = state.settings.weatherShowFeelsLike,
-        showHighLow: Boolean = state.settings.weatherShowHighLow,
-        showHumidity: Boolean = state.settings.weatherShowHumidity,
-        showPrecipitation: Boolean = state.settings.weatherShowPrecipitation,
-        showWind: Boolean = state.settings.weatherShowWind,
-        showSunrise: Boolean = state.settings.weatherShowSunrise,
-        showSunset: Boolean = state.settings.weatherShowSunset
-    ) = setWeatherConfigImpl(provider, apiKey, openWeatherApiKey, manualLocation, useFahrenheit, updateIntervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset)
-
     fun setCalendarEventCount(count: Int) {
         val clamped = count.coerceIn(
             CalendarWidgetConfig.MIN_EVENT_COUNT,
@@ -969,32 +750,10 @@ class LauncherStateHolder(
         updateSettings { copy(calendarEventCount = clamped) }
     }
 
-    fun toggleHomeWidgetPadding(itemId: String) = toggleHomeWidgetPaddingImpl(itemId)
-
-    fun toggleFolderWidgetPadding(folderId: String, folderWidgetId: String) = toggleFolderWidgetPaddingImpl(folderId, folderWidgetId)
-
-    fun recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) = recordAppLaunchImpl(appKey, nowMillis)
-
-    fun recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) = recordShortcutLaunchImpl(shortcutId, nowMillis)
-
     /**
      * Caches and records usage for a dynamic/manifest app shortcut launched from an app's menu
      * (reusing an existing matching PinnedShortcut if already present).
      */
-    fun recordAppShortcutLaunch(
-        shortcut: PinnedShortcut,
-        nowMillis: Long = System.currentTimeMillis()
-    ): String = recordAppShortcutLaunchImpl(shortcut, nowMillis)
-
-    fun recordContactInteraction(
-        contact: CachedContact,
-        nowMillis: Long = System.currentTimeMillis()
-    ) = recordContactInteractionImpl(contact, nowMillis)
-
-    fun removeFromMostUsed(usageKey: String) = removeFromMostUsedImpl(usageKey)
-
-    fun clearAppLaunchCounts() = clearAppLaunchCountsImpl()
-
     fun setDrawerColumns(columns: Int) {
         val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
         updateSettings { copy(drawerColumns = clamped) }
@@ -1023,10 +782,6 @@ class LauncherStateHolder(
         updateSettings { copy(drawerBottomBarOrder = sanitized) }
     }
 
-    fun toggleDrawerBottomBarButtonVisibility(button: DrawerControlBarButton) = toggleDrawerBottomBarButtonVisibilityImpl(button)
-
-    fun resetDrawerBottomBarButtons() = resetDrawerBottomBarButtonsImpl()
-
     fun setDrawerAzPadWidthPercent(percent: Int) {
         val clamped = percent.coerceIn(
             DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
@@ -1034,27 +789,6 @@ class LauncherStateHolder(
         )
         updateSettings { copy(drawerAzPadWidthPercent = clamped) }
     }
-
-    fun togglePinAppInDrawer(appKey: String): Boolean = togglePinAppInDrawerImpl(appKey)
-
-    fun togglePinShortcutInDrawer(shortcutId: String): Boolean = togglePinShortcutInDrawerImpl(shortcutId)
-
-    fun setPinnedDrawerItemOrder(orderedTokens: List<String>) = setPinnedDrawerItemOrderImpl(orderedTokens)
-
-    fun toggleHideDrawerItem(hiddenKey: String): Boolean = toggleHideDrawerItemImpl(hiddenKey)
-
-    fun setHomeGesture(
-        slot: HomeGestureSlot,
-        action: HomeGestureAction,
-        target: String = ""
-    ) = setHomeGestureImpl(slot, action, target)
-
-    fun assignPinnedShortcutToGesture(
-        slot: HomeGestureSlot,
-        shortcut: PinnedShortcut
-    ): String = assignPinnedShortcutToGestureImpl(slot, shortcut)
-
-    fun resetGesturesToDefaults() = resetGesturesToDefaultsImpl()
 
     fun setEnableDebugLogging(enabled: Boolean) {
         LauncherLogger.mirrorDebugToLogcat = enabled
@@ -1064,372 +798,42 @@ class LauncherStateHolder(
         }
     }
 
-    fun resetThemeAndSurfacesToDefaults() = resetThemeAndSurfacesToDefaultsImpl()
-
-    fun resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean = true) = resetAllSettingsToDefaultsImpl(keepWeatherApiKeys)
-
     /**
      * Updates Home Screen grid dimensions and safely reflows any out-of-bounds or overlapping items
      * so shrinking the grid never loses icons or clips widgets.
      */
-    fun setHomeGridSize(columns: Int, rows: Int) = setHomeGridSizeImpl(columns, rows)
     // -----------------------------------------------------------------------
     // Multi-page Home management
     // -----------------------------------------------------------------------
-
-    fun addHomePage(): Int = addHomePageImpl()
 
     /**
      * Prepends a new Home page on the far left (index 0) and shifts [LauncherState.primaryPageIndex]
      * by +1 so the user's main Home page stays primary.
      */
-    fun addHomePageAtLeft(): Boolean = addHomePageAtLeftImpl()
-
-    fun setPrimaryHomePage(pageIndex: Int) = setPrimaryHomePageImpl(pageIndex)
-
-    fun moveHomePage(fromIndex: Int, toIndex: Int): Boolean = moveHomePageImpl(fromIndex, toIndex)
-
-    fun updatePopupWidgetShortcutHeight(shortcutId: String, heightDp: Int) = updatePopupWidgetShortcutHeightImpl(shortcutId, heightDp)
-
-    fun updateBoundPopupWidgetShortcutId(
-        shortcutId: String,
-        newAppWidgetId: Int,
-        providerComponent: String?
-    ): Boolean = updateBoundPopupWidgetShortcutIdImpl(shortcutId, newAppWidgetId, providerComponent)
-
-    fun setPageVerticalScrollEnabled(pageIndex: Int, enabled: Boolean) = setPageVerticalScrollEnabledImpl(pageIndex, enabled)
-
-    fun removeHomePage(pageIndex: Int, removeContents: Boolean = false): Boolean = removeHomePageImpl(pageIndex, removeContents)
-
     // -----------------------------------------------------------------------
     // Folder Creation, Merging, Linking & Editing
     // -----------------------------------------------------------------------
-
-    fun createDrawerFolder(
-        name: String,
-        appKeys: List<String>,
-        shortcutIds: List<String> = emptyList(),
-        contactLookupKeys: List<String> = emptyList(),
-        childFolderIds: List<String> = emptyList()
-    ): LauncherFolder = createDrawerFolderImpl(name, appKeys, shortcutIds, contactLookupKeys, childFolderIds)
-
-    fun createHomeFolder(
-        name: String,
-        appKeys: List<String>,
-        pageIndex: Int,
-        preferredCell: GridCell? = null,
-        shortcutIds: List<String> = emptyList(),
-        contactLookupKeys: List<String> = emptyList(),
-        childFolderIds: List<String> = emptyList()
-    ): LauncherFolder = createHomeFolderImpl(name, appKeys, pageIndex, preferredCell, shortcutIds, contactLookupKeys, childFolderIds)
-
-    fun mergeAppsIntoHomeFolder(
-        draggedAppKey: String,
-        draggedHomeItemId: String?,
-        targetHomeItemId: String,
-        targetAppKey: String,
-        targetPageIndex: Int,
-        folderName: String = "Folder"
-    ): LauncherFolder? = mergeAppsIntoHomeFolderImpl(draggedAppKey, draggedHomeItemId, targetHomeItemId, targetAppKey, targetPageIndex, folderName)
-
-    fun mergeAppsIntoDrawerFolder(
-        firstAppKey: String,
-        secondAppKey: String,
-        folderName: String = "Folder"
-    ): LauncherFolder? = mergeAppsIntoDrawerFolderImpl(firstAppKey, secondAppKey, folderName)
-
-    fun dropAppIntoFolder(
-        folderId: String,
-        appKey: String,
-        draggedHomeItemId: String? = null
-    ) = dropAppIntoFolderImpl(folderId, appKey, draggedHomeItemId)
-
-    fun linkFolderToHome(
-        folderId: String,
-        pageIndex: Int,
-        preferredCell: GridCell? = null
-    ): Boolean = linkFolderToHomeImpl(folderId, pageIndex, preferredCell)
-
-    fun linkFolderToDrawer(folderId: String): Boolean = linkFolderToDrawerImpl(folderId)
-
-    fun removeAppFromFolder(folderId: String, appKey: String) = removeAppFromFolderImpl(folderId, appKey)
-
-    fun renameFolder(folderId: String, newName: String) = renameFolderImpl(folderId, newName)
-
-    fun updateFolderContents(
-        folderId: String,
-        appKeys: List<String>,
-        shortcutIds: List<String>,
-        contactLookupKeys: List<String>,
-        childFolderIds: List<String>
-    ) = updateFolderContentsImpl(folderId, appKeys, shortcutIds, contactLookupKeys, childFolderIds)
-
-    fun addItemsToHomePage(
-        pageIndex: Int,
-        appKeys: List<String>,
-        shortcutIds: List<String>,
-        contactLookupKeys: List<String>,
-        folderIds: List<String>
-    ): Int = addItemsToHomePageImpl(pageIndex, appKeys, shortcutIds, contactLookupKeys, folderIds)
-
-    fun addAppToFolder(folderId: String, appKey: String) = addAppToFolderImpl(folderId, appKey)
-
-    fun updateFolderSettings(
-        folderId: String,
-        gridColumns: Int?,
-        gridRows: Int?,
-        sortMode: FolderSortMode?,
-        showSections: Boolean?
-    ) = updateFolderSettingsImpl(folderId, gridColumns, gridRows, sortMode, showSections)
-
-    fun updateFolderIcon(
-        folderId: String,
-        iconCategory: String?,
-        iconColorArgb: Int?
-    ) = updateFolderIconImpl(folderId, iconCategory, iconColorArgb)
-
-    fun updateFolderCustomOrder(
-        folderId: String,
-        newOrderTokens: List<String>,
-        switchToUserDefined: Boolean = true
-    ) = updateFolderCustomOrderImpl(folderId, newOrderTokens, switchToUserDefined)
-
-    fun createNestedFolder(
-        parentFolderId: String,
-        name: String,
-        appKeys: List<String>,
-        shortcutIds: List<String> = emptyList(),
-        contactLookupKeys: List<String> = emptyList(),
-        childFolderIds: List<String> = emptyList()
-    ): LauncherFolder? = createNestedFolderImpl(parentFolderId, name, appKeys, shortcutIds, contactLookupKeys, childFolderIds)
-
-    fun addExistingFolderToFolder(
-        parentFolderId: String,
-        childFolderId: String,
-        sourceParentFolderId: String? = null,
-        removeFromDrawer: Boolean = false,
-        draggedHomeItemId: String? = null
-    ): Boolean = addExistingFolderToFolderImpl(parentFolderId, childFolderId, sourceParentFolderId, removeFromDrawer, draggedHomeItemId)
-
-    fun removeChildFolderFromParent(parentFolderId: String, childFolderId: String) = removeChildFolderFromParentImpl(parentFolderId, childFolderId)
-
-    fun moveChildFolderToHome(
-        parentFolderId: String,
-        childFolderId: String,
-        targetPageIndex: Int,
-        preferredCell: GridCell? = null,
-        removeFromParent: Boolean = true
-    ): Boolean = moveChildFolderToHomeImpl(parentFolderId, childFolderId, targetPageIndex, preferredCell, removeFromParent)
-
-    fun moveChildFolderToDrawer(
-        parentFolderId: String,
-        childFolderId: String,
-        removeFromParent: Boolean = true
-    ): Boolean = moveChildFolderToDrawerImpl(parentFolderId, childFolderId, removeFromParent)
 
     /**
      * Remembers labels for all apps placed in folders so uninstalled apps stay visible in
      * Folder Settings and automatically restore into their folder when reinstalled — even if
      * the app's launcher activity class name changed on reinstall.
      */
-    fun reconcileInstalledApps(installedApps: List<AppInfo>) = reconcileInstalledAppsImpl(installedApps)
-
-    fun forgetUninstalledAppInFolder(folderId: String, appKey: String) = forgetUninstalledAppInFolderImpl(folderId, appKey)
-
-    fun unlinkFolderFromHome(folderId: String) = unlinkFolderFromHomeImpl(folderId)
-
-    fun unlinkFolderFromDrawer(folderId: String) = unlinkFolderFromDrawerImpl(folderId)
-
-    fun deleteFolderEverywhere(folderId: String) = deleteFolderEverywhereImpl(folderId)
-
     // -----------------------------------------------------------------------
     // Folder Widgets (Add, Rebind, Resize, Remove, Move Home <-> Folder)
     // -----------------------------------------------------------------------
-
-    fun addWidgetToFolder(
-        folderId: String,
-        appWidgetId: Int,
-        heightDp: Int,
-        providerComponent: String?
-    ): Boolean = addWidgetToFolderImpl(folderId, appWidgetId, heightDp, providerComponent)
-
-    fun updateBoundFolderWidgetId(
-        folderId: String,
-        folderWidgetId: String,
-        newAppWidgetId: Int,
-        providerComponent: String?
-    ): Boolean = updateBoundFolderWidgetIdImpl(folderId, folderWidgetId, newAppWidgetId, providerComponent)
-
-    fun resizeFolderWidget(folderId: String, folderWidgetId: String, deltaDp: Int) = resizeFolderWidgetImpl(folderId, folderWidgetId, deltaDp)
-
-    fun removeWidgetFromFolder(folderId: String, folderWidgetId: String) = removeWidgetFromFolderImpl(folderId, folderWidgetId)
-
-    fun moveHomeWidgetToFolder(widgetItemId: String, targetFolderId: String): Boolean = moveHomeWidgetToFolderImpl(widgetItemId, targetFolderId)
-
-    fun moveFolderWidgetToHome(
-        folderId: String,
-        folderWidgetId: String,
-        targetPageIndex: Int
-    ): Boolean = moveFolderWidgetToHomeImpl(folderId, folderWidgetId, targetPageIndex)
 
     // -----------------------------------------------------------------------
     // Home Screen Sub-Grid Placement, Movement & Resizing
     // -----------------------------------------------------------------------
 
-    fun addAppToHome(
-        appKey: String,
-        pageIndex: Int,
-        preferredCell: GridCell? = null
-    ): Boolean = addAppToHomeImpl(appKey, pageIndex, preferredCell)
-
-    fun moveHomeItemToCell(
-        itemId: String,
-        targetPageIndex: Int,
-        targetCell: GridCell
-    ): Boolean = moveHomeItemToCellImpl(itemId, targetPageIndex, targetCell)
-
-    fun moveHomeItemToPage(itemId: String, targetPageIndex: Int): Boolean = moveHomeItemToPageImpl(itemId, targetPageIndex)
-
-    fun swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, itemIdB: String) = swapHomeItemsOnPageImpl(pageIndex, itemIdA, itemIdB)
-
     // -----------------------------------------------------------------------
     // Pinned Shortcuts (Home & Folder management)
     // -----------------------------------------------------------------------
 
-    fun addPinnedShortcutToHome(
-        shortcut: PinnedShortcut,
-        pageIndex: Int,
-        preferredCell: GridCell? = null
-    ): Boolean = addPinnedShortcutToHomeImpl(shortcut, pageIndex, preferredCell)
-
-    fun addPinnedShortcutToFolder(
-        shortcut: PinnedShortcut,
-        folderId: String
-    ): Boolean = addPinnedShortcutToFolderImpl(shortcut, folderId)
-
-    fun addPinnedShortcutToDrawerReturningId(shortcut: PinnedShortcut): Pair<String, Boolean> = addPinnedShortcutToDrawerReturningIdImpl(shortcut)
-
-    fun addPinnedShortcutToDrawer(shortcut: PinnedShortcut): Boolean = addPinnedShortcutToDrawerImpl(shortcut)
-
-    fun linkPinnedShortcutToDrawer(shortcutId: String): Boolean = linkPinnedShortcutToDrawerImpl(shortcutId)
-
-    fun deleteShortcutEverywhere(shortcutId: String) = deleteShortcutEverywhereImpl(shortcutId)
-
-    fun pinDrawerShortcutToHome(
-        shortcutId: String,
-        pageIndex: Int,
-        preferredCell: GridCell? = null
-    ): Boolean = pinDrawerShortcutToHomeImpl(shortcutId, pageIndex, preferredCell)
-
-    fun dropPinnedShortcutIntoFolder(
-        folderId: String,
-        shortcutId: String,
-        draggedHomeItemId: String? = null,
-        removeFromDrawer: Boolean = false
-    ): Boolean = dropPinnedShortcutIntoFolderImpl(folderId, shortcutId, draggedHomeItemId, removeFromDrawer)
-
-    fun moveFolderAppToHome(
-        sourceFolderId: String,
-        appKey: String,
-        targetPageIndex: Int,
-        preferredCell: GridCell? = null,
-        removeFromSourceFolder: Boolean = true
-    ): Boolean = moveFolderAppToHomeImpl(sourceFolderId, appKey, targetPageIndex, preferredCell, removeFromSourceFolder)
-
-    fun moveFolderAppToFolder(
-        sourceFolderId: String,
-        targetFolderId: String,
-        appKey: String,
-        removeFromSourceFolder: Boolean = true
-    ): Boolean = moveFolderAppToFolderImpl(sourceFolderId, targetFolderId, appKey, removeFromSourceFolder)
-
-    fun moveFolderShortcutToHome(
-        folderId: String,
-        shortcutId: String,
-        targetPageIndex: Int,
-        preferredCell: GridCell? = null,
-        removeFromSourceFolder: Boolean = true
-    ): Boolean = moveFolderShortcutToHomeImpl(folderId, shortcutId, targetPageIndex, preferredCell, removeFromSourceFolder)
-
-    fun moveFolderShortcutToFolder(
-        sourceFolderId: String,
-        targetFolderId: String,
-        shortcutId: String,
-        removeFromSourceFolder: Boolean = true
-    ): Boolean = moveFolderShortcutToFolderImpl(sourceFolderId, targetFolderId, shortcutId, removeFromSourceFolder)
-
     // -----------------------------------------------------------------------
     // Contacts Placement (Home Pages, Folders & App Drawer)
     // -----------------------------------------------------------------------
-
-    fun addContactToHome(
-        contact: CachedContact,
-        pageIndex: Int,
-        preferredCell: GridCell? = null
-    ): Boolean = addContactToHomeImpl(contact, pageIndex, preferredCell)
-
-    fun pinCachedContactToHome(
-        lookupKey: String,
-        pageIndex: Int,
-        preferredCell: GridCell? = null
-    ): Boolean = pinCachedContactToHomeImpl(lookupKey, pageIndex, preferredCell)
-
-    fun addContactToFolder(
-        contact: CachedContact,
-        folderId: String
-    ): Boolean = addContactToFolderImpl(contact, folderId)
-
-    fun addContactToDrawerReturningKey(contact: CachedContact): Pair<String, Boolean> = addContactToDrawerReturningKeyImpl(contact)
-
-    fun addContactToDrawer(contact: CachedContact): Boolean = addContactToDrawerImpl(contact)
-
-    fun linkContactToDrawer(lookupKey: String): Boolean = linkContactToDrawerImpl(lookupKey)
-
-    fun deleteContactEverywhere(lookupKey: String) = deleteContactEverywhereImpl(lookupKey)
-
-    fun removeContactFromFolder(folderId: String, lookupKey: String) = removeContactFromFolderImpl(folderId, lookupKey)
-
-    fun dropContactIntoFolder(
-        folderId: String,
-        lookupKey: String,
-        draggedHomeItemId: String? = null,
-        sourceFolderId: String? = null,
-        removeFromDrawer: Boolean = false
-    ): Boolean = dropContactIntoFolderImpl(folderId, lookupKey, draggedHomeItemId, sourceFolderId, removeFromDrawer)
-
-    fun moveFolderContactToHome(
-        folderId: String,
-        lookupKey: String,
-        targetPageIndex: Int,
-        preferredCell: GridCell? = null,
-        removeFromSourceFolder: Boolean = true
-    ): Boolean = moveFolderContactToHomeImpl(folderId, lookupKey, targetPageIndex, preferredCell, removeFromSourceFolder)
-
-    fun removeShortcutFromFolder(folderId: String, shortcutId: String) = removeShortcutFromFolderImpl(folderId, shortcutId)
-
-    fun removeHomeItem(itemId: String) = removeHomeItemImpl(itemId)
-
-    fun addWidgetToHome(
-        appWidgetId: Int,
-        colSpanFullCells: Int,
-        rowSpanFullCells: Int,
-        pageIndex: Int,
-        providerComponent: String?
-    ) = addWidgetToHomeImpl(appWidgetId, colSpanFullCells, rowSpanFullCells, pageIndex, providerComponent)
-
-    fun updateBoundHomeWidgetId(
-        itemId: String,
-        newAppWidgetId: Int,
-        providerComponent: String?
-    ): Boolean = updateBoundHomeWidgetIdImpl(itemId, newAppWidgetId, providerComponent)
-
-    fun addNotificationCardToHome(pageIndex: Int) = addNotificationCardToHomeImpl(pageIndex)
-
-    fun addWeatherCalendarWidgetToHome(pageIndex: Int) = addWeatherCalendarWidgetToHomeImpl(pageIndex)
-
-    fun addNotificationsWidgetToHome(pageIndex: Int) = addNotificationsWidgetToHomeImpl(pageIndex)
-
-    fun addAppDrawerWidgetToHome(pageIndex: Int) = addAppDrawerWidgetToHomeImpl(pageIndex)
 
     /**
      * Resizes a Home widget or built-in Notification card to an explicit sub-grid [GridRect],
@@ -1437,11 +841,6 @@ class LauncherStateHolder(
      * Automatically slides along obstacles on diagonal drags and stops cleanly at the closest
      * valid boundary. Returns true only if the item's GridRect actually changed.
      */
-    fun resizeWidgetRect(
-        itemId: String,
-        targetRect: GridRect
-    ): Boolean = resizeWidgetRectImpl(itemId, targetRect)
-
     companion object {
         internal const val USAGE_SAVE_DEBOUNCE_MS = 3_000L
         internal const val SLIDER_SAVE_DEBOUNCE_MS = 300L

@@ -21,10 +21,10 @@ import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
 
-internal fun LauncherStateHolder.addAppToHomeImpl(
+fun LauncherStateHolder.addAppToHome(
     appKey: String,
     pageIndex: Int,
-    preferredCell: GridCell?
+    preferredCell: GridCell? = null
 ): Boolean {
     val targetIdx = safePageIndex(state, pageIndex)
     val alreadyOnPage = state.pages[targetIdx].items.any {
@@ -51,7 +51,7 @@ internal fun LauncherStateHolder.addAppToHomeImpl(
     return true
 }
 
-internal fun LauncherStateHolder.moveHomeItemToCellImpl(
+fun LauncherStateHolder.moveHomeItemToCell(
     itemId: String,
     targetPageIndex: Int,
     targetCell: GridCell
@@ -106,7 +106,7 @@ internal fun LauncherStateHolder.moveHomeItemToCellImpl(
     return true
 }
 
-internal fun LauncherStateHolder.moveHomeItemToPageImpl(itemId: String, targetPageIndex: Int): Boolean {
+fun LauncherStateHolder.moveHomeItemToPage(itemId: String, targetPageIndex: Int): Boolean {
     val sourcePageIndex = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
     if (sourcePageIndex == -1) return false
     val targetIdx = safePageIndex(state, targetPageIndex)
@@ -115,11 +115,7 @@ internal fun LauncherStateHolder.moveHomeItemToPageImpl(itemId: String, targetPa
     return moveHomeItemToCell(itemId, targetIdx, GridCell(item.col, item.row))
 }
 
-internal fun LauncherStateHolder.swapHomeItemsOnPageImpl(
-    pageIndex: Int,
-    itemIdA: String,
-    itemIdB: String
-) {
+fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, itemIdB: String) {
     if (itemIdA == itemIdB) return
     if (pageIndex !in state.pages.indices) return
     val page = state.pages[pageIndex]
@@ -149,10 +145,10 @@ internal fun LauncherStateHolder.swapHomeItemsOnPageImpl(
     }
 }
 
-internal fun LauncherStateHolder.addPinnedShortcutToHomeImpl(
+fun LauncherStateHolder.addPinnedShortcutToHome(
     shortcut: PinnedShortcut,
     pageIndex: Int,
-    preferredCell: GridCell?
+    preferredCell: GridCell? = null
 ): Boolean {
     val existing = findExistingMatchingShortcut(state, shortcut)
     val canonicalId = existing?.id ?: shortcut.id
@@ -162,16 +158,7 @@ internal fun LauncherStateHolder.addPinnedShortcutToHomeImpl(
     }
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update { current ->
-        val liveExisting = findExistingMatchingShortcut(current, shortcut)
-        val resolvedId = liveExisting?.id ?: shortcut.id
-        val merged = if (liveExisting != null) {
-            liveExisting.copy(
-                label = shortcut.label.ifBlank { liveExisting.label },
-                iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
-            )
-        } else {
-            shortcut
-        }
+        val (resolvedId, merged) = mergeWithExistingShortcut(current, shortcut)
         val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
             current.drawerShortcutIds
         } else {
@@ -207,21 +194,15 @@ internal fun LauncherStateHolder.addPinnedShortcutToHomeImpl(
     return !alreadyOnPage
 }
 
-internal fun LauncherStateHolder.addPinnedShortcutToFolderImpl(shortcut: PinnedShortcut, folderId: String): Boolean {
+fun LauncherStateHolder.addPinnedShortcutToFolder(
+    shortcut: PinnedShortcut,
+    folderId: String
+): Boolean {
     if (SmartFolders.isSmartFolder(folderId)) return false
     if (folderId !in state.folders) return false
     update { current ->
         val folder = current.folders[folderId] ?: return@update current
-        val liveExisting = findExistingMatchingShortcut(current, shortcut)
-        val resolvedId = liveExisting?.id ?: shortcut.id
-        val merged = if (liveExisting != null) {
-            liveExisting.copy(
-                label = shortcut.label.ifBlank { liveExisting.label },
-                iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
-            )
-        } else {
-            shortcut
-        }
+        val (resolvedId, merged) = mergeWithExistingShortcut(current, shortcut)
         val nextIds = if (resolvedId in folder.shortcutIds) folder.shortcutIds else folder.shortcutIds + resolvedId
         val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
             current.drawerShortcutIds
@@ -237,21 +218,13 @@ internal fun LauncherStateHolder.addPinnedShortcutToFolderImpl(shortcut: PinnedS
     return true
 }
 
-internal fun LauncherStateHolder.addPinnedShortcutToDrawerReturningIdImpl(shortcut: PinnedShortcut): Pair<String, Boolean> {
+fun LauncherStateHolder.addPinnedShortcutToDrawerReturningId(shortcut: PinnedShortcut): Pair<String, Boolean> {
     var resolvedId = shortcut.id
     var newlyAdded = false
     update { current ->
-        val liveExisting = findExistingMatchingShortcut(current, shortcut)
-        resolvedId = liveExisting?.id ?: shortcut.id
+        val (id, merged) = mergeWithExistingShortcut(current, shortcut)
+        resolvedId = id
         newlyAdded = resolvedId !in current.drawerShortcutIds
-        val merged = if (liveExisting != null) {
-            liveExisting.copy(
-                label = shortcut.label.ifBlank { liveExisting.label },
-                iconBase64 = shortcut.iconBase64 ?: liveExisting.iconBase64
-            )
-        } else {
-            shortcut
-        }
         val nextDrawer = if (resolvedId in current.drawerShortcutIds) {
             current.drawerShortcutIds
         } else {
@@ -265,10 +238,10 @@ internal fun LauncherStateHolder.addPinnedShortcutToDrawerReturningIdImpl(shortc
     return resolvedId to newlyAdded
 }
 
-internal fun LauncherStateHolder.addPinnedShortcutToDrawerImpl(shortcut: PinnedShortcut): Boolean =
+fun LauncherStateHolder.addPinnedShortcutToDrawer(shortcut: PinnedShortcut): Boolean =
     addPinnedShortcutToDrawerReturningId(shortcut).second
 
-internal fun LauncherStateHolder.linkPinnedShortcutToDrawerImpl(shortcutId: String): Boolean {
+fun LauncherStateHolder.linkPinnedShortcutToDrawer(shortcutId: String): Boolean {
     if (shortcutId !in state.pinnedShortcuts) return false
     if (shortcutId in state.drawerShortcutIds) return false
     update { current ->
@@ -277,7 +250,7 @@ internal fun LauncherStateHolder.linkPinnedShortcutToDrawerImpl(shortcutId: Stri
     return true
 }
 
-internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String) {
+fun LauncherStateHolder.deleteShortcutEverywhere(shortcutId: String) {
     if (shortcutId.isBlank()) return
     update(pruneEmptyPages = true) { current ->
         val pinToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
@@ -324,10 +297,10 @@ internal fun LauncherStateHolder.deleteShortcutEverywhereImpl(shortcutId: String
     }
 }
 
-internal fun LauncherStateHolder.pinDrawerShortcutToHomeImpl(
+fun LauncherStateHolder.pinDrawerShortcutToHome(
     shortcutId: String,
     pageIndex: Int,
-    preferredCell: GridCell?
+    preferredCell: GridCell? = null
 ): Boolean {
     if (shortcutId !in state.pinnedShortcuts) return false
     val targetIdx = safePageIndex(state, pageIndex)
@@ -355,11 +328,11 @@ internal fun LauncherStateHolder.pinDrawerShortcutToHomeImpl(
     return true
 }
 
-internal fun LauncherStateHolder.dropPinnedShortcutIntoFolderImpl(
+fun LauncherStateHolder.dropPinnedShortcutIntoFolder(
     folderId: String,
     shortcutId: String,
-    draggedHomeItemId: String?,
-    removeFromDrawer: Boolean
+    draggedHomeItemId: String? = null,
+    removeFromDrawer: Boolean = false
 ): Boolean {
     if (SmartFolders.isSmartFolder(folderId)) return false
     if (folderId !in state.folders || shortcutId !in state.pinnedShortcuts) return false
@@ -394,12 +367,12 @@ internal fun LauncherStateHolder.dropPinnedShortcutIntoFolderImpl(
     return true
 }
 
-internal fun LauncherStateHolder.moveFolderAppToHomeImpl(
+fun LauncherStateHolder.moveFolderAppToHome(
     sourceFolderId: String,
     appKey: String,
     targetPageIndex: Int,
-    preferredCell: GridCell?,
-    removeFromSourceFolder: Boolean
+    preferredCell: GridCell? = null,
+    removeFromSourceFolder: Boolean = true
 ): Boolean {
     val targetIdx = safePageIndex(state, targetPageIndex)
     val alreadyOnPage = state.pages[targetIdx].items.any {
@@ -447,11 +420,11 @@ internal fun LauncherStateHolder.moveFolderAppToHomeImpl(
     return !alreadyOnPage
 }
 
-internal fun LauncherStateHolder.moveFolderAppToFolderImpl(
+fun LauncherStateHolder.moveFolderAppToFolder(
     sourceFolderId: String,
     targetFolderId: String,
     appKey: String,
-    removeFromSourceFolder: Boolean
+    removeFromSourceFolder: Boolean = true
 ): Boolean {
     if (sourceFolderId == targetFolderId || SmartFolders.isSmartFolder(targetFolderId)) return false
     if (targetFolderId !in state.folders) return false
@@ -477,12 +450,12 @@ internal fun LauncherStateHolder.moveFolderAppToFolderImpl(
     return true
 }
 
-internal fun LauncherStateHolder.moveFolderShortcutToHomeImpl(
+fun LauncherStateHolder.moveFolderShortcutToHome(
     folderId: String,
     shortcutId: String,
     targetPageIndex: Int,
-    preferredCell: GridCell?,
-    removeFromSourceFolder: Boolean
+    preferredCell: GridCell? = null,
+    removeFromSourceFolder: Boolean = true
 ): Boolean {
     if (shortcutId !in state.pinnedShortcuts) return false
     val targetIdx = safePageIndex(state, targetPageIndex)
@@ -527,11 +500,11 @@ internal fun LauncherStateHolder.moveFolderShortcutToHomeImpl(
     return !alreadyOnPage
 }
 
-internal fun LauncherStateHolder.moveFolderShortcutToFolderImpl(
+fun LauncherStateHolder.moveFolderShortcutToFolder(
     sourceFolderId: String,
     targetFolderId: String,
     shortcutId: String,
-    removeFromSourceFolder: Boolean
+    removeFromSourceFolder: Boolean = true
 ): Boolean {
     if (sourceFolderId == targetFolderId || SmartFolders.isSmartFolder(targetFolderId)) return false
     if (targetFolderId !in state.folders || shortcutId !in state.pinnedShortcuts) return false
@@ -557,10 +530,10 @@ internal fun LauncherStateHolder.moveFolderShortcutToFolderImpl(
     return true
 }
 
-internal fun LauncherStateHolder.addContactToHomeImpl(
+fun LauncherStateHolder.addContactToHome(
     contact: CachedContact,
     pageIndex: Int,
-    preferredCell: GridCell?
+    preferredCell: GridCell? = null
 ): Boolean {
     if (contact.lookupKey.isBlank()) return false
     val canonicalKey = findExistingContactLookupKey(state, contact) ?: contact.lookupKey
@@ -600,16 +573,19 @@ internal fun LauncherStateHolder.addContactToHomeImpl(
     return true
 }
 
-internal fun LauncherStateHolder.pinCachedContactToHomeImpl(
+fun LauncherStateHolder.pinCachedContactToHome(
     lookupKey: String,
     pageIndex: Int,
-    preferredCell: GridCell?
+    preferredCell: GridCell? = null
 ): Boolean {
     val contact = state.cachedContacts[lookupKey] ?: return false
     return addContactToHome(contact, pageIndex, preferredCell)
 }
 
-internal fun LauncherStateHolder.addContactToFolderImpl(contact: CachedContact, folderId: String): Boolean {
+fun LauncherStateHolder.addContactToFolder(
+    contact: CachedContact,
+    folderId: String
+): Boolean {
     if (contact.lookupKey.isBlank() || SmartFolders.isSmartFolder(folderId)) return false
     if (folderId !in state.folders) return false
     update { current ->
@@ -635,7 +611,7 @@ internal fun LauncherStateHolder.addContactToFolderImpl(contact: CachedContact, 
     return true
 }
 
-internal fun LauncherStateHolder.addContactToDrawerReturningKeyImpl(contact: CachedContact): Pair<String, Boolean> {
+fun LauncherStateHolder.addContactToDrawerReturningKey(contact: CachedContact): Pair<String, Boolean> {
     if (contact.lookupKey.isBlank()) return "" to false
     var resolvedKey = contact.lookupKey
     var newlyAdded = false
@@ -656,10 +632,10 @@ internal fun LauncherStateHolder.addContactToDrawerReturningKeyImpl(contact: Cac
     return resolvedKey to newlyAdded
 }
 
-internal fun LauncherStateHolder.addContactToDrawerImpl(contact: CachedContact): Boolean =
+fun LauncherStateHolder.addContactToDrawer(contact: CachedContact): Boolean =
     addContactToDrawerReturningKey(contact).second
 
-internal fun LauncherStateHolder.linkContactToDrawerImpl(lookupKey: String): Boolean {
+fun LauncherStateHolder.linkContactToDrawer(lookupKey: String): Boolean {
     if (lookupKey !in state.cachedContacts) return false
     if (lookupKey in state.drawerContactLookupKeys) return false
     update { current ->
@@ -668,7 +644,7 @@ internal fun LauncherStateHolder.linkContactToDrawerImpl(lookupKey: String): Boo
     return true
 }
 
-internal fun LauncherStateHolder.deleteContactEverywhereImpl(lookupKey: String) {
+fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
     if (lookupKey.isBlank()) return
     update(pruneEmptyPages = true) { current ->
         val hiddenToken = DrawerHiddenItemKeys.forContact(lookupKey)
@@ -703,7 +679,7 @@ internal fun LauncherStateHolder.deleteContactEverywhereImpl(lookupKey: String) 
     }
 }
 
-internal fun LauncherStateHolder.removeContactFromFolderImpl(folderId: String, lookupKey: String) {
+fun LauncherStateHolder.removeContactFromFolder(folderId: String, lookupKey: String) {
     if (SmartFolders.isSmartFolder(folderId)) return
     val existing = state.folders[folderId] ?: return
     if (lookupKey !in existing.contactLookupKeys) return
@@ -721,12 +697,12 @@ internal fun LauncherStateHolder.removeContactFromFolderImpl(folderId: String, l
     }
 }
 
-internal fun LauncherStateHolder.dropContactIntoFolderImpl(
+fun LauncherStateHolder.dropContactIntoFolder(
     folderId: String,
     lookupKey: String,
-    draggedHomeItemId: String?,
-    sourceFolderId: String?,
-    removeFromDrawer: Boolean
+    draggedHomeItemId: String? = null,
+    sourceFolderId: String? = null,
+    removeFromDrawer: Boolean = false
 ): Boolean {
     if (SmartFolders.isSmartFolder(folderId)) return false
     if (folderId !in state.folders || lookupKey !in state.cachedContacts) return false
@@ -774,12 +750,12 @@ internal fun LauncherStateHolder.dropContactIntoFolderImpl(
     return true
 }
 
-internal fun LauncherStateHolder.moveFolderContactToHomeImpl(
+fun LauncherStateHolder.moveFolderContactToHome(
     folderId: String,
     lookupKey: String,
     targetPageIndex: Int,
-    preferredCell: GridCell?,
-    removeFromSourceFolder: Boolean
+    preferredCell: GridCell? = null,
+    removeFromSourceFolder: Boolean = true
 ): Boolean {
     if (lookupKey !in state.cachedContacts) return false
     val targetIdx = safePageIndex(state, targetPageIndex)
@@ -824,7 +800,7 @@ internal fun LauncherStateHolder.moveFolderContactToHomeImpl(
     return !alreadyOnPage
 }
 
-internal fun LauncherStateHolder.removeShortcutFromFolderImpl(folderId: String, shortcutId: String) {
+fun LauncherStateHolder.removeShortcutFromFolder(folderId: String, shortcutId: String) {
     if (SmartFolders.isSmartFolder(folderId)) return
     val existing = state.folders[folderId] ?: return
     if (shortcutId !in existing.shortcutIds) return
@@ -852,7 +828,7 @@ internal fun LauncherStateHolder.removeShortcutFromFolderImpl(folderId: String, 
     }
 }
 
-internal fun LauncherStateHolder.removeHomeItemImpl(itemId: String) {
+fun LauncherStateHolder.removeHomeItem(itemId: String) {
     val target = state.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == itemId }
         ?: return
     when (target) {
@@ -911,7 +887,7 @@ internal fun LauncherStateHolder.removeHomeItemImpl(itemId: String) {
     }
 }
 
-internal fun LauncherStateHolder.addWidgetToHomeImpl(
+fun LauncherStateHolder.addWidgetToHome(
     appWidgetId: Int,
     colSpanFullCells: Int,
     rowSpanFullCells: Int,
@@ -941,7 +917,7 @@ internal fun LauncherStateHolder.addWidgetToHomeImpl(
     }
 }
 
-internal fun LauncherStateHolder.updateBoundHomeWidgetIdImpl(
+fun LauncherStateHolder.updateBoundHomeWidgetId(
     itemId: String,
     newAppWidgetId: Int,
     providerComponent: String?
@@ -977,7 +953,7 @@ internal fun LauncherStateHolder.updateBoundHomeWidgetIdImpl(
     return updated
 }
 
-internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
+fun LauncherStateHolder.addNotificationCardToHome(pageIndex: Int) {
     update { current ->
         val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
         val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
@@ -1022,7 +998,7 @@ internal fun LauncherStateHolder.addNotificationCardToHomeImpl(pageIndex: Int) {
     }
 }
 
-internal fun LauncherStateHolder.addWeatherCalendarWidgetToHomeImpl(pageIndex: Int) {
+fun LauncherStateHolder.addWeatherCalendarWidgetToHome(pageIndex: Int) {
     update { current ->
         val defaultRowSpan = 3.coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
@@ -1043,7 +1019,7 @@ internal fun LauncherStateHolder.addWeatherCalendarWidgetToHomeImpl(pageIndex: I
     }
 }
 
-internal fun LauncherStateHolder.addNotificationsWidgetToHomeImpl(pageIndex: Int) {
+fun LauncherStateHolder.addNotificationsWidgetToHome(pageIndex: Int) {
     update { current ->
         val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.NotificationsWidget } }
         val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
@@ -1081,7 +1057,7 @@ internal fun LauncherStateHolder.addNotificationsWidgetToHomeImpl(pageIndex: Int
     }
 }
 
-internal fun LauncherStateHolder.addAppDrawerWidgetToHomeImpl(pageIndex: Int) {
+fun LauncherStateHolder.addAppDrawerWidgetToHome(pageIndex: Int) {
     update { current ->
         val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.AppDrawerWidget } }
         val defaultRowSpan = (3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
@@ -1121,7 +1097,10 @@ internal fun LauncherStateHolder.addAppDrawerWidgetToHomeImpl(pageIndex: Int) {
     }
 }
 
-internal fun LauncherStateHolder.resizeWidgetRectImpl(itemId: String, targetRect: GridRect): Boolean {
+fun LauncherStateHolder.resizeWidgetRect(
+    itemId: String,
+    targetRect: GridRect
+): Boolean {
     val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
     if (pageIdx == -1) return false
     val page = state.pages[pageIdx]
@@ -1171,40 +1150,7 @@ internal fun LauncherStateHolder.resizeWidgetRectImpl(itemId: String, targetRect
             } else {
                 p.copy(
                     items = p.items.map { item ->
-                        when {
-                            item.id != itemId -> item
-                            item is HomeItem.Widget -> item.copy(
-                                col = candidate.col,
-                                row = candidate.row,
-                                colSpan = candidate.colSpan,
-                                rowSpan = candidate.rowSpan
-                            )
-                            item is HomeItem.NotificationCard -> item.copy(
-                                col = candidate.col,
-                                row = candidate.row,
-                                colSpan = candidate.colSpan,
-                                rowSpan = candidate.rowSpan
-                            )
-                            item is HomeItem.WeatherCalendarWidget -> item.copy(
-                                col = candidate.col,
-                                row = candidate.row,
-                                colSpan = candidate.colSpan,
-                                rowSpan = candidate.rowSpan
-                            )
-                            item is HomeItem.NotificationsWidget -> item.copy(
-                                col = candidate.col,
-                                row = candidate.row,
-                                colSpan = candidate.colSpan,
-                                rowSpan = candidate.rowSpan
-                            )
-                            item is HomeItem.AppDrawerWidget -> item.copy(
-                                col = candidate.col,
-                                row = candidate.row,
-                                colSpan = candidate.colSpan,
-                                rowSpan = candidate.rowSpan
-                            )
-                            else -> item
-                        }
+                        if (item.id == itemId) withPosition(item, candidate) else item
                     }
                 )
             }
