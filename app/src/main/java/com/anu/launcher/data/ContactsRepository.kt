@@ -497,6 +497,15 @@ object ContactsRepository {
         return bestPhone
     }
 
+    private data class PendingDynamicRow(
+        val rowId: Long,
+        val contactId: Long,
+        val rawContactId: Long,
+        val mimeType: String,
+        val data1: String,
+        val data3: String
+    )
+
     suspend fun loadContactActionDetails(
         context: Context,
         contact: CachedContact,
@@ -529,18 +538,19 @@ object ContactsRepository {
         val rawPhones = ArrayList<Triple<Int, String, String>>()
         val emails = ArrayList<ContactEmailEntry>()
         val seenEmailKeys = HashSet<String>()
-        val rawDynamicActions = ArrayList<ContactDynamicAction>()
-        val seenDynamicKeys = HashSet<String>()
+        val pendingDynamicRows = ArrayList<PendingDynamicRow>()
 
+        // Android 17 (API 37) removes RawContacts.ACCOUNT_TYPE from the ContactsContract.Data view.
+        // Request only Data columns here (including RAW_CONTACT_ID) and resolve account types separately.
         val projection = arrayOf(
             ContactsContract.Data._ID,
+            ContactsContract.Data.RAW_CONTACT_ID,
             ContactsContract.Data.MIMETYPE,
             ContactsContract.Data.DATA1,
             ContactsContract.Data.DATA2,
             ContactsContract.Data.DATA3,
             ContactsContract.Data.IS_SUPER_PRIMARY,
-            ContactsContract.Data.IS_PRIMARY,
-            ContactsContract.RawContacts.ACCOUNT_TYPE
+            ContactsContract.Data.IS_PRIMARY
         )
 
         runCatching {
@@ -552,23 +562,23 @@ object ContactsRepository {
                 null
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
+                val rawIdCol = cursor.getColumnIndex(ContactsContract.Data.RAW_CONTACT_ID)
                 val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
                 val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
                 val d2Col = cursor.getColumnIndex(ContactsContract.Data.DATA2)
                 val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
                 val superCol = cursor.getColumnIndex(ContactsContract.Data.IS_SUPER_PRIMARY)
                 val primaryCol = cursor.getColumnIndex(ContactsContract.Data.IS_PRIMARY)
-                val acctTypeCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
 
                 while (cursor.moveToNext()) {
                     val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
                     if (rowId <= 0L) continue
+                    val rawContactId = if (rawIdCol >= 0) cursor.getLong(rawIdCol) else -1L
                     val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
                     if (mimeType.isEmpty()) continue
                     val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
                     val data2 = if (d2Col >= 0) cursor.getString(d2Col)?.trim().orEmpty() else ""
                     val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
-                    val accountType = if (acctTypeCol >= 0) cursor.getString(acctTypeCol)?.trim().orEmpty() else ""
 
                     when {
                         mimeType == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> {
@@ -599,26 +609,46 @@ object ContactsRepository {
                             }
                         }
                         isDynamicContactMimeType(mimeType) -> {
-                            buildDynamicActionItem(
-                                context = context,
-                                rowId = rowId,
-                                mimeType = mimeType,
-                                accountType = accountType,
-                                data1 = data1,
-                                data3 = data3,
-                                iconShape = iconShape
-                            )?.let { action ->
-                                val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
-                                if (seenDynamicKeys.add(dedupKey)) {
-                                    rawDynamicActions.add(action)
-                                }
-                            }
+                            pendingDynamicRows.add(
+                                PendingDynamicRow(
+                                    rowId = rowId,
+                                    contactId = resolvedId,
+                                    rawContactId = rawContactId,
+                                    mimeType = mimeType,
+                                    data1 = data1,
+                                    data3 = data3
+                                )
+                            )
                         }
                     }
                 }
             }
         }.onFailure { err ->
             LauncherLogger.w(TAG, "Failed to load contact action details for id=$resolvedId", err)
+        }
+
+        val accountTypesByRawId = loadAccountTypesByRawContactIds(
+            resolver = resolver,
+            rawContactIds = pendingDynamicRows.map { it.rawContactId }
+        )
+        val rawDynamicActions = ArrayList<ContactDynamicAction>(pendingDynamicRows.size)
+        val seenDynamicKeys = HashSet<String>()
+        pendingDynamicRows.forEach { row ->
+            val accountType = accountTypesByRawId[row.rawContactId].orEmpty()
+            buildDynamicActionItem(
+                context = context,
+                rowId = row.rowId,
+                mimeType = row.mimeType,
+                accountType = accountType,
+                data1 = row.data1,
+                data3 = row.data3,
+                iconShape = iconShape
+            )?.let { action ->
+                val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
+                if (seenDynamicKeys.add(dedupKey)) {
+                    rawDynamicActions.add(action)
+                }
+            }
         }
 
         val phones = ArrayList<ContactPhoneEntry>()
@@ -701,6 +731,43 @@ object ContactsRepository {
         return contact.contactId
     }
 
+    private fun loadAccountTypesByRawContactIds(
+        resolver: ContentResolver,
+        rawContactIds: List<Long>
+    ): Map<Long, String> {
+        val distinctRawIds = rawContactIds.filter { it > 0L }.distinct()
+        if (distinctRawIds.isEmpty()) return emptyMap()
+        val result = HashMap<Long, String>(distinctRawIds.size)
+        val placeholders = distinctRawIds.joinToString(",") { "?" }
+        val args = Array(distinctRawIds.size) { idx -> distinctRawIds[idx].toString() }
+        val projection = arrayOf(
+            ContactsContract.RawContacts._ID,
+            ContactsContract.RawContacts.ACCOUNT_TYPE
+        )
+        runCatching {
+            resolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                projection,
+                "${ContactsContract.RawContacts._ID} IN ($placeholders)",
+                args,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(ContactsContract.RawContacts._ID)
+                val acctCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
+                while (cursor.moveToNext()) {
+                    val rid = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                    val acct = if (acctCol >= 0) cursor.getString(acctCol)?.trim().orEmpty() else ""
+                    if (rid > 0L && acct.isNotEmpty()) {
+                        result[rid] = acct
+                    }
+                }
+            }
+        }.onFailure { err ->
+            LauncherLogger.d(TAG, "RawContacts account_type lookup unavailable: ${err.message}")
+        }
+        return result
+    }
+
     private fun loadDynamicActionsForContactIdsInternal(
         context: Context,
         contactIds: List<Long>,
@@ -716,13 +783,12 @@ object ContactsRepository {
         val projection = arrayOf(
             ContactsContract.Data._ID,
             ContactsContract.Data.CONTACT_ID,
+            ContactsContract.Data.RAW_CONTACT_ID,
             ContactsContract.Data.MIMETYPE,
             ContactsContract.Data.DATA1,
-            ContactsContract.Data.DATA3,
-            ContactsContract.RawContacts.ACCOUNT_TYPE
+            ContactsContract.Data.DATA3
         )
-        val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(distinctIds.size)
-        val seenPerContact = HashMap<Long, MutableSet<String>>(distinctIds.size)
+        val pendingRows = ArrayList<PendingDynamicRow>()
 
         runCatching {
             resolver.query(
@@ -734,40 +800,61 @@ object ContactsRepository {
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndex(ContactsContract.Data._ID)
                 val contactIdCol = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)
+                val rawIdCol = cursor.getColumnIndex(ContactsContract.Data.RAW_CONTACT_ID)
                 val mimeCol = cursor.getColumnIndex(ContactsContract.Data.MIMETYPE)
                 val d1Col = cursor.getColumnIndex(ContactsContract.Data.DATA1)
                 val d3Col = cursor.getColumnIndex(ContactsContract.Data.DATA3)
-                val acctTypeCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
 
                 while (cursor.moveToNext()) {
                     val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
                     val cid = if (contactIdCol >= 0) cursor.getLong(contactIdCol) else -1L
                     if (rowId <= 0L || cid <= 0L) continue
+                    val rawContactId = if (rawIdCol >= 0) cursor.getLong(rawIdCol) else -1L
                     val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol)?.trim().orEmpty() else ""
                     if (!isDynamicContactMimeType(mimeType)) continue
                     val data1 = if (d1Col >= 0) cursor.getString(d1Col)?.trim().orEmpty() else ""
                     val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
-                    val accountType = if (acctTypeCol >= 0) cursor.getString(acctTypeCol)?.trim().orEmpty() else ""
-
-                    buildDynamicActionItem(
-                        context = context,
-                        rowId = rowId,
-                        mimeType = mimeType,
-                        accountType = accountType,
-                        data1 = data1,
-                        data3 = data3,
-                        iconShape = iconShape
-                    )?.let { action ->
-                        val dedupSet = seenPerContact.getOrPut(cid) { HashSet() }
-                        val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
-                        if (dedupSet.add(dedupKey)) {
-                            grouped.getOrPut(cid) { ArrayList() }.add(action)
-                        }
-                    }
+                    pendingRows.add(
+                        PendingDynamicRow(
+                            rowId = rowId,
+                            contactId = cid,
+                            rawContactId = rawContactId,
+                            mimeType = mimeType,
+                            data1 = data1,
+                            data3 = data3
+                        )
+                    )
                 }
             }
         }.onFailure { err ->
             LauncherLogger.w(TAG, "Failed to batch-load dynamic contact actions", err)
+        }
+
+        if (pendingRows.isEmpty()) return emptyMap()
+        val accountTypesByRawId = loadAccountTypesByRawContactIds(
+            resolver = resolver,
+            rawContactIds = pendingRows.map { it.rawContactId }
+        )
+        val grouped = HashMap<Long, MutableList<ContactDynamicAction>>(distinctIds.size)
+        val seenPerContact = HashMap<Long, MutableSet<String>>(distinctIds.size)
+
+        pendingRows.forEach { row ->
+            val accountType = accountTypesByRawId[row.rawContactId].orEmpty()
+            buildDynamicActionItem(
+                context = context,
+                rowId = row.rowId,
+                mimeType = row.mimeType,
+                accountType = accountType,
+                data1 = row.data1,
+                data3 = row.data3,
+                iconShape = iconShape
+            )?.let { action ->
+                val dedupSet = seenPerContact.getOrPut(row.contactId) { HashSet() }
+                val dedupKey = "${action.packageName}|${action.mimeType}|${action.detailLabel.lowercase()}"
+                if (dedupSet.add(dedupKey)) {
+                    grouped.getOrPut(row.contactId) { ArrayList() }.add(action)
+                }
+            }
         }
 
         return grouped.mapValues { (_, list) -> sortDynamicActions(list) }
@@ -866,7 +953,7 @@ object ContactsRepository {
             if (pkg.isNullOrBlank() || pkg == context.packageName) return@filter false
             if (!actInfo.exported && info.filter?.hasCategory(Intent.CATEGORY_DEFAULT) != true) return@filter false
             val filter = info.filter
-            if (filter != null) {
+            if (filter != null && filter.countDataTypes() > 0) {
                 hasExactMimeType(filter, mimeType)
             } else {
                 val pkgLower = pkg.lowercase()
@@ -874,7 +961,19 @@ object ContactsRepository {
             }
         }
 
-        val chosen = exactCandidates.maxByOrNull { info ->
+        val candidates = if (exactCandidates.isNotEmpty()) {
+            exactCandidates
+        } else if (acctLower.isNotEmpty()) {
+            allMatches.filter { info ->
+                val actInfo = info.activityInfo ?: return@filter false
+                val pkg = actInfo.packageName ?: return@filter false
+                pkg != context.packageName && pkg.equals(accountType, ignoreCase = true)
+            }
+        } else {
+            emptyList()
+        }
+
+        val chosen = candidates.maxByOrNull { info ->
             val actInfo = info.activityInfo
             val pkgLower = actInfo.packageName.lowercase()
             var score = 0
