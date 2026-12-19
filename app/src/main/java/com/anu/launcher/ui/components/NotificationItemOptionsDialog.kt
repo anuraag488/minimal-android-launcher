@@ -48,16 +48,27 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
+import android.content.ClipDescription
+import android.os.Build
+import android.os.PersistableBundle
 
 internal fun copyNotificationTextToClipboard(
     context: Context,
     label: String,
     text: String,
     toastMessage: String,
+    isSensitive: Boolean = false,
     onToast: ((String) -> Unit)? = null
 ) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    val clip = ClipData.newPlainText(label, text).apply {
+        if (isSensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+    }
+    cm.setPrimaryClip(clip)
     if (onToast != null) {
         onToast(toastMessage)
     } else {
@@ -344,7 +355,8 @@ internal fun NotificationOptionsSheetBase(
                         context = context,
                         label = "Verification code",
                         text = detectedCode,
-                        toastMessage = "Copied $detectedCode",
+                        toastMessage = "Verification code copied",
+                        isSensitive = true,
                         onToast = onCopiedToast
                     )
                     onDismiss()

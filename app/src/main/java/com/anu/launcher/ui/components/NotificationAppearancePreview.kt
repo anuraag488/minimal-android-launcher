@@ -315,7 +315,7 @@ internal fun NotificationAppearanceLivePreviewCard(
         PendingIntent.getBroadcast(
             context.applicationContext,
             99137,
-            Intent("com.anu.launcher.PREVIEW_NOOP"),
+            Intent("com.anu.launcher.PREVIEW_NOOP").setPackage(context.packageName),
             PendingIntent.FLAG_IMMUTABLE
         )
     }

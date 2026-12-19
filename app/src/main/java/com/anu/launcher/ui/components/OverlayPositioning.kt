@@ -125,8 +125,9 @@ internal fun AnchoredOverlayBox(
             val containerW = constraints.maxWidth.coerceAtLeast(1)
             val containerH = constraints.maxHeight.coerceAtLeast(1)
 
-            val safeTop = (statusTopPx + verticalMarginPx).coerceIn(0, containerH)
-            val safeBottom = (containerH - bottomInsetPx - verticalMarginPx).coerceIn(safeTop + 1, containerH)
+            val safeTop = (statusTopPx + verticalMarginPx).coerceIn(0, (containerH - 1).coerceAtLeast(0))
+            val safeBottom = (containerH - bottomInsetPx - verticalMarginPx)
+                .coerceIn((safeTop + 1).coerceAtMost(containerH), containerH)
             val availW = (containerW - sideMarginPx * 2).coerceAtLeast(1)
             val availH = ((safeBottom - safeTop) * maxPopupHeightFraction).roundToInt()
                 .coerceIn(1, (safeBottom - safeTop).coerceAtLeast(1))
@@ -138,7 +139,8 @@ internal fun AnchoredOverlayBox(
                 minHeight = 0,
                 maxHeight = availH
             )
-            val placeable = measurables.first().measure(childConstraints)
+            val placeable = measurables.firstOrNull()?.measure(childConstraints)
+                ?: return@Layout layout(containerW, containerH) {}
             val popW = placeable.width
             val popH = placeable.height
 

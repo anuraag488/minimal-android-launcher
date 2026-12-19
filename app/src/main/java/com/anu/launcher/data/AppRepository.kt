@@ -440,8 +440,19 @@ object AppRepository {
         }
         if (!shortcut.intentUri.isNullOrBlank()) {
             return runCatching {
+                val grantFlagsMask = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
                 val intent = Intent.parseUri(shortcut.intentUri, Intent.URI_INTENT_SCHEME).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    selector = null
+                    flags = (flags and grantFlagsMask.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                if (
+                    intent.component?.packageName == context.packageName ||
+                    intent.`package` == context.packageName
+                ) {
+                    return@runCatching false
                 }
                 context.startActivity(intent)
                 true
@@ -552,7 +563,7 @@ object AppRepository {
             } else if (!pinned.iconBase64.isNullOrBlank()) {
                 runCatching {
                     val bytes = Base64.decode(pinned.iconBase64, Base64.DEFAULT)
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                    val bmp = decodeSampledBitmapFromBytes(bytes, iconSizePx) ?: return@runCatching null
                     try {
                         BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
                             sizePx = iconSizePx,
@@ -942,25 +953,55 @@ object AppRepository {
         )
     }
 
+    internal fun decodeSampledBitmapFromBytes(bytes: ByteArray, targetSizePx: Int): Bitmap? {
+        if (bytes.isEmpty()) return null
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+        val targetDim = targetSizePx.coerceAtLeast(32)
+        var sample = 1
+        while ((minOf(rawW, rawH) / (sample * 2)) >= targetDim) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+    }
+
     fun bitmapToBase64Png(bitmap: Bitmap, maxSizePx: Int = 144): String? {
         return runCatching {
-            val maxDim = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
-            val scaled = if (maxDim > maxSizePx) {
-                val scale = maxSizePx.toFloat() / maxDim.toFloat()
-                Bitmap.createScaledBitmap(
-                    bitmap,
-                    (bitmap.width * scale).toInt().coerceAtLeast(1),
-                    (bitmap.height * scale).toInt().coerceAtLeast(1),
-                    true
-                )
+            val safeBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
             } else {
                 bitmap
             }
+            var scaled: Bitmap? = null
             val baos = ByteArrayOutputStream()
             try {
+                val maxDim = maxOf(safeBitmap.width, safeBitmap.height).coerceAtLeast(1)
+                scaled = if (maxDim > maxSizePx) {
+                    val scale = maxSizePx.toFloat() / maxDim.toFloat()
+                    Bitmap.createScaledBitmap(
+                        safeBitmap,
+                        (safeBitmap.width * scale).toInt().coerceAtLeast(1),
+                        (safeBitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else {
+                    safeBitmap
+                }
                 scaled.compress(Bitmap.CompressFormat.PNG, 100, baos)
             } finally {
-                if (scaled !== bitmap) scaled.recycle()
+                if (scaled != null && scaled !== safeBitmap && scaled !== bitmap) {
+                    scaled.recycle()
+                }
+                if (safeBitmap !== bitmap) {
+                    safeBitmap.recycle()
+                }
             }
             Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
         }.getOrNull()

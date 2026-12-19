@@ -77,6 +77,8 @@ import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordRecentSearchItem
 import com.anu.launcher.data.resizeWidgetRect
+import androidx.compose.ui.graphics.RenderEffect
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -843,18 +845,31 @@ private fun LauncherGlassBlurContainer(
         onUpdateWindowBackdropBlur(targetWindowBlurPx)
     }
 
+    val blurEffectCache = remember { CachedBlurEffectHolder() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
                 val blurPx = animatedHomeBlurDpState.value.toPx()
                 renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
-                    BlurEffect(blurPx, blurPx, TileMode.Decal)
+                    if (blurEffectCache.effect == null || abs(blurEffectCache.radiusPx - blurPx) > 0.25f) {
+                        blurEffectCache.radiusPx = blurPx
+                        blurEffectCache.effect = BlurEffect(blurPx, blurPx, TileMode.Decal)
+                    }
+                    blurEffectCache.effect
                 } else {
+                    blurEffectCache.radiusPx = -1f
+                    blurEffectCache.effect = null
                     null
                 }
             }
     ) {
         content()
     }
+}
+
+private class CachedBlurEffectHolder {
+    var radiusPx: Float = -1f
+    var effect: RenderEffect? = null
 }

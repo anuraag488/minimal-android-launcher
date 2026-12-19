@@ -78,6 +78,7 @@ import com.anu.launcher.widget.LauncherAppWidgetHostView
 import kotlin.math.roundToInt
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.data.LauncherLogger
 
 val LocalWidgetThemeEpoch = compositionLocalOf { 0 }
 val LocalAppPackageRefreshEpoch = compositionLocalOf { 0 }
@@ -113,14 +114,18 @@ internal fun AppWidgetHostContent(
     val hInt = heightDp.roundToInt()
 
     val applyWidgetSize: (AppWidgetHostView, Float, Float, Int, Int) -> Unit = { hostView, wF, hF, wi, hi ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            hostView.updateAppWidgetSize(
-                Bundle(),
-                arrayListOf(SizeF(wF, hF))
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            hostView.updateAppWidgetSize(null, wi, hi, wi, hi)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                hostView.updateAppWidgetSize(
+                    Bundle(),
+                    arrayListOf(SizeF(wF, hF))
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                hostView.updateAppWidgetSize(null, wi, hi, wi, hi)
+            }
+        }.onFailure { err ->
+            LauncherLogger.w("AppWidgetHostContent", "updateAppWidgetSize failed for id=$appWidgetId", err)
         }
         appliedState.lastWidthInt = wi
         appliedState.lastHeightInt = hi
@@ -179,11 +184,17 @@ internal fun AppWidgetHostContent(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                appWidgetHost.createView(
-                    ctx,
-                    appWidgetId,
-                    providerInfo
-                ).apply {
+                runCatching {
+                    appWidgetHost.createView(
+                        ctx,
+                        appWidgetId,
+                        providerInfo
+                    )
+                }.onFailure { err ->
+                    LauncherLogger.w("AppWidgetHostContent", "createView failed for id=$appWidgetId", err)
+                }.getOrElse {
+                    LauncherAppWidgetHostView(ctx).apply { showErrorPlaceholder() }
+                }.apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     setPadding(0, 0, 0, 0)
                     if (this is LauncherAppWidgetHostView) {

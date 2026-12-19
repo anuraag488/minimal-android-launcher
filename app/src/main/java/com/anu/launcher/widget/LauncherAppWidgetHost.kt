@@ -137,6 +137,11 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         super.onDetachedFromWindow()
     }
 
+    internal fun showErrorPlaceholder() {
+        removeAllViews()
+        addView(getErrorView())
+    }
+
     override fun getErrorView(): View {
         val isNight = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES

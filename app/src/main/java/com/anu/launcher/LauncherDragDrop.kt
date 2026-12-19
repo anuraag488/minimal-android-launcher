@@ -1050,8 +1050,8 @@ internal fun computeHoverTarget(
     // Clamps horizontal/bottom margin coordinates to the nearest grid edge so edge drops always snap cleanly.
     if (
         gridBounds != null &&
-        gridBounds.width > 0f &&
-        gridBounds.height > 0f &&
+        gridBounds.width >= 1f &&
+        gridBounds.height >= 1f &&
         pos.y >= gridBounds.top - 16f &&
         pos.y <= gridBounds.bottom + 36f
     ) {
@@ -1066,8 +1066,8 @@ internal fun computeHoverTarget(
         val subCellW = gridBounds.width / subCols
         val subCellH = gridBounds.height / viewportSubRows
         val effectiveScrollY = if (page.verticalScrollEnabled) pageScrollY else 0f
-        val clampedX = pos.x.coerceIn(gridBounds.left, gridBounds.right - 1f)
-        val clampedY = pos.y.coerceIn(gridBounds.top, gridBounds.bottom - 1f)
+        val clampedX = pos.x.coerceIn(gridBounds.left, (gridBounds.right - 1f).coerceAtLeast(gridBounds.left))
+        val clampedY = pos.y.coerceIn(gridBounds.top, (gridBounds.bottom - 1f).coerceAtLeast(gridBounds.top))
         val rawSubCol = floor((clampedX - gridBounds.left) / subCellW).toInt()
         val rawSubRow = floor((clampedY - gridBounds.top + effectiveScrollY) / subCellH).toInt()
 

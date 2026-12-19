@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     private var homeButtonPressTick by mutableIntStateOf(0)
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
+    private var lastRequestedWindowBlurPx: Int = 0
     private val activityIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun runIoTask(task: suspend () -> Unit) {
@@ -557,6 +558,10 @@ class MainActivity : ComponentActivity() {
         }
         ContactsRepository.invalidateSearchCache()
         stateHolder.reloadFromStorage()
+        lastAppliedWindowBlurPx = -1
+        if (lastRequestedWindowBlurPx > 0) {
+            updateWindowBackdropBlur(lastRequestedWindowBlurPx)
+        }
         resumeTick++
         NotificationHub.refreshIfNeeded()
     }
@@ -741,10 +746,11 @@ class MainActivity : ComponentActivity() {
     private fun updateWindowBackdropBlur(blurRadiusPx: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val clamped = blurRadiusPx.coerceIn(0, 120)
-        if (clamped == lastAppliedWindowBlurPx) return
-        lastAppliedWindowBlurPx = clamped
+        lastRequestedWindowBlurPx = clamped
         runCatching {
             val effective = if (windowManager.isCrossWindowBlurEnabled) clamped else 0
+            if (effective == lastAppliedWindowBlurPx) return
+            lastAppliedWindowBlurPx = effective
             if (effective > 0) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             } else {

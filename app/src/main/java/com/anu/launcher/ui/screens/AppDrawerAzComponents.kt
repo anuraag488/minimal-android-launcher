@@ -759,16 +759,17 @@ internal fun DrawerAzPadOverlay(
     ) { measurables, constraints ->
         val containerW = constraints.maxWidth.coerceAtLeast(1)
         val containerH = constraints.maxHeight.coerceAtLeast(1)
-        val safeTop = (statusTopPx + verticalMarginPx).coerceIn(0, containerH)
-        val safeBottom = (containerH - bottomInsetPx - verticalMarginPx).coerceIn(safeTop + 1, containerH)
+        val safeTop = (statusTopPx + verticalMarginPx).coerceIn(0, (containerH - 1).coerceAtLeast(0))
+        val safeBottom = (containerH - bottomInsetPx - verticalMarginPx)
+            .coerceIn((safeTop + 1).coerceAtMost(containerH), containerH)
         val maxFullW = (containerW - sideMarginPx * 2).coerceAtLeast(1).coerceAtMost(maxPadWidthPx)
         val availW = (maxFullW * (clampedWidthPct / 100f)).roundToInt()
             .coerceIn(minOf(minPadWidthPx, maxFullW), maxFullW)
         val availH = (safeBottom - safeTop).coerceAtLeast(1)
 
-        val placeable = measurables.first().measure(
+        val placeable = measurables.firstOrNull()?.measure(
             Constraints(minWidth = 0, maxWidth = availW, minHeight = 0, maxHeight = availH)
-        )
+        ) ?: return@Layout layout(containerW, containerH) {}
         val popW = placeable.width
         val popH = placeable.height
         val maxX = (containerW - sideMarginPx - popW).coerceAtLeast(sideMarginPx)

@@ -56,6 +56,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 
 data class WeatherSnapshot(
     val temperatureDegrees: Double,
@@ -112,6 +115,9 @@ object WeatherRepository {
     private const val KEY_SNAPSHOT_JSON = "snapshot_json"
     private const val CACHED_ICON_FILE_NAME = "weather_cached_icon.png"
     private const val CACHED_SNAPSHOT_MAX_AGE_MS = 24L * 60L * 60L * 1000L // 24 hours
+    private const val MAX_HTTP_RESPONSE_BYTES = 512 * 1024
+    private const val MAX_ICON_RESPONSE_BYTES = 256 * 1024
+    private const val MAX_ICON_DIMENSION_PX = 512
     private val snapshotCacheLock = Any()
 
     private data class WeatherFetchKey(
@@ -180,6 +186,20 @@ object WeatherRepository {
         val body: String
     )
 
+    private fun readStreamBounded(stream: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
+
     private fun httpGet(
         urlStr: String,
         connectTimeoutMs: Int,
@@ -195,7 +215,11 @@ object WeatherRepository {
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val bytes = stream?.use { readStreamBounded(it, MAX_HTTP_RESPONSE_BYTES) }
+            if (stream != null && bytes == null) {
+                throw IOException("HTTP response exceeded $MAX_HTTP_RESPONSE_BYTES bytes")
+            }
+            val body = bytes?.toString(Charsets.UTF_8).orEmpty()
             HttpResponse(code = code, body = body)
         } finally {
             connection?.disconnect()
@@ -265,7 +289,19 @@ object WeatherRepository {
                 synchronized(snapshotCacheLock) {
                     val iconFile = File(appCtx.filesDir, CACHED_ICON_FILE_NAME)
                     if (iconFile.isFile) {
-                        runCatching { BitmapFactory.decodeFile(iconFile.absolutePath)?.asImageBitmap() }.getOrNull()
+                        runCatching {
+                            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(iconFile.absolutePath, boundsOpts)
+                            val outW = boundsOpts.outWidth
+                            val outH = boundsOpts.outHeight
+                            if (outW <= 0 || outH <= 0) return@runCatching null
+                            var sample = 1
+                            while (outW / sample > MAX_ICON_DIMENSION_PX || outH / sample > MAX_ICON_DIMENSION_PX) {
+                                sample *= 2
+                            }
+                            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                            BitmapFactory.decodeFile(iconFile.absolutePath, decodeOpts)?.asImageBitmap()
+                        }.getOrNull()
                     } else {
                         null
                     }
@@ -976,7 +1012,19 @@ object WeatherRepository {
                 readTimeout = 5_000
             }
             if (conn.responseCode in 200..299) {
-                val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                val bytes = conn.inputStream.use { readStreamBounded(it, MAX_ICON_RESPONSE_BYTES) }
+                    ?: return null
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+                val outW = boundsOpts.outWidth
+                val outH = boundsOpts.outHeight
+                if (outW <= 0 || outH <= 0) return null
+                var sample = 1
+                while (outW / sample > MAX_ICON_DIMENSION_PX || outH / sample > MAX_ICON_DIMENSION_PX) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
                 bmp?.asImageBitmap()?.also { iconCache.put(urlStr, it) }
             } else {
                 runCatching { conn.errorStream?.close() }

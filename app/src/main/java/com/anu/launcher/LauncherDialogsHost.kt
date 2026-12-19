@@ -1,7 +1,6 @@
 package com.anu.launcher
 
 import android.content.pm.LauncherApps
-import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
 import android.util.DisplayMetrics
@@ -401,7 +400,7 @@ private fun LauncherPinConfirmDialogsHost(
             sc.iconBase64?.let { b64 ->
                 runCatching {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                    val bmp = AppRepository.decodeSampledBitmapFromBytes(bytes, 128) ?: return@runCatching null
                     try {
                         BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
                             sizePx = 128,

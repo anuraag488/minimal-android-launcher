@@ -897,10 +897,11 @@ fun SnoozedNotificationsSheetDialog(
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(entries.size) {
-        if (entries.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(isLauncherStarted, entries.size) {
+        if (!isLauncherStarted || entries.isEmpty()) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
             nowMillis = now
