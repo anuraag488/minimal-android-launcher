@@ -139,6 +139,7 @@ internal sealed interface LauncherDialog {
     data object ReorderPinnedDrawer : LauncherDialog
     data class RenameFolder(val folderId: String) : LauncherDialog
     data class EditAppLabelAndAliases(val appKey: String) : LauncherDialog
+    data object ManageLockedApps : LauncherDialog
     data class ManageFolderApps(val folderId: String) : LauncherDialog
     data class FolderSettings(val folderId: String) : LauncherDialog
     data class FolderIconPicker(val folderId: String) : LauncherDialog
@@ -204,6 +205,7 @@ internal class LauncherActivityCallbacks(
     val onPullNotifications: () -> Unit = {},
     val onPullStatusBar: () -> Unit = {},
     val onOpenRecents: () -> Unit = {},
+    val onAuthenticateUser: (title: String, subtitle: String, onSuccess: () -> Unit) -> Unit = { _, _, onSuccess -> onSuccess() },
     val onShowToast: (String) -> Unit
 )
 

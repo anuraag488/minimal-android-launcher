@@ -88,6 +88,9 @@ import com.anu.launcher.model.ContactPhoneEntry
 import com.anu.launcher.data.setContactDefaultAction
 import com.anu.launcher.data.setAppLabelAndAliases
 import com.anu.launcher.ui.components.EditAppLabelAndAliasesDialog
+import com.anu.launcher.data.setAppLocked
+import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.ui.components.ManageLockedAppsDialog
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -200,6 +203,52 @@ internal fun LauncherDialogsHost(
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         callbacks = callbacks
+    )
+
+    LauncherManageLockedAppsDialogHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        callbacks = callbacks
+    )
+}
+
+@Composable
+private fun LauncherManageLockedAppsDialogHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+) {
+    val isOpen by remember(ui) {
+        derivedStateOf { ui.hasDialog<LauncherDialog.ManageLockedApps>() }
+    }
+    if (!isOpen) return
+    val context = LocalContext.current
+    val launcherState = stateHolder.state
+    ManageLockedAppsDialog(
+        allApps = ui.allApps,
+        lockedAppKeys = launcherState.lockedAppKeys,
+        iconShape = launcherState.settings.iconShape,
+        onToggleAppLocked = { app, nextLocked ->
+            if (nextLocked) {
+                if (!AppLockSessionStore.isDeviceSecure(context)) {
+                    callbacks.onShowToast("Set up a device screen lock in Android Settings first")
+                } else {
+                    stateHolder.setAppLocked(app.key, true)
+                }
+            } else {
+                callbacks.onAuthenticateUser(
+                    "Unlock ${app.label}",
+                    "Verify identity to remove app lock"
+                ) {
+                    stateHolder.setAppLocked(app.key, false)
+                }
+            }
+        },
+        onLockAllSessionsNow = {
+            AppLockSessionStore.lockAllNow()
+            callbacks.onShowToast("All locked apps & hidden vault re-locked")
+        },
+        onDismiss = { ui.closeDialog<LauncherDialog.ManageLockedApps>() }
     )
 }
 
@@ -809,6 +858,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
                 onRequestCallPhonePermission = callbacks.onRequestCallPhonePermission,
+                onOpenManageLockedApps = { ui.openDialog(LauncherDialog.ManageLockedApps) },
+                onAuthenticateUser = callbacks.onAuthenticateUser,
                 onBackupLayout = {
                     val s = stateHolder.state.settings
                     if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {

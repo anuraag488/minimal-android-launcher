@@ -61,6 +61,7 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDefaultActionType
+import com.anu.launcher.service.AppLockSessionStore
 
 @Composable
 internal fun LauncherBackHandler(
@@ -354,11 +355,28 @@ internal fun rememberQuickHubBridge(
             ui.isDrawerOpen = true
         },
         onSelectFilterModeAndOpenDrawer = { mode ->
-            ui.resizingWidgetId = null
-            ui.drawerAzFilterLetter = null
-            ui.drawerFilterMode = mode
-            ui.drawerAutoFocusSearch = false
-            ui.isDrawerOpen = true
+            val openFiltered = {
+                ui.resizingWidgetId = null
+                ui.drawerAzFilterLetter = null
+                ui.drawerFilterMode = mode
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            }
+            if (
+                mode == DrawerFilterMode.HIDDEN &&
+                stateHolder.state.settings.lockHiddenItemsVault &&
+                !AppLockSessionStore.isHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+            ) {
+                callbacks.onAuthenticateUser(
+                    "Unlock Hidden Vault",
+                    "Verify identity to view hidden items"
+                ) {
+                    AppLockSessionStore.markHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                    openFiltered()
+                }
+            } else {
+                openFiltered()
+            }
         },
         onCreateDrawerFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER)) },
         onReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },

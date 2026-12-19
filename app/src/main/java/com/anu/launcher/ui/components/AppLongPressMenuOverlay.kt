@@ -91,6 +91,8 @@ fun AppLongPressMenuOverlay(
     onToggleHideInDrawer: (() -> Unit)? = null,
     hasCustomLabelOrAliases: Boolean = false,
     onEditLabelAndAliases: (() -> Unit)? = null,
+    isLockedApp: Boolean = false,
+    onToggleLockApp: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
@@ -224,6 +226,7 @@ fun AppLongPressMenuOverlay(
                         isPinnedInDrawer = isPinnedInDrawer,
                         isHiddenInDrawer = isHiddenInDrawer,
                         hasCustomLabelOrAliases = hasCustomLabelOrAliases,
+                        isLockedApp = isLockedApp,
                         isEditLocked = isEditLocked,
                         onCreateFolder = onCreateFolder,
                         onPinOrRemoveHome = onPinOrRemoveHome,
@@ -236,6 +239,7 @@ fun AppLongPressMenuOverlay(
                         onReorderPinnedItems = onReorderPinnedItems,
                         onToggleHideInDrawer = onToggleHideInDrawer,
                         onEditLabelAndAliases = onEditLabelAndAliases,
+                        onToggleLockApp = onToggleLockApp,
                         onLaunchShortcut = onLaunchShortcut,
                         onPinShortcutToHome = onPinShortcutToHome,
                         onPinShortcutToDrawer = onPinShortcutToDrawer,
@@ -467,6 +471,7 @@ private fun AppLongPressMainActionsSection(
     isPinnedInDrawer: Boolean,
     isHiddenInDrawer: Boolean,
     hasCustomLabelOrAliases: Boolean,
+    isLockedApp: Boolean,
     isEditLocked: Boolean,
     onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)?,
     onPinOrRemoveHome: () -> Unit,
@@ -479,6 +484,7 @@ private fun AppLongPressMainActionsSection(
     onReorderPinnedItems: (() -> Unit)?,
     onToggleHideInDrawer: (() -> Unit)?,
     onEditLabelAndAliases: (() -> Unit)?,
+    onToggleLockApp: (() -> Unit)?,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onPinShortcutToHome: (AppShortcutItem) -> Unit,
     onPinShortcutToDrawer: (AppShortcutItem) -> Unit,
@@ -599,7 +605,7 @@ private fun AppLongPressMainActionsSection(
         }
     }
 
-    if (!isEditLocked && (onEditLabelAndAliases != null || onTogglePinInDrawer != null || onToggleHideInDrawer != null)) {
+    if (!isEditLocked && (onEditLabelAndAliases != null || onToggleLockApp != null || onTogglePinInDrawer != null || onToggleHideInDrawer != null)) {
         Spacer(modifier = Modifier.height(6.dp))
         if (onEditLabelAndAliases != null) {
             ActionMenuRow(
@@ -609,6 +615,16 @@ private fun AppLongPressMainActionsSection(
             ) {
                 onDismiss()
                 onEditLabelAndAliases()
+            }
+        }
+        if (onToggleLockApp != null) {
+            ActionMenuRow(
+                iconRes = R.drawable.ic_lock,
+                label = if (isLockedApp) "Unlock app (Locked)" else "Lock app",
+                tint = if (isLockedApp) palette.primary else palette.textPrimary
+            ) {
+                onDismiss()
+                onToggleLockApp()
             }
         }
         if (onTogglePinInDrawer != null) {

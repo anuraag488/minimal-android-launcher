@@ -90,6 +90,13 @@ import com.anu.launcher.data.updateBoundSmartHubWidgetSlotId
 import com.anu.launcher.model.ContactDynamicAction
 import androidx.compose.runtime.withFrameNanos
 import com.anu.launcher.data.setDirectCallContacts
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+import com.anu.launcher.service.AppLockSessionStore
 
 class MainActivity : ComponentActivity() {
 
@@ -173,6 +180,19 @@ class MainActivity : ComponentActivity() {
         permissionTick++
         if (!granted) {
             showToast("Contacts permission denied")
+        }
+    }
+
+    private var pendingDeviceAuthOnSuccess: (() -> Unit)? = null
+    private var activeBiometricCancelSignal: CancellationSignal? = null
+
+    private val deviceCredentialLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pending = pendingDeviceAuthOnSuccess
+        pendingDeviceAuthOnSuccess = null
+        if (result.resultCode == RESULT_OK) {
+            pending?.invoke()
         }
     }
 
@@ -479,16 +499,22 @@ class MainActivity : ComponentActivity() {
                         onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
                         onLaunchApp = ::launchApp,
                         onLaunchShortcut = { shortcut ->
-                            if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
-                                showToast("Unable to open shortcut")
-                            }
-                        },
-                        onLaunchPinnedShortcut = { pinned ->
-                            when {
-                                LauncherBuiltinShortcuts.isBuiltin(pinned) -> Unit
-                                !AppRepository.launchPinnedShortcut(this@MainActivity, pinned) -> {
+                            val pkg = shortcut.shortcutInfo.`package`
+                            val launchBlock = {
+                                if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
                                     showToast("Unable to open shortcut")
                                 }
+                            }
+                            runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
+                        },
+                        onLaunchPinnedShortcut = { pinned ->
+                            if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
+                                val launchBlock = {
+                                    if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
+                                        showToast("Unable to open shortcut")
+                                    }
+                                }
+                                runIfPackageUnlocked(pinned.packageName, pinned.label, launchBlock)
                             }
                         },
                         onDismissSystemPinRequest = { pendingSystemPinRequest = null },
@@ -534,6 +560,7 @@ class MainActivity : ComponentActivity() {
                         onPullNotifications = ::performPullNotifications,
                         onPullStatusBar = ::performPullStatusBar,
                         onOpenRecents = ::performOpenRecents,
+                        onAuthenticateUser = ::authenticateDeviceUser,
                         onShowToast = ::showToast
                     )
                 }
@@ -599,6 +626,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         isActivityStarted = false
         stateHolder.flushPendingSave()
+        val pm = getSystemService(PowerManager::class.java)
+        val km = getSystemService(KeyguardManager::class.java)
+        if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
+            AppLockSessionStore.lockAllNow()
+        }
         super.onStop()
         runCatching { appWidgetHost.stopListening() }
     }
@@ -627,6 +659,9 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
+        activeBiometricCancelSignal?.cancel()
+        activeBiometricCancelSignal = null
+        pendingDeviceAuthOnSuccess = null
         cleanupPendingWidget()
         stateHolder.shutdown()
         activityIoScope.cancel()
@@ -1130,6 +1165,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchApp(app: AppInfo) {
+        val liveState = stateHolder.state
+        val timeoutSec = liveState.settings.appLockTimeoutSeconds
+        if (
+            liveState.isAppLocked(app.key) &&
+            !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec) &&
+            !AppLockSessionStore.isPackageUnlocked(app.packageName, timeoutSec)
+        ) {
+            authenticateDeviceUser(
+                title = "Unlock ${app.label}",
+                subtitle = "Verify identity to open ${app.label}"
+            ) {
+                AppLockSessionStore.markAppUnlocked(
+                    appKey = app.key,
+                    packageName = app.packageName,
+                    timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
+                )
+                launchAppDirect(app)
+            }
+            return
+        }
+        launchAppDirect(app)
+    }
+
+    private fun launchAppDirect(app: AppInfo) {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(app.packageName, app.activityName)
@@ -1138,6 +1197,125 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(intent) }.onFailure { err ->
             LauncherLogger.e(ERROR_TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
             showToast("Unable to open ${app.label}")
+        }
+    }
+
+    private fun runIfPackageUnlocked(
+        packageName: String,
+        displayLabel: String,
+        action: () -> Unit
+    ) {
+        val liveState = stateHolder.state
+        val timeoutSec = liveState.settings.appLockTimeoutSeconds
+        if (
+            packageName.isNotBlank() &&
+            liveState.isPackageLocked(packageName) &&
+            !AppLockSessionStore.isPackageUnlocked(packageName, timeoutSec)
+        ) {
+            authenticateDeviceUser(
+                title = "Unlock $displayLabel",
+                subtitle = "Verify identity to open $displayLabel"
+            ) {
+                AppLockSessionStore.markPackageUnlocked(
+                    packageName = packageName,
+                    timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
+                )
+                action()
+            }
+            return
+        }
+        action()
+    }
+
+    private fun authenticateDeviceUser(
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit
+    ) {
+        if (isDestroyed || isFinishing) return
+        if (!AppLockSessionStore.isDeviceSecure(this)) {
+            onSuccess()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val launchedPrompt = runCatching {
+                activeBiometricCancelSignal?.cancel()
+                val signal = CancellationSignal()
+                activeBiometricCancelSignal = signal
+                val builder = BiometricPrompt.Builder(this)
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    builder.setDeviceCredentialAllowed(true)
+                }
+                val prompt = builder.build()
+                prompt.authenticate(
+                    signal,
+                    ContextCompat.getMainExecutor(this),
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                            if (activeBiometricCancelSignal === signal) {
+                                activeBiometricCancelSignal = null
+                            }
+                            if (!isDestroyed && !isFinishing) {
+                                onSuccess()
+                            }
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                            if (activeBiometricCancelSignal === signal) {
+                                activeBiometricCancelSignal = null
+                            }
+                            if (
+                                errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ||
+                                errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
+                                errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE
+                            ) {
+                                launchDeviceCredentialFallback(title, subtitle, onSuccess)
+                            }
+                        }
+                    }
+                )
+                true
+            }.onFailure { err ->
+                activeBiometricCancelSignal = null
+                LauncherLogger.w(ERROR_TAG, "BiometricPrompt unavailable; falling back to device credential", err)
+            }.getOrDefault(false)
+            if (launchedPrompt) return
+        }
+        launchDeviceCredentialFallback(title, subtitle, onSuccess)
+    }
+
+    private fun launchDeviceCredentialFallback(
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit
+    ) {
+        val km = getSystemService(KeyguardManager::class.java)
+        if (km == null || !km.isDeviceSecure) {
+            onSuccess()
+            return
+        }
+        @Suppress("DEPRECATION")
+        val confirmIntent = runCatching { km.createConfirmDeviceCredentialIntent(title, subtitle) }.getOrNull()
+        if (confirmIntent == null) {
+            showToast("Unable to verify device lock")
+            return
+        }
+        pendingDeviceAuthOnSuccess = onSuccess
+        runCatching {
+            deviceCredentialLauncher.launch(confirmIntent)
+        }.onFailure { err ->
+            pendingDeviceAuthOnSuccess = null
+            LauncherLogger.e(ERROR_TAG, "Failed to launch device credential prompt", err)
+            showToast("Unable to verify device lock")
         }
     }
 
@@ -1428,6 +1606,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openNotificationContent(item: ActiveNotificationItem) {
+        runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
+            openNotificationContentDirect(item)
+        }
+    }
+
+    private fun openNotificationContentDirect(item: ActiveNotificationItem) {
         val pending = item.contentIntent
         if (pending != null) {
             runCatching { sendPendingIntentCompat(pending) }.onFailure { err ->

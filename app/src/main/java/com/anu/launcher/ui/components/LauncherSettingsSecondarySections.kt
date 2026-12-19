@@ -59,6 +59,11 @@ import com.anu.launcher.data.setBadgeCorner
 import com.anu.launcher.data.setHomeGesture
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.data.setDirectCallContacts
+import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.data.setAppLockTimeoutSeconds
+import com.anu.launcher.data.setLockHiddenItemsVault
+import com.anu.launcher.service.AppLockConfig
+import com.anu.launcher.service.AppLockSessionStore
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -1182,6 +1187,83 @@ internal fun SystemPermissionsSettingsSection(
                 }
             }
         )
+
+        SettingsGroupSubheader("Privacy & App Lock")
+        val lockContext = LocalContext.current
+        val lockedAppsCount = stateHolder.state.lockedAppKeys.size
+        ActionMenuRow(
+            iconRes = R.drawable.ic_lock,
+            label = if (lockedAppsCount > 0) "Locked apps ($lockedAppsCount)" else "Locked apps (None)",
+            tint = if (lockedAppsCount > 0) palette.primary else palette.textPrimary
+        ) {
+            uiCallbacks.onOpenManageLockedApps()
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingToggleRow(
+            title = "Lock Hidden Items vault",
+            subtitle = "Require biometric or device PIN before opening the Hidden filter in App Drawer",
+            checked = settings.lockHiddenItemsVault,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    if (!AppLockSessionStore.isDeviceSecure(lockContext)) {
+                        uiCallbacks.onShowToast("Set up a device screen lock in Android Settings first")
+                    } else {
+                        stateHolder.setLockHiddenItemsVault(true)
+                        uiCallbacks.onShowToast("Hidden Items vault locked")
+                    }
+                } else {
+                    uiCallbacks.onAuthenticateUser(
+                        "Unlock Hidden Vault",
+                        "Verify identity to turn off Hidden Vault lock"
+                    ) {
+                        stateHolder.setLockHiddenItemsVault(false)
+                        uiCallbacks.onShowToast("Hidden Items vault lock disabled")
+                    }
+                }
+            }
+        )
+
+        if (lockedAppsCount > 0 || settings.lockHiddenItemsVault) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Re-lock grace period (${AppLockConfig.formatTimeoutLabel(settings.appLockTimeoutSeconds)})",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AppLockConfig.TIMEOUT_OPTIONS.forEach { (sec, label) ->
+                    val selected = settings.appLockTimeoutSeconds == sec
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                            .border(
+                                width = if (selected) 1.25.dp else 0.75.dp,
+                                color = if (selected) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable { stateHolder.setAppLockTimeoutSeconds(sec) }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) palette.onPrimaryContainer else palette.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
 
         SettingsGroupSubheader("Backup & Diagnostics")
         ActionMenuRow(

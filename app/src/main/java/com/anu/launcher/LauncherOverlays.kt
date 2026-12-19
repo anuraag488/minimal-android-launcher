@@ -63,6 +63,8 @@ import com.anu.launcher.data.unlinkFolderFromDrawer
 import com.anu.launcher.data.unlinkFolderFromHome
 import com.anu.launcher.data.setContactDefaultAction
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.data.setAppLocked
+import com.anu.launcher.service.AppLockSessionStore
 
 @Composable
 internal fun LauncherInWindowOverlays(
@@ -267,6 +269,24 @@ internal fun LauncherInWindowOverlays(
             hasCustomLabelOrAliases = target.app.hasCustomLabel || target.app.hasCustomAliases,
             onEditLabelAndAliases = {
                 ui.openDialog(LauncherDialog.EditAppLabelAndAliases(target.app.key))
+            },
+            isLockedApp = launcherState.isAppLocked(target.app.key),
+            onToggleLockApp = {
+                val app = target.app
+                if (stateHolder.state.isAppLocked(app.key)) {
+                    callbacks.onAuthenticateUser(
+                        "Unlock ${app.label}",
+                        "Verify identity to remove app lock"
+                    ) {
+                        stateHolder.setAppLocked(app.key, false)
+                        callbacks.onShowToast("Unlocked '${app.label}'")
+                    }
+                } else if (!AppLockSessionStore.isDeviceSecure(context)) {
+                    callbacks.onShowToast("Set up a device screen lock in Android Settings first")
+                } else {
+                    stateHolder.setAppLocked(app.key, true)
+                    callbacks.onShowToast("Locked '${app.label}'")
+                }
             },
             onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                 {

@@ -47,6 +47,7 @@ import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
+import com.anu.launcher.service.AppLockConfig
 
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
     val parsedHiddenDrawerSections = buildSet {
@@ -499,6 +500,11 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         swipeDownHomeTarget = settingsObj?.optString("swipeDownHomeTarget", "")?.trim().orEmpty(),
         drawerSwipeDownToClose = settingsObj?.optBoolean("drawerSwipeDownToClose", true) ?: true,
         directCallContacts = settingsObj?.optBoolean("directCallContacts", false) ?: false,
+        lockHiddenItemsVault = settingsObj?.optBoolean("lockHiddenItemsVault", false) ?: false,
+        appLockTimeoutSeconds = AppLockConfig.sanitizeTimeoutSeconds(
+            settingsObj?.optInt("appLockTimeoutSeconds", AppLockConfig.DEFAULT_TIMEOUT_SECONDS)
+                ?: AppLockConfig.DEFAULT_TIMEOUT_SECONDS
+        ),
         enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
 }
@@ -706,5 +712,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("swipeDownHomeTarget", settings.swipeDownHomeTarget)
         put("drawerSwipeDownToClose", settings.drawerSwipeDownToClose)
         put("directCallContacts", settings.directCallContacts)
+        put("lockHiddenItemsVault", settings.lockHiddenItemsVault)
+        put("appLockTimeoutSeconds", AppLockConfig.sanitizeTimeoutSeconds(settings.appLockTimeoutSeconds))
     }
 }

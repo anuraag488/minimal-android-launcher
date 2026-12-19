@@ -82,6 +82,7 @@ import kotlin.math.abs
 import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDynamicAction
+import com.anu.launcher.service.AppLockSessionStore
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -128,6 +129,12 @@ internal fun LauncherRoot(
     LaunchedEffect(isActivityStarted) {
         if (!isActivityStarted) {
             ui.editingSmartHubWidgetId = null
+            if (stateHolder.state.settings.lockHiddenItemsVault) {
+                ui.widgetFilterModes.entries
+                    .filter { it.value == DrawerFilterMode.HIDDEN }
+                    .map { it.key }
+                    .forEach { ui.widgetFilterModes.remove(it) }
+            }
         }
     }
 
@@ -341,8 +348,27 @@ internal fun LauncherRoot(
     val launchOrPreviewApp: (AppInfo) -> Unit = { app ->
         val appNotifs = visibleNotifications.filter { it.packageName == app.packageName }
         if (launcherState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
-            NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
-            ui.openDialog(LauncherDialog.AppNotifications(app))
+            val timeoutSec = launcherState.settings.appLockTimeoutSeconds
+            val needsUnlock = launcherState.isAppLocked(app.key) &&
+                !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec) &&
+                !AppLockSessionStore.isPackageUnlocked(app.packageName, timeoutSec)
+            if (needsUnlock) {
+                callbacks.onAuthenticateUser(
+                    "Unlock ${app.label}",
+                    "Verify identity to view ${app.label} notifications"
+                ) {
+                    AppLockSessionStore.markAppUnlocked(
+                        appKey = app.key,
+                        packageName = app.packageName,
+                        timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
+                    )
+                    NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
+                    ui.openDialog(LauncherDialog.AppNotifications(app))
+                }
+            } else {
+                NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
+                ui.openDialog(LauncherDialog.AppNotifications(app))
+            }
         } else {
             ui.openFolderTarget = null
             ui.isDrawerOpen = false

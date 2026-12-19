@@ -1,4 +1,5 @@
 package com.anu.launcher.model
+import com.anu.launcher.service.AppLockConfig
 
 data class LauncherSettings(
     val showPageIndicator: Boolean = true,
@@ -165,6 +166,8 @@ data class LauncherSettings(
     val swipeDownHomeTarget: String = "",
     val drawerSwipeDownToClose: Boolean = true,
     val directCallContacts: Boolean = false,
+    val lockHiddenItemsVault: Boolean = false,
+    val appLockTimeoutSeconds: Int = AppLockConfig.DEFAULT_TIMEOUT_SECONDS,
     val enableDebugLogging: Boolean = false
 ) {
     val activeWeatherApiKey: String
@@ -190,6 +193,7 @@ data class LauncherState(
     val drawerContactLookupKeys: List<String> = emptyList(),
     val pinnedDrawerItemOrder: List<String> = emptyList(),
     val hiddenDrawerItemKeys: Set<String> = emptySet(),
+    val lockedAppKeys: Set<String> = emptySet(),
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val primaryPageIndex: Int = 0,
     val settings: LauncherSettings = LauncherSettings(),
@@ -472,6 +476,14 @@ data class LauncherState(
                 }
             }
         }
+    }
+
+    fun isAppLocked(appKey: String): Boolean = appKey in lockedAppKeys
+
+    fun isPackageLocked(packageName: String): Boolean {
+        if (packageName.isBlank() || lockedAppKeys.isEmpty()) return false
+        val prefix = "$packageName/"
+        return lockedAppKeys.any { it.startsWith(prefix) }
     }
 
     fun folderItemsHiddenInDrawer(): HiddenFolderItemsInDrawer {

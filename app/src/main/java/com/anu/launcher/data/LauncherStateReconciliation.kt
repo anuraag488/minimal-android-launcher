@@ -676,6 +676,15 @@ internal fun reconcileInstalledAppsState(
         }
     }
 
+    var lockedChanged = false
+    val updatedLockedKeys = current.lockedAppKeys.mapTo(LinkedHashSet()) { storedAppKey ->
+        val mapped = remapAppKey(storedAppKey)
+        if (mapped != storedAppKey) {
+            lockedChanged = true
+        }
+        mapped
+    }
+
     var containersChanged = false
     val updatedContainers = current.notificationCardContainers.map { container ->
         var containerModified = false
@@ -827,6 +836,7 @@ internal fun reconcileInstalledAppsState(
         !aliasesChanged &&
         !pinnedChanged &&
         !hiddenChanged &&
+        !lockedChanged &&
         !containersChanged &&
         !hubWidgetsChanged &&
         !recentChanged &&
@@ -853,6 +863,7 @@ internal fun reconcileInstalledAppsState(
         appSearchAliases = if (aliasesChanged) updatedAliases else current.appSearchAliases,
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
+        lockedAppKeys = if (lockedChanged) updatedLockedKeys else current.lockedAppKeys,
         notificationCardContainers = if (containersChanged) updatedContainers else current.notificationCardContainers,
         smartHubWidgets = if (hubWidgetsChanged) updatedHubWidgets else current.smartHubWidgets,
         recentSearchItems = if (recentChanged) updatedRecent else current.recentSearchItems,

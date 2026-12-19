@@ -394,6 +394,16 @@ class LauncherStorage(context: Context) {
             }
         }
 
+        val lockedAppKeys = buildSet {
+            val arr = root.optJSONArray("lockedAppKeys") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val key = arr.optString(i).trim()
+                if (key.isNotEmpty() && '/' in key) {
+                    add(key)
+                }
+            }
+        }
+
         val pages = parseHomePagesJson(root.optJSONArray("pages"), foldersMap, shortcutsMap, contactsMap, settings)
 
         val usageStats = parseUsageStatsJson(root.optJSONObject("appUsageStats"))
@@ -488,6 +498,7 @@ class LauncherStorage(context: Context) {
             drawerContactLookupKeys = drawerContactLookupKeys,
             pinnedDrawerItemOrder = pinnedDrawerItemOrder,
             hiddenDrawerItemKeys = hiddenDrawerItemKeys,
+            lockedAppKeys = lockedAppKeys,
             pages = pages,
             primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
             settings = settings,
@@ -666,6 +677,9 @@ class LauncherStorage(context: Context) {
         }
         if (state.hiddenDrawerItemKeys.isNotEmpty()) {
             root.put("hiddenDrawerItemKeys", JSONArray(state.hiddenDrawerItemKeys.toList()))
+        }
+        if (state.lockedAppKeys.isNotEmpty()) {
+            root.put("lockedAppKeys", JSONArray(state.lockedAppKeys.toList()))
         }
 
         root.put("pages", homePagesToJson(state.pages, resolveProvider))

@@ -35,6 +35,8 @@ import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.AppSearchMatcher
+import com.anu.launcher.service.AppLockConfig
+import com.anu.launcher.service.AppLockSessionStore
 
 private fun prependRecentUsedItem(
     current: List<RecentSearchItem>,
@@ -1129,6 +1131,41 @@ fun LauncherStateHolder.setAppLabelAndAliases(
             appSearchAliases = nextAliases,
             rememberedAppLabels = nextRemembered
         )
+    }
+}
+
+fun LauncherStateHolder.setAppLocked(appKey: String, locked: Boolean) {
+    val key = appKey.trim()
+    if (key.isEmpty()) return
+    update { current ->
+        val currentlyLocked = key in current.lockedAppKeys
+        if (currentlyLocked == locked) return@update current
+        val nextSet = if (locked) current.lockedAppKeys + key else current.lockedAppKeys - key
+        current.copy(lockedAppKeys = nextSet)
+    }
+    if (locked) {
+        AppLockSessionStore.lockAppNow(key)
+    }
+}
+
+fun LauncherStateHolder.toggleAppLocked(appKey: String): Boolean {
+    val nextLocked = !state.isAppLocked(appKey)
+    setAppLocked(appKey, nextLocked)
+    return nextLocked
+}
+
+fun LauncherStateHolder.setLockHiddenItemsVault(enabled: Boolean) {
+    updateSettings { copy(lockHiddenItemsVault = enabled) }
+    if (enabled) {
+        AppLockSessionStore.lockHiddenVaultNow()
+    }
+}
+
+fun LauncherStateHolder.setAppLockTimeoutSeconds(seconds: Int) {
+    val sanitized = AppLockConfig.sanitizeTimeoutSeconds(seconds)
+    updateSettings { copy(appLockTimeoutSeconds = sanitized) }
+    if (sanitized <= 0) {
+        AppLockSessionStore.lockAllNow()
     }
 }
 

@@ -69,6 +69,7 @@ import com.anu.launcher.data.setPrimaryHomePage
 import com.anu.launcher.data.updatePopupWidgetShortcutHeight
 import androidx.compose.ui.geometry.Rect
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.service.AppLockSessionStore
 
 private fun openDrawerContactContextMenu(
     ui: LauncherUiState,
@@ -216,6 +217,20 @@ internal fun rememberAppDrawerWidgetBridge(
             onWidgetSelectFilterMode = { id, mode ->
                 if (mode == DrawerFilterMode.ALL) {
                     ui.widgetFilterModes.remove(id)
+                } else if (
+                    mode == DrawerFilterMode.HIDDEN &&
+                    ui.widgetFilterModes[id] != DrawerFilterMode.HIDDEN &&
+                    stateHolder.state.settings.lockHiddenItemsVault &&
+                    !AppLockSessionStore.isHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                ) {
+                    callbacks.onAuthenticateUser(
+                        "Unlock Hidden Vault",
+                        "Verify identity to view hidden items"
+                    ) {
+                        AppLockSessionStore.markHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                        ui.widgetAzFilterLetters.remove(id)
+                        ui.widgetFilterModes[id] = DrawerFilterMode.HIDDEN
+                    }
                 } else {
                     ui.widgetAzFilterLetters.remove(id)
                     ui.widgetFilterModes[id] = mode
@@ -245,10 +260,28 @@ internal fun rememberAppDrawerWidgetBridge(
             },
             onLaunchPinnedShortcut = { sc -> latestExecutePinnedShortcut(sc) },
             onLaunchAvailableShortcut = { item ->
-                val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                stateHolder.recordAppShortcutLaunch(cached)
-                if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
-                    callbacks.onShowToast("Unable to open shortcut")
+                val launchBlock = {
+                    val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
+                    stateHolder.recordAppShortcutLaunch(cached)
+                    if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
+                        callbacks.onShowToast("Unable to open shortcut")
+                    }
+                }
+                val live = stateHolder.state
+                val timeoutSec = live.settings.appLockTimeoutSeconds
+                if (
+                    live.isPackageLocked(item.packageName) &&
+                    !AppLockSessionStore.isPackageUnlocked(item.packageName, timeoutSec)
+                ) {
+                    callbacks.onAuthenticateUser(
+                        "Unlock ${item.appName.ifBlank { item.label }}",
+                        "Verify identity to open ${item.label}"
+                    ) {
+                        AppLockSessionStore.markPackageUnlocked(item.packageName, stateHolder.state.settings.appLockTimeoutSeconds)
+                        launchBlock()
+                    }
+                } else {
+                    launchBlock()
                 }
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
@@ -393,8 +426,24 @@ internal fun LauncherAppDrawerOverlayHost(
             selectedAzLetter = ui.drawerAzFilterLetter,
             filterMode = ui.drawerFilterMode,
             onSelectFilterMode = { mode ->
-                ui.drawerFilterMode = mode
-                if (mode != DrawerFilterMode.ALL) ui.drawerAzFilterLetter = null
+                if (
+                    mode == DrawerFilterMode.HIDDEN &&
+                    ui.drawerFilterMode != DrawerFilterMode.HIDDEN &&
+                    stateHolder.state.settings.lockHiddenItemsVault &&
+                    !AppLockSessionStore.isHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                ) {
+                    callbacks.onAuthenticateUser(
+                        "Unlock Hidden Vault",
+                        "Verify identity to view hidden items"
+                    ) {
+                        AppLockSessionStore.markHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                        ui.drawerAzFilterLetter = null
+                        ui.drawerFilterMode = DrawerFilterMode.HIDDEN
+                    }
+                } else {
+                    ui.drawerFilterMode = mode
+                    if (mode != DrawerFilterMode.ALL) ui.drawerAzFilterLetter = null
+                }
             },
             onSelectSortMode = { mode -> stateHolder.updateSettings { copy(drawerSortMode = mode) } },
             autoFocusSearch = ui.drawerAutoFocusSearch,
@@ -438,13 +487,31 @@ internal fun LauncherAppDrawerOverlayHost(
                 executePinnedShortcut(sc)
             },
             onLaunchAvailableShortcut = { item ->
-                val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                stateHolder.recordAppShortcutLaunch(cached)
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
-                    callbacks.onShowToast("Unable to open shortcut")
+                val launchBlock = {
+                    val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
+                    stateHolder.recordAppShortcutLaunch(cached)
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.drawerSearchQuery = ""
+                    if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
+                        callbacks.onShowToast("Unable to open shortcut")
+                    }
+                }
+                val live = stateHolder.state
+                val timeoutSec = live.settings.appLockTimeoutSeconds
+                if (
+                    live.isPackageLocked(item.packageName) &&
+                    !AppLockSessionStore.isPackageUnlocked(item.packageName, timeoutSec)
+                ) {
+                    callbacks.onAuthenticateUser(
+                        "Unlock ${item.appName.ifBlank { item.label }}",
+                        "Verify identity to open ${item.label}"
+                    ) {
+                        AppLockSessionStore.markPackageUnlocked(item.packageName, stateHolder.state.settings.appLockTimeoutSeconds)
+                        launchBlock()
+                    }
+                } else {
+                    launchBlock()
                 }
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
