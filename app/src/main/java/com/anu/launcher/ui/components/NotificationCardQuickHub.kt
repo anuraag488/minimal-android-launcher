@@ -211,7 +211,7 @@ internal fun NotificationCardQuickContainerCard(
         }
     }
     val shape = RoundedCornerShape(cardCornerRadius)
-    val onWallpaper = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
+    val onWallpaper = false
     val iconShape = bridge.launcherState.settings.iconShape
     val state = bridge.launcherState
 

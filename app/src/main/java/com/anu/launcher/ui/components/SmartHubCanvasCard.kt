@@ -454,7 +454,7 @@ internal fun SmartHubCanvasCard(
             occupiedSubRows.coerceAtLeast(SmartHubCanvasConfig.SUBGRID_SCALE)
         }
         val snapStep = if (settings.subGridPositioning) 1 else SmartHubCanvasConfig.SUBGRID_SCALE
-        val onWallpaper = palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f
+        val onWallpaper = !hasCardFrame && (palette.isTransparentTheme || palette.cardSurface.alpha < 0.05f)
         val iconShape = settings.iconShape
 
         val latestHubWidget by rememberUpdatedState(hubWidget)

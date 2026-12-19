@@ -1291,6 +1291,14 @@ fun GridTileLabel(
                 blurRadius = 5.0f
             )
         )
+    } else if (palette.isTransparentTheme && !showLabelBg) {
+        baseStyle.copy(
+            shadow = Shadow(
+                color = if (palette.isDark) Color(0x88000000) else Color(0x66FFFFFF),
+                offset = Offset(0f, 1.0f),
+                blurRadius = 3.5f
+            )
+        )
     } else {
         baseStyle
     }

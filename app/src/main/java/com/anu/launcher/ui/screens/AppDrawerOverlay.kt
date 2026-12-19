@@ -296,7 +296,10 @@ fun AppDrawerOverlay(
     }
 
     val drawerCols = state.settings.drawerColumns
-    val isTransparentDrawerSurface = isEmbeddedWidget && (palette.isTransparentTheme || state.settings.surfaceOpacityPercent == 0)
+    val isTransparentDrawerSurface = isEmbeddedWidget &&
+        state.settings.surfaceOpacityPercent == 0 &&
+        !state.settings.showWidgetBorders &&
+        !state.settings.widgetBlurEnabled
     val deviceProfiles = LocalDeviceProfiles.current
     val onToggleProfileQuietMode = LocalOnToggleProfileQuietMode.current
     val onOpenPrivateSpaceSettings = LocalOnOpenPrivateSpaceSettings.current
