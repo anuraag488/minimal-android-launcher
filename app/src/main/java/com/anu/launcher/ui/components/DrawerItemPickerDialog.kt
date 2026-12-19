@@ -653,7 +653,7 @@ private fun rememberDrawerPickerEntries(
             byCat.mapNotNull { entry ->
                 val rank = when (entry) {
                     is DrawerPickerEntry.AppEntry ->
-                        AppSearchMatcher.labelOrPackageMatchRank(entry.app.label, entry.app.packageName, q)
+                        AppSearchMatcher.appMatchRank(entry.app, q)
                     is DrawerPickerEntry.ShortcutEntry ->
                         AppSearchMatcher.labelOrPackageMatchRank(entry.shortcut.label, entry.shortcut.packageName, q)
                     is DrawerPickerEntry.ContactEntry -> ContactsRepository.matchRank(entry.contact, q)

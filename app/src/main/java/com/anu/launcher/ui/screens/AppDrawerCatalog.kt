@@ -765,7 +765,7 @@ private fun filterAndRankTiles(
             .mapNotNull { tile ->
                 val rank = when (tile) {
                     is DrawerUnifiedTile.AppTile ->
-                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
+                        AppSearchMatcher.appMatchRank(tile.app, q)
                     is DrawerUnifiedTile.ShortcutTile ->
                         AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
                     is DrawerUnifiedTile.ContactTile -> ContactsRepository.matchRank(tile.contact, q)
@@ -905,7 +905,7 @@ private fun buildDrawerUnifiedTiles(
     allApps
         .filterNot { it.key in manuallyHiddenAppKeys }
         .forEach { app ->
-            val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+            val rank = AppSearchMatcher.appMatchRank(app, q)
             if (rank >= 0) {
                 ranked.add(rank to DrawerUnifiedTile.AppTile(app))
             }

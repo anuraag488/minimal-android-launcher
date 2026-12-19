@@ -31,6 +31,31 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import com.anu.launcher.data.reconcileInstalledApps
 import androidx.compose.runtime.derivedStateOf
+import com.anu.launcher.model.AppInfo
+
+private fun applyAppCustomizations(
+    apps: List<AppInfo>,
+    customLabels: Map<String, String>,
+    searchAliases: Map<String, String>
+): List<AppInfo> {
+    if (apps.isEmpty()) return apps
+    var anyChanged = false
+    val mapped = apps.map { app ->
+        val customLabel = customLabels[app.key]?.trim().orEmpty()
+        val effectiveLabel = customLabel.ifEmpty { app.originalLabel }
+        val effectiveAliases = searchAliases[app.key]?.trim().orEmpty()
+        if (app.label == effectiveLabel && app.searchAliases == effectiveAliases) {
+            app
+        } else {
+            anyChanged = true
+            app.copy(
+                label = effectiveLabel,
+                searchAliases = effectiveAliases
+            )
+        }
+    }
+    return if (anyChanged) mapped.sortedBy { it.label.lowercase() } else apps
+}
 
 private sealed interface PendingPackageEvent {
     data object Added : PendingPackageEvent
@@ -152,9 +177,11 @@ private fun LauncherPackageAndAppSyncEffects(
     val iconStyle = stateHolder.iconStyleSlice
     val pinnedShortcuts = stateHolder.pinnedShortcutsSlice
     val cachedContacts = stateHolder.cachedContactsSlice
+    val appCustomization = stateHolder.appCustomizationSlice
     val pendingPackageEvents = remember { LinkedHashMap<String, PendingPackageEvent>() }
     val packageEventSignal = remember { Channel<Unit>(Channel.CONFLATED) }
     val latestIconStyle by rememberUpdatedState(iconStyle)
+    val latestAppCustomization by rememberUpdatedState(appCustomization)
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -340,8 +367,13 @@ private fun LauncherPackageAndAppSyncEffects(
 
                 if (anyAppsChanged) {
                     ContactsRepository.invalidateSearchCache()
-                    ui.allApps = currentApps
-                    stateHolder.reconcileInstalledApps(currentApps)
+                    val customizedApps = applyAppCustomizations(
+                        apps = currentApps,
+                        customLabels = latestAppCustomization.customAppLabels,
+                        searchAliases = latestAppCustomization.appSearchAliases
+                    )
+                    ui.allApps = customizedApps
+                    stateHolder.reconcileInstalledApps(customizedApps)
                 }
                 val latestShortcuts = stateHolder.state.pinnedShortcuts
                 if (updatedPackages.isNotEmpty() && latestShortcuts.values.any { it.packageName in updatedPackages }) {
@@ -383,12 +415,29 @@ private fun LauncherPackageAndAppSyncEffects(
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
             normalizeIconSizes = iconStyle.normalizeIconSizes
         )
-        ui.allApps = loadedApps
-        stateHolder.reconcileInstalledApps(loadedApps)
+        val customizedApps = applyAppCustomizations(
+            apps = loadedApps,
+            customLabels = latestAppCustomization.customAppLabels,
+            searchAliases = latestAppCustomization.appSearchAliases
+        )
+        ui.allApps = customizedApps
+        stateHolder.reconcileInstalledApps(customizedApps)
         LauncherLogger.d(
             "LauncherData",
-            "Loaded ${loadedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes})"
+            "Loaded ${customizedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes})"
         )
+    }
+
+    LaunchedEffect(appCustomization) {
+        if (ui.allApps.isEmpty()) return@LaunchedEffect
+        val updated = applyAppCustomizations(
+            apps = ui.allApps,
+            customLabels = appCustomization.customAppLabels,
+            searchAliases = appCustomization.appSearchAliases
+        )
+        if (updated != ui.allApps) {
+            ui.allApps = updated
+        }
     }
 
     LaunchedEffect(

@@ -915,7 +915,7 @@ private fun GestureAppPickerDialog(
         } else {
             allApps
                 .mapNotNull { app ->
-                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+                    val rank = AppSearchMatcher.appMatchRank(app, q)
                     if (rank >= 0) rank to app else null
                 }
                 .sortedWith(compareBy<Pair<Int, AppInfo>> { it.first }.thenBy { it.second.label.lowercase() })

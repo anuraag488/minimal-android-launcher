@@ -89,6 +89,8 @@ fun AppLongPressMenuOverlay(
     onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
+    hasCustomLabelOrAliases: Boolean = false,
+    onEditLabelAndAliases: (() -> Unit)? = null,
     onRemoveFromRecentSearches: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
@@ -157,10 +159,10 @@ fun AppLongPressMenuOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (isPointerStillDown) {
-                                "Lift to select • Drag to move"
-                            } else {
-                                app.packageName
+                            text = when {
+                                isPointerStillDown -> "Lift to select • Drag to move"
+                                app.hasCustomLabel -> "${app.originalLabel} • ${app.packageName}"
+                                else -> app.packageName
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isPointerStillDown) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint,
@@ -221,6 +223,7 @@ fun AppLongPressMenuOverlay(
                         currentPageIndex = currentPageIndex,
                         isPinnedInDrawer = isPinnedInDrawer,
                         isHiddenInDrawer = isHiddenInDrawer,
+                        hasCustomLabelOrAliases = hasCustomLabelOrAliases,
                         isEditLocked = isEditLocked,
                         onCreateFolder = onCreateFolder,
                         onPinOrRemoveHome = onPinOrRemoveHome,
@@ -232,6 +235,7 @@ fun AppLongPressMenuOverlay(
                         onTogglePinInDrawer = onTogglePinInDrawer,
                         onReorderPinnedItems = onReorderPinnedItems,
                         onToggleHideInDrawer = onToggleHideInDrawer,
+                        onEditLabelAndAliases = onEditLabelAndAliases,
                         onLaunchShortcut = onLaunchShortcut,
                         onPinShortcutToHome = onPinShortcutToHome,
                         onPinShortcutToDrawer = onPinShortcutToDrawer,
@@ -462,6 +466,7 @@ private fun AppLongPressMainActionsSection(
     currentPageIndex: Int,
     isPinnedInDrawer: Boolean,
     isHiddenInDrawer: Boolean,
+    hasCustomLabelOrAliases: Boolean,
     isEditLocked: Boolean,
     onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)?,
     onPinOrRemoveHome: () -> Unit,
@@ -473,6 +478,7 @@ private fun AppLongPressMainActionsSection(
     onTogglePinInDrawer: (() -> Unit)?,
     onReorderPinnedItems: (() -> Unit)?,
     onToggleHideInDrawer: (() -> Unit)?,
+    onEditLabelAndAliases: (() -> Unit)?,
     onLaunchShortcut: (AppShortcutItem) -> Unit,
     onPinShortcutToHome: (AppShortcutItem) -> Unit,
     onPinShortcutToDrawer: (AppShortcutItem) -> Unit,
@@ -593,8 +599,18 @@ private fun AppLongPressMainActionsSection(
         }
     }
 
-    if (!isEditLocked && (onTogglePinInDrawer != null || onToggleHideInDrawer != null)) {
+    if (!isEditLocked && (onEditLabelAndAliases != null || onTogglePinInDrawer != null || onToggleHideInDrawer != null)) {
         Spacer(modifier = Modifier.height(6.dp))
+        if (onEditLabelAndAliases != null) {
+            ActionMenuRow(
+                iconRes = R.drawable.ic_edit,
+                label = if (hasCustomLabelOrAliases) "Rename & aliases (Custom)" else "Rename & search aliases",
+                tint = if (hasCustomLabelOrAliases) palette.primary else palette.textPrimary
+            ) {
+                onDismiss()
+                onEditLabelAndAliases()
+            }
+        }
         if (onTogglePinInDrawer != null) {
             ActionMenuRow(
                 iconRes = R.drawable.ic_pin,

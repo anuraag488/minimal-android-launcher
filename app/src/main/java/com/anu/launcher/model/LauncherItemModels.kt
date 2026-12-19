@@ -103,9 +103,13 @@ data class AppInfo(
     val icon: ImageBitmap?,
     val firstInstallTime: Long = 0L,
     val lastUpdateTime: Long = 0L,
-    val isSystemApp: Boolean = false
+    val isSystemApp: Boolean = false,
+    val originalLabel: String = label,
+    val searchAliases: String = ""
 ) {
     val key: String get() = "$packageName/$activityName"
+    val hasCustomLabel: Boolean get() = label != originalLabel
+    val hasCustomAliases: Boolean get() = searchAliases.isNotBlank()
 }
 
 object NewlyInstalledConfig {

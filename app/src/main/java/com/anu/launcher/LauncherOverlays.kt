@@ -264,6 +264,10 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
+            hasCustomLabelOrAliases = target.app.hasCustomLabel || target.app.hasCustomAliases,
+            onEditLabelAndAliases = {
+                ui.openDialog(LauncherDialog.EditAppLabelAndAliases(target.app.key))
+            },
             onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
                 {
                     stateHolder.removeRecentSearchItem(recentId)

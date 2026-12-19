@@ -34,6 +34,7 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.ContactDefaultAction
+import com.anu.launcher.model.AppSearchMatcher
 
 private fun prependRecentUsedItem(
     current: List<RecentSearchItem>,
@@ -1083,6 +1084,52 @@ fun LauncherStateHolder.updateBoundPopupWidgetShortcutId(
         current.copy(pinnedShortcuts = nextMap)
     }
     return updated
+}
+
+fun LauncherStateHolder.setAppLabelAndAliases(
+    appKey: String,
+    customLabel: String?,
+    originalLabel: String,
+    searchAliases: String?
+) {
+    val key = appKey.trim()
+    if (key.isEmpty()) return
+    val cleanedLabel = customLabel?.trim()?.take(48).orEmpty()
+    val effectiveCustomLabel = cleanedLabel.takeIf { it.isNotEmpty() && it != originalLabel }
+    val normalizedAliases = AppSearchMatcher.parseAliases(searchAliases.orEmpty())
+        .joinToString(", ")
+        .take(160)
+        .takeIf { it.isNotEmpty() }
+
+    update { current ->
+        val nextLabels = if (effectiveCustomLabel == null) {
+            current.customAppLabels - key
+        } else {
+            current.customAppLabels + (key to effectiveCustomLabel)
+        }
+        val nextAliases = if (normalizedAliases == null) {
+            current.appSearchAliases - key
+        } else {
+            current.appSearchAliases + (key to normalizedAliases)
+        }
+        val nextRemembered = if (key in current.rememberedAppLabels) {
+            current.rememberedAppLabels + (key to (effectiveCustomLabel ?: originalLabel))
+        } else {
+            current.rememberedAppLabels
+        }
+        if (
+            nextLabels == current.customAppLabels &&
+            nextAliases == current.appSearchAliases &&
+            nextRemembered == current.rememberedAppLabels
+        ) {
+            return@update current
+        }
+        current.copy(
+            customAppLabels = nextLabels,
+            appSearchAliases = nextAliases,
+            rememberedAppLabels = nextRemembered
+        )
+    }
 }
 
 fun LauncherStateHolder.setDirectCallContacts(enabled: Boolean) {

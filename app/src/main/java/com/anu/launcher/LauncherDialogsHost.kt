@@ -86,6 +86,8 @@ import com.anu.launcher.model.ContactActionDetails
 import com.anu.launcher.ui.components.ContactActionsDialog
 import com.anu.launcher.model.ContactPhoneEntry
 import com.anu.launcher.data.setContactDefaultAction
+import com.anu.launcher.data.setAppLabelAndAliases
+import com.anu.launcher.ui.components.EditAppLabelAndAliasesDialog
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -191,6 +193,52 @@ internal fun LauncherDialogsHost(
         stateHolder = stateHolder,
         hasCallPhonePermission = hasCallPhonePermission,
         callbacks = callbacks
+    )
+
+    LauncherEditAppLabelDialogHost(
+        ui = ui,
+        stateHolder = stateHolder,
+        appsByKey = appsByKey,
+        callbacks = callbacks
+    )
+}
+
+@Composable
+private fun LauncherEditAppLabelDialogHost(
+    ui: LauncherUiState,
+    stateHolder: LauncherStateHolder,
+    appsByKey: Map<String, AppInfo>,
+    callbacks: LauncherActivityCallbacks
+) {
+    val editDialog by remember(ui) {
+        derivedStateOf { ui.findDialog<LauncherDialog.EditAppLabelAndAliases>() }
+    }
+    val appKey = editDialog?.appKey ?: return
+    val app = appsByKey[appKey]
+    if (app == null) {
+        ui.closeDialog<LauncherDialog.EditAppLabelAndAliases>()
+        return
+    }
+    EditAppLabelAndAliasesDialog(
+        app = app,
+        iconShape = stateHolder.state.settings.iconShape,
+        onDismiss = { ui.closeDialog<LauncherDialog.EditAppLabelAndAliases>() },
+        onSave = { customLabel, searchAliases ->
+            ui.closeDialog<LauncherDialog.EditAppLabelAndAliases>()
+            stateHolder.setAppLabelAndAliases(
+                appKey = app.key,
+                customLabel = customLabel,
+                originalLabel = app.originalLabel,
+                searchAliases = searchAliases
+            )
+            val msg = when {
+                customLabel == null && searchAliases == null -> "Reset '${app.originalLabel}' to default"
+                customLabel != null && searchAliases != null -> "Updated name & aliases for '$customLabel'"
+                customLabel != null -> "Renamed to '$customLabel'"
+                else -> "Saved search aliases for '${app.originalLabel}'"
+            }
+            callbacks.onShowToast(msg)
+        }
     )
 }
 

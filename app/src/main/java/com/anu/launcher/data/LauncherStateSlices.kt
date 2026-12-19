@@ -75,6 +75,12 @@ data class SystemBarSlice(
     val drawerHeightPercent: Int
 )
 
+@Immutable
+data class AppCustomizationSlice(
+    val customAppLabels: Map<String, String>,
+    val appSearchAliases: Map<String, String>
+)
+
 internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
     val s = settings
     return LauncherThemeSlice(
@@ -163,4 +169,10 @@ internal fun LauncherState.toSystemBarSlice(): SystemBarSlice =
         transparentStatusBar = settings.transparentStatusBar,
         transparentNavigationBar = settings.transparentNavigationBar,
         drawerHeightPercent = settings.drawerHeightPercent
+    )
+
+internal fun LauncherState.toAppCustomizationSlice(): AppCustomizationSlice =
+    AppCustomizationSlice(
+        customAppLabels = customAppLabels,
+        appSearchAliases = appSearchAliases
     )

@@ -138,6 +138,7 @@ internal sealed interface LauncherDialog {
     data object LogViewer : LauncherDialog
     data object ReorderPinnedDrawer : LauncherDialog
     data class RenameFolder(val folderId: String) : LauncherDialog
+    data class EditAppLabelAndAliases(val appKey: String) : LauncherDialog
     data class ManageFolderApps(val folderId: String) : LauncherDialog
     data class FolderSettings(val folderId: String) : LauncherDialog
     data class FolderIconPicker(val folderId: String) : LauncherDialog

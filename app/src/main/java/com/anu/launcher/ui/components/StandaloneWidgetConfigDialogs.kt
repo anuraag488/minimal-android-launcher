@@ -932,7 +932,7 @@ internal fun StandaloneAppFilterPickerBlock(
             }
         } else {
             uniqueApps.mapNotNull { app ->
-                val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
+                val rank = AppSearchMatcher.appMatchRank(app, q)
                 if (rank >= 0) app to rank else null
             }.sortedWith(
                 compareBy<Pair<AppInfo, Int>> { it.second }

@@ -198,6 +198,8 @@ data class LauncherState(
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
     val contactDefaultActions: Map<String, ContactDefaultAction> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
+    val customAppLabels: Map<String, String> = emptyMap(),
+    val appSearchAliases: Map<String, String> = emptyMap(),
     val recentSearchItems: List<RecentSearchItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList(),
     val notificationCardContainers: List<NotificationCardItemContainer> = emptyList(),
