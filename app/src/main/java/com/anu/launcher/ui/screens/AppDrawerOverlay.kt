@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -51,12 +50,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.ContactInfo
-import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerKeyboardMode
@@ -64,11 +60,9 @@ import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
-import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
@@ -122,69 +116,73 @@ internal class AppDrawerChromeState {
 @Composable
 fun AppDrawerOverlay(
     state: LauncherState,
-    allApps: List<AppInfo>,
-    appsByKey: Map<String, AppInfo>,
-    shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContactPhotos: Map<String, ImageBitmap?>,
-    appShortcutSearchResults: List<AvailableAppShortcutItem> = emptyList(),
-    contactSearchResults: List<ContactInfo>,
-    hasContactsPermission: Boolean,
-    notifications: List<ActiveNotificationItem> = emptyList(),
-    searchQuery: String,
-    selectedAzLetter: String? = null,
-    filterMode: DrawerFilterMode = DrawerFilterMode.ALL,
-    onSelectFilterMode: (DrawerFilterMode) -> Unit = {},
-    onSelectSortMode: (DrawerSortMode) -> Unit = {},
-    autoFocusSearch: Boolean,
-    refreshKey: Int = 0,
-    isDraggingOverHome: Boolean,
-    isDraggingDrawerAppInDrawer: Boolean,
-    draggedAppKey: String?,
-    draggedShortcutId: String? = null,
-    draggedContactLookupKey: String? = null,
-    hoverTarget: HoverTarget?,
-    onSearchAutoFocusConsumed: () -> Unit,
-    onRegisterDrawerBounds: (key: String, rect: Rect) -> Unit,
-    onUnregisterDrawerBounds: (key: String) -> Unit,
-    onRegisterDrawerTopY: (Float) -> Unit = {},
-    onSearchQueryChange: (String) -> Unit,
-    onSelectAzLetter: (String?) -> Unit = {},
-    onClose: () -> Unit,
-    onCreateDrawerFolder: () -> Unit,
-    onReorderPinnedItems: () -> Unit = {},
-    onAddDrawerShortcut: () -> Unit,
-    onAddDrawerContact: () -> Unit,
-    onCreateContact: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onBackupLayout: () -> Unit,
-    onRestoreLayout: () -> Unit,
-    onRequestContactsPermission: () -> Unit,
-    onLaunchApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onLaunchAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
-    onPinAvailableShortcut: (AvailableAppShortcutItem) -> Unit = {},
-    onOpenContact: (CachedContact) -> Unit,
-    onDialContact: (CachedContact) -> Unit,
-    onMessageContact: (CachedContact) -> Unit,
-    onLongPressContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
-    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
-    onClearRecentSearches: () -> Unit,
-    onStartDrag: (DragPayload, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelDrag: () -> Unit,
-    isEmbeddedWidget: Boolean = false,
-    onEmbeddedWidgetOptionsClick: (() -> Unit)? = null,
-    onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,
-    onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null,
-    onSearchFocusChange: ((Boolean) -> Unit)? = null,
-    onExternalAzPadOverlayChange: ((ActiveAzPadOverlayState?) -> Unit)? = null,
-    onRegisterScrollController: ((isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
-    onUnregisterScrollController: (() -> Unit)? = null,
-    onRegisterSearchOverlayCloser: ((isOpen: () -> Boolean, close: () -> Unit) -> Unit)? = null,
-    onUnregisterSearchOverlayCloser: (() -> Unit)? = null
+    data: AppDrawerData,
+    drag: AppDrawerDragState,
+    actions: AppDrawerActions,
+    embedded: AppDrawerEmbeddedHost = AppDrawerEmbeddedHost()
 ) {
+    val allApps = data.allApps
+    val appsByKey = data.appsByKey
+    val shortcutIcons = data.shortcutIcons
+    val cachedContactPhotos = data.cachedContactPhotos
+    val appShortcutSearchResults = data.appShortcutSearchResults
+    val contactSearchResults = data.contactSearchResults
+    val hasContactsPermission = data.hasContactsPermission
+    val notifications = data.notifications
+    val searchQuery = data.searchQuery
+    val selectedAzLetter = data.selectedAzLetter
+    val filterMode = data.filterMode
+    val autoFocusSearch = data.autoFocusSearch
+    val refreshKey = data.refreshKey
+    val isDraggingOverHome = drag.isDraggingOverHome
+    val isDraggingDrawerAppInDrawer = drag.isDraggingDrawerAppInDrawer
+    val draggedAppKey = drag.draggedAppKey
+    val draggedShortcutId = drag.draggedShortcutId
+    val draggedContactLookupKey = drag.draggedContactLookupKey
+    val hoverTarget = drag.hoverTarget
+    val onSelectFilterMode = actions.onSelectFilterMode
+    val onSelectSortMode = actions.onSelectSortMode
+    val onSearchAutoFocusConsumed = actions.onSearchAutoFocusConsumed
+    val onRegisterDrawerBounds = actions.onRegisterDrawerBounds
+    val onUnregisterDrawerBounds = actions.onUnregisterDrawerBounds
+    val onRegisterDrawerTopY = actions.onRegisterDrawerTopY
+    val onSearchQueryChange = actions.onSearchQueryChange
+    val onSelectAzLetter = actions.onSelectAzLetter
+    val onClose = actions.onClose
+    val onCreateDrawerFolder = actions.onCreateDrawerFolder
+    val onReorderPinnedItems = actions.onReorderPinnedItems
+    val onAddDrawerShortcut = actions.onAddDrawerShortcut
+    val onAddDrawerContact = actions.onAddDrawerContact
+    val onCreateContact = actions.onCreateContact
+    val onOpenSettings = actions.onOpenSettings
+    val onBackupLayout = actions.onBackupLayout
+    val onRestoreLayout = actions.onRestoreLayout
+    val onRequestContactsPermission = actions.onRequestContactsPermission
+    val onLaunchApp = actions.onLaunchApp
+    val onLaunchPinnedShortcut = actions.onLaunchPinnedShortcut
+    val onLaunchAvailableShortcut = actions.onLaunchAvailableShortcut
+    val onPinAvailableShortcut = actions.onPinAvailableShortcut
+    val onOpenContact = actions.onOpenContact
+    val onDialContact = actions.onDialContact
+    val onMessageContact = actions.onMessageContact
+    val onLongPressContact = actions.onLongPressContact
+    val onFolderClick = actions.onFolderClick
+    val onLongPressRecentSearchItem = actions.onLongPressRecentSearchItem
+    val onClearRecentSearches = actions.onClearRecentSearches
+    val onStartDrag = actions.onStartDrag
+    val onDragDelta = actions.onDragDelta
+    val onEndDrag = actions.onEndDrag
+    val onCancelDrag = actions.onCancelDrag
+    val isEmbeddedWidget = embedded.isEmbeddedWidget
+    val onEmbeddedWidgetOptionsClick = embedded.onEmbeddedWidgetOptionsClick
+    val onEmbeddedSwipeDownAtTop = embedded.onEmbeddedSwipeDownAtTop
+    val onEmbeddedSwipeUpAtBottom = embedded.onEmbeddedSwipeUpAtBottom
+    val onSearchFocusChange = embedded.onSearchFocusChange
+    val onExternalAzPadOverlayChange = embedded.onExternalAzPadOverlayChange
+    val onRegisterScrollController = embedded.onRegisterScrollController
+    val onUnregisterScrollController = embedded.onUnregisterScrollController
+    val onRegisterSearchOverlayCloser = embedded.onRegisterSearchOverlayCloser
+    val onUnregisterSearchOverlayCloser = embedded.onUnregisterSearchOverlayCloser
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val chrome = remember { AppDrawerChromeState() }
@@ -605,6 +603,7 @@ fun AppDrawerOverlay(
     val topResultLabel = when (filterMode) {
         DrawerFilterMode.FOLDERS -> catalog.filteredAllFolders.firstOrNull()?.name
         DrawerFilterMode.ADDED -> catalog.filteredAddedTiles.firstOrNull()?.sortLabel
+        DrawerFilterMode.RECENTLY_UPDATED -> catalog.filteredRecentlyUpdatedTiles.firstOrNull()?.sortLabel
         DrawerFilterMode.HIDDEN -> catalog.filteredHiddenTiles.firstOrNull()?.sortLabel
             ?: catalog.filteredHiddenFolders.firstOrNull()?.name
         DrawerFilterMode.ALL -> when {
@@ -624,6 +623,7 @@ fun AppDrawerOverlay(
         filterMode == DrawerFilterMode.HIDDEN -> "Showing hidden items • Long-press any item to unhide"
         filterMode == DrawerFilterMode.FOLDERS -> "Showing all created folders • Tap Show all to reset"
         filterMode == DrawerFilterMode.ADDED -> "Showing added shortcuts & contacts • Tap Show all to reset"
+        filterMode == DrawerFilterMode.RECENTLY_UPDATED -> "Showing apps updated in the last 7 days • Tap Show all to reset"
         azData.azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azData.azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azData.azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
         else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
     }
@@ -776,6 +776,7 @@ fun AppDrawerOverlay(
                     filterMode = filterMode,
                     foldersCount = catalog.totalCreatedFoldersCount,
                     addedItemsCount = catalog.totalAddedItemsCount,
+                    recentlyUpdatedCount = catalog.totalRecentlyUpdatedCount,
                     totalHiddenItemsCount = catalog.totalHiddenItemsCount,
                     sortMode = state.settings.drawerSortMode,
                     hasReorderablePinnedItems = catalog.hasReorderablePinnedItems,
@@ -1287,6 +1288,10 @@ private fun submitTopDrawerSearchResult(
         }
         DrawerFilterMode.ADDED -> {
             catalog.filteredAddedTiles.firstOrNull()?.let { launchTile(it) }
+            return
+        }
+        DrawerFilterMode.RECENTLY_UPDATED -> {
+            catalog.filteredRecentlyUpdatedTiles.firstOrNull()?.let { launchTile(it) }
             return
         }
         DrawerFilterMode.HIDDEN -> {

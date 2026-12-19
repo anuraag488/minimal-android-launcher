@@ -64,6 +64,8 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import com.anu.launcher.model.ContactDefaultAction
+import com.anu.launcher.model.ContactDefaultActionType
 
 @Immutable
 data class NotificationBadgeInfo(
@@ -87,6 +89,8 @@ val LocalNotificationBadgesByPackage = compositionLocalOf<Map<String, Notificati
 val LocalIconLabelSizeSp = compositionLocalOf { IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP }
 val LocalShowIconLabelBackground = compositionLocalOf { false }
 val LocalIconBadgeAppearance = compositionLocalOf { IconBadgeAppearance() }
+val LocalLockedAppKeys = compositionLocalOf<Set<String>> { emptySet() }
+val LocalContactDefaultActions = compositionLocalOf<Map<String, ContactDefaultAction>> { emptyMap() }
 
 // Unseen notification badges read contrast-verified palette.success
 private val WHITESPACE_REGEX = Regex("\\s+")
@@ -409,7 +413,7 @@ fun AppIconImage(
 ) {
     val fallbackShape = remember(iconShape) { iconComposeShape(iconShape) }
     val badgeInfo = if (showNotificationBadge) {
-        LocalNotificationBadgesByPackage.current[app.packageName]
+        LocalNotificationBadgesByPackage.current[app.notificationBadgeKey]
     } else {
         null
     }
@@ -451,6 +455,29 @@ fun AppIconImage(
             countBadge = badgeInfo,
             isPinned = isPinnedBadge
         )
+        val badgeAppearance = LocalIconBadgeAppearance.current
+        if (!badgeAppearance.suppressIconOverlayBadges && app.key in LocalLockedAppKeys.current) {
+            val palette = LocalLauncherPalette.current
+            val lockScale = IconBadgeConfig.sanitizeSizePercent(badgeAppearance.badgeSizePercent) / 100f
+            val lockPillSize = (15f * lockScale).coerceIn(10f, 24f).dp
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .size(lockPillSize)
+                    .clip(CircleShape)
+                    .background(if (palette.isDark) Color(0xE80F172A) else Color(0xF5FFFFFF))
+                    .border(1.dp, palette.primary.copy(alpha = 0.85f), CircleShape)
+                    .padding(2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lock),
+                    contentDescription = "Locked app",
+                    tint = palette.primary,
+                    modifier = Modifier.fillMaxSize(0.82f)
+                )
+            }
+        }
     }
 }
 
@@ -486,7 +513,11 @@ internal fun aggregateFolderNotificationBadge(
         val cur = queue.removeFirst()
         cur.appKeys.forEach { key ->
             val pkg = key.substringBefore('/')
-            if (pkg.isNotBlank()) packages.add(pkg)
+            if (pkg.isNotBlank()) {
+                val hashIdx = key.indexOf("#u")
+                val badgeKey = if (hashIdx >= 0) "$pkg${key.substring(hashIdx)}" else pkg
+                packages.add(badgeKey)
+            }
         }
         cur.childFolderIds.forEach { cid ->
             if (visited.add(cid)) {
@@ -955,6 +986,7 @@ fun ContactAvatarIcon(
     size: Dp = 50.dp,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     showBadge: Boolean = true,
+    contactLookupKey: String? = null,
     modifier: Modifier = Modifier
 ) {
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
@@ -1001,20 +1033,46 @@ fun ContactAvatarIcon(
 
         if (showBadge && !LocalIconBadgeAppearance.current.suppressIconOverlayBadges) {
             val palette = LocalLauncherPalette.current
+            val savedDefault = contactLookupKey?.let { LocalContactDefaultActions.current[it] }
+            val badgeIconRes = when (savedDefault?.type) {
+                ContactDefaultActionType.CALL -> R.drawable.ic_call
+                ContactDefaultActionType.SMS -> R.drawable.ic_message
+                ContactDefaultActionType.EMAIL -> R.drawable.ic_send
+                ContactDefaultActionType.DYNAMIC_APP -> R.drawable.ic_star
+                ContactDefaultActionType.OPEN_CARD, null -> R.drawable.ic_person
+            }
+            val hasDefault = savedDefault != null
+            val badgeBg = when {
+                hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondaryContainer
+                hasDefault -> palette.primaryContainer
+                palette.isDark -> Color(0xEE0F172A)
+                else -> Color(0xF5FFFFFF)
+            }
+            val badgeBorder = when {
+                hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondary
+                hasDefault -> palette.primary
+                palette.isDark -> Color(0xCCFFFFFF)
+                else -> Color(0x380F172A)
+            }
+            val badgeTint = when {
+                hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondary
+                hasDefault -> palette.primary
+                else -> palette.secondary
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(badgeSize)
                     .clip(CircleShape)
-                    .background(if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF))
-                    .border(1.dp, if (palette.isDark) Color(0xCCFFFFFF) else Color(0x380F172A), CircleShape)
+                    .background(badgeBg)
+                    .border(1.dp, badgeBorder, CircleShape)
                     .padding(2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_person),
-                    contentDescription = null,
-                    tint = palette.secondary,
+                    painter = painterResource(badgeIconRes),
+                    contentDescription = savedDefault?.displaySummary(),
+                    tint = badgeTint,
                     modifier = Modifier.fillMaxSize(0.85f)
                 )
             }
@@ -1031,6 +1089,7 @@ internal fun launcherActionIconRes(action: LauncherActionType): Int = when (acti
     LauncherActionType.SEARCH -> R.drawable.ic_search
     LauncherActionType.NOTIFICATIONS -> R.drawable.ic_notifications
     LauncherActionType.SETTINGS -> R.drawable.ic_settings
+    LauncherActionType.LOCK_ALL_APPS -> R.drawable.ic_cat_shield
 }
 
 @Composable

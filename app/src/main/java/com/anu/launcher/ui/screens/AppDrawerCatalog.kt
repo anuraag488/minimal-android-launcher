@@ -131,9 +131,12 @@ internal class AppDrawerCatalogData(
     val manuallyHiddenContactKeys: Set<String>,
     val totalCreatedFoldersCount: Int,
     val totalAddedItemsCount: Int,
+    val totalRecentlyUpdatedCount: Int,
     val totalHiddenItemsCount: Int,
     val filteredAllFolders: List<LauncherFolder>,
     val filteredAddedTiles: List<DrawerUnifiedTile>,
+    val allRecentlyUpdatedTiles: List<DrawerUnifiedTile>,
+    val filteredRecentlyUpdatedTiles: List<DrawerUnifiedTile>,
     val filteredHiddenFolders: List<LauncherFolder>,
     val filteredHiddenTiles: List<DrawerUnifiedTile>,
     val sortedFlatTiles: List<DrawerUnifiedTile>,
@@ -254,6 +257,27 @@ internal fun rememberAppDrawerCatalogData(
     val filteredAddedTiles = remember(allAddedTiles, searchQuery, selectedAzLetter, filterMode) {
         if (filterMode != DrawerFilterMode.ADDED) emptyList()
         else filterAndRankTiles(allAddedTiles, searchQuery, selectedAzLetter)
+    }
+
+    val recentUpdateWindowMs = 7L * 24L * 60L * 60L * 1000L
+    val allRecentlyUpdatedTiles = remember(allApps, manuallyHiddenAppKeys, refreshKey) {
+        val cutoff = System.currentTimeMillis() - recentUpdateWindowMs
+        allApps
+            .asSequence()
+            .filterNot { it.key in manuallyHiddenAppKeys }
+            .filter { maxOf(it.lastUpdateTime, it.firstInstallTime) >= cutoff }
+            .sortedWith(
+                compareByDescending<AppInfo> { maxOf(it.lastUpdateTime, it.firstInstallTime) }
+                    .thenBy { it.label.lowercase() }
+            )
+            .map { DrawerUnifiedTile.AppTile(it) }
+            .toList()
+    }
+    val totalRecentlyUpdatedCount = allRecentlyUpdatedTiles.size
+    val filteredRecentlyUpdatedTiles = remember(allRecentlyUpdatedTiles, searchQuery, selectedAzLetter, filterMode) {
+        if (filterMode != DrawerFilterMode.RECENTLY_UPDATED) emptyList()
+        else if (searchQuery.isBlank() && selectedAzLetter.isNullOrEmpty()) allRecentlyUpdatedTiles
+        else filterAndRankTiles(allRecentlyUpdatedTiles, searchQuery, selectedAzLetter)
     }
 
     val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, selectedAzLetter, filterMode) {
@@ -688,9 +712,12 @@ internal fun rememberAppDrawerCatalogData(
         manuallyHiddenContactKeys = manuallyHiddenContactKeys,
         totalCreatedFoldersCount = totalCreatedFoldersCount,
         totalAddedItemsCount = totalAddedItemsCount,
+        totalRecentlyUpdatedCount = totalRecentlyUpdatedCount,
         totalHiddenItemsCount = totalHiddenItemsCount,
         filteredAllFolders = filteredAllFolders,
         filteredAddedTiles = filteredAddedTiles,
+        allRecentlyUpdatedTiles = allRecentlyUpdatedTiles,
+        filteredRecentlyUpdatedTiles = filteredRecentlyUpdatedTiles,
         filteredHiddenFolders = filteredHiddenFolders,
         filteredHiddenTiles = filteredHiddenTiles,
         sortedFlatTiles = sortedFlatTiles,
@@ -765,7 +792,7 @@ private fun filterAndRankTiles(
             .mapNotNull { tile ->
                 val rank = when (tile) {
                     is DrawerUnifiedTile.AppTile ->
-                        AppSearchMatcher.appMatchRank(tile.app, q)
+                        AppSearchMatcher.labelOrPackageMatchRank(tile.app.label, tile.app.packageName, q)
                     is DrawerUnifiedTile.ShortcutTile ->
                         AppSearchMatcher.labelOrPackageMatchRank(tile.shortcut.label, tile.shortcut.packageName, q)
                     is DrawerUnifiedTile.ContactTile -> ContactsRepository.matchRank(tile.contact, q)
@@ -905,7 +932,7 @@ private fun buildDrawerUnifiedTiles(
     allApps
         .filterNot { it.key in manuallyHiddenAppKeys }
         .forEach { app ->
-            val rank = AppSearchMatcher.appMatchRank(app, q)
+            val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
             if (rank >= 0) {
                 ranked.add(rank to DrawerUnifiedTile.AppTile(app))
             }
@@ -1222,6 +1249,7 @@ internal fun rememberAppDrawerAzData(
         manuallyHiddenFolderIds,
         manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys,
+        catalog.allRecentlyUpdatedTiles,
         isBottomAzPadMode,
         isSearching
     ) {
@@ -1236,6 +1264,8 @@ internal fun rememberAppDrawerAzData(
                 DrawerFilterMode.ADDED ->
                     state.collectAddedShortcuts().map { it.label } +
                         state.collectAddedContacts().map { it.displayName }
+                DrawerFilterMode.RECENTLY_UPDATED ->
+                    catalog.allRecentlyUpdatedTiles.map { it.sortLabel }
                 DrawerFilterMode.HIDDEN -> {
                     val fLabels = state.drawerFolderIds
                         .filter { it in manuallyHiddenFolderIds }

@@ -1439,7 +1439,8 @@ private fun RegularFolderTilesGrid(
                                     displayName = contact.displayName,
                                     photo = cachedContactPhotos[contact.lookupKey],
                                     size = folderIconSize,
-                                    iconShape = iconShape
+                                    iconShape = iconShape,
+                                    contactLookupKey = contact.lookupKey
                                 )
                                 Spacer(modifier = Modifier.height(5.dp))
                                 GridTileLabel(contact.displayName)
@@ -1595,7 +1596,8 @@ private fun SmartFolderEntriesGrid(
                                     displayName = contact.displayName,
                                     photo = cachedContactPhotos[contact.lookupKey],
                                     size = folderIconSize,
-                                    iconShape = iconShape
+                                    iconShape = iconShape,
+                                    contactLookupKey = contact.lookupKey
                                 )
                                 Spacer(modifier = Modifier.height(5.dp))
                                 GridTileLabel(contact.displayName)

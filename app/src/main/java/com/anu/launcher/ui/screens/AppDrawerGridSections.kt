@@ -439,6 +439,9 @@ internal fun AppDrawerGridViewport(
                         filterMode == DrawerFilterMode.ADDED -> {
                             drawerFilteredAddedSection(renderEnv, catalog)
                         }
+                        filterMode == DrawerFilterMode.RECENTLY_UPDATED -> {
+                            drawerFilteredRecentlyUpdatedSection(renderEnv, catalog)
+                        }
                         azFilterResult != null -> {
                             drawerAzFilterSection(renderEnv, azFilterResult)
                         }
@@ -627,7 +630,8 @@ internal fun DrawerUnifiedTileCell(
                     displayName = contact.displayName,
                     photo = cachedContactPhotos[contact.lookupKey],
                     size = drawerIconSize,
-                    iconShape = iconShape
+                    iconShape = iconShape,
+                    contactLookupKey = contact.lookupKey
                 )
                 Spacer(modifier = Modifier.height(drawerLabelGap))
                 GridTileLabel(contact.displayName, onWallpaper = onWallpaper)

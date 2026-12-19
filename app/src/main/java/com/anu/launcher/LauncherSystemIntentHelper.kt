@@ -1,0 +1,296 @@
+package com.anu.launcher
+
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
+import android.net.Uri
+import android.os.Build
+import android.provider.CalendarContract
+import android.provider.ContactsContract
+import android.provider.Settings
+import com.anu.launcher.data.ContactsRepository
+import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.data.UpcomingCalendarEvent
+import com.anu.launcher.data.UserProfileRepository
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.CachedContact
+
+/**
+ * Stateless Android system/app/contact/calendar intent helpers extracted from [MainActivity].
+ */
+internal object LauncherSystemIntentHelper {
+
+    private const val TAG = "LauncherIntents"
+
+    fun launchAppDirect(
+        context: Context,
+        app: AppInfo,
+        onShowToast: (String) -> Unit
+    ) {
+        if (app.isProfilePaused) {
+            onShowToast("Work profile is paused — turn on Work apps to open ${app.label}")
+            return
+        }
+        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
+            val launcherApps = context.getSystemService(LauncherApps::class.java)
+            val userHandle = UserProfileRepository.resolveUserHandle(context, app.userSerialNumber)
+            val component = ComponentName(app.packageName, app.activityName)
+            val started = runCatching {
+                launcherApps?.startMainActivity(component, userHandle, null, null)
+                launcherApps != null
+            }.onFailure { err ->
+                LauncherLogger.e(TAG, "Failed to launch profile app ${app.key}", err)
+            }.getOrDefault(false)
+            if (!started) {
+                onShowToast("Unable to open ${app.label}")
+            }
+            return
+        }
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(app.packageName, app.activityName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        }
+        runCatching { context.startActivity(intent) }.onFailure { err ->
+            LauncherLogger.e(TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
+            onShowToast("Unable to open ${app.label}")
+        }
+    }
+
+    fun openAppInfo(context: Context, app: AppInfo) {
+        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
+            val launcherApps = context.getSystemService(LauncherApps::class.java)
+            val userHandle = UserProfileRepository.resolveUserHandle(context, app.userSerialNumber)
+            val opened = runCatching {
+                launcherApps?.startAppDetailsActivity(
+                    ComponentName(app.packageName, app.activityName),
+                    userHandle,
+                    null,
+                    null
+                )
+                launcherApps != null
+            }.getOrDefault(false)
+            if (opened) return
+        }
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", app.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun uninstallApp(
+        context: Context,
+        app: AppInfo,
+        onShowToast: (String) -> Unit
+    ) {
+        val pkgUri = Uri.fromParts("package", app.packageName, null)
+        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
+            val userHandle = UserProfileRepository.resolveUserHandle(context, app.userSerialNumber)
+            val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri).apply {
+                putExtra(Intent.EXTRA_USER, userHandle)
+            }
+            if (runCatching { context.startActivity(deleteIntent) }.isFailure) {
+                onShowToast("Opening App Info to uninstall")
+                openAppInfo(context, app)
+            }
+            return
+        }
+        val appFlags = runCatching {
+            context.packageManager.getApplicationInfo(app.packageName, 0).flags
+        }.getOrDefault(0)
+        val isNonUpdatedSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+            (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        if (isNonUpdatedSystemApp) {
+            onShowToast("System app cannot be uninstalled — opening App Info")
+            openAppInfo(context, app)
+            return
+        }
+        val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri)
+        if (runCatching { context.startActivity(deleteIntent) }.isFailure) {
+            onShowToast("Opening App Info to uninstall")
+            openAppInfo(context, app)
+        }
+    }
+
+    fun openWallpaperPicker(context: Context, onShowToast: (String) -> Unit) {
+        val intent = Intent(Intent.ACTION_SET_WALLPAPER)
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, "Select Wallpaper"))
+        }.onFailure {
+            onShowToast("No wallpaper picker found")
+        }
+    }
+
+    fun openDefaultHomeSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun openCalendarEvent(
+        context: Context,
+        event: UpcomingCalendarEvent,
+        onShowToast: (String) -> Unit
+    ) {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.eventId)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = uri
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.beginMillis)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure { openCalendarApp(context, onShowToast) }
+    }
+
+    fun openCalendarApp(context: Context, onShowToast: (String) -> Unit) {
+        val uri = CalendarContract.CONTENT_URI.buildUpon()
+            .appendPath("time")
+            .appendPath(System.currentTimeMillis().toString())
+            .build()
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("No calendar app found")
+        }
+    }
+
+    fun openContactCard(
+        context: Context,
+        contact: CachedContact,
+        directCallContacts: Boolean,
+        onShowToast: (String) -> Unit
+    ) {
+        val uri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
+            ?: ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.contactId)
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            if (!contact.primaryPhone.isNullOrBlank()) {
+                dialPhoneNumber(context, contact.primaryPhone, directCallContacts, onShowToast)
+            } else {
+                onShowToast("Unable to open contact")
+            }
+        }
+    }
+
+    fun dialPhoneNumber(
+        context: Context,
+        phoneNumber: String,
+        directCallContacts: Boolean,
+        onShowToast: (String) -> Unit
+    ) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isEmpty()) return
+        val telUri = Uri.parse("tel:${Uri.encode(cleaned)}")
+        if (directCallContacts && ContactsRepository.hasCallPhonePermission(context)) {
+            val callIntent = Intent(Intent.ACTION_CALL, telUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(callIntent) }.isSuccess) {
+                return
+            }
+        }
+        val intent = Intent(Intent.ACTION_DIAL, telUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("No phone app found")
+        }
+    }
+
+    fun messagePhoneNumber(
+        context: Context,
+        phoneNumber: String,
+        onShowToast: (String) -> Unit
+    ) {
+        val cleaned = phoneNumber.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("No messaging app found")
+        }
+    }
+
+    fun emailContactAddress(
+        context: Context,
+        emailAddress: String,
+        onShowToast: (String) -> Unit
+    ) {
+        val cleaned = emailAddress.trim()
+        if (cleaned.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(cleaned)}")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("No email app found")
+        }
+    }
+
+    fun openWeatherDetails(
+        context: Context,
+        locationName: String?,
+        onShowToast: (String) -> Unit
+    ) {
+        val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
+            "weather $locationName"
+        } else {
+            "weather"
+        }
+        val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("Unable to open weather forecast")
+        }
+    }
+
+    fun openNotificationAccessSettings(context: Context, onShowToast: (String) -> Unit) {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("Unable to open Notification Access settings")
+        }
+    }
+
+    fun openAccessibilitySettings(context: Context, onShowToast: (String) -> Unit) {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            onShowToast("Unable to open Accessibility settings")
+        }
+    }
+
+    fun openAllFilesAccessSettings(context: Context, onShowToast: (String) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val pkgIntent = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(pkgIntent) }.onFailure {
+            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(fallback) }.onFailure {
+                onShowToast("Enable All Files Access in App Settings for wallpaper blur")
+            }
+        }
+    }
+}

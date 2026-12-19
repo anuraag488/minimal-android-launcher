@@ -69,7 +69,7 @@ fun ManageLockedAppsDialog(
         } else {
             allApps
                 .mapNotNull { app ->
-                    val rank = AppSearchMatcher.appMatchRank(app, q)
+                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
                     if (rank >= 0) rank to app else null
                 }
                 .sortedWith(

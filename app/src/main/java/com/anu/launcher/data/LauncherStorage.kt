@@ -465,32 +465,6 @@ class LauncherStorage(context: Context) {
             }
         }
 
-        val customAppLabels = linkedMapOf<String, String>()
-        val customLabelsObj = root.optJSONObject("customAppLabels")
-        if (customLabelsObj != null) {
-            val keys = customLabelsObj.keys()
-            while (keys.hasNext()) {
-                val appKey = keys.next()
-                val label = customLabelsObj.optString(appKey).trim().take(48)
-                if (appKey.isNotBlank() && label.isNotEmpty()) {
-                    customAppLabels[appKey] = label
-                }
-            }
-        }
-
-        val appSearchAliases = linkedMapOf<String, String>()
-        val aliasesObj = root.optJSONObject("appSearchAliases")
-        if (aliasesObj != null) {
-            val keys = aliasesObj.keys()
-            while (keys.hasNext()) {
-                val appKey = keys.next()
-                val aliases = aliasesObj.optString(appKey).trim().take(160)
-                if (appKey.isNotBlank() && aliases.isNotEmpty()) {
-                    appSearchAliases[appKey] = aliases
-                }
-            }
-        }
-
         LauncherState(
             folders = foldersMap,
             drawerFolderIds = drawerFolderIds,
@@ -507,8 +481,6 @@ class LauncherStorage(context: Context) {
             cachedContacts = contactsMap,
             contactDefaultActions = contactDefaultActions,
             rememberedAppLabels = rememberedAppLabels,
-            customAppLabels = customAppLabels,
-            appSearchAliases = appSearchAliases,
             recentSearchItems = recentSearchItems,
             notificationRules = notificationRules,
             notificationCardContainers = notificationCardContainers,
@@ -756,32 +728,6 @@ class LauncherStorage(context: Context) {
                 }
             }
             root.put("rememberedAppLabels", remLabelsObj)
-        }
-
-        if (state.customAppLabels.isNotEmpty()) {
-            val customLabelsObj = JSONObject()
-            state.customAppLabels.forEach { (appKey, lbl) ->
-                val cleaned = lbl.trim()
-                if (appKey.isNotBlank() && cleaned.isNotEmpty()) {
-                    customLabelsObj.put(appKey, cleaned)
-                }
-            }
-            if (customLabelsObj.length() > 0) {
-                root.put("customAppLabels", customLabelsObj)
-            }
-        }
-
-        if (state.appSearchAliases.isNotEmpty()) {
-            val aliasesObj = JSONObject()
-            state.appSearchAliases.forEach { (appKey, aliases) ->
-                val cleaned = aliases.trim()
-                if (appKey.isNotBlank() && cleaned.isNotEmpty()) {
-                    aliasesObj.put(appKey, cleaned)
-                }
-            }
-            if (aliasesObj.length() > 0) {
-                root.put("appSearchAliases", aliasesObj)
-            }
         }
 
         if (includeTelemetry) {

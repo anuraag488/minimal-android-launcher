@@ -46,6 +46,7 @@ enum class HomeGestureAction(
     PULL_STATUS_BAR("pull_status_bar", "Pull Status Bar", LauncherActionType.PULL_STATUS_BAR),
     RECENTS("recents", "Recents", LauncherActionType.RECENTS),
     NOTIFICATIONS("notifications", "Notifications", LauncherActionType.NOTIFICATIONS),
+    LOCK_ALL_APPS("lock_all_apps", "Lock Apps Now", LauncherActionType.LOCK_ALL_APPS),
     LAUNCH_APP("launch_app", "App", null),
     LAUNCH_SHORTCUT("launch_shortcut", "Shortcut", null);
 
@@ -68,6 +69,7 @@ enum class HomeGestureSlot(val label: String) {
     SWIPE_DOWN("Swipe down on Home")
 }
 
+@Immutable
 data class GridCell(
     val col: Int,
     val row: Int
@@ -76,6 +78,7 @@ data class GridCell(
 /**
  * Rectangle in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
  */
+@Immutable
 data class GridRect(
     val col: Int,
     val row: Int,
@@ -122,8 +125,6 @@ data class AppInfo(
     val firstInstallTime: Long = 0L,
     val lastUpdateTime: Long = 0L,
     val isSystemApp: Boolean = false,
-    val originalLabel: String = label,
-    val searchAliases: String = "",
     val userSerialNumber: Long = -1L,
     val profileType: AppProfileType = AppProfileType.PERSONAL,
     val isProfilePaused: Boolean = false
@@ -134,11 +135,13 @@ data class AppInfo(
         } else {
             "$packageName/$activityName#u$userSerialNumber"
         }
-    val hasCustomLabel: Boolean get() = label != originalLabel
-    val hasCustomAliases: Boolean get() = searchAliases.isNotBlank()
     val isPersonalProfile: Boolean get() = profileType == AppProfileType.PERSONAL
-    val isWorkProfile: Boolean get() = profileType == AppProfileType.WORK
-    val isPrivateProfile: Boolean get() = profileType == AppProfileType.PRIVATE
+    val notificationBadgeKey: String
+        get() = if (isPersonalProfile || userSerialNumber < 0L) {
+            packageName
+        } else {
+            "$packageName#u$userSerialNumber"
+        }
 }
 
 object NewlyInstalledConfig {
@@ -171,12 +174,14 @@ object NewlyInstalledConfig {
         )
 }
 
+@Immutable
 data class AppShortcutItem(
     val shortcutInfo: ShortcutInfo,
     val label: String,
     val icon: ImageBitmap?
 )
 
+@Immutable
 data class AvailableAppShortcutItem(
     val shortcutInfo: ShortcutInfo,
     val label: String,
@@ -185,6 +190,7 @@ data class AvailableAppShortcutItem(
     val icon: ImageBitmap?
 )
 
+@Immutable
 data class CreateShortcutActivityItem(
     val label: String,
     val appName: String,
@@ -258,6 +264,12 @@ enum class LauncherActionType(
         uri = "launcher://builtin/settings",
         label = "Settings",
         subtitle = "Open Launcher Settings"
+    ),
+    LOCK_ALL_APPS(
+        id = "builtin_lock_all_apps",
+        uri = "launcher://builtin/lock_all_apps",
+        label = "Lock Apps Now",
+        subtitle = "Immediately re-lock all locked apps & Hidden Vault"
     )
 }
 
@@ -437,6 +449,7 @@ data class ContactActionDetails(
 /**
  * In-memory contact search / display item with optional shaped avatar bitmap and dynamic app actions.
  */
+@Immutable
 data class ContactInfo(
     val lookupKey: String,
     val contactId: Long,
@@ -507,6 +520,7 @@ sealed interface HomeItem {
 
     sealed interface Resizable : HomeItem
 
+    @Immutable
     data class AppShortcut(
         override val id: String,
         val appKey: String,
@@ -517,6 +531,7 @@ sealed interface HomeItem {
         override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
 
+    @Immutable
     data class FolderRef(
         override val id: String,
         val folderId: String,
@@ -527,6 +542,7 @@ sealed interface HomeItem {
         override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
 
+    @Immutable
     data class Widget(
         override val id: String,
         val appWidgetId: Int,
@@ -538,6 +554,7 @@ sealed interface HomeItem {
         val removePadding: Boolean? = null
     ) : Resizable
 
+    @Immutable
     data class NotificationCard(
         override val id: String,
         override val col: Int = 0,
@@ -578,6 +595,7 @@ sealed interface HomeItem {
                 maxVisibleCountOverride != null
     }
 
+    @Immutable
     data class WeatherCalendarWidget(
         override val id: String,
         override val col: Int = 0,
@@ -588,6 +606,7 @@ sealed interface HomeItem {
         val showCalendarOverride: Boolean? = null
     ) : Resizable
 
+    @Immutable
     data class NotificationsWidget(
         override val id: String,
         override val col: Int = 0,
@@ -610,6 +629,7 @@ sealed interface HomeItem {
                 maxVisibleCountOverride != null
     }
 
+    @Immutable
     data class AppDrawerWidget(
         override val id: String,
         override val col: Int = 0,
@@ -636,6 +656,7 @@ sealed interface HomeItem {
                 azRailPositionOverride != null
     }
 
+    @Immutable
     data class PinnedShortcutRef(
         override val id: String,
         val shortcutId: String,
@@ -646,6 +667,7 @@ sealed interface HomeItem {
         override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
     }
 
+    @Immutable
     data class ContactRef(
         override val id: String,
         val lookupKey: String,
@@ -664,6 +686,7 @@ data class HomePage(
     val verticalScrollEnabled: Boolean = false
 )
 
+@Immutable
 data class WidgetProviderItem(
     val providerInfo: AppWidgetProviderInfo,
     val label: String,
@@ -680,14 +703,23 @@ enum class FolderLocation {
 }
 
 sealed interface WidgetDestination {
+    @Immutable
     data class HomePageTarget(val pageIndex: Int) : WidgetDestination
+    @Immutable
     data class FolderTarget(val folderId: String) : WidgetDestination
 
+    @Immutable
     data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
+    @Immutable
     data class SmartHubDirectWidgetTarget(val targetHubCardId: String? = null) : WidgetDestination
+    @Immutable
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
+    @Immutable
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
+    @Immutable
     data class RebindSmartHubWidget(val hubWidgetId: String, val slotId: String) : WidgetDestination
+    @Immutable
     data class PopupWidgetShortcutTarget(val pinDestination: PinDestination) : WidgetDestination
+    @Immutable
     data class RebindPopupWidgetShortcut(val shortcutId: String) : WidgetDestination
 }

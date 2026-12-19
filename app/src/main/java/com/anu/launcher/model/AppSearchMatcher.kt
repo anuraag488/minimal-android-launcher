@@ -285,47 +285,4 @@ object AppSearchMatcher {
         if (fuzzySubsequenceMatch(trimmedLabel, q)) return 7
         return -1
     }
-
-    private val ALIAS_DELIMITER_REGEX = Regex("[,;\n]+")
-
-    fun parseAliases(rawAliases: String): List<String> {
-        if (rawAliases.isBlank()) return emptyList()
-        val seen = HashSet<String>()
-        return rawAliases
-            .split(ALIAS_DELIMITER_REGEX)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && seen.add(it.lowercase()) }
-    }
-
-    /**
-     * Matches an [AppInfo] across its effective display [AppInfo.label], its vendor
-     * [AppInfo.originalLabel] (when renamed), its [AppInfo.packageName], and any
-     * user-defined [AppInfo.searchAliases]. Returns the best (lowest) non-negative rank or -1.
-     */
-    fun appMatchRank(app: AppInfo, query: String): Int {
-        val q = query.trim()
-        if (q.isEmpty()) return 0
-        var best = labelOrPackageMatchRank(app.label, app.packageName, q)
-        if (best == 0) return 0
-
-        if (app.originalLabel.isNotBlank() && !app.originalLabel.equals(app.label, ignoreCase = true)) {
-            val origRank = labelOrPackageMatchRank(app.originalLabel, "", q)
-            if (origRank >= 0 && (best < 0 || origRank < best)) {
-                best = origRank
-                if (best == 0) return 0
-            }
-        }
-
-        if (app.searchAliases.isNotBlank()) {
-            val aliases = parseAliases(app.searchAliases)
-            for (alias in aliases) {
-                val aliasRank = labelOrPackageMatchRank(alias, "", q)
-                if (aliasRank >= 0 && (best < 0 || aliasRank < best)) {
-                    best = aliasRank
-                    if (best == 0) return 0
-                }
-            }
-        }
-        return best
-    }
 }

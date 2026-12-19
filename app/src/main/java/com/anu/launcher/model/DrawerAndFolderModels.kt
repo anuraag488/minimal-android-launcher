@@ -1,6 +1,7 @@
 package com.anu.launcher.model
 
 import kotlin.math.pow
+import androidx.compose.runtime.Immutable
 
 /**
  * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
@@ -49,6 +50,7 @@ object MostUsedKeys {
  * Updating on a new launch with `newScore = effectiveScore(now) + 1.0` equals the exact
  * sum of decayed weights across all past launches in O(1) storage per app.
  */
+@Immutable
 data class AppUsageStats(
     val score: Double,
     val lastLaunchMillis: Long,
@@ -485,6 +487,7 @@ enum class DrawerFilterMode(
     ALL("All"),
     FOLDERS("Folders"),
     ADDED("Added"),
+    RECENTLY_UPDATED("Updated"),
     HIDDEN("Hidden")
 }
 
@@ -549,6 +552,7 @@ enum class DrawerLayoutStyle(
     }
 }
 
+@Immutable
 data class CompactChipMetrics(
     val sizePercent: Int,
     val iconSizeDp: Float,
@@ -652,18 +656,22 @@ enum class DrawerSectionOption(
 sealed interface RecentSearchItem {
     val id: String
 
+    @Immutable
     data class App(val appKey: String) : RecentSearchItem {
         override val id: String get() = "app:$appKey"
     }
 
+    @Immutable
     data class Shortcut(val shortcutId: String) : RecentSearchItem {
         override val id: String get() = "shortcut:$shortcutId"
     }
 
+    @Immutable
     data class Folder(val folderId: String) : RecentSearchItem {
         override val id: String get() = "folder:$folderId"
     }
 
+    @Immutable
     data class Contact(val lookupKey: String) : RecentSearchItem {
         override val id: String get() = "contact:$lookupKey"
     }
@@ -672,19 +680,23 @@ sealed interface RecentSearchItem {
 sealed interface MostUsedEntry {
     val usageKey: String
 
+    @Immutable
     data class App(val appKey: String) : MostUsedEntry {
         override val usageKey: String get() = appKey
     }
 
+    @Immutable
     data class Shortcut(val shortcutId: String) : MostUsedEntry {
         override val usageKey: String get() = MostUsedKeys.forShortcut(shortcutId)
     }
 
+    @Immutable
     data class Contact(val contact: CachedContact) : MostUsedEntry {
         override val usageKey: String get() = MostUsedKeys.forContact(contact.lookupKey)
     }
 }
 
+@Immutable
 data class HiddenFolderItemsInDrawer(
     val appKeys: Set<String> = emptySet(),
     val shortcutIds: Set<String> = emptySet(),

@@ -120,6 +120,7 @@ internal fun DrawerSearchAndOverflowRow(
     filterMode: DrawerFilterMode = DrawerFilterMode.ALL,
     foldersCount: Int = 0,
     addedItemsCount: Int = 0,
+    recentlyUpdatedCount: Int = 0,
     hiddenItemsCount: Int = 0,
     onSelectFilterMode: (DrawerFilterMode) -> Unit = {},
     sortMode: DrawerSortMode = DrawerSortMode.SMART,
@@ -365,6 +366,7 @@ internal fun DrawerSearchAndOverflowRow(
                         filterMode = filterMode,
                         foldersCount = foldersCount,
                         addedItemsCount = addedItemsCount,
+                        recentlyUpdatedCount = recentlyUpdatedCount,
                         hiddenItemsCount = hiddenItemsCount,
                         isAtTop = isAtTop,
                         onSelectFilterMode = onSelectFilterMode
@@ -485,6 +487,7 @@ internal fun DrawerFilterButton(
     foldersCount: Int,
     addedItemsCount: Int,
     hiddenItemsCount: Int,
+    recentlyUpdatedCount: Int = 0,
     isAtTop: Boolean = false,
     expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
@@ -582,6 +585,16 @@ internal fun DrawerFilterButton(
                 onClick = {
                     setExpanded(false)
                     onSelectFilterMode(DrawerFilterMode.ADDED)
+                }
+            )
+            LauncherPopupMenuItem(
+                text = "Recently updated",
+                iconRes = R.drawable.ic_refresh,
+                selected = filterMode == DrawerFilterMode.RECENTLY_UPDATED,
+                badgeText = if (recentlyUpdatedCount > 0) recentlyUpdatedCount.toString() else null,
+                onClick = {
+                    setExpanded(false)
+                    onSelectFilterMode(DrawerFilterMode.RECENTLY_UPDATED)
                 }
             )
             LauncherPopupMenuItem(

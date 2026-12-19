@@ -36,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +69,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.anu.launcher.data.resetNotificationElementImageSizes
 import com.anu.launcher.data.resetNotificationElementTextSizes
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private enum class NotificationPreviewMode(val label: String) {
     RICH("Rich"),
@@ -291,7 +291,7 @@ internal fun NotificationAppearanceLivePreviewCard(
 ) {
     val palette = LocalLauncherPalette.current
     val baseDensity = LocalDensity.current
-    val liveNotifications by NotificationHub.notifications.collectAsState()
+    val liveNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
     val hasLive = liveNotifications.isNotEmpty()
     var previewMode by remember { mutableStateOf(NotificationPreviewMode.RICH) }
     val effectiveMode = if (previewMode == NotificationPreviewMode.LIVE && !hasLive) {

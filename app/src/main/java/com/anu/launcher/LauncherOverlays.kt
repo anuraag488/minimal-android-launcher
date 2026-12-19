@@ -266,10 +266,6 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
-            hasCustomLabelOrAliases = target.app.hasCustomLabel || target.app.hasCustomAliases,
-            onEditLabelAndAliases = {
-                ui.openDialog(LauncherDialog.EditAppLabelAndAliases(target.app.key))
-            },
             isLockedApp = launcherState.isAppLocked(target.app.key),
             onToggleLockApp = {
                 val app = target.app

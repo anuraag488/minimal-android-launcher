@@ -729,7 +729,7 @@ private fun RuleTargetAppsSection(
                 }
             } else {
                 uniqueApps.mapNotNull { app ->
-                    val rank = AppSearchMatcher.appMatchRank(app, q)
+                    val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
                     if (rank >= 0) app to rank else null
                 }.sortedWith(
                     compareBy<Pair<AppInfo, Int>> { it.second }

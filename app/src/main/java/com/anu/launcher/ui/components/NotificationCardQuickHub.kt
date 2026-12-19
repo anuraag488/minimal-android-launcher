@@ -590,7 +590,8 @@ internal fun QuickHubTileIcon(
             photo = bridge.cachedContactPhotos[tile.contact.lookupKey],
             size = size,
             iconShape = iconShape,
-            showBadge = showBadges
+            showBadge = showBadges,
+            contactLookupKey = tile.contact.lookupKey
         )
         is QuickHubTileItem.FolderTile -> FolderPreviewIcon(
             folder = tile.folder,

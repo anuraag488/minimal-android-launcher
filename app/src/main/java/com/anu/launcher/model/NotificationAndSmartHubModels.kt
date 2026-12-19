@@ -1,4 +1,5 @@
 package com.anu.launcher.model
+import androidx.compose.runtime.Immutable
 
 enum class NotificationSwipeAction(
     val storageKey: String,
@@ -442,6 +443,7 @@ object NotificationCardContainerConfig {
     }
 }
 
+@Immutable
 data class NotificationCardItemContainer(
     val id: String,
     val title: String,
@@ -540,6 +542,7 @@ object SmartHubCanvasConfig {
     const val MIN_WIDGET_SUB_SPAN = SUBGRID_SCALE
 }
 
+@Immutable
 data class SmartHubCanvasIconItem(
     val id: String,
     val token: String,
@@ -551,6 +554,7 @@ data class SmartHubCanvasIconItem(
     fun gridRect(): GridRect = GridRect(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
 }
 
+@Immutable
 data class SmartHubWidgetSlot(
     val id: String,
     val label: String,
@@ -565,6 +569,7 @@ data class SmartHubWidgetSlot(
     fun gridRect(): GridRect = GridRect(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
 }
 
+@Immutable
 data class SmartHubWidget(
     val id: String,
     val title: String,
@@ -598,6 +603,7 @@ object NotificationRuleDefaults {
     const val MAX_SNOOZE_MINUTES: Int = 240
 }
 
+@Immutable
 data class NotificationRule(
     val id: String,
     val name: String,

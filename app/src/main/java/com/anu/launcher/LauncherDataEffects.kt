@@ -31,38 +31,19 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import com.anu.launcher.data.reconcileInstalledApps
 import androidx.compose.runtime.derivedStateOf
-import com.anu.launcher.model.AppInfo
-import com.anu.launcher.data.IconPackRepository
 import android.content.pm.LauncherApps
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import com.anu.launcher.data.UserProfileRepository
-
-private fun applyAppCustomizations(
-    apps: List<AppInfo>,
-    customLabels: Map<String, String>,
-    searchAliases: Map<String, String>
-): List<AppInfo> {
-    if (apps.isEmpty()) return apps
-    var anyChanged = false
-    val mapped = apps.map { app ->
-        val customLabel = customLabels[app.key]?.trim().orEmpty()
-        val effectiveLabel = customLabel.ifEmpty { app.originalLabel }
-        val effectiveAliases = searchAliases[app.key]?.trim().orEmpty()
-        if (app.label == effectiveLabel && app.searchAliases == effectiveAliases) {
-            app
-        } else {
-            anyChanged = true
-            app.copy(
-                label = effectiveLabel,
-                searchAliases = effectiveAliases
-            )
-        }
-    }
-    return if (anyChanged) mapped.sortedBy { it.label.lowercase() } else apps
-}
+import android.database.ContentObserver
+import android.provider.ContactsContract
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.anu.launcher.data.syncRefreshedCachedContacts
+import android.os.UserManager
+import com.anu.launcher.model.AppInfo
 
 private sealed interface PendingPackageEvent {
     data object Added : PendingPackageEvent
@@ -186,11 +167,34 @@ private fun LauncherPackageAndAppSyncEffects(
     val iconStyle = stateHolder.iconStyleSlice
     val pinnedShortcuts = stateHolder.pinnedShortcutsSlice
     val cachedContacts = stateHolder.cachedContactsSlice
-    val appCustomization = stateHolder.appCustomizationSlice
-    val pendingPackageEvents = remember { LinkedHashMap<String, PendingPackageEvent>() }
+    val pendingPackageEvents = remember { LinkedHashMap<Pair<String, Long>, PendingPackageEvent>() }
     val packageEventSignal = remember { Channel<Unit>(Channel.CONFLATED) }
     val latestIconStyle by rememberUpdatedState(iconStyle)
-    val latestAppCustomization by rememberUpdatedState(appCustomization)
+
+    fun enqueuePackageEvent(pkg: String, userSerial: Long, incoming: PendingPackageEvent) {
+        if (pkg.isBlank()) return
+        val eventKey = pkg to userSerial
+        synchronized(pendingPackageEvents) {
+            val existing = pendingPackageEvents[eventKey]
+            pendingPackageEvents[eventKey] = when {
+                existing == null -> incoming
+                incoming is PendingPackageEvent.Added -> PendingPackageEvent.Added
+                incoming is PendingPackageEvent.Removed -> PendingPackageEvent.Removed
+                existing is PendingPackageEvent.Added -> PendingPackageEvent.Added
+                existing is PendingPackageEvent.Removed -> PendingPackageEvent.Changed(null)
+                existing is PendingPackageEvent.Changed && incoming is PendingPackageEvent.Changed -> {
+                    val merged = if (existing.components == null || incoming.components == null) {
+                        null
+                    } else {
+                        existing.components + incoming.components
+                    }
+                    PendingPackageEvent.Changed(merged)
+                }
+                else -> incoming
+            }
+        }
+        packageEventSignal.trySend(Unit)
+    }
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -221,26 +225,7 @@ private fun LauncherPackageAndAppSyncEffects(
                     }
                     else -> return
                 }
-                synchronized(pendingPackageEvents) {
-                    val existing = pendingPackageEvents[pkg]
-                    pendingPackageEvents[pkg] = when {
-                        existing == null -> incoming
-                        incoming is PendingPackageEvent.Added -> PendingPackageEvent.Added
-                        incoming is PendingPackageEvent.Removed -> PendingPackageEvent.Removed
-                        existing is PendingPackageEvent.Added -> PendingPackageEvent.Added
-                        existing is PendingPackageEvent.Removed -> PendingPackageEvent.Changed(null)
-                        existing is PendingPackageEvent.Changed && incoming is PendingPackageEvent.Changed -> {
-                            val merged = if (existing.components == null || incoming.components == null) {
-                                null
-                            } else {
-                                existing.components + incoming.components
-                            }
-                            PendingPackageEvent.Changed(merged)
-                        }
-                        else -> incoming
-                    }
-                }
-                packageEventSignal.trySend(Unit)
+                enqueuePackageEvent(pkg, -1L, incoming)
             }
         }
         val filter = IntentFilter().apply {
@@ -273,20 +258,40 @@ private fun LauncherPackageAndAppSyncEffects(
         ContextCompat.registerReceiver(context, profileReceiver, profileFilter, ContextCompat.RECEIVER_EXPORTED)
 
         val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val userManager = context.getSystemService(UserManager::class.java)
         val myHandle = Process.myUserHandle()
         val launcherAppsCallback = if (launcherApps != null) {
             object : LauncherApps.Callback() {
-                private fun handleProfilePackageEvent(user: UserHandle) {
-                    if (user != myHandle) {
+                private fun enqueueForProfile(pkg: String, user: UserHandle, event: PendingPackageEvent) {
+                    if (user == myHandle) return
+                    val serial = runCatching { userManager?.getSerialNumberForUser(user) }.getOrNull() ?: -1L
+                    if (serial < 0L) {
                         ui.profileRefreshTick++
                         ui.refreshTrigger++
+                        return
                     }
+                    enqueuePackageEvent(pkg, serial, event)
                 }
-                override fun onPackageRemoved(packageName: String, user: UserHandle) = handleProfilePackageEvent(user)
-                override fun onPackageAdded(packageName: String, user: UserHandle) = handleProfilePackageEvent(user)
-                override fun onPackageChanged(packageName: String, user: UserHandle) = handleProfilePackageEvent(user)
-                override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = handleProfilePackageEvent(user)
-                override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = handleProfilePackageEvent(user)
+
+                override fun onPackageRemoved(packageName: String, user: UserHandle) =
+                    enqueueForProfile(packageName, user, PendingPackageEvent.Removed)
+
+                override fun onPackageAdded(packageName: String, user: UserHandle) =
+                    enqueueForProfile(packageName, user, PendingPackageEvent.Added)
+
+                override fun onPackageChanged(packageName: String, user: UserHandle) =
+                    enqueueForProfile(packageName, user, PendingPackageEvent.Changed(null))
+
+                override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) {
+                    if (user == myHandle) return
+                    packageNames.forEach { pkg -> enqueueForProfile(pkg, user, PendingPackageEvent.Changed(null)) }
+                }
+
+                override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) {
+                    if (user == myHandle) return
+                    val ev = if (replacing) PendingPackageEvent.Changed(null) else PendingPackageEvent.Removed
+                    packageNames.forEach { pkg -> enqueueForProfile(pkg, user, ev) }
+                }
             }.also { cb ->
                 runCatching { launcherApps.registerCallback(cb, Handler(Looper.getMainLooper())) }
             }
@@ -347,27 +352,30 @@ private fun LauncherPackageAndAppSyncEffects(
 
                 var currentApps = ui.allApps
                 var anyAppsChanged = false
-                var activeIconPackTouched = false
                 var shouldRefreshWidgets = false
-                val activePackPkg = activeIconStyle.iconPackPackage
                 val updatedPackages = HashSet<String>()
                 val updatedWidgetPackages = HashSet<String>()
 
-                for ((pkg, event) in batch) {
-                    if (activePackPkg.isNotBlank() && pkg == activePackPkg) {
-                        IconPackRepository.invalidateCache(pkg)
-                        activeIconPackTouched = true
-                    }
-                    val existingForPkg = currentApps.filter { it.packageName == pkg && it.isPersonalProfile }
-                    val hasPlacedWidget = hasWidgetForPackage(pkg)
+                for ((eventKey, event) in batch) {
+                    val (pkg, userSerial) = eventKey
+                    val isPersonalEvent = userSerial < 0L
+                    fun matchesTargetProfile(app: AppInfo): Boolean =
+                        app.packageName == pkg && if (isPersonalEvent) {
+                            app.isPersonalProfile
+                        } else {
+                            !app.isPersonalProfile && app.userSerialNumber == userSerial
+                        }
+
+                    val existingForPkg = currentApps.filter(::matchesTargetProfile)
+                    val hasPlacedWidget = isPersonalEvent && hasWidgetForPackage(pkg)
                     when (event) {
                         PendingPackageEvent.Removed -> {
-                            AppRepository.evictPackageCache(pkg)
-                            updatedPackages.add(pkg)
+                            AppRepository.evictPackageCache(pkg, userSerial)
+                            if (isPersonalEvent) updatedPackages.add(pkg)
                             if (existingForPkg.isNotEmpty()) {
-                                currentApps = currentApps.filterNot { it.packageName == pkg && it.isPersonalProfile }
+                                currentApps = currentApps.filterNot(::matchesTargetProfile)
                                 anyAppsChanged = true
-                                shouldRefreshWidgets = true
+                                if (isPersonalEvent) shouldRefreshWidgets = true
                             }
                             if (hasPlacedWidget) {
                                 shouldRefreshWidgets = true
@@ -375,7 +383,7 @@ private fun LauncherPackageAndAppSyncEffects(
                             }
                             LauncherLogger.d(
                                 "LauncherData",
-                                "PACKAGE_REMOVED evicted pkg=$pkg (removed ${existingForPkg.size} launcher activities)"
+                                "PACKAGE_REMOVED evicted pkg=$pkg user=$userSerial (removed ${existingForPkg.size} launcher activities)"
                             )
                         }
                         PendingPackageEvent.Added -> {
@@ -385,16 +393,16 @@ private fun LauncherPackageAndAppSyncEffects(
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
-                                iconPackPackage = activeIconStyle.iconPackPackage,
+                                userSerialNumber = userSerial,
                                 changedComponents = null,
                                 existingPackageApps = existingForPkg
                             )
-                            updatedPackages.add(pkg)
+                            if (isPersonalEvent) updatedPackages.add(pkg)
                             if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
-                                currentApps = (currentApps.filterNot { it.packageName == pkg && it.isPersonalProfile } + reloadedForPkg)
+                                currentApps = (currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg)
                                     .sortedBy { it.label.lowercase() }
                                 anyAppsChanged = true
-                                shouldRefreshWidgets = true
+                                if (isPersonalEvent) shouldRefreshWidgets = true
                             }
                             if (hasPlacedWidget) {
                                 shouldRefreshWidgets = true
@@ -402,7 +410,7 @@ private fun LauncherPackageAndAppSyncEffects(
                             }
                             LauncherLogger.d(
                                 "LauncherData",
-                                "PACKAGE_ADDED reloaded pkg=$pkg (${reloadedForPkg?.size ?: 0} launcher activities)"
+                                "PACKAGE_ADDED reloaded pkg=$pkg user=$userSerial (${reloadedForPkg?.size ?: 0} launcher activities)"
                             )
                         }
                         is PendingPackageEvent.Changed -> {
@@ -412,15 +420,17 @@ private fun LauncherPackageAndAppSyncEffects(
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
-                                iconPackPackage = activeIconStyle.iconPackPackage,
+                                userSerialNumber = userSerial,
                                 changedComponents = event.components,
                                 existingPackageApps = existingForPkg
                             )
                             if (reloadedForPkg != null) {
-                                updatedPackages.add(pkg)
-                                shouldRefreshWidgets = true
+                                if (isPersonalEvent) {
+                                    updatedPackages.add(pkg)
+                                    shouldRefreshWidgets = true
+                                }
                                 if (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty()) {
-                                    currentApps = (currentApps.filterNot { it.packageName == pkg && it.isPersonalProfile } + reloadedForPkg)
+                                    currentApps = (currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg)
                                         .sortedBy { it.label.lowercase() }
                                     anyAppsChanged = true
                                 }
@@ -429,12 +439,12 @@ private fun LauncherPackageAndAppSyncEffects(
                                 }
                                 LauncherLogger.d(
                                     "LauncherData",
-                                    "PACKAGE_CHANGED reloaded pkg=$pkg (${reloadedForPkg.size} launcher activities)"
+                                    "PACKAGE_CHANGED reloaded pkg=$pkg user=$userSerial (${reloadedForPkg.size} launcher activities)"
                                 )
                             } else if (hasPlacedWidget) {
                                 shouldRefreshWidgets = true
                                 updatedWidgetPackages.add(pkg)
-                            } else if (event.components == null) {
+                            } else if (isPersonalEvent && event.components == null) {
                                 shouldRefreshWidgets = true
                             }
                         }
@@ -443,13 +453,8 @@ private fun LauncherPackageAndAppSyncEffects(
 
                 if (anyAppsChanged) {
                     ContactsRepository.invalidateSearchCache()
-                    val customizedApps = applyAppCustomizations(
-                        apps = currentApps,
-                        customLabels = latestAppCustomization.customAppLabels,
-                        searchAliases = latestAppCustomization.appSearchAliases
-                    )
-                    ui.allApps = customizedApps
-                    stateHolder.reconcileInstalledApps(customizedApps)
+                    ui.allApps = currentApps
+                    stateHolder.reconcileInstalledApps(currentApps)
                 }
                 val latestShortcuts = stateHolder.state.pinnedShortcuts
                 if (updatedPackages.isNotEmpty() && latestShortcuts.values.any { it.packageName in updatedPackages }) {
@@ -463,9 +468,6 @@ private fun LauncherPackageAndAppSyncEffects(
                 }
                 updatedWidgetPackages.forEach { pkg ->
                     ui.widgetPackageEpochs[pkg] = (ui.widgetPackageEpochs[pkg] ?: 0) + 1
-                }
-                if (activeIconPackTouched) {
-                    ui.refreshTrigger++
                 }
                 if (shouldRefreshWidgets) {
                     ui.widgetPackageRefreshEpoch++
@@ -492,32 +494,14 @@ private fun LauncherPackageAndAppSyncEffects(
             context = context,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-            normalizeIconSizes = iconStyle.normalizeIconSizes,
-            iconPackPackage = iconStyle.iconPackPackage
+            normalizeIconSizes = iconStyle.normalizeIconSizes
         )
-        val customizedApps = applyAppCustomizations(
-            apps = loadedApps,
-            customLabels = latestAppCustomization.customAppLabels,
-            searchAliases = latestAppCustomization.appSearchAliases
-        )
-        ui.allApps = customizedApps
-        stateHolder.reconcileInstalledApps(customizedApps)
+        ui.allApps = loadedApps
+        stateHolder.reconcileInstalledApps(loadedApps)
         LauncherLogger.d(
             "LauncherData",
-            "Loaded ${customizedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes})"
+            "Loaded ${loadedApps.size} apps (shape=${iconStyle.iconShape.storageKey} reshape=${iconStyle.reshapeLegacyIcons} norm=${iconStyle.normalizeIconSizes})"
         )
-    }
-
-    LaunchedEffect(appCustomization) {
-        if (ui.allApps.isEmpty()) return@LaunchedEffect
-        val updated = applyAppCustomizations(
-            apps = ui.allApps,
-            customLabels = appCustomization.customAppLabels,
-            searchAliases = appCustomization.appSearchAliases
-        )
-        if (updated != ui.allApps) {
-            ui.allApps = updated
-        }
     }
 
     LaunchedEffect(
@@ -534,11 +518,56 @@ private fun LauncherPackageAndAppSyncEffects(
         )
     }
 
+    var contactsObserverTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(context, hasContactsPermission) {
+        if (!hasContactsPermission) {
+            return@DisposableEffect onDispose {}
+        }
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                ContactsRepository.invalidateSearchCache()
+                contactsObserverTick++
+            }
+        }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                ContactsContract.Contacts.CONTENT_URI,
+                true,
+                observer
+            )
+        }
+        onDispose {
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
+    }
+
+    val cachedContactKeys = remember(cachedContacts) { cachedContacts.keys.toSet() }
+    LaunchedEffect(
+        cachedContactKeys,
+        hasContactsPermission,
+        resumeTick,
+        permissionTick,
+        contactsObserverTick
+    ) {
+        if (cachedContactKeys.isEmpty() || !hasContactsPermission) return@LaunchedEffect
+        if (contactsObserverTick > 0) {
+            delay(250L)
+        }
+        val refreshed = ContactsRepository.refreshCachedContacts(
+            context = context,
+            contacts = stateHolder.state.cachedContacts
+        )
+        if (refreshed.isNotEmpty()) {
+            stateHolder.syncRefreshedCachedContacts(refreshed)
+        }
+    }
+
     LaunchedEffect(
         cachedContacts,
         hasContactsPermission,
         iconStyle.iconShape,
-        permissionTick
+        permissionTick,
+        contactsObserverTick
     ) {
         ui.cachedContactPhotos = ContactsRepository.loadContactPhotos(
             context = context,

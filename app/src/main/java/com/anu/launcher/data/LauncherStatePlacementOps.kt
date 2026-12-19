@@ -643,6 +643,23 @@ fun LauncherStateHolder.linkContactToDrawer(lookupKey: String): Boolean {
     return true
 }
 
+fun LauncherStateHolder.syncRefreshedCachedContacts(updated: Map<String, CachedContact>) {
+    if (updated.isEmpty()) return
+    update { current ->
+        var anyChanged = false
+        val nextMap = LinkedHashMap(current.cachedContacts)
+        updated.forEach { (lookupKey, refreshed) ->
+            val existing = nextMap[lookupKey]
+            if (existing != null && existing != refreshed) {
+                nextMap[lookupKey] = refreshed
+                anyChanged = true
+            }
+        }
+        if (!anyChanged) return@update current
+        current.copy(cachedContacts = nextMap)
+    }
+}
+
 fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
     if (lookupKey.isBlank()) return
     update(pruneEmptyPages = true) { current ->

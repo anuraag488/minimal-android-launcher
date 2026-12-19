@@ -39,7 +39,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.recordAppLaunch
@@ -62,6 +61,8 @@ import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDefaultActionType
 import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.model.AppProfileType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 internal fun LauncherBackHandler(
@@ -570,6 +571,17 @@ internal fun rememberLauncherActionHandlers(
                 ui.drawerAutoFocusSearch = false
                 ui.openDialog(LauncherDialog.Settings())
             }
+            LauncherActionType.LOCK_ALL_APPS -> {
+                AppLockSessionStore.lockAllNow()
+                if (ui.drawerFilterMode == DrawerFilterMode.HIDDEN) {
+                    ui.drawerFilterMode = DrawerFilterMode.ALL
+                }
+                ui.widgetFilterModes.entries
+                    .filter { it.value == DrawerFilterMode.HIDDEN }
+                    .map { it.key }
+                    .forEach { ui.widgetFilterModes.remove(it) }
+                callbacks.onShowToast("Re-locked all protected apps & hidden vault")
+            }
         }
     }
 
@@ -626,23 +638,24 @@ internal fun rememberLauncherActionHandlers(
         }
     }
 
+    val gestureSettings = stateHolder.gestureSettingsSlice
     val homeSwipeUpCallback: (() -> Unit)? =
-        if (launcherState.settings.swipeUpHomeAction != HomeGestureAction.NONE) {
+        if (gestureSettings.swipeUpHomeAction != HomeGestureAction.NONE) {
             {
                 triggerHomeGestureAction(
-                    launcherState.settings.swipeUpHomeAction,
-                    launcherState.settings.swipeUpHomeTarget
+                    gestureSettings.swipeUpHomeAction,
+                    gestureSettings.swipeUpHomeTarget
                 )
             }
         } else {
             null
         }
     val homeSwipeDownCallback: (() -> Unit)? =
-        if (launcherState.settings.swipeDownHomeAction != HomeGestureAction.NONE) {
+        if (gestureSettings.swipeDownHomeAction != HomeGestureAction.NONE) {
             {
                 triggerHomeGestureAction(
-                    launcherState.settings.swipeDownHomeAction,
-                    launcherState.settings.swipeDownHomeTarget
+                    gestureSettings.swipeDownHomeAction,
+                    gestureSettings.swipeDownHomeTarget
                 )
             }
         } else {
@@ -760,11 +773,8 @@ internal fun rememberLauncherNotificationUiState(
 ): LauncherNotificationUiState {
     val context = LocalContext.current
 
-    var activeNotifications by remember { mutableStateOf(NotificationHub.notifications.value) }
-    LaunchedEffect(isActivityStarted) {
-        if (!isActivityStarted) return@LaunchedEffect
-        NotificationHub.notifications.collect { activeNotifications = it }
-    }
+    val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
+    val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
     LaunchedEffect(activeNotifications) {
         NotificationSnoozeStore.ensureLoadedAsync(context)
         NotificationSnoozeStore.pruneExpiredOrReappeared(
@@ -799,18 +809,31 @@ internal fun rememberLauncherNotificationUiState(
         }
     }
 
+    val isPrivateSpaceLocked = remember(ui.deviceProfiles) {
+        ui.deviceProfiles.firstOrNull { it.type == AppProfileType.PRIVATE }?.isQuietMode == true
+    }
     val visibleNotifications = remember(
         activeNotifications,
+        isPrivateSpaceLocked,
         launcherState.settings.hideOngoingNotifications,
+        launcherState.settings.redactLockedAppNotifications,
+        launcherState.settings.appLockTimeoutSeconds,
+        launcherState.lockedAppKeys,
         launcherState.notificationRules,
         resumeTick,
-        ruleTimeWindowTick
+        ruleTimeWindowTick,
+        appLockSessionTick
     ) {
-        val decorated = if (launcherState.notificationRules.isEmpty()) {
+        val profileFiltered = if (isPrivateSpaceLocked) {
+            activeNotifications.filterNot { it.profileType == AppProfileType.PRIVATE }
+        } else {
             activeNotifications
+        }
+        val decorated = if (launcherState.notificationRules.isEmpty()) {
+            profileFiltered
         } else {
             val nowMs = System.currentTimeMillis()
-            activeNotifications.map { notif ->
+            profileFiltered.map { notif ->
                 val eval = NotificationRuleEngine.evaluateDisplay(
                     notification = notif,
                     rules = launcherState.notificationRules,
@@ -830,7 +853,41 @@ internal fun rememberLauncherNotificationUiState(
         } else {
             decorated
         }
-        filtered.sortedWith(
+        val shouldRedact = launcherState.settings.redactLockedAppNotifications &&
+            launcherState.lockedAppKeys.isNotEmpty()
+        val timeoutSec = launcherState.settings.appLockTimeoutSeconds
+        val privacySafe = if (!shouldRedact) {
+            filtered
+        } else {
+            filtered.map { notif ->
+                if (
+                    launcherState.isPackageLocked(notif.packageName) &&
+                    !AppLockSessionStore.isPackageUnlocked(notif.packageName, timeoutSec)
+                ) {
+                    notif.copy(
+                        subText = "Locked",
+                        title = notif.appName.ifBlank { "Locked app" },
+                        text = "Content hidden — tap to unlock",
+                        largeIcon = null,
+                        actions = emptyList(),
+                        isGroupConversation = false,
+                        conversationAvatar = null,
+                        bigPicture = null,
+                        bigPictureDescription = null,
+                        messages = emptyList(),
+                        chronometer = null,
+                        callInfo = null,
+                        progress = null,
+                        mediaProgress = null,
+                        customContentView = null,
+                        customBigContentView = null
+                    )
+                } else {
+                    notif
+                }
+            }
+        }
+        privacySafe.sortedWith(
             compareByDescending<ActiveNotificationItem> { it.isRulePinned }
                 .thenByDescending { it.isMedia }
                 .thenByDescending { it.postTime }
@@ -974,9 +1031,10 @@ internal fun rememberLauncherNotificationUiState(
             } else {
                 val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
                 visibleNotifications.forEach { notif ->
+                    val badgeKey = notif.notificationBadgeKey
                     val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
-                    val prev = grouped[notif.packageName]
-                    grouped[notif.packageName] = if (prev == null) {
+                    val prev = grouped[badgeKey]
+                    grouped[badgeKey] = if (prev == null) {
                         NotificationBadgeInfo(count = 1, hasUnseen = unseen)
                     } else {
                         NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)

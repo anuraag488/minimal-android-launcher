@@ -34,7 +34,6 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.ContactDefaultAction
-import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.service.AppLockSessionStore
 
@@ -1088,52 +1087,6 @@ fun LauncherStateHolder.updateBoundPopupWidgetShortcutId(
     return updated
 }
 
-fun LauncherStateHolder.setAppLabelAndAliases(
-    appKey: String,
-    customLabel: String?,
-    originalLabel: String,
-    searchAliases: String?
-) {
-    val key = appKey.trim()
-    if (key.isEmpty()) return
-    val cleanedLabel = customLabel?.trim()?.take(48).orEmpty()
-    val effectiveCustomLabel = cleanedLabel.takeIf { it.isNotEmpty() && it != originalLabel }
-    val normalizedAliases = AppSearchMatcher.parseAliases(searchAliases.orEmpty())
-        .joinToString(", ")
-        .take(160)
-        .takeIf { it.isNotEmpty() }
-
-    update { current ->
-        val nextLabels = if (effectiveCustomLabel == null) {
-            current.customAppLabels - key
-        } else {
-            current.customAppLabels + (key to effectiveCustomLabel)
-        }
-        val nextAliases = if (normalizedAliases == null) {
-            current.appSearchAliases - key
-        } else {
-            current.appSearchAliases + (key to normalizedAliases)
-        }
-        val nextRemembered = if (key in current.rememberedAppLabels) {
-            current.rememberedAppLabels + (key to (effectiveCustomLabel ?: originalLabel))
-        } else {
-            current.rememberedAppLabels
-        }
-        if (
-            nextLabels == current.customAppLabels &&
-            nextAliases == current.appSearchAliases &&
-            nextRemembered == current.rememberedAppLabels
-        ) {
-            return@update current
-        }
-        current.copy(
-            customAppLabels = nextLabels,
-            appSearchAliases = nextAliases,
-            rememberedAppLabels = nextRemembered
-        )
-    }
-}
-
 fun LauncherStateHolder.setAppLocked(appKey: String, locked: Boolean) {
     val key = appKey.trim()
     if (key.isEmpty()) return
@@ -1148,12 +1101,6 @@ fun LauncherStateHolder.setAppLocked(appKey: String, locked: Boolean) {
     }
 }
 
-fun LauncherStateHolder.toggleAppLocked(appKey: String): Boolean {
-    val nextLocked = !state.isAppLocked(appKey)
-    setAppLocked(appKey, nextLocked)
-    return nextLocked
-}
-
 fun LauncherStateHolder.setHidePrivateSpaceInDrawer(hidden: Boolean) {
     updateSettings { copy(hidePrivateSpaceInDrawer = hidden) }
 }
@@ -1165,18 +1112,16 @@ fun LauncherStateHolder.setLockHiddenItemsVault(enabled: Boolean) {
     }
 }
 
+fun LauncherStateHolder.setRedactLockedAppNotifications(enabled: Boolean) {
+    updateSettings { copy(redactLockedAppNotifications = enabled) }
+}
+
 fun LauncherStateHolder.setAppLockTimeoutSeconds(seconds: Int) {
     val sanitized = AppLockConfig.sanitizeTimeoutSeconds(seconds)
     updateSettings { copy(appLockTimeoutSeconds = sanitized) }
     if (sanitized <= 0) {
         AppLockSessionStore.lockAllNow()
     }
-}
-
-fun LauncherStateHolder.setIconPackPackage(packageName: String) {
-    val cleaned = packageName.trim()
-    if (state.settings.iconPackPackage == cleaned) return
-    updateSettings { copy(iconPackPackage = cleaned) }
 }
 
 fun LauncherStateHolder.setDirectCallContacts(enabled: Boolean) {

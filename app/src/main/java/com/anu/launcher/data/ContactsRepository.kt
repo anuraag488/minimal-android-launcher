@@ -395,6 +395,55 @@ object ContactsRepository {
         }
     }
 
+    suspend fun refreshCachedContacts(
+        context: Context,
+        contacts: Map<String, CachedContact>
+    ): Map<String, CachedContact> = withContext(Dispatchers.IO) {
+        if (contacts.isEmpty() || !hasContactsPermission(context)) return@withContext emptyMap()
+        val resolver = context.contentResolver
+        val projection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+            ContactsContract.Contacts.PHOTO_THUMBNAIL_URI,
+            ContactsContract.Contacts.PHOTO_URI
+        )
+        val changed = LinkedHashMap<String, CachedContact>()
+        contacts.forEach { (storedLookupKey, existing) ->
+            val liveId = resolveLiveContactId(resolver, existing)
+            if (liveId <= 0L) return@forEach
+            val rowUri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, liveId)
+            val refreshed = runCatching {
+                resolver.query(rowUri, projection, null, null, null)?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    val idCol = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+                    val nameCol = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
+                    val thumbCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
+                    val photoCol = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
+
+                    val resolvedId = if (idCol >= 0) cursor.getLong(idCol).takeIf { it > 0L } ?: liveId else liveId
+                    val livePhone = loadPrimaryPhoneForContactId(resolver, resolvedId)
+                    val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
+                    val liveName = rawName.ifEmpty { livePhone.orEmpty().ifEmpty { existing.displayName } }
+                    val livePhotoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
+
+                    CachedContact(
+                        lookupKey = storedLookupKey,
+                        contactId = resolvedId,
+                        displayName = liveName,
+                        primaryPhone = livePhone,
+                        photoUri = livePhotoUri
+                    )
+                }
+            }.getOrNull()
+            if (refreshed != null && refreshed != existing) {
+                changed[storedLookupKey] = refreshed
+            }
+        }
+        changed
+    }
+
     suspend fun loadContactByUri(
         context: Context,
         contactUri: Uri

@@ -16,11 +16,6 @@ object UserProfileRepository {
 
     private const val TAG = "UserProfileRepository"
 
-    fun myUserSerialNumber(context: Context): Long {
-        val um = context.applicationContext.getSystemService(UserManager::class.java) ?: return 0L
-        return runCatching { um.getSerialNumberForUser(Process.myUserHandle()) }.getOrDefault(0L)
-    }
-
     fun resolveUserHandle(context: Context, userSerialNumber: Long): UserHandle {
         if (userSerialNumber < 0L) return Process.myUserHandle()
         val um = context.applicationContext.getSystemService(UserManager::class.java)

@@ -60,6 +60,10 @@ import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import com.anu.launcher.model.ContactDynamicAction
+import com.anu.launcher.ui.screens.AppDrawerActions
+import com.anu.launcher.ui.screens.AppDrawerData
+import com.anu.launcher.ui.screens.AppDrawerDragState
+import com.anu.launcher.ui.screens.AppDrawerEmbeddedHost
 
 @Stable
 class AppDrawerWidgetHostBridge(
@@ -254,197 +258,205 @@ internal fun EmbeddedAppDrawerHost(
     CompositionLocalProvider(LocalOnLaunchContactDynamicAction provides embeddedLaunchContactDynamicAction) {
     AppDrawerOverlay(
         state = state,
-        allApps = allApps,
-        appsByKey = appsByKey,
-        shortcutIcons = shortcutIcons,
-        cachedContactPhotos = cachedContactPhotos,
-        appShortcutSearchResults = widgetAppShortcuts,
-        contactSearchResults = widgetContacts,
-        hasContactsPermission = hasContactsPermission,
-        notifications = notifications,
-        searchQuery = widgetSearchQuery,
-        selectedAzLetter = widgetAzLetter,
-        filterMode = widgetFilterMode,
-        onSelectFilterMode = selectWidgetFilterMode,
-        onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
-        autoFocusSearch = false,
-        refreshKey = refreshKey,
-        isDraggingOverHome = bridge?.getIsDraggingOverHome?.invoke() == true,
-        isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.getIsDraggingDrawerAppInDrawer(),
-        draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedAppKey() else null,
-        draggedShortcutId = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedShortcutId() else null,
-        draggedContactLookupKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedContactLookupKey() else null,
-        hoverTarget = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getHoverTarget() else null,
-        onSearchAutoFocusConsumed = {},
-        onRegisterDrawerBounds = { key, rect ->
-            if (canRegisterBounds) bridge?.onRegisterDrawerBounds?.invoke(key, rect)
-        },
-        onUnregisterDrawerBounds = { key ->
-            if (canRegisterBounds) bridge?.onUnregisterDrawerBounds?.invoke(key)
-        },
-        onRegisterDrawerTopY = { topY ->
-            if (canRegisterBounds) bridge?.onRegisterDrawerTopY?.invoke(topY)
-        },
-        onSearchQueryChange = { q ->
-            setWidgetSearchQuery(q)
-            if (q.isNotBlank()) setWidgetAzLetter(null)
-        },
-        onSelectAzLetter = { setWidgetAzLetter(it) },
-        onClose = {
-            setWidgetSearchQuery("")
-            setWidgetAzLetter(null)
-        },
-        onCreateDrawerFolder = { bridge?.onCreateDrawerFolder?.invoke() },
-        onReorderPinnedItems = { bridge?.onReorderPinnedItems?.invoke() },
-        onAddDrawerShortcut = { bridge?.onAddDrawerShortcut?.invoke() },
-        onAddDrawerContact = { bridge?.onAddDrawerContact?.invoke() },
-        onCreateContact = { bridge?.onCreateContact?.invoke() },
-        onOpenSettings = { bridge?.onOpenSettings?.invoke() },
-        onBackupLayout = { bridge?.onBackupLayout?.invoke() },
-        onRestoreLayout = { bridge?.onRestoreLayout?.invoke() },
-        onRequestContactsPermission = { bridge?.onRequestContactsPermission?.invoke() },
-        onLaunchApp = { app ->
-            setWidgetSearchQuery("")
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else if (bridge != null) {
-                bridge.onLaunchApp(app)
-            } else {
-                onFallbackLaunchApp(app)
-            }
-        },
-        onLaunchPinnedShortcut = { sc ->
-            setWidgetSearchQuery("")
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else if (bridge != null) {
-                bridge.onLaunchPinnedShortcut(sc)
-            } else {
-                onFallbackLaunchShortcut(sc)
-            }
-        },
-        onLaunchAvailableShortcut = { scItem ->
-            setWidgetSearchQuery("")
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else {
-                bridge?.onLaunchAvailableShortcut?.invoke(scItem)
-            }
-        },
-        onPinAvailableShortcut = { scItem ->
-            bridge?.onPinAvailableShortcut?.invoke(scItem)
-        },
-        onOpenContact = { contact ->
-            setWidgetSearchQuery("")
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else if (bridge != null) {
-                bridge.onOpenContact(contact)
-            } else {
-                onFallbackOpenContact(contact)
-            }
-        },
-        onDialContact = { contact ->
-            setWidgetSearchQuery("")
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else {
-                bridge?.onDialContact?.invoke(contact)
-            }
-        },
-        onMessageContact = { contact ->
-            setWidgetSearchQuery("")
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else {
-                bridge?.onMessageContact?.invoke(contact)
-            }
-        },
-        onLongPressContact = { contact ->
-            bridge?.onLongPressContact?.invoke(contact)
-        },
-        onFolderClick = { folder ->
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            if (isResizing) {
-                onFinishResize?.invoke()
-            } else if (bridge != null) {
-                bridge.onFolderClick(folder)
-            } else {
-                onFallbackFolderClick(folder)
-            }
-        },
-        onLongPressRecentSearchItem = { recentItem, rect ->
-            bridge?.onLongPressRecentSearchItem?.invoke(recentItem, rect)
-        },
-        onClearRecentSearches = {
-            bridge?.onClearRecentSearches?.invoke()
-        },
-        onStartDrag = { payload, startPos ->
-            if (!isResizing) {
-                bridge?.onStartDrag?.invoke(payload, startPos)
-            }
-        },
-        onDragDelta = { delta ->
-            if (!isResizing) {
-                bridge?.onDragDelta?.invoke(delta)
-            }
-        },
-        onEndDrag = { wasShort ->
-            if (!isResizing) {
-                bridge?.onEndDrag?.invoke(wasShort)
-            }
-        },
-        onCancelDrag = {
-            bridge?.onCancelDrag?.invoke()
-        },
-        isEmbeddedWidget = true,
-        onEmbeddedWidgetOptionsClick = if (!state.settings.lockLayoutEditing && !isResizing) {
-            {
+        data = AppDrawerData(
+            allApps = allApps,
+            appsByKey = appsByKey,
+            shortcutIcons = shortcutIcons,
+            cachedContactPhotos = cachedContactPhotos,
+            appShortcutSearchResults = widgetAppShortcuts,
+            contactSearchResults = widgetContacts,
+            hasContactsPermission = hasContactsPermission,
+            notifications = notifications,
+            searchQuery = widgetSearchQuery,
+            selectedAzLetter = widgetAzLetter,
+            filterMode = widgetFilterMode,
+            autoFocusSearch = false,
+            refreshKey = refreshKey
+        ),
+        drag = AppDrawerDragState(
+            isDraggingOverHome = bridge?.getIsDraggingOverHome?.invoke() == true,
+            isDraggingDrawerAppInDrawer = bridge != null && !bridge.isFullDrawerOpen && bridge.getIsDraggingDrawerAppInDrawer(),
+            draggedAppKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedAppKey() else null,
+            draggedShortcutId = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedShortcutId() else null,
+            draggedContactLookupKey = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getDraggedContactLookupKey() else null,
+            hoverTarget = if (bridge != null && !bridge.isFullDrawerOpen) bridge.getHoverTarget() else null
+        ),
+        actions = AppDrawerActions(
+            onSelectFilterMode = selectWidgetFilterMode,
+            onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
+            onSearchAutoFocusConsumed = {},
+            onRegisterDrawerBounds = { key, rect ->
+                if (canRegisterBounds) bridge?.onRegisterDrawerBounds?.invoke(key, rect)
+            },
+            onUnregisterDrawerBounds = { key ->
+                if (canRegisterBounds) bridge?.onUnregisterDrawerBounds?.invoke(key)
+            },
+            onRegisterDrawerTopY = { topY ->
+                if (canRegisterBounds) bridge?.onRegisterDrawerTopY?.invoke(topY)
+            },
+            onSearchQueryChange = { q ->
+                setWidgetSearchQuery(q)
+                if (q.isNotBlank()) setWidgetAzLetter(null)
+            },
+            onSelectAzLetter = { setWidgetAzLetter(it) },
+            onClose = {
+                setWidgetSearchQuery("")
+                setWidgetAzLetter(null)
+            },
+            onCreateDrawerFolder = { bridge?.onCreateDrawerFolder?.invoke() },
+            onReorderPinnedItems = { bridge?.onReorderPinnedItems?.invoke() },
+            onAddDrawerShortcut = { bridge?.onAddDrawerShortcut?.invoke() },
+            onAddDrawerContact = { bridge?.onAddDrawerContact?.invoke() },
+            onCreateContact = { bridge?.onCreateContact?.invoke() },
+            onOpenSettings = { bridge?.onOpenSettings?.invoke() },
+            onBackupLayout = { bridge?.onBackupLayout?.invoke() },
+            onRestoreLayout = { bridge?.onRestoreLayout?.invoke() },
+            onRequestContactsPermission = { bridge?.onRequestContactsPermission?.invoke() },
+            onLaunchApp = { app ->
+                setWidgetSearchQuery("")
                 keyboardController?.hide()
                 focusManager.clearFocus()
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onWidgetOptionsClick()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else if (bridge != null) {
+                    bridge.onLaunchApp(app)
+                } else {
+                    onFallbackLaunchApp(app)
+                }
+            },
+            onLaunchPinnedShortcut = { sc ->
+                setWidgetSearchQuery("")
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else if (bridge != null) {
+                    bridge.onLaunchPinnedShortcut(sc)
+                } else {
+                    onFallbackLaunchShortcut(sc)
+                }
+            },
+            onLaunchAvailableShortcut = { scItem ->
+                setWidgetSearchQuery("")
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else {
+                    bridge?.onLaunchAvailableShortcut?.invoke(scItem)
+                }
+            },
+            onPinAvailableShortcut = { scItem ->
+                bridge?.onPinAvailableShortcut?.invoke(scItem)
+            },
+            onOpenContact = { contact ->
+                setWidgetSearchQuery("")
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else if (bridge != null) {
+                    bridge.onOpenContact(contact)
+                } else {
+                    onFallbackOpenContact(contact)
+                }
+            },
+            onDialContact = { contact ->
+                setWidgetSearchQuery("")
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else {
+                    bridge?.onDialContact?.invoke(contact)
+                }
+            },
+            onMessageContact = { contact ->
+                setWidgetSearchQuery("")
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else {
+                    bridge?.onMessageContact?.invoke(contact)
+                }
+            },
+            onLongPressContact = { contact ->
+                bridge?.onLongPressContact?.invoke(contact)
+            },
+            onFolderClick = { folder ->
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                if (isResizing) {
+                    onFinishResize?.invoke()
+                } else if (bridge != null) {
+                    bridge.onFolderClick(folder)
+                } else {
+                    onFallbackFolderClick(folder)
+                }
+            },
+            onLongPressRecentSearchItem = { recentItem, rect ->
+                bridge?.onLongPressRecentSearchItem?.invoke(recentItem, rect)
+            },
+            onClearRecentSearches = {
+                bridge?.onClearRecentSearches?.invoke()
+            },
+            onStartDrag = { payload, startPos ->
+                if (!isResizing) {
+                    bridge?.onStartDrag?.invoke(payload, startPos)
+                }
+            },
+            onDragDelta = { delta ->
+                if (!isResizing) {
+                    bridge?.onDragDelta?.invoke(delta)
+                }
+            },
+            onEndDrag = { wasShort ->
+                if (!isResizing) {
+                    bridge?.onEndDrag?.invoke(wasShort)
+                }
+            },
+            onCancelDrag = {
+                bridge?.onCancelDrag?.invoke()
             }
-        } else {
-            null
-        },
-        onEmbeddedSwipeDownAtTop = if (enableBoundarySwipes && !isResizing) bridge?.onSwipeDownAtTop else null,
-        onEmbeddedSwipeUpAtBottom = if (enableBoundarySwipes && !isResizing) bridge?.onSwipeUpAtBottom else null,
-        onSearchFocusChange = { focused ->
-            bridge?.onWidgetSearchFocusChange?.invoke(widgetId, focused)
-        },
-        onExternalAzPadOverlayChange = { overlayState ->
-            if (!isResizing) {
-                bridge?.onUpdateWidgetAzPadOverlay?.invoke(overlayState)
+        ),
+        embedded = AppDrawerEmbeddedHost(
+            isEmbeddedWidget = true,
+            onEmbeddedWidgetOptionsClick = if (!state.settings.lockLayoutEditing && !isResizing) {
+                {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onWidgetOptionsClick()
+                }
             } else {
-                bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
+                null
+            },
+            onEmbeddedSwipeDownAtTop = if (enableBoundarySwipes && !isResizing) bridge?.onSwipeDownAtTop else null,
+            onEmbeddedSwipeUpAtBottom = if (enableBoundarySwipes && !isResizing) bridge?.onSwipeUpAtBottom else null,
+            onSearchFocusChange = { focused ->
+                bridge?.onWidgetSearchFocusChange?.invoke(widgetId, focused)
+            },
+            onExternalAzPadOverlayChange = { overlayState ->
+                if (!isResizing) {
+                    bridge?.onUpdateWidgetAzPadOverlay?.invoke(overlayState)
+                } else {
+                    bridge?.onUpdateWidgetAzPadOverlay?.invoke(null)
+                }
+            },
+            onRegisterScrollController = { isScrolled, scrollToTop ->
+                bridge?.onRegisterWidgetScrollController?.invoke(widgetId, isScrolled, scrollToTop)
+            },
+            onUnregisterScrollController = {
+                bridge?.onUnregisterWidgetScrollController?.invoke(widgetId)
+            },
+            onRegisterSearchOverlayCloser = { isOpen, close ->
+                bridge?.onRegisterWidgetSearchOverlayCloser?.invoke(widgetId, isOpen, close)
+            },
+            onUnregisterSearchOverlayCloser = {
+                bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(widgetId)
             }
-        },
-        onRegisterScrollController = { isScrolled, scrollToTop ->
-            bridge?.onRegisterWidgetScrollController?.invoke(widgetId, isScrolled, scrollToTop)
-        },
-        onUnregisterScrollController = {
-            bridge?.onUnregisterWidgetScrollController?.invoke(widgetId)
-        },
-        onRegisterSearchOverlayCloser = { isOpen, close ->
-            bridge?.onRegisterWidgetSearchOverlayCloser?.invoke(widgetId, isOpen, close)
-        },
-        onUnregisterSearchOverlayCloser = {
-            bridge?.onUnregisterWidgetSearchOverlayCloser?.invoke(widgetId)
-        }
+        )
     )
     }
 }

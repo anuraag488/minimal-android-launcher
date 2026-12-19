@@ -24,6 +24,10 @@ import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import java.util.concurrent.ConcurrentHashMap
+import android.content.pm.LauncherApps
+import android.os.UserManager
+import com.anu.launcher.data.UserProfileRepository
+import com.anu.launcher.model.AppProfileType
 
 internal data class ActiveMediaSessionHandle(
     val token: MediaSession.Token,
@@ -62,6 +66,23 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
 ): SingleParseOutcome {
     return runCatching {
         val notification = sbn.notification ?: return SingleParseOutcome.Ignore
+        val sbnUser = sbn.user
+        val launcherApps = getSystemService(LauncherApps::class.java)
+        val userManager = getSystemService(UserManager::class.java)
+        val (profileType, _) = if (sbnUser != null) {
+            UserProfileRepository.classifyProfile(launcherApps, sbnUser)
+        } else {
+            AppProfileType.PERSONAL to false
+        }
+        val userSerialNumber = if (profileType == AppProfileType.PERSONAL || sbnUser == null || userManager == null) {
+            -1L
+        } else {
+            runCatching { userManager.getSerialNumberForUser(sbnUser) }.getOrDefault(-1L)
+        }
+        if (profileType == AppProfileType.PRIVATE && sbnUser != null && userManager != null) {
+            val isPrivateLocked = runCatching { userManager.isQuietModeEnabled(sbnUser) }.getOrDefault(false)
+            if (isPrivateLocked) return SingleParseOutcome.Ignore
+        }
         val extras = notification.extras
         val isSummary = isGroupSummary(sbn)
         val pm = packageManager
@@ -438,7 +459,9 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             customContentView = customContentView,
             customBigContentView = customBigContentView,
             channelId = channelId,
-            channelName = channelName
+            channelName = channelName,
+            userSerialNumber = userSerialNumber,
+            profileType = profileType
         )
         SingleParseOutcome.Published(
             ParsedNotificationRecord(

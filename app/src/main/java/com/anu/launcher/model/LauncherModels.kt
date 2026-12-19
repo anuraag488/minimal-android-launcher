@@ -1,6 +1,8 @@
 package com.anu.launcher.model
 import com.anu.launcher.service.AppLockConfig
+import androidx.compose.runtime.Immutable
 
+@Immutable
 data class LauncherSettings(
     val showPageIndicator: Boolean = true,
     val autoRemoveEmptyPages: Boolean = false,
@@ -115,7 +117,6 @@ data class LauncherSettings(
     val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
     val showIconLabelBackground: Boolean = false,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    val iconPackPackage: String = "",
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,
     val iconBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
@@ -169,6 +170,7 @@ data class LauncherSettings(
     val directCallContacts: Boolean = false,
     val lockHiddenItemsVault: Boolean = false,
     val appLockTimeoutSeconds: Int = AppLockConfig.DEFAULT_TIMEOUT_SECONDS,
+    val redactLockedAppNotifications: Boolean = true,
     val hidePrivateSpaceInDrawer: Boolean = false,
     val enableDebugLogging: Boolean = false
 ) {
@@ -188,6 +190,7 @@ data class LauncherSettings(
         button !in hiddenDrawerBottomBarButtons
 }
 
+@Immutable
 data class LauncherState(
     val folders: Map<String, LauncherFolder> = emptyMap(),
     val drawerFolderIds: List<String> = emptyList(),
@@ -204,8 +207,6 @@ data class LauncherState(
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
     val contactDefaultActions: Map<String, ContactDefaultAction> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
-    val customAppLabels: Map<String, String> = emptyMap(),
-    val appSearchAliases: Map<String, String> = emptyMap(),
     val recentSearchItems: List<RecentSearchItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList(),
     val notificationCardContainers: List<NotificationCardItemContainer> = emptyList(),

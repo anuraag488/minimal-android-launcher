@@ -93,6 +93,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.anu.launcher.model.AppProfileType
 
 internal fun TextStyle.scaledBy(factor: Float): TextStyle {
     if (abs(factor - 1f) < 0.001f) return this
@@ -723,6 +724,42 @@ private fun NotificationRowHeader(
         )
 
         val badgeShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+        if (notification.profileType != AppProfileType.PERSONAL) {
+            val profileIconRes = when (notification.profileType) {
+                AppProfileType.WORK -> R.drawable.ic_cat_work
+                AppProfileType.PRIVATE -> R.drawable.ic_cat_shield
+                AppProfileType.CLONE, AppProfileType.PERSONAL -> R.drawable.ic_apps
+            }
+            val profileLabel = when (notification.profileType) {
+                AppProfileType.WORK -> "Work"
+                AppProfileType.PRIVATE -> "Private"
+                AppProfileType.CLONE -> "Clone"
+                AppProfileType.PERSONAL -> ""
+            }
+            Row(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(badgeShape)
+                    .background(palette.primaryContainer)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(profileIconRes),
+                    contentDescription = profileLabel,
+                    tint = palette.primary,
+                    modifier = Modifier.size(10.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = profileLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.onPrimaryContainer,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
         if (notification.isRulePinned) {
             Row(
                 modifier = Modifier

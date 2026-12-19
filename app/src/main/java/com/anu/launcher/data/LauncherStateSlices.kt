@@ -14,6 +14,8 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherProviderOption
+import com.anu.launcher.model.ContactDefaultAction
+import com.anu.launcher.model.HomeGestureAction
 
 @Immutable
 data class LauncherThemeSlice(
@@ -64,7 +66,6 @@ data class CalendarEffectsSlice(
 @Immutable
 data class IconStyleSlice(
     val iconShape: IconShapeOption,
-    val iconPackPackage: String,
     val reshapeLegacyIcons: Boolean,
     val normalizeIconSizes: Boolean
 )
@@ -77,9 +78,42 @@ data class SystemBarSlice(
 )
 
 @Immutable
-data class AppCustomizationSlice(
-    val customAppLabels: Map<String, String>,
-    val appSearchAliases: Map<String, String>
+data class AppLockSlice(
+    val lockedAppKeys: Set<String>,
+    val lockHiddenItemsVault: Boolean,
+    val appLockTimeoutSeconds: Int,
+    val redactLockedAppNotifications: Boolean
+)
+
+@Immutable
+data class ContactDefaultsSlice(
+    val contactDefaultActions: Map<String, ContactDefaultAction>,
+    val directCallContacts: Boolean
+)
+
+@Immutable
+data class GestureSettingsSlice(
+    val doubleTapHomeAction: HomeGestureAction,
+    val doubleTapHomeTarget: String,
+    val swipeUpHomeAction: HomeGestureAction,
+    val swipeUpHomeTarget: String,
+    val swipeDownHomeAction: HomeGestureAction,
+    val swipeDownHomeTarget: String,
+    val drawerSwipeDownToClose: Boolean
+)
+
+@Immutable
+data class HomeGridSettingsSlice(
+    val homeColumns: Int,
+    val homeRows: Int,
+    val subGridPositioning: Boolean,
+    val lockLayoutEditing: Boolean,
+    val showPageIndicator: Boolean,
+    val autoRemoveEmptyPages: Boolean,
+    val homeHorizontalMarginDp: Int,
+    val homeVerticalMarginDp: Int,
+    val iconTilePaddingDp: Int,
+    val widgetPaddingDp: Int
 )
 
 internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
@@ -161,7 +195,6 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
 internal fun LauncherState.toIconStyleSlice(): IconStyleSlice =
     IconStyleSlice(
         iconShape = settings.iconShape,
-        iconPackPackage = settings.iconPackPackage,
         reshapeLegacyIcons = settings.reshapeLegacyIcons,
         normalizeIconSizes = settings.normalizeIconSizes
     )
@@ -173,8 +206,45 @@ internal fun LauncherState.toSystemBarSlice(): SystemBarSlice =
         drawerHeightPercent = settings.drawerHeightPercent
     )
 
-internal fun LauncherState.toAppCustomizationSlice(): AppCustomizationSlice =
-    AppCustomizationSlice(
-        customAppLabels = customAppLabels,
-        appSearchAliases = appSearchAliases
+internal fun LauncherState.toAppLockSlice(): AppLockSlice =
+    AppLockSlice(
+        lockedAppKeys = lockedAppKeys,
+        lockHiddenItemsVault = settings.lockHiddenItemsVault,
+        appLockTimeoutSeconds = settings.appLockTimeoutSeconds,
+        redactLockedAppNotifications = settings.redactLockedAppNotifications
     )
+
+internal fun LauncherState.toContactDefaultsSlice(): ContactDefaultsSlice =
+    ContactDefaultsSlice(
+        contactDefaultActions = contactDefaultActions,
+        directCallContacts = settings.directCallContacts
+    )
+
+internal fun LauncherState.toGestureSettingsSlice(): GestureSettingsSlice {
+    val s = settings
+    return GestureSettingsSlice(
+        doubleTapHomeAction = s.doubleTapHomeAction,
+        doubleTapHomeTarget = s.doubleTapHomeTarget,
+        swipeUpHomeAction = s.swipeUpHomeAction,
+        swipeUpHomeTarget = s.swipeUpHomeTarget,
+        swipeDownHomeAction = s.swipeDownHomeAction,
+        swipeDownHomeTarget = s.swipeDownHomeTarget,
+        drawerSwipeDownToClose = s.drawerSwipeDownToClose
+    )
+}
+
+internal fun LauncherState.toHomeGridSettingsSlice(): HomeGridSettingsSlice {
+    val s = settings
+    return HomeGridSettingsSlice(
+        homeColumns = s.homeColumns,
+        homeRows = s.homeRows,
+        subGridPositioning = s.subGridPositioning,
+        lockLayoutEditing = s.lockLayoutEditing,
+        showPageIndicator = s.showPageIndicator,
+        autoRemoveEmptyPages = s.autoRemoveEmptyPages,
+        homeHorizontalMarginDp = s.homeHorizontalMarginDp,
+        homeVerticalMarginDp = s.homeVerticalMarginDp,
+        iconTilePaddingDp = s.iconTilePaddingDp,
+        widgetPaddingDp = s.widgetPaddingDp
+    )
+}

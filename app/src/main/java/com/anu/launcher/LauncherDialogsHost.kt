@@ -86,8 +86,6 @@ import com.anu.launcher.model.ContactActionDetails
 import com.anu.launcher.ui.components.ContactActionsDialog
 import com.anu.launcher.model.ContactPhoneEntry
 import com.anu.launcher.data.setContactDefaultAction
-import com.anu.launcher.data.setAppLabelAndAliases
-import com.anu.launcher.ui.components.EditAppLabelAndAliasesDialog
 import com.anu.launcher.data.setAppLocked
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.ui.components.ManageLockedAppsDialog
@@ -198,13 +196,6 @@ internal fun LauncherDialogsHost(
         callbacks = callbacks
     )
 
-    LauncherEditAppLabelDialogHost(
-        ui = ui,
-        stateHolder = stateHolder,
-        appsByKey = appsByKey,
-        callbacks = callbacks
-    )
-
     LauncherManageLockedAppsDialogHost(
         ui = ui,
         stateHolder = stateHolder,
@@ -223,11 +214,12 @@ private fun LauncherManageLockedAppsDialogHost(
     }
     if (!isOpen) return
     val context = LocalContext.current
-    val launcherState = stateHolder.state
+    val appLockSlice = stateHolder.appLockSlice
+    val iconShape = stateHolder.iconStyleSlice.iconShape
     ManageLockedAppsDialog(
         allApps = ui.allApps,
-        lockedAppKeys = launcherState.lockedAppKeys,
-        iconShape = launcherState.settings.iconShape,
+        lockedAppKeys = appLockSlice.lockedAppKeys,
+        iconShape = iconShape,
         onToggleAppLocked = { app, nextLocked ->
             if (nextLocked) {
                 if (!AppLockSessionStore.isDeviceSecure(context)) {
@@ -253,45 +245,6 @@ private fun LauncherManageLockedAppsDialogHost(
 }
 
 @Composable
-private fun LauncherEditAppLabelDialogHost(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    appsByKey: Map<String, AppInfo>,
-    callbacks: LauncherActivityCallbacks
-) {
-    val editDialog by remember(ui) {
-        derivedStateOf { ui.findDialog<LauncherDialog.EditAppLabelAndAliases>() }
-    }
-    val appKey = editDialog?.appKey ?: return
-    val app = appsByKey[appKey]
-    if (app == null) {
-        ui.closeDialog<LauncherDialog.EditAppLabelAndAliases>()
-        return
-    }
-    EditAppLabelAndAliasesDialog(
-        app = app,
-        iconShape = stateHolder.state.settings.iconShape,
-        onDismiss = { ui.closeDialog<LauncherDialog.EditAppLabelAndAliases>() },
-        onSave = { customLabel, searchAliases ->
-            ui.closeDialog<LauncherDialog.EditAppLabelAndAliases>()
-            stateHolder.setAppLabelAndAliases(
-                appKey = app.key,
-                customLabel = customLabel,
-                originalLabel = app.originalLabel,
-                searchAliases = searchAliases
-            )
-            val msg = when {
-                customLabel == null && searchAliases == null -> "Reset '${app.originalLabel}' to default"
-                customLabel != null && searchAliases != null -> "Updated name & aliases for '$customLabel'"
-                customLabel != null -> "Renamed to '$customLabel'"
-                else -> "Saved search aliases for '${app.originalLabel}'"
-            }
-            callbacks.onShowToast(msg)
-        }
-    )
-}
-
-@Composable
 private fun LauncherContactActionsDialogHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
@@ -303,7 +256,8 @@ private fun LauncherContactActionsDialogHost(
     }
     val contact = contactDialog?.contact ?: return
     val context = LocalContext.current
-    val iconShape = stateHolder.state.settings.iconShape
+    val iconShape = stateHolder.iconStyleSlice.iconShape
+    val contactDefaults = stateHolder.contactDefaultsSlice
 
     val preloadedSearchContact = remember(contact.lookupKey, contact.contactId, ui.contactSearchResults) {
         ui.contactSearchResults.firstOrNull {
@@ -372,8 +326,8 @@ private fun LauncherContactActionsDialogHost(
         stateHolder.recordContactInteraction(contact)
     }
 
-    val savedDefaultAction = stateHolder.state.contactDefaultActions[contact.lookupKey]
-    val isDirectCallActive = stateHolder.state.settings.directCallContacts && hasCallPhonePermission
+    val savedDefaultAction = contactDefaults.contactDefaultActions[contact.lookupKey]
+    val isDirectCallActive = contactDefaults.directCallContacts && hasCallPhonePermission
     ContactActionsDialog(
         contact = contact,
         photo = loadedPhoto,

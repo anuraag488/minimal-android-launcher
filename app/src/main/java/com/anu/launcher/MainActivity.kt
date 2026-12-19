@@ -7,18 +7,14 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
-import android.content.ContentUris
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.provider.CalendarContract
 import android.provider.ContactsContract
-import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.widget.Toast
@@ -91,13 +87,8 @@ import com.anu.launcher.model.ContactDynamicAction
 import androidx.compose.runtime.withFrameNanos
 import com.anu.launcher.data.setDirectCallContacts
 import android.app.KeyguardManager
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
-import android.os.CancellationSignal
 import android.os.PowerManager
-import androidx.core.content.ContextCompat
 import com.anu.launcher.service.AppLockSessionStore
-import com.anu.launcher.data.IconPackRepository
 import com.anu.launcher.data.UserProfileRepository
 
 class MainActivity : ComponentActivity() {
@@ -185,17 +176,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private var pendingDeviceAuthOnSuccess: (() -> Unit)? = null
-    private var activeBiometricCancelSignal: CancellationSignal? = null
-
     private val deviceCredentialLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val pending = pendingDeviceAuthOnSuccess
-        pendingDeviceAuthOnSuccess = null
-        if (result.resultCode == RESULT_OK) {
-            pending?.invoke()
-        }
+        deviceAuthHelper.onDeviceCredentialResult(result.resultCode)
+    }
+
+    private val deviceAuthHelper by lazy {
+        DeviceAuthHelper(
+            activity = this,
+            launchCredentialIntent = { intent -> deviceCredentialLauncher.launch(intent) },
+            onShowToast = ::showToast
+        )
     }
 
     private val callPhonePermissionLauncher = registerForActivityResult(
@@ -493,79 +485,91 @@ class MainActivity : ComponentActivity() {
                 }
                 val activityCallbacks = remember {
                     LauncherActivityCallbacks(
-                        onRequestAddWidget = ::startWidgetBindFlow,
-                        onRequestCreateShortcutActivity = ::launchCreateShortcutActivity,
-                        onRequestRebindWidget = ::startSavedWidgetRebind,
-                        onOpenWidgetSettings = ::reconfigureWidget,
-                        onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
-                        onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
-                        onLaunchApp = ::launchApp,
-                        onLaunchShortcut = { shortcut ->
-                            val pkg = shortcut.shortcutInfo.`package`
-                            val launchBlock = {
-                                if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
-                                    showToast("Unable to open shortcut")
-                                }
-                            }
-                            runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
-                        },
-                        onLaunchPinnedShortcut = { pinned ->
-                            if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
+                        widgets = LauncherWidgetCallbacks(
+                            onRequestAddWidget = ::startWidgetBindFlow,
+                            onRequestCreateShortcutActivity = ::launchCreateShortcutActivity,
+                            onRequestRebindWidget = ::startSavedWidgetRebind,
+                            onOpenWidgetSettings = ::reconfigureWidget
+                        ),
+                        systemUi = LauncherSystemUiCallbacks(
+                            onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
+                            onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
+                            onChangeWallpaper = ::openWallpaperPicker,
+                            onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
+                            onRestartLauncher = ::restartLauncher,
+                            onBackupLayout = ::startBackupExport,
+                            onRestoreLayout = ::startBackupImport,
+                            onExportDebugLogs = ::startDebugLogExport,
+                            onExportErrorLogs = ::startErrorLogExport,
+                            onClearCrashLog = ::clearSavedCrashLog
+                        ),
+                        apps = LauncherAppCallbacks(
+                            onLaunchApp = ::launchApp,
+                            onLaunchShortcut = { shortcut ->
+                                val pkg = shortcut.shortcutInfo.`package`
                                 val launchBlock = {
-                                    if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
+                                    if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
                                         showToast("Unable to open shortcut")
                                     }
                                 }
-                                runIfPackageUnlocked(pinned.packageName, pinned.label, launchBlock)
-                            }
-                        },
-                        onDismissSystemPinRequest = { pendingSystemPinRequest = null },
-                        onAcceptSystemPinRequest = ::acceptSystemPinRequest,
-                        onOpenAppInfo = ::openAppInfo,
-                        onUninstallApp = ::uninstallApp,
-                        onChangeWallpaper = ::openWallpaperPicker,
-                        onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
-                        onRestartLauncher = ::restartLauncher,
-                        onBackupLayout = ::startBackupExport,
-                        onRestoreLayout = ::startBackupImport,
-                        onExportDebugLogs = ::startDebugLogExport,
-                        onExportErrorLogs = ::startErrorLogExport,
-                        onClearCrashLog = ::clearSavedCrashLog,
-                        onRequestLocationPermission = {
-                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                        },
-                        onRequestCalendarPermission = {
-                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                        },
-                        onRequestContactsPermission = {
-                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                        },
-                        onRequestCallPhonePermission = {
-                            callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-                        },
-                        onRequestCreateContact = ::launchCreateContact,
-                        onOpenContact = ::openContactCard,
-                        onDialContact = ::dialPhoneNumber,
-                        onMessageContact = ::messagePhoneNumber,
-                        onEmailContact = ::emailContactAddress,
-                        onLaunchContactDynamicAction = ::launchContactDynamicAction,
-                        onOpenCalendarEvent = ::openCalendarEvent,
-                        onOpenCalendarApp = ::openCalendarApp,
-                        onOpenWeatherDetails = ::openWeatherDetails,
-                        onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
-                        onOpenAccessibilitySettings = ::openAccessibilitySettings,
-                        onRequestWallpaperBlurPermission = ::openWallpaperBlurPermissionSettings,
-                        onOpenNotification = ::openNotificationContent,
-                        onTriggerNotificationAction = ::triggerNotificationAction,
-                        onSendDirectReply = ::sendDirectReply,
-                        onLockScreen = ::performLockScreen,
-                        onPullNotifications = ::performPullNotifications,
-                        onPullStatusBar = ::performPullStatusBar,
-                        onOpenRecents = ::performOpenRecents,
-                        onAuthenticateUser = ::authenticateDeviceUser,
-                        onToggleProfileQuietMode = ::toggleProfileQuietMode,
-                        onOpenPrivateSpaceSettings = ::openPrivateSpaceSettings,
-                        onShowToast = ::showToast
+                                runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
+                            },
+                            onLaunchPinnedShortcut = { pinned ->
+                                if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
+                                    val launchBlock = {
+                                        if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
+                                            showToast("Unable to open shortcut")
+                                        }
+                                    }
+                                    runIfPackageUnlocked(pinned.packageName, pinned.label, launchBlock)
+                                }
+                            },
+                            onDismissSystemPinRequest = { pendingSystemPinRequest = null },
+                            onAcceptSystemPinRequest = ::acceptSystemPinRequest,
+                            onOpenAppInfo = ::openAppInfo,
+                            onUninstallApp = ::uninstallApp
+                        ),
+                        contactsAndFeeds = LauncherContactAndFeedCallbacks(
+                            onRequestLocationPermission = {
+                                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                            },
+                            onRequestCalendarPermission = {
+                                calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                            },
+                            onRequestContactsPermission = {
+                                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            },
+                            onRequestCallPhonePermission = {
+                                callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                            },
+                            onRequestCreateContact = ::launchCreateContact,
+                            onOpenContact = ::openContactCard,
+                            onDialContact = ::dialPhoneNumber,
+                            onMessageContact = ::messagePhoneNumber,
+                            onEmailContact = ::emailContactAddress,
+                            onLaunchContactDynamicAction = ::launchContactDynamicAction,
+                            onOpenCalendarEvent = ::openCalendarEvent,
+                            onOpenCalendarApp = ::openCalendarApp,
+                            onOpenWeatherDetails = ::openWeatherDetails
+                        ),
+                        notifications = LauncherNotificationCallbacks(
+                            onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
+                            onOpenAccessibilitySettings = ::openAccessibilitySettings,
+                            onRequestWallpaperBlurPermission = ::openWallpaperBlurPermissionSettings,
+                            onOpenNotification = ::openNotificationContent,
+                            onTriggerNotificationAction = ::triggerNotificationAction,
+                            onSendDirectReply = ::sendDirectReply
+                        ),
+                        securityAndGestures = LauncherSecurityAndGestureCallbacks(
+                            onLockScreen = ::performLockScreen,
+                            onPullNotifications = ::performPullNotifications,
+                            onPullStatusBar = ::performPullStatusBar,
+                            onOpenRecents = ::performOpenRecents,
+                            onAuthenticateUser = ::authenticateDeviceUser,
+                            onToggleProfileQuietMode = ::toggleProfileQuietMode,
+                            onOpenPrivateSpaceSettings = ::openPrivateSpaceSettings,
+                            onShowToast = ::showToast
+                        )
                     )
                 }
                 LauncherRoot(
@@ -656,7 +660,6 @@ class MainActivity : ComponentActivity() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             ContactsRepository.clearMemoryCaches()
             WeatherRepository.clearMemoryCaches()
-            IconPackRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
         }
     }
@@ -664,9 +667,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
-        activeBiometricCancelSignal?.cancel()
-        activeBiometricCancelSignal = null
-        pendingDeviceAuthOnSuccess = null
+        deviceAuthHelper.cancelAndClear()
         cleanupPendingWidget()
         stateHolder.shutdown()
         activityIoScope.cancel()
@@ -1193,36 +1194,8 @@ class MainActivity : ComponentActivity() {
         launchAppDirect(app)
     }
 
-    private fun launchAppDirect(app: AppInfo) {
-        if (app.isProfilePaused) {
-            showToast("Work profile is paused — turn on Work apps to open ${app.label}")
-            return
-        }
-        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
-            val launcherApps = getSystemService(LauncherApps::class.java)
-            val userHandle = UserProfileRepository.resolveUserHandle(this, app.userSerialNumber)
-            val component = ComponentName(app.packageName, app.activityName)
-            val started = runCatching {
-                launcherApps?.startMainActivity(component, userHandle, null, null)
-                launcherApps != null
-            }.onFailure { err ->
-                LauncherLogger.e(ERROR_TAG, "Failed to launch profile app ${app.key}", err)
-            }.getOrDefault(false)
-            if (!started) {
-                showToast("Unable to open ${app.label}")
-            }
-            return
-        }
-        val intent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            component = ComponentName(app.packageName, app.activityName)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-        }
-        runCatching { startActivity(intent) }.onFailure { err ->
-            LauncherLogger.e(ERROR_TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
-            showToast("Unable to open ${app.label}")
-        }
-    }
+    private fun launchAppDirect(app: AppInfo) =
+        LauncherSystemIntentHelper.launchAppDirect(this, app, ::showToast)
 
     private fun toggleProfileQuietMode(serialNumber: Long, enableQuietMode: Boolean) {
         if (!UserProfileRepository.requestQuietMode(this, serialNumber, enableQuietMode)) {
@@ -1270,164 +1243,19 @@ class MainActivity : ComponentActivity() {
         title: String,
         subtitle: String,
         onSuccess: () -> Unit
-    ) {
-        if (isDestroyed || isFinishing) return
-        if (!AppLockSessionStore.isDeviceSecure(this)) {
-            onSuccess()
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val launchedPrompt = runCatching {
-                activeBiometricCancelSignal?.cancel()
-                val signal = CancellationSignal()
-                activeBiometricCancelSignal = signal
-                val builder = BiometricPrompt.Builder(this)
-                    .setTitle(title)
-                    .setSubtitle(subtitle)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    builder.setAllowedAuthenticators(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                            BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    builder.setDeviceCredentialAllowed(true)
-                }
-                val prompt = builder.build()
-                prompt.authenticate(
-                    signal,
-                    ContextCompat.getMainExecutor(this),
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                            if (activeBiometricCancelSignal === signal) {
-                                activeBiometricCancelSignal = null
-                            }
-                            if (!isDestroyed && !isFinishing) {
-                                onSuccess()
-                            }
-                        }
+    ) = deviceAuthHelper.authenticate(title, subtitle, onSuccess)
 
-                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                            if (activeBiometricCancelSignal === signal) {
-                                activeBiometricCancelSignal = null
-                            }
-                            if (
-                                errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ||
-                                errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
-                                errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE
-                            ) {
-                                launchDeviceCredentialFallback(title, subtitle, onSuccess)
-                            }
-                        }
-                    }
-                )
-                true
-            }.onFailure { err ->
-                activeBiometricCancelSignal = null
-                LauncherLogger.w(ERROR_TAG, "BiometricPrompt unavailable; falling back to device credential", err)
-            }.getOrDefault(false)
-            if (launchedPrompt) return
-        }
-        launchDeviceCredentialFallback(title, subtitle, onSuccess)
-    }
+    private fun openAppInfo(app: AppInfo) =
+        LauncherSystemIntentHelper.openAppInfo(this, app)
 
-    private fun launchDeviceCredentialFallback(
-        title: String,
-        subtitle: String,
-        onSuccess: () -> Unit
-    ) {
-        val km = getSystemService(KeyguardManager::class.java)
-        if (km == null || !km.isDeviceSecure) {
-            onSuccess()
-            return
-        }
-        @Suppress("DEPRECATION")
-        val confirmIntent = runCatching { km.createConfirmDeviceCredentialIntent(title, subtitle) }.getOrNull()
-        if (confirmIntent == null) {
-            showToast("Unable to verify device lock")
-            return
-        }
-        pendingDeviceAuthOnSuccess = onSuccess
-        runCatching {
-            deviceCredentialLauncher.launch(confirmIntent)
-        }.onFailure { err ->
-            pendingDeviceAuthOnSuccess = null
-            LauncherLogger.e(ERROR_TAG, "Failed to launch device credential prompt", err)
-            showToast("Unable to verify device lock")
-        }
-    }
+    private fun uninstallApp(app: AppInfo) =
+        LauncherSystemIntentHelper.uninstallApp(this, app, ::showToast)
 
-    private fun openAppInfo(app: AppInfo) {
-        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
-            val launcherApps = getSystemService(LauncherApps::class.java)
-            val userHandle = UserProfileRepository.resolveUserHandle(this, app.userSerialNumber)
-            val opened = runCatching {
-                launcherApps?.startAppDetailsActivity(
-                    ComponentName(app.packageName, app.activityName),
-                    userHandle,
-                    null,
-                    null
-                )
-                launcherApps != null
-            }.getOrDefault(false)
-            if (opened) return
-        }
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", app.packageName, null)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }
-    }
+    private fun openWallpaperPicker() =
+        LauncherSystemIntentHelper.openWallpaperPicker(this, ::showToast)
 
-    private fun uninstallApp(app: AppInfo) {
-        val pkgUri = Uri.fromParts("package", app.packageName, null)
-        if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
-            val userHandle = UserProfileRepository.resolveUserHandle(this, app.userSerialNumber)
-            val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri).apply {
-                putExtra(Intent.EXTRA_USER, userHandle)
-            }
-            if (runCatching { startActivity(deleteIntent) }.isFailure) {
-                showToast("Opening App Info to uninstall")
-                openAppInfo(app)
-            }
-            return
-        }
-        val appFlags = runCatching { packageManager.getApplicationInfo(app.packageName, 0).flags }.getOrDefault(0)
-        val isNonUpdatedSystemApp = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
-            (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-        if (isNonUpdatedSystemApp) {
-            showToast("System app cannot be uninstalled — opening App Info")
-            openAppInfo(app)
-            return
-        }
-
-        val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri)
-        if (runCatching { startActivity(deleteIntent) }.isFailure) {
-            showToast("Opening App Info to uninstall")
-            openAppInfo(app)
-        }
-    }
-
-    private fun openWallpaperPicker() {
-        val intent = Intent(Intent.ACTION_SET_WALLPAPER)
-        runCatching {
-            startActivity(Intent.createChooser(intent, "Select Wallpaper"))
-        }.onFailure {
-            showToast("No wallpaper picker found")
-        }
-    }
-
-    private fun openDefaultHomeSettings() {
-        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        }
-    }
+    private fun openDefaultHomeSettings() =
+        LauncherSystemIntentHelper.openDefaultHomeSettings(this)
 
     private fun restartLauncher() {
         LauncherLogger.i(ERROR_TAG, "User triggered launcher restart")
@@ -1497,29 +1325,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openCalendarEvent(event: UpcomingCalendarEvent) {
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.eventId)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            data = uri
-            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.beginMillis)
-            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure { openCalendarApp() }
-    }
+    private fun openCalendarEvent(event: UpcomingCalendarEvent) =
+        LauncherSystemIntentHelper.openCalendarEvent(this, event, ::showToast)
 
-    private fun openCalendarApp() {
-        val uri = CalendarContract.CONTENT_URI.buildUpon()
-            .appendPath("time")
-            .appendPath(System.currentTimeMillis().toString())
-            .build()
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("No calendar app found")
-        }
-    }
+    private fun openCalendarApp() =
+        LauncherSystemIntentHelper.openCalendarApp(this, ::showToast)
 
     private fun launchCreateContact(destination: PinDestination?) {
         pendingCreateContactDestination = destination
@@ -1534,65 +1344,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openContactCard(contact: CachedContact) {
-        val uri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
-            ?: ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.contactId)
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            if (!contact.primaryPhone.isNullOrBlank()) {
-                dialPhoneNumber(contact.primaryPhone)
-            } else {
-                showToast("Unable to open contact")
-            }
-        }
-    }
+    private fun openContactCard(contact: CachedContact) =
+        LauncherSystemIntentHelper.openContactCard(
+            context = this,
+            contact = contact,
+            directCallContacts = stateHolder.state.settings.directCallContacts,
+            onShowToast = ::showToast
+        )
 
-    private fun dialPhoneNumber(phoneNumber: String) {
-        val cleaned = phoneNumber.trim()
-        if (cleaned.isEmpty()) return
-        val telUri = Uri.parse("tel:${Uri.encode(cleaned)}")
-        if (
-            stateHolder.state.settings.directCallContacts &&
-            ContactsRepository.hasCallPhonePermission(this)
-        ) {
-            val callIntent = Intent(Intent.ACTION_CALL, telUri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (runCatching { startActivity(callIntent) }.isSuccess) {
-                return
-            }
-        }
-        val intent = Intent(Intent.ACTION_DIAL, telUri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("No phone app found")
-        }
-    }
+    private fun dialPhoneNumber(phoneNumber: String) =
+        LauncherSystemIntentHelper.dialPhoneNumber(
+            context = this,
+            phoneNumber = phoneNumber,
+            directCallContacts = stateHolder.state.settings.directCallContacts,
+            onShowToast = ::showToast
+        )
 
-    private fun messagePhoneNumber(phoneNumber: String) {
-        val cleaned = phoneNumber.trim()
-        if (cleaned.isEmpty()) return
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("No messaging app found")
-        }
-    }
+    private fun messagePhoneNumber(phoneNumber: String) =
+        LauncherSystemIntentHelper.messagePhoneNumber(this, phoneNumber, ::showToast)
 
-    private fun emailContactAddress(emailAddress: String) {
-        val cleaned = emailAddress.trim()
-        if (cleaned.isEmpty()) return
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(cleaned)}")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("No email app found")
-        }
-    }
+    private fun emailContactAddress(emailAddress: String) =
+        LauncherSystemIntentHelper.emailContactAddress(this, emailAddress, ::showToast)
 
     private fun launchContactDynamicAction(action: ContactDynamicAction) {
         if (!ContactsRepository.launchContactDynamicAction(this, action)) {
@@ -1600,38 +1372,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openWeatherDetails(locationName: String?) {
-        val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
-            "weather $locationName"
-        } else {
-            "weather"
-        }
-        val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("Unable to open weather forecast")
-        }
-    }
+    private fun openWeatherDetails(locationName: String?) =
+        LauncherSystemIntentHelper.openWeatherDetails(this, locationName, ::showToast)
 
-    private fun openNotificationAccessSettings() {
-        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("Unable to open Notification Access settings")
-        }
-    }
+    private fun openNotificationAccessSettings() =
+        LauncherSystemIntentHelper.openNotificationAccessSettings(this, ::showToast)
 
-    private fun openAccessibilitySettings() {
-        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            showToast("Unable to open Accessibility settings")
-        }
-    }
+    private fun openAccessibilitySettings() =
+        LauncherSystemIntentHelper.openAccessibilitySettings(this, ::showToast)
 
     private fun openWallpaperBlurPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -1639,20 +1387,7 @@ class MainActivity : ComponentActivity() {
                 themeConfigTick++
                 return
             }
-            val pkgIntent = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:$packageName")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { startActivity(pkgIntent) }.onFailure {
-                val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runCatching { startActivity(fallback) }.onFailure {
-                    showToast("Enable All Files Access in App Settings for wallpaper blur")
-                }
-            }
+            LauncherSystemIntentHelper.openAllFilesAccessSettings(this, ::showToast)
         } else {
             storagePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
         }

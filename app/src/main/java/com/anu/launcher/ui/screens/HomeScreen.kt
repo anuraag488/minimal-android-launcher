@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.screens
 
-import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,12 +54,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,22 +74,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.anu.launcher.data.UpcomingCalendarEvent
-import com.anu.launcher.data.WeatherUiState
-import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
@@ -107,7 +95,6 @@ import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.GridTileLabel
 import com.anu.launcher.ui.components.GridWidgetCard
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.anu.launcher.model.NotificationCardSearchPosition
@@ -119,64 +106,69 @@ import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
 fun HomeScreen(
     state: LauncherState,
     pagerState: PagerState,
-    allApps: List<AppInfo> = emptyList(),
-    appsByKey: Map<String, AppInfo>,
-    shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContactPhotos: Map<String, ImageBitmap?>,
-    appWidgetHost: LauncherAppWidgetHost,
-    appWidgetManager: AppWidgetManager,
-    notifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
-    hasNotificationAccess: Boolean,
-    weatherState: WeatherUiState,
-    hasCalendarPermission: Boolean,
-    upcomingCalendarEvents: List<UpcomingCalendarEvent>,
-    resizingWidgetId: String?,
-    isEditingSmartHubCanvas: Boolean = false,
-    draggedHomeItemId: String?,
-    hoverTarget: HoverTarget?,
-    isDropTargetActive: Boolean,
-    isDragActive: Boolean,
-    getDragPositionY: () -> Float? = { null },
-    onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
-    onRegisterPageScrollY: (pageIndex: Int, scrollY: Float) -> Unit = { _, _ -> },
-    onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
-    onUnregisterPageScrollController: (pageId: String) -> Unit = {},
-    onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
-    onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit,
-    onDoubleTapEmptySpace: () -> Unit,
-    onLongPressEmptySpace: () -> Unit,
-    onSwipeUpHome: () -> Unit,
-    onSwipeDownHome: () -> Unit,
-    onLaunchApp: (AppInfo) -> Unit,
-    onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    onFolderClick: (LauncherFolder) -> Unit,
-    onStartHomeDrag: (DragPayload, Offset) -> Unit,
-    onHomeDragDelta: (Offset) -> Unit,
-    onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelHomeDrag: () -> Unit,
-    onLongPressWidget: (String) -> Unit,
-    onFinishResizeWidget: () -> Unit,
-    onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
-    onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
-    onRefreshWeather: () -> Unit,
-    onConfigureWeather: () -> Unit,
-    onRequestLocationPermission: () -> Unit,
-    onOpenWeatherDetails: () -> Unit,
-    onRequestCalendarPermission: () -> Unit,
-    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
-    onOpenCalendarApp: () -> Unit,
-    onRequestNotificationAccess: () -> Unit,
-    onOpenNotification: (ActiveNotificationItem) -> Unit,
-    onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
-    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
-    onClearAllClearableNotifications: () -> Unit,
-    onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
-    onOpenPagesOverview: () -> Unit = {}
+    data: HomeScreenData,
+    drag: HomeScreenDragState,
+    bounds: HomeScreenBoundsCallbacks,
+    interactions: HomeScreenInteractionCallbacks,
+    feeds: HomeScreenFeedCallbacks
 ) {
+    val allApps = data.allApps
+    val appsByKey = data.appsByKey
+    val shortcutIcons = data.shortcutIcons
+    val cachedContactPhotos = data.cachedContactPhotos
+    val appWidgetHost = data.appWidgetHost
+    val appWidgetManager = data.appWidgetManager
+    val notifications = data.notifications
+    val hiddenOngoingCount = data.hiddenOngoingCount
+    val hasNotificationAccess = data.hasNotificationAccess
+    val weatherState = data.weatherState
+    val hasCalendarPermission = data.hasCalendarPermission
+    val upcomingCalendarEvents = data.upcomingCalendarEvents
+    val resizingWidgetId = drag.resizingWidgetId
+    val isEditingSmartHubCanvas = drag.isEditingSmartHubCanvas
+    val draggedHomeItemId = drag.draggedHomeItemId
+    val hoverTarget = drag.hoverTarget
+    val isDropTargetActive = drag.isDropTargetActive
+    val isDragActive = drag.isDragActive
+    val getDragPositionY = drag.getDragPositionY
+    val onRegisterGridBounds = bounds.onRegisterGridBounds
+    val onRegisterPageScrollY = bounds.onRegisterPageScrollY
+    val onRegisterPageScrollController = bounds.onRegisterPageScrollController
+    val onUnregisterPageScrollController = bounds.onUnregisterPageScrollController
+    val onRegisterTileBounds = bounds.onRegisterTileBounds
+    val onUnregisterTileBounds = bounds.onUnregisterTileBounds
+    val onDoubleTapEmptySpace = interactions.onDoubleTapEmptySpace
+    val onLongPressEmptySpace = interactions.onLongPressEmptySpace
+    val onSwipeUpHome = interactions.onSwipeUpHome
+    val onSwipeDownHome = interactions.onSwipeDownHome
+    val onLaunchApp = interactions.onLaunchApp
+    val onLaunchPinnedShortcut = interactions.onLaunchPinnedShortcut
+    val onOpenContact = interactions.onOpenContact
+    val onFolderClick = interactions.onFolderClick
+    val onStartHomeDrag = interactions.onStartHomeDrag
+    val onHomeDragDelta = interactions.onHomeDragDelta
+    val onEndHomeDrag = interactions.onEndHomeDrag
+    val onCancelHomeDrag = interactions.onCancelHomeDrag
+    val onLongPressWidget = interactions.onLongPressWidget
+    val onFinishResizeWidget = interactions.onFinishResizeWidget
+    val onResizeWidgetRect = interactions.onResizeWidgetRect
+    val onRebindHomeWidgetClick = interactions.onRebindHomeWidgetClick
+    val onClickFolderInWidget = interactions.onClickFolderInWidget
+    val onOpenPagesOverview = interactions.onOpenPagesOverview
+    val onRefreshWeather = feeds.onRefreshWeather
+    val onConfigureWeather = feeds.onConfigureWeather
+    val onRequestLocationPermission = feeds.onRequestLocationPermission
+    val onOpenWeatherDetails = feeds.onOpenWeatherDetails
+    val onRequestCalendarPermission = feeds.onRequestCalendarPermission
+    val onOpenCalendarEvent = feeds.onOpenCalendarEvent
+    val onOpenCalendarApp = feeds.onOpenCalendarApp
+    val onRequestNotificationAccess = feeds.onRequestNotificationAccess
+    val onOpenNotification = feeds.onOpenNotification
+    val onTriggerNotificationAction = feeds.onTriggerNotificationAction
+    val onSendDirectReply = feeds.onSendDirectReply
+    val onDismissNotification = feeds.onDismissNotification
+    val onCreateRuleFromNotification = feeds.onCreateRuleFromNotification
+    val onClearAllClearableNotifications = feeds.onClearAllClearableNotifications
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1131,7 +1123,8 @@ fun HomeScreen(
                                                         displayName = contact.displayName,
                                                         photo = cachedContactPhotos[contact.lookupKey],
                                                         size = adaptiveIconSize,
-                                                        iconShape = iconShape
+                                                        iconShape = iconShape,
+                                                        contactLookupKey = contact.lookupKey
                                                     )
                                                     Spacer(modifier = Modifier.height(tileLabelGap))
                                                     GridTileLabel(contact.displayName, onWallpaper = true)

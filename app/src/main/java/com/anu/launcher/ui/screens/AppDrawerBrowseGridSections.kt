@@ -548,7 +548,8 @@ internal fun LazyGridScope.drawerMostUsedSection(
                             displayName = contact.displayName,
                             photo = cachedContactPhotos[contact.lookupKey],
                             size = drawerIconSize,
-                            iconShape = iconShape
+                            iconShape = iconShape,
+                            contactLookupKey = contact.lookupKey
                         )
                         Spacer(modifier = Modifier.height(drawerLabelGap))
                         GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
@@ -762,7 +763,8 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                                 displayName = contact.displayName,
                                 photo = cachedContactPhotos[contact.lookupKey],
                                 size = drawerIconSize,
-                                iconShape = iconShape
+                                iconShape = iconShape,
+                                contactLookupKey = contact.lookupKey
                             )
                             Spacer(modifier = Modifier.height(drawerLabelGap))
                             GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)

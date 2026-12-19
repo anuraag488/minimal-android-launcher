@@ -2,7 +2,6 @@ package com.anu.launcher
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
@@ -57,6 +56,7 @@ import com.anu.launcher.data.updateSmartHubWidget
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
 import androidx.compose.runtime.derivedStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 internal fun LauncherNotificationsAndRulesDialogsHost(
@@ -106,8 +106,8 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     }
 
     appNotifDialog?.app?.let { targetApp ->
-        val appNotifications = remember(visibleNotifications, targetApp.packageName) {
-            visibleNotifications.filter { it.packageName == targetApp.packageName }
+        val appNotifications = remember(visibleNotifications, targetApp.notificationBadgeKey) {
+            visibleNotifications.filter { it.notificationBadgeKey == targetApp.notificationBadgeKey }
         }
         AppNotificationsPreviewDialog(
             app = targetApp,
@@ -212,7 +212,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
         LaunchedEffect(Unit) {
             NotificationHistoryStore.ensureLoadedAsync(context)
         }
-        val historyEntries by NotificationHistoryStore.entries.collectAsState()
+        val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
         NotificationHistoryDialog(
             entries = historyEntries,
             historyEnabled = launcherState.settings.notificationHistoryEnabled,

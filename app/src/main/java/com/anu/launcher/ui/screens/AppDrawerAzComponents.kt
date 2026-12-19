@@ -318,6 +318,7 @@ internal fun DrawerBottomSearchPadBar(
     filterMode: DrawerFilterMode = DrawerFilterMode.ALL,
     foldersCount: Int = 0,
     addedItemsCount: Int = 0,
+    recentlyUpdatedCount: Int = 0,
     hiddenItemsCount: Int = 0,
     onSelectFilterMode: (DrawerFilterMode) -> Unit = {},
     sortMode: DrawerSortMode = DrawerSortMode.SMART,
@@ -551,6 +552,7 @@ internal fun DrawerBottomSearchPadBar(
                         filterMode = filterMode,
                         foldersCount = foldersCount,
                         addedItemsCount = addedItemsCount,
+                        recentlyUpdatedCount = recentlyUpdatedCount,
                         hiddenItemsCount = hiddenItemsCount,
                         isAtTop = isAtTop,
                         onSelectFilterMode = onSelectFilterMode

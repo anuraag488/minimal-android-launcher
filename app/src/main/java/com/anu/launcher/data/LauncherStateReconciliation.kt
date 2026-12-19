@@ -819,33 +819,11 @@ internal fun reconcileInstalledAppsState(
         nextSwipeUpTarget != curSettings.swipeUpHomeTarget ||
         nextSwipeDownTarget != curSettings.swipeDownHomeTarget
 
-    var customLabelsChanged = false
-    val updatedCustomLabels = LinkedHashMap<String, String>(current.customAppLabels.size)
-    current.customAppLabels.forEach { (storedKey, lbl) ->
-        val mapped = remapAppKey(storedKey)
-        if (mapped != storedKey) customLabelsChanged = true
-        if (mapped !in updatedCustomLabels) {
-            updatedCustomLabels[mapped] = lbl
-        }
-    }
-
-    var aliasesChanged = false
-    val updatedAliases = LinkedHashMap<String, String>(current.appSearchAliases.size)
-    current.appSearchAliases.forEach { (storedKey, aliases) ->
-        val mapped = remapAppKey(storedKey)
-        if (mapped != storedKey) aliasesChanged = true
-        if (mapped !in updatedAliases) {
-            updatedAliases[mapped] = aliases
-        }
-    }
-
     val labelsChanged = nextRemembered != current.rememberedAppLabels
     if (
         !pagesChanged &&
         !foldersChanged &&
         !labelsChanged &&
-        !customLabelsChanged &&
-        !aliasesChanged &&
         !pinnedChanged &&
         !hiddenChanged &&
         !lockedChanged &&
@@ -871,8 +849,6 @@ internal fun reconcileInstalledAppsState(
         pages = if (pagesChanged) updatedPages else current.pages,
         folders = if (foldersChanged) updatedFolders else current.folders,
         rememberedAppLabels = nextRemembered,
-        customAppLabels = if (customLabelsChanged) updatedCustomLabels else current.customAppLabels,
-        appSearchAliases = if (aliasesChanged) updatedAliases else current.appSearchAliases,
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
         lockedAppKeys = if (lockedChanged) updatedLockedKeys else current.lockedAppKeys,

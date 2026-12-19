@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.anu.launcher.model.AppProfileType
 
 data class NotificationActionItem(
     val title: String,
@@ -127,8 +128,17 @@ data class ActiveNotificationItem(
     val customContentView: RemoteViews? = null,
     val customBigContentView: RemoteViews? = null,
     val channelId: String? = null,
-    val channelName: String? = null
+    val channelName: String? = null,
+    val userSerialNumber: Long = -1L,
+    val profileType: AppProfileType = AppProfileType.PERSONAL
 ) {
+    val notificationBadgeKey: String
+        get() = if (profileType == AppProfileType.PERSONAL || userSerialNumber < 0L) {
+            packageName
+        } else {
+            "$packageName#u$userSerialNumber"
+        }
+
     val primaryCustomView: RemoteViews?
         get() = customBigContentView ?: customContentView
 

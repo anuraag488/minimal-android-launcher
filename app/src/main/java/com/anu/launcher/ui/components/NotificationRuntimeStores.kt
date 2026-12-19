@@ -405,16 +405,17 @@ fun computeNotifiedAppKeys(
     allApps: List<AppInfo>
 ): List<String> {
     if (notifications.isEmpty() || allApps.isEmpty()) return emptyList()
-    val latestByPkg = HashMap<String, Long>()
+    val latestByBadgeKey = HashMap<String, Long>()
     notifications.forEach { n ->
-        val prev = latestByPkg[n.packageName] ?: 0L
-        if (n.postTime > prev) latestByPkg[n.packageName] = n.postTime
+        val badgeKey = n.notificationBadgeKey
+        val prev = latestByBadgeKey[badgeKey] ?: 0L
+        if (n.postTime > prev) latestByBadgeKey[badgeKey] = n.postTime
     }
     return allApps
-        .filter { it.packageName in latestByPkg }
-        .distinctBy { it.packageName }
+        .filter { it.notificationBadgeKey in latestByBadgeKey }
+        .distinctBy { it.notificationBadgeKey }
         .sortedWith(
-            compareByDescending<AppInfo> { latestByPkg[it.packageName] ?: 0L }
+            compareByDescending<AppInfo> { latestByBadgeKey[it.notificationBadgeKey] ?: 0L }
                 .thenBy { it.label.lowercase() }
         )
         .map { it.key }

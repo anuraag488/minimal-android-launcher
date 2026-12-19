@@ -387,7 +387,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             ).coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
         showIconLabelBackground = settingsObj?.optBoolean("showIconLabelBackground", false) ?: false,
         iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
-        iconPackPackage = settingsObj?.optString("iconPackPackage", "")?.trim().orEmpty(),
         normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
         reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
         iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
@@ -506,6 +505,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("appLockTimeoutSeconds", AppLockConfig.DEFAULT_TIMEOUT_SECONDS)
                 ?: AppLockConfig.DEFAULT_TIMEOUT_SECONDS
         ),
+        redactLockedAppNotifications = settingsObj?.optBoolean("redactLockedAppNotifications", true) ?: true,
         hidePrivateSpaceInDrawer = settingsObj?.optBoolean("hidePrivateSpaceInDrawer", false) ?: false,
         enableDebugLogging = settingsObj?.optBoolean("enableDebugLogging", false) ?: false
     )
@@ -659,7 +659,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("iconLabelSizeSp", settings.iconLabelSizeSp)
         put("showIconLabelBackground", settings.showIconLabelBackground)
         put("iconShape", settings.iconShape.storageKey)
-        put("iconPackPackage", settings.iconPackPackage)
         put("normalizeIconSizes", settings.normalizeIconSizes)
         put("reshapeLegacyIcons", settings.reshapeLegacyIcons)
         put("enableDebugLogging", settings.enableDebugLogging)
@@ -717,6 +716,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("directCallContacts", settings.directCallContacts)
         put("lockHiddenItemsVault", settings.lockHiddenItemsVault)
         put("appLockTimeoutSeconds", AppLockConfig.sanitizeTimeoutSeconds(settings.appLockTimeoutSeconds))
+        put("redactLockedAppNotifications", settings.redactLockedAppNotifications)
         put("hidePrivateSpaceInDrawer", settings.hidePrivateSpaceInDrawer)
     }
 }

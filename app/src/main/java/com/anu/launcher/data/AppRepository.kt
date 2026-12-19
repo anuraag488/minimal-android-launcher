@@ -35,16 +35,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
-import java.time.LocalDate
-import android.os.UserHandle
 import android.os.UserManager
 import com.anu.launcher.model.AppProfileType
 
 private data class AppIconStyleKey(
     val iconShape: IconShapeOption,
-    val iconPackPackage: String,
-    val iconPackStamp: Long,
-    val calendarDay: Int,
     val reshapeLegacyIcons: Boolean,
     val normalizeIconSizes: Boolean,
     val iconSizePx: Int,
@@ -112,8 +107,7 @@ object AppRepository {
         context: Context,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
-        normalizeIconSizes: Boolean = true,
-        iconPackPackage: String = ""
+        normalizeIconSizes: Boolean = true
     ): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val launcherApps = context.getSystemService(LauncherApps::class.java)
@@ -122,14 +116,8 @@ object AppRepository {
         val densityDpi = context.resources.displayMetrics.densityDpi
         // Render up to 192px so scaled icons remain sharp while cutting bitmap RAM by ~64%
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
-        val loadedPack = iconPackPackage.trim().takeIf { it.isNotEmpty() }?.let { pkg ->
-            IconPackRepository.loadPackBlocking(context, pkg)
-        }
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
-            iconPackPackage = loadedPack?.packageName.orEmpty(),
-            iconPackStamp = loadedPack?.stamp ?: 0L,
-            calendarDay = if (loadedPack?.hasCalendarMappings == true) LocalDate.now().dayOfMonth else 0,
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
@@ -147,7 +135,6 @@ object AppRepository {
             val pkg: String,
             val act: String,
             val appKey: String,
-            val userHandle: UserHandle,
             val userSerial: Long,
             val profileType: AppProfileType,
             val isProfilePaused: Boolean,
@@ -194,7 +181,6 @@ object AppRepository {
                             pkg = pkg,
                             act = act,
                             appKey = appKey,
-                            userHandle = userHandle,
                             userSerial = if (profileType == AppProfileType.PERSONAL) -1L else userSerial,
                             profileType = profileType,
                             isProfilePaused = profileType == AppProfileType.WORK && isQuiet,
@@ -216,7 +202,6 @@ object AppRepository {
                 @Suppress("DEPRECATION")
                 pm.queryIntentActivities(mainIntent, 0)
             }
-            val myHandle = Process.myUserHandle()
             resolveInfos.forEach { info ->
                 val pkg = info.activityInfo.packageName
                 if (pkg == selfPackage) return@forEach
@@ -231,7 +216,6 @@ object AppRepository {
                         pkg = pkg,
                         act = act,
                         appKey = appKey,
-                        userHandle = myHandle,
                         userSerial = -1L,
                         profileType = AppProfileType.PERSONAL,
                         isProfilePaused = false,
@@ -271,26 +255,12 @@ object AppRepository {
                             cached.bitmap
                         } else {
                             val fresh = runCatching {
-                                val sysDrawable = item.loadDrawable()
-                                if (loadedPack != null && item.profileType == AppProfileType.PERSONAL) {
-                                    IconPackRepository.renderAppIconWithPack(
-                                        pack = loadedPack,
-                                        packageName = item.pkg,
-                                        activityName = item.act,
-                                        fallbackDrawable = sysDrawable,
-                                        sizePx = iconSizePx,
-                                        iconShape = iconShape,
-                                        reshapeLegacy = reshapeLegacyIcons,
-                                        normalizeSize = normalizeIconSizes
-                                    )
-                                } else {
-                                    sysDrawable.toShapedIconBitmap(
-                                        sizePx = iconSizePx,
-                                        iconShape = iconShape,
-                                        reshapeLegacy = reshapeLegacyIcons,
-                                        normalizeSize = normalizeIconSizes
-                                    )
-                                }
+                                item.loadDrawable().toShapedIconBitmap(
+                                    sizePx = iconSizePx,
+                                    iconShape = iconShape,
+                                    reshapeLegacy = reshapeLegacyIcons,
+                                    normalizeSize = normalizeIconSizes
+                                )
                             }.getOrNull()
                             if (fresh != null && lastUpdateTime > 0L) {
                                 synchronized(iconCacheLock) {
@@ -336,12 +306,19 @@ object AppRepository {
      * Evicts cached rendered icons and shortcut search index entries for a single removed package
      * without scanning other installed apps.
      */
-    fun evictPackageCache(packageName: String) {
+    fun evictPackageCache(packageName: String, userSerialNumber: Long = -1L) {
         if (packageName.isBlank()) return
         invalidateShortcutSearchCache()
         val pkgPrefix = "$packageName/"
+        val serialSuffix = if (userSerialNumber >= 0L) "#u$userSerialNumber" else null
         synchronized(iconCacheLock) {
-            renderedAppIconCache.keys.removeAll { it.startsWith(pkgPrefix) }
+            renderedAppIconCache.keys.removeAll { key ->
+                key.startsWith(pkgPrefix) && if (serialSuffix != null) {
+                    key.endsWith(serialSuffix)
+                } else {
+                    "#u" !in key
+                }
+            }
         }
     }
 
@@ -356,29 +333,108 @@ object AppRepository {
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
         normalizeIconSizes: Boolean = true,
-        iconPackPackage: String = "",
+        userSerialNumber: Long = -1L,
         changedComponents: Set<String>? = null,
         existingPackageApps: List<AppInfo> = emptyList()
     ): List<AppInfo>? = withContext(Dispatchers.IO) {
-        if (packageName.isBlank() || packageName == context.packageName) return@withContext null
+        if (packageName.isBlank()) return@withContext null
 
         val pm = context.packageManager
-        val pkgIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            setPackage(packageName)
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val userManager = context.getSystemService(UserManager::class.java)
+        val userHandle = UserProfileRepository.resolveUserHandle(context, userSerialNumber)
+        val (profileType, _) = UserProfileRepository.classifyProfile(launcherApps, userHandle)
+        if (packageName == context.packageName && profileType == AppProfileType.PERSONAL) {
+            return@withContext null
         }
-        val resolveInfos = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(pkgIntent, PackageManager.ResolveInfoFlags.of(0L))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(pkgIntent, 0)
+
+        val resolvedSerial = if (profileType == AppProfileType.PERSONAL) {
+            -1L
+        } else if (userSerialNumber >= 0L) {
+            userSerialNumber
+        } else {
+            runCatching { userManager?.getSerialNumberForUser(userHandle) }.getOrNull() ?: -1L
+        }
+        val isQuiet = if (profileType == AppProfileType.PERSONAL || userManager == null) {
+            false
+        } else {
+            runCatching { userManager.isQuietModeEnabled(userHandle) }.getOrDefault(false)
+        }
+        if (profileType == AppProfileType.PRIVATE && isQuiet) {
+            evictPackageCache(packageName, resolvedSerial)
+            return@withContext emptyList()
+        }
+
+        data class ReloadedActivityEntry(
+            val act: String,
+            val appKey: String,
+            val label: String,
+            val firstInstallTime: Long,
+            val isSystemApp: Boolean,
+            val loadDrawable: () -> Drawable
+        )
+
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val entries: List<ReloadedActivityEntry> = if (launcherApps != null) {
+            val seen = HashSet<String>()
+            runCatching { launcherApps.getActivityList(packageName, userHandle) }
+                .getOrDefault(emptyList())
+                .mapNotNull { info ->
+                    val act = info.componentName.className
+                    val appKey = if (profileType == AppProfileType.PERSONAL || resolvedSerial < 0L) {
+                        "$packageName/$act"
+                    } else {
+                        "$packageName/$act#u$resolvedSerial"
+                    }
+                    if (!seen.add(appKey)) return@mapNotNull null
+                    val label = info.label?.toString()?.trim().orEmpty().ifEmpty { packageName }
+                    val appFlags = info.applicationInfo?.flags ?: 0
+                    val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    ReloadedActivityEntry(
+                        act = act,
+                        appKey = appKey,
+                        label = label,
+                        firstInstallTime = info.firstInstallTime,
+                        isSystemApp = isSystemApp,
+                        loadDrawable = { info.getBadgedIcon(densityDpi) }
+                    )
+                }
+        } else if (profileType == AppProfileType.PERSONAL) {
+            val pkgIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(packageName)
             }
-        }.getOrDefault(emptyList())
-            .distinctBy { "${it.activityInfo.packageName}/${it.activityInfo.name}" }
+            val seen = HashSet<String>()
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(pkgIntent, PackageManager.ResolveInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(pkgIntent, 0)
+                }
+            }.getOrDefault(emptyList())
+                .mapNotNull { info ->
+                    val act = info.activityInfo.name
+                    val appKey = "$packageName/$act"
+                    if (!seen.add(appKey)) return@mapNotNull null
+                    val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { packageName }
+                    val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
+                    val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    ReloadedActivityEntry(
+                        act = act,
+                        appKey = appKey,
+                        label = label,
+                        firstInstallTime = 0L,
+                        isSystemApp = isSystemApp,
+                        loadDrawable = { info.loadIcon(pm) }
+                    )
+                }
+        } else {
+            emptyList()
+        }
 
         val oldActivities = existingPackageApps.mapTo(HashSet()) { it.activityName }
-        val newActivities = resolveInfos.mapTo(HashSet()) { it.activityInfo.name }
+        val newActivities = entries.mapTo(HashSet()) { it.act }
         val normalizedChanged = changedComponents?.mapTo(HashSet()) { comp ->
             if (comp.startsWith(".")) "$packageName$comp" else comp
         }
@@ -392,14 +448,8 @@ object AppRepository {
         }
 
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
-        val loadedPack = iconPackPackage.trim().takeIf { it.isNotEmpty() }?.let { pkg ->
-            IconPackRepository.loadPackBlocking(context, pkg)
-        }
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
-            iconPackPackage = loadedPack?.packageName.orEmpty(),
-            iconPackStamp = loadedPack?.stamp ?: 0L,
-            calendarDay = if (loadedPack?.hasCalendarMappings == true) LocalDate.now().dayOfMonth else 0,
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
@@ -407,50 +457,48 @@ object AppRepository {
         )
         invalidateShortcutSearchCache()
         val pkgPrefix = "$packageName/"
+        val serialSuffix = if (resolvedSerial >= 0L) "#u$resolvedSerial" else null
         synchronized(iconCacheLock) {
             if (cachedIconStyle != styleKey) {
                 renderedAppIconCache.clear()
                 cachedIconStyle = styleKey
             } else {
-                renderedAppIconCache.keys.removeAll { it.startsWith(pkgPrefix) }
+                renderedAppIconCache.keys.removeAll { key ->
+                    key.startsWith(pkgPrefix) && if (serialSuffix != null) {
+                        key.endsWith(serialSuffix)
+                    } else {
+                        "#u" !in key
+                    }
+                }
             }
         }
 
-        if (resolveInfos.isEmpty()) {
+        if (entries.isEmpty()) {
             return@withContext emptyList()
         }
 
-        val (firstInstallTime, lastUpdateTime, versionCode) = readPackageStamp(pm, packageName)
-        resolveInfos.map { info ->
-            val act = info.activityInfo.name
-            val appKey = "$packageName/$act"
-            val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { packageName }
+        val personalStamp = if (profileType == AppProfileType.PERSONAL) {
+            readPackageStamp(pm, packageName)
+        } else {
+            null
+        }
+        val isPaused = profileType == AppProfileType.WORK && isQuiet
+
+        entries.map { entry ->
+            val (firstInstallTime, lastUpdateTime, versionCode) = personalStamp
+                ?: Triple(entry.firstInstallTime, entry.firstInstallTime.coerceAtLeast(1L), resolvedSerial)
             val iconBitmap = runCatching {
-                val sysDrawable = info.loadIcon(pm)
-                if (loadedPack != null) {
-                    IconPackRepository.renderAppIconWithPack(
-                        pack = loadedPack,
-                        packageName = packageName,
-                        activityName = act,
-                        fallbackDrawable = sysDrawable,
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
-                } else {
-                    sysDrawable.toShapedIconBitmap(
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
-                }
+                entry.loadDrawable().toShapedIconBitmap(
+                    sizePx = iconSizePx,
+                    iconShape = iconShape,
+                    reshapeLegacy = reshapeLegacyIcons,
+                    normalizeSize = normalizeIconSizes
+                )
             }.getOrNull()
             if (iconBitmap != null && lastUpdateTime > 0L) {
                 synchronized(iconCacheLock) {
                     if (cachedIconStyle == styleKey) {
-                        renderedAppIconCache[appKey] = CachedRenderedAppIcon(
+                        renderedAppIconCache[entry.appKey] = CachedRenderedAppIcon(
                             lastUpdateTime = lastUpdateTime,
                             versionCode = versionCode,
                             bitmap = iconBitmap
@@ -458,16 +506,17 @@ object AppRepository {
                     }
                 }
             }
-            val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
-            val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
             AppInfo(
-                label = label,
+                label = entry.label,
                 packageName = packageName,
-                activityName = act,
+                activityName = entry.act,
                 icon = iconBitmap,
-                firstInstallTime = firstInstallTime,
+                firstInstallTime = if (firstInstallTime > 0L) firstInstallTime else entry.firstInstallTime,
                 lastUpdateTime = lastUpdateTime,
-                isSystemApp = isSystemApp
+                isSystemApp = entry.isSystemApp,
+                userSerialNumber = resolvedSerial,
+                profileType = profileType,
+                isProfilePaused = isPaused
             )
         }
     }

@@ -593,7 +593,7 @@ internal fun quickHubChipBadgeInfo(
     state: LauncherState,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? = when (tile) {
-    is QuickHubTileItem.AppTile -> badgesByPackage[tile.app.packageName]
+    is QuickHubTileItem.AppTile -> badgesByPackage[tile.app.notificationBadgeKey]
     is QuickHubTileItem.ShortcutTile -> if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
         aggregateAllNotificationsBadge(badgesByPackage)
     } else {

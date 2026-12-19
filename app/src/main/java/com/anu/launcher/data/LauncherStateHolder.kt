@@ -72,7 +72,10 @@ class LauncherStateHolder(
     val systemBarSlice: SystemBarSlice by derivedStateOf { state.toSystemBarSlice() }
     val pinnedShortcutsSlice: Map<String, PinnedShortcut> by derivedStateOf { state.pinnedShortcuts }
     val cachedContactsSlice: Map<String, CachedContact> by derivedStateOf { state.cachedContacts }
-    val appCustomizationSlice: AppCustomizationSlice by derivedStateOf { state.toAppCustomizationSlice() }
+    val appLockSlice: AppLockSlice by derivedStateOf { state.toAppLockSlice() }
+    val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
+    val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
+    val homeGridSettingsSlice: HomeGridSettingsSlice by derivedStateOf { state.toHomeGridSettingsSlice() }
 
     @Volatile
     private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()
