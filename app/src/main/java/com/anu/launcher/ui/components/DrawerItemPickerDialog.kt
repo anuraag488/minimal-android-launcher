@@ -49,6 +49,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.HideFolderAppsMode
+import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
@@ -221,6 +222,224 @@ fun DrawerItemPickerDialog(
         selectedApps.filter { it !in installedKeys }
     }
 
+    val pickerEntries = rememberDrawerPickerEntries(
+        launcherState = launcherState,
+        allApps = allApps,
+        appsByKey = appsByKey,
+        notifiedAppKeys = notifiedAppKeys,
+        editingFolderId = editingFolderId,
+        allowSmartFolders = allowSmartFolders,
+        initialSelectedShortcutIds = initialSelectedShortcutIds,
+        initialSelectedContactKeys = initialSelectedContactKeys,
+        alreadyPlacedAppKeys = alreadyPlacedAppKeys,
+        alreadyPlacedShortcutIds = alreadyPlacedShortcutIds,
+        alreadyPlacedContactKeys = alreadyPlacedContactKeys,
+        alreadyPlacedFolderIds = alreadyPlacedFolderIds,
+        alreadyPlacedBadgeText = alreadyPlacedBadgeText,
+        hideFolderItems = hideFolderItems,
+        showHidden = showHidden,
+        selectedApps = selectedApps,
+        selectedShortcuts = selectedShortcuts,
+        selectedContacts = selectedContacts,
+        selectedFolders = selectedFolders,
+        selectedCategory = selectedCategory,
+        search = search
+    )
+    val hiddenEntriesCount = pickerEntries.hiddenEntriesCount
+    val categoryCounts = pickerEntries.categoryCounts
+    val filteredEntries = pickerEntries.filteredEntries
+
+    val totalSelectedCount = selectedApps.count { it in installedKeys } +
+        selectedShortcuts.size +
+        selectedContacts.size +
+        selectedFolders.size
+
+    LauncherBottomSheetDialog(
+        onDismiss = onDismiss,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary
+            )
+
+            if (initialName != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = folderName,
+                    onValueChange = { folderName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Folder name") },
+                    placeholder = { Text("e.g. Social, Work, Tools") }
+                )
+            }
+
+            DrawerPickerFilterHeader(
+                search = search,
+                onSearchChange = { search = it },
+                selectedCategory = selectedCategory,
+                onSelectCategory = { selectedCategory = it },
+                categoryCounts = categoryCounts,
+                hideFolderItems = hideFolderItems,
+                onToggleHideFolderItems = { hideFolderItems = !hideFolderItems },
+                showHidden = showHidden,
+                hiddenEntriesCount = hiddenEntriesCount,
+                onToggleShowHidden = { showHidden = !showHidden },
+                onCreateShortcutClick = onCreateShortcutClick,
+                onCreateContactClick = onCreateContactClick,
+                preservedUninstalled = preservedUninstalled,
+                rememberedAppLabels = launcherState.rememberedAppLabels,
+                onForgetUninstalled = { selectedApps = selectedApps - preservedUninstalled.toSet() }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            if (filteredEntries.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (search.isNotBlank()) "No matching items" else "No items available",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textMuted
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(filteredEntries, key = { it.token }) { entry ->
+                        val isChecked = when (entry) {
+                            is DrawerPickerEntry.AppEntry -> entry.app.key in selectedApps
+                            is DrawerPickerEntry.ShortcutEntry -> entry.shortcut.id in selectedShortcuts
+                            is DrawerPickerEntry.ContactEntry -> entry.contact.lookupKey in selectedContacts
+                            is DrawerPickerEntry.FolderEntry -> entry.folder.id in selectedFolders
+                        }
+                        val toggleEntry: () -> Unit = {
+                            if (!entry.isAlreadyPlaced) {
+                                when (entry) {
+                                    is DrawerPickerEntry.AppEntry -> {
+                                        selectedApps = if (isChecked) selectedApps - entry.app.key else selectedApps + entry.app.key
+                                    }
+                                    is DrawerPickerEntry.ShortcutEntry -> {
+                                        selectedShortcuts = if (isChecked) selectedShortcuts - entry.shortcut.id else selectedShortcuts + entry.shortcut.id
+                                    }
+                                    is DrawerPickerEntry.ContactEntry -> {
+                                        selectedContacts = if (isChecked) selectedContacts - entry.contact.lookupKey else selectedContacts + entry.contact.lookupKey
+                                    }
+                                    is DrawerPickerEntry.FolderEntry -> {
+                                        selectedFolders = if (isChecked) selectedFolders - entry.folder.id else selectedFolders + entry.folder.id
+                                    }
+                                }
+                            }
+                        }
+
+                        DrawerPickerEntryRow(
+                            entry = entry,
+                            isChecked = isChecked,
+                            onToggle = toggleEntry,
+                            launcherState = launcherState,
+                            appsByKey = appsByKey,
+                            appIconByPackage = appIconByPackage,
+                            shortcutIcons = shortcutIcons,
+                            cachedContactPhotos = cachedContactPhotos,
+                            iconShape = iconShape
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (preservedUninstalled.isNotEmpty()) {
+                        "$totalSelectedCount selected (+${preservedUninstalled.size} uninstalled)"
+                    } else {
+                        "$totalSelectedCount selected"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textMuted
+                )
+                Row {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    val canConfirm = !requireNonEmptySelection || totalSelectedCount > 0
+                    TextButton(
+                        enabled = canConfirm,
+                        onClick = {
+                            val orderedApps = (
+                                allApps.filter { it.key in selectedApps }.map { it.key } +
+                                    preservedUninstalled
+                                ).distinct()
+                            val orderedShortcuts = selectedShortcuts.toList()
+                            val orderedContacts = selectedContacts.toList()
+                            val orderedFolders = selectedFolders.toList()
+                            onConfirm(
+                                folderName.trim().ifEmpty { "Folder" },
+                                DrawerPickerSelection(
+                                    appKeys = orderedApps,
+                                    shortcutIds = orderedShortcuts,
+                                    contactLookupKeys = orderedContacts,
+                                    folderIds = orderedFolders
+                                )
+                            )
+                        }
+                    ) {
+                        val resolvedConfirm = if (requireNonEmptySelection && totalSelectedCount > 0) {
+                            "$confirmLabel ($totalSelectedCount)"
+                        } else {
+                            confirmLabel
+                        }
+                        Text(resolvedConfirm)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class DrawerPickerEntriesState(
+    val hiddenEntriesCount: Int,
+    val categoryCounts: Map<DrawerPickerCategory, Int>,
+    val filteredEntries: List<DrawerPickerEntry>
+)
+
+@Composable
+private fun rememberDrawerPickerEntries(
+    launcherState: LauncherState,
+    allApps: List<AppInfo>,
+    appsByKey: Map<String, AppInfo>,
+    notifiedAppKeys: List<String>,
+    editingFolderId: String?,
+    allowSmartFolders: Boolean,
+    initialSelectedShortcutIds: Set<String>,
+    initialSelectedContactKeys: Set<String>,
+    alreadyPlacedAppKeys: Set<String>,
+    alreadyPlacedShortcutIds: Set<String>,
+    alreadyPlacedContactKeys: Set<String>,
+    alreadyPlacedFolderIds: Set<String>,
+    alreadyPlacedBadgeText: String,
+    hideFolderItems: Boolean,
+    showHidden: Boolean,
+    selectedApps: Set<String>,
+    selectedShortcuts: Set<String>,
+    selectedContacts: Set<String>,
+    selectedFolders: Set<String>,
+    selectedCategory: DrawerPickerCategory,
+    search: String
+): DrawerPickerEntriesState {
     val itemsInOtherFolders = remember(launcherState.folders, editingFolderId) {
         val apps = HashSet<String>()
         val shortcuts = HashSet<String>()
@@ -448,373 +667,282 @@ fun DrawerItemPickerDialog(
         }
     }
 
-    val totalSelectedCount = selectedApps.count { it in installedKeys } +
-        selectedShortcuts.size +
-        selectedContacts.size +
-        selectedFolders.size
+    return DrawerPickerEntriesState(
+        hiddenEntriesCount = hiddenEntriesCount,
+        categoryCounts = categoryCounts,
+        filteredEntries = filteredEntries
+    )
+}
 
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.textPrimary
-            )
+@Composable
+private fun DrawerPickerFilterHeader(
+    search: String,
+    onSearchChange: (String) -> Unit,
+    selectedCategory: DrawerPickerCategory,
+    onSelectCategory: (DrawerPickerCategory) -> Unit,
+    categoryCounts: Map<DrawerPickerCategory, Int>,
+    hideFolderItems: Boolean,
+    onToggleHideFolderItems: () -> Unit,
+    showHidden: Boolean,
+    hiddenEntriesCount: Int,
+    onToggleShowHidden: () -> Unit,
+    onCreateShortcutClick: (() -> Unit)?,
+    onCreateContactClick: (() -> Unit)?,
+    preservedUninstalled: List<String>,
+    rememberedAppLabels: Map<String, String>,
+    onForgetUninstalled: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
 
-            if (initialName != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = { folderName = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Folder name") },
-                    placeholder = { Text("e.g. Social, Work, Tools") }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("Search apps, shortcuts, contacts, folders…") },
-                trailingIcon = if (search.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { search = "" }, modifier = Modifier.size(32.dp)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = "Clear search",
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                } else {
-                    null
-                }
-            )
-
-            // Category filter pills
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                DrawerPickerCategory.entries.forEach { cat ->
-                    val count = categoryCounts[cat] ?: 0
-                    if (cat == DrawerPickerCategory.ALL || count > 0 || selectedCategory == cat) {
-                        val isSelected = selectedCategory == cat
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                                .clickable { selectedCategory = cat }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = "${cat.label} ($count)",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            // "Hide folder items" & "Show hidden" toggle pills
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PickerToggleChip(
-                    label = "Hide folder items",
-                    iconRes = R.drawable.ic_folder,
-                    checked = hideFolderItems,
-                    onClick = { hideFolderItems = !hideFolderItems }
-                )
-                PickerToggleChip(
-                    label = if (hiddenEntriesCount > 0) "Show hidden ($hiddenEntriesCount)" else "Show hidden",
-                    iconRes = if (showHidden) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
-                    checked = showHidden,
-                    onClick = { showHidden = !showHidden }
-                )
-            }
-
-            if (onCreateShortcutClick != null || onCreateContactClick != null) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (onCreateShortcutClick != null) {
-                        PickerActionChip(
-                            label = "New shortcut",
-                            iconRes = R.drawable.ic_shortcut,
-                            onClick = onCreateShortcutClick
-                        )
-                    }
-                    if (onCreateContactClick != null) {
-                        PickerActionChip(
-                            label = "New contact",
-                            iconRes = R.drawable.ic_person,
-                            onClick = onCreateContactClick
-                        )
-                    }
-                }
-            }
-
-            if (preservedUninstalled.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                val namesPreview = preservedUninstalled
-                    .take(3)
-                    .joinToString(", ") { k -> launcherState.rememberedAppLabels[k] ?: k.substringBefore('/') }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.cardSurfaceSubtle)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "${preservedUninstalled.size} uninstalled remembered ($namesPreview)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+    Spacer(modifier = Modifier.height(10.dp))
+    OutlinedTextField(
+        value = search,
+        onValueChange = onSearchChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text("Search apps, shortcuts, contacts, folders…") },
+        trailingIcon = if (search.isNotEmpty()) {
+            {
+                IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = "Clear search",
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(16.dp)
                     )
-                    TextButton(
-                        onClick = { selectedApps = selectedApps - preservedUninstalled.toSet() },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.height(24.dp)
-                    ) {
-                        Text("Forget", style = MaterialTheme.typography.labelSmall, color = palette.danger)
-                    }
                 }
             }
+        } else {
+            null
+        }
+    )
 
-            Spacer(modifier = Modifier.height(8.dp))
-            if (filteredEntries.isEmpty()) {
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        DrawerPickerCategory.entries.forEach { cat ->
+            val count = categoryCounts[cat] ?: 0
+            if (cat == DrawerPickerCategory.ALL || count > 0 || selectedCategory == cat) {
+                val isSelected = selectedCategory == cat
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(999.dp)
+                        )
+                        .clickable { onSelectCategory(cat) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = if (search.isNotBlank()) "No matching items" else "No items available",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textMuted
+                        text = "${cat.label} ($count)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
+                        maxLines = 1
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    items(filteredEntries, key = { it.token }) { entry ->
-                        val isChecked = when (entry) {
-                            is DrawerPickerEntry.AppEntry -> entry.app.key in selectedApps
-                            is DrawerPickerEntry.ShortcutEntry -> entry.shortcut.id in selectedShortcuts
-                            is DrawerPickerEntry.ContactEntry -> entry.contact.lookupKey in selectedContacts
-                            is DrawerPickerEntry.FolderEntry -> entry.folder.id in selectedFolders
-                        }
-                        val toggleEntry: () -> Unit = {
-                            if (!entry.isAlreadyPlaced) {
-                                when (entry) {
-                                    is DrawerPickerEntry.AppEntry -> {
-                                        selectedApps = if (isChecked) selectedApps - entry.app.key else selectedApps + entry.app.key
-                                    }
-                                    is DrawerPickerEntry.ShortcutEntry -> {
-                                        selectedShortcuts = if (isChecked) selectedShortcuts - entry.shortcut.id else selectedShortcuts + entry.shortcut.id
-                                    }
-                                    is DrawerPickerEntry.ContactEntry -> {
-                                        selectedContacts = if (isChecked) selectedContacts - entry.contact.lookupKey else selectedContacts + entry.contact.lookupKey
-                                    }
-                                    is DrawerPickerEntry.FolderEntry -> {
-                                        selectedFolders = if (isChecked) selectedFolders - entry.folder.id else selectedFolders + entry.folder.id
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .alpha(if (entry.isAlreadyPlaced) 0.55f else 1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = !entry.isAlreadyPlaced, onClick = toggleEntry)
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isChecked || entry.isAlreadyPlaced,
-                                enabled = !entry.isAlreadyPlaced,
-                                onCheckedChange = { toggleEntry() }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            when (entry) {
-                                is DrawerPickerEntry.AppEntry -> {
-                                    AppIconImage(
-                                        app = entry.app,
-                                        size = 34.dp,
-                                        iconShape = iconShape
-                                    )
-                                }
-                                is DrawerPickerEntry.ShortcutEntry -> {
-                                    PinnedShortcutIcon(
-                                        shortcut = entry.shortcut,
-                                        icon = shortcutIcons[entry.shortcut.id],
-                                        parentAppIcon = appIconByPackage[entry.shortcut.packageName],
-                                        size = 34.dp,
-                                        iconShape = iconShape
-                                    )
-                                }
-                                is DrawerPickerEntry.ContactEntry -> {
-                                    ContactAvatarIcon(
-                                        displayName = entry.contact.displayName,
-                                        photo = cachedContactPhotos[entry.contact.lookupKey],
-                                        size = 34.dp,
-                                        iconShape = iconShape
-                                    )
-                                }
-                                is DrawerPickerEntry.FolderEntry -> {
-                                    FolderPreviewIcon(
-                                        folder = entry.folder,
-                                        appsByKey = appsByKey,
-                                        isLinked = launcherState.isFolderLinked(entry.folder.id),
-                                        size = 34.dp,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = launcherState.pinnedShortcuts,
-                                        shortcutIcons = shortcutIcons,
-                                        cachedContacts = launcherState.cachedContacts,
-                                        cachedContactPhotos = cachedContactPhotos,
-                                        allFolders = launcherState.folders
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                entry.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
-                                    Text(
-                                        text = sub,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            if (entry.isHiddenInDrawer) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Hidden",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.warning,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(palette.warningContainer)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            entry.alreadyPlacedLabel?.takeIf { it.isNotBlank() }?.let { placedLbl ->
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = placedLbl,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(palette.cardSurfaceSubtle)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                }
             }
+        }
+    }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (preservedUninstalled.isNotEmpty()) {
-                        "$totalSelectedCount selected (+${preservedUninstalled.size} uninstalled)"
-                    } else {
-                        "$totalSelectedCount selected"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PickerToggleChip(
+            label = "Hide folder items",
+            iconRes = R.drawable.ic_folder,
+            checked = hideFolderItems,
+            onClick = onToggleHideFolderItems
+        )
+        PickerToggleChip(
+            label = if (hiddenEntriesCount > 0) "Show hidden ($hiddenEntriesCount)" else "Show hidden",
+            iconRes = if (showHidden) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
+            checked = showHidden,
+            onClick = onToggleShowHidden
+        )
+    }
+
+    if (onCreateShortcutClick != null || onCreateContactClick != null) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onCreateShortcutClick != null) {
+                PickerActionChip(
+                    label = "New shortcut",
+                    iconRes = R.drawable.ic_shortcut,
+                    onClick = onCreateShortcutClick
                 )
-                Row {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                    val canConfirm = !requireNonEmptySelection || totalSelectedCount > 0
-                    TextButton(
-                        enabled = canConfirm,
-                        onClick = {
-                            val orderedApps = (
-                                allApps.filter { it.key in selectedApps }.map { it.key } +
-                                    preservedUninstalled
-                                ).distinct()
-                            val orderedShortcuts = selectedShortcuts.toList()
-                            val orderedContacts = selectedContacts.toList()
-                            val orderedFolders = selectedFolders.toList()
-                            onConfirm(
-                                folderName.trim().ifEmpty { "Folder" },
-                                DrawerPickerSelection(
-                                    appKeys = orderedApps,
-                                    shortcutIds = orderedShortcuts,
-                                    contactLookupKeys = orderedContacts,
-                                    folderIds = orderedFolders
-                                )
-                            )
-                        }
-                    ) {
-                        val resolvedConfirm = if (requireNonEmptySelection && totalSelectedCount > 0) {
-                            "$confirmLabel ($totalSelectedCount)"
-                        } else {
-                            confirmLabel
-                        }
-                        Text(resolvedConfirm)
-                    }
-                }
             }
+            if (onCreateContactClick != null) {
+                PickerActionChip(
+                    label = "New contact",
+                    iconRes = R.drawable.ic_person,
+                    onClick = onCreateContactClick
+                )
+            }
+        }
+    }
+
+    if (preservedUninstalled.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
+        val namesPreview = preservedUninstalled
+            .take(3)
+            .joinToString(", ") { k -> rememberedAppLabels[k] ?: k.substringBefore('/') }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(palette.cardSurfaceSubtle)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${preservedUninstalled.size} uninstalled remembered ($namesPreview)",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onForgetUninstalled,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.height(24.dp)
+            ) {
+                Text("Forget", style = MaterialTheme.typography.labelSmall, color = palette.danger)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerPickerEntryRow(
+    entry: DrawerPickerEntry,
+    isChecked: Boolean,
+    onToggle: () -> Unit,
+    launcherState: LauncherState,
+    appsByKey: Map<String, AppInfo>,
+    appIconByPackage: Map<String, ImageBitmap?>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    iconShape: IconShapeOption
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (entry.isAlreadyPlaced) 0.55f else 1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !entry.isAlreadyPlaced, onClick = onToggle)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = isChecked || entry.isAlreadyPlaced,
+            enabled = !entry.isAlreadyPlaced,
+            onCheckedChange = { onToggle() }
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        when (entry) {
+            is DrawerPickerEntry.AppEntry -> {
+                AppIconImage(
+                    app = entry.app,
+                    size = 34.dp,
+                    iconShape = iconShape
+                )
+            }
+            is DrawerPickerEntry.ShortcutEntry -> {
+                PinnedShortcutIcon(
+                    shortcut = entry.shortcut,
+                    icon = shortcutIcons[entry.shortcut.id],
+                    parentAppIcon = appIconByPackage[entry.shortcut.packageName],
+                    size = 34.dp,
+                    iconShape = iconShape
+                )
+            }
+            is DrawerPickerEntry.ContactEntry -> {
+                ContactAvatarIcon(
+                    displayName = entry.contact.displayName,
+                    photo = cachedContactPhotos[entry.contact.lookupKey],
+                    size = 34.dp,
+                    iconShape = iconShape
+                )
+            }
+            is DrawerPickerEntry.FolderEntry -> {
+                FolderPreviewIcon(
+                    folder = entry.folder,
+                    appsByKey = appsByKey,
+                    isLinked = launcherState.isFolderLinked(entry.folder.id),
+                    size = 34.dp,
+                    iconShape = iconShape,
+                    pinnedShortcuts = launcherState.pinnedShortcuts,
+                    shortcutIcons = shortcutIcons,
+                    cachedContacts = launcherState.cachedContacts,
+                    cachedContactPhotos = cachedContactPhotos,
+                    allFolders = launcherState.folders
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            entry.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (entry.isHiddenInDrawer) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Hidden",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.warning,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.warningContainer)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        entry.alreadyPlacedLabel?.takeIf { it.isNotBlank() }?.let { placedLbl ->
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = placedLbl,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.cardSurfaceSubtle)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
         }
     }
 }
