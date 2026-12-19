@@ -90,6 +90,7 @@ import android.app.KeyguardManager
 import android.os.PowerManager
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.data.UserProfileRepository
+import androidx.activity.result.ActivityResultLauncher
 
 class MainActivity : ComponentActivity() {
 
@@ -176,13 +177,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val deviceCredentialLauncher = registerForActivityResult(
+    private val deviceCredentialLauncher: ActivityResultLauncher<Intent> = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         deviceAuthHelper.onDeviceCredentialResult(result.resultCode)
     }
 
-    private val deviceAuthHelper by lazy {
+    private val deviceAuthHelper: DeviceAuthHelper by lazy {
         DeviceAuthHelper(
             activity = this,
             launchCredentialIntent = { intent -> deviceCredentialLauncher.launch(intent) },

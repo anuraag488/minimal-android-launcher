@@ -100,6 +100,7 @@ import kotlinx.coroutines.launch
 import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
+import androidx.compose.ui.geometry.Rect
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

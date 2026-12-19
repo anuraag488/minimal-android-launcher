@@ -1043,7 +1043,9 @@ fun ContactAvatarIcon(
             }
             val hasDefault = savedDefault != null
             val badgeBg = when {
-                hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondaryContainer
+                hasDefault && savedDefault.type == ContactDefaultActionType.CALL ->
+                    if (palette.isDark) lerp(Color(0xFF0F172A), palette.secondary, 0.28f)
+                    else lerp(Color(0xFFFFFFFF), palette.secondary, 0.18f)
                 hasDefault -> palette.primaryContainer
                 palette.isDark -> Color(0xEE0F172A)
                 else -> Color(0xF5FFFFFF)
