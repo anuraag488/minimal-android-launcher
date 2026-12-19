@@ -12,7 +12,6 @@ import com.anu.launcher.data.deleteSmartHubCanvasIcon
 import com.anu.launcher.data.deleteSmartHubWidgetSlot
 import com.anu.launcher.data.moveOrResizeSmartHubCanvasWidget
 import com.anu.launcher.data.moveSmartHubCanvasIcon
-import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordRecentSearchItem
 import com.anu.launcher.data.setSmartHubCanvasDynamicHeight
 import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
@@ -275,8 +274,7 @@ internal fun rememberQuickHubBridge(
             )
         },
         onOpenContact = { contact ->
-            stateHolder.recordContactInteraction(contact)
-            callbacks.onOpenContact(contact)
+            ui.openDialog(LauncherDialog.ContactActions(contact))
         },
         onLongPressContact = { contact, anchor ->
             val live = stateHolder.state

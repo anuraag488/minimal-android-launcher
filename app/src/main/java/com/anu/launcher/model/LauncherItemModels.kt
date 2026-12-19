@@ -319,8 +319,48 @@ data class CachedContact(
     val photoUri: String? = null
 )
 
+enum class ContactDynamicActionKind {
+    MESSAGE,
+    VOICE_CALL,
+    VIDEO_CALL,
+    OTHER
+}
+
+@Immutable
+data class ContactPhoneEntry(
+    val number: String,
+    val typeLabel: String
+)
+
+@Immutable
+data class ContactEmailEntry(
+    val address: String,
+    val typeLabel: String
+)
+
+@Immutable
+data class ContactDynamicAction(
+    val dataRowId: Long,
+    val mimeType: String,
+    val packageName: String,
+    val appName: String,
+    val actionLabel: String,
+    val detailLabel: String,
+    val kind: ContactDynamicActionKind,
+    val appIcon: ImageBitmap? = null
+)
+
+@Immutable
+data class ContactActionDetails(
+    val contact: CachedContact,
+    val resolvedContactId: Long,
+    val phones: List<ContactPhoneEntry> = emptyList(),
+    val emails: List<ContactEmailEntry> = emptyList(),
+    val dynamicActions: List<ContactDynamicAction> = emptyList()
+)
+
 /**
- * In-memory contact search / display item with optional shaped avatar bitmap.
+ * In-memory contact search / display item with optional shaped avatar bitmap and dynamic app actions.
  */
 data class ContactInfo(
     val lookupKey: String,
@@ -328,7 +368,8 @@ data class ContactInfo(
     val displayName: String,
     val primaryPhone: String? = null,
     val photoUri: String? = null,
-    val photo: ImageBitmap? = null
+    val photo: ImageBitmap? = null,
+    val dynamicActions: List<ContactDynamicAction> = emptyList()
 ) {
     fun toCachedContact(): CachedContact = CachedContact(
         lookupKey = lookupKey,

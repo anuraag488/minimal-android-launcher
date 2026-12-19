@@ -82,6 +82,12 @@ import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.data.ContactsRepository
+import com.anu.launcher.model.ContactDynamicActionKind
+import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 
 internal class DrawerRectHolder {
     var rect: Rect? = null
@@ -860,7 +866,21 @@ internal fun ContactSearchResultRow(
     onLongClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    Row(
+    val context = LocalContext.current
+    val launchDynamicAction = LocalOnLaunchContactDynamicAction.current
+    val primaryPerApp = remember(contact.dynamicActions) {
+        if (contact.dynamicActions.isEmpty()) {
+            emptyList()
+        } else {
+            contact.dynamicActions
+                .groupBy { it.packageName }
+                .values
+                .map { group -> group.minBy { it.kind.ordinal } }
+        }
+    }
+    val extraActionCount = (contact.dynamicActions.size - primaryPerApp.size).coerceAtLeast(0)
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -870,58 +890,138 @@ internal fun ContactSearchResultRow(
                 onClick = onOpen,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        ContactAvatarIcon(
-            displayName = contact.displayName,
-            photo = contact.photo,
-            size = 40.dp,
-            iconShape = iconShape,
-            showBadge = false
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = contact.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ContactAvatarIcon(
+                displayName = contact.displayName,
+                photo = contact.photo,
+                size = 40.dp,
+                iconShape = iconShape,
+                showBadge = false
             )
-            if (!contact.primaryPhone.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = contact.primaryPhone,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted,
+                    text = contact.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!contact.primaryPhone.isNullOrBlank()) {
+                    Text(
+                        text = contact.primaryPhone,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!contact.primaryPhone.isNullOrBlank()) {
+                IconButton(
+                    onClick = onDial,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_call),
+                        contentDescription = "Dial ${contact.displayName}",
+                        tint = palette.secondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onMessage,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_message),
+                        contentDescription = "Message ${contact.displayName}",
+                        tint = palette.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
-        if (!contact.primaryPhone.isNullOrBlank()) {
-            IconButton(
-                onClick = onDial,
-                modifier = Modifier.size(36.dp)
+
+        if (primaryPerApp.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(7.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_call),
-                    contentDescription = "Dial ${contact.displayName}",
-                    tint = palette.secondary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            IconButton(
-                onClick = onMessage,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_message),
-                    contentDescription = "Message ${contact.displayName}",
-                    tint = palette.primary,
-                    modifier = Modifier.size(19.dp)
-                )
+                primaryPerApp.forEach { action ->
+                    val pillLabel = when (action.kind) {
+                        ContactDynamicActionKind.MESSAGE -> action.appName
+                        ContactDynamicActionKind.VOICE_CALL -> "${action.appName} • Call"
+                        ContactDynamicActionKind.VIDEO_CALL -> "${action.appName} • Video"
+                        ContactDynamicActionKind.OTHER -> action.appName
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.cardSurfaceElevated)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .clickable {
+                                if (launchDynamicAction != null) {
+                                    launchDynamicAction(contact.toCachedContact(), action)
+                                } else {
+                                    ContactsRepository.launchContactDynamicAction(context, action)
+                                }
+                            }
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (action.appIcon != null) {
+                            Image(
+                                bitmap = action.appIcon,
+                                contentDescription = action.appName,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_apps),
+                                contentDescription = action.appName,
+                                tint = palette.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = pillLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (extraActionCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.cardSurfaceElevated)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .clickable(onClick = onOpen)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "+$extraActionCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.primary,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
