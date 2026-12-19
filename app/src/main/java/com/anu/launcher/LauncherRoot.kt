@@ -45,7 +45,6 @@ import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
-import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
@@ -54,7 +53,6 @@ import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WidgetDestination
@@ -64,7 +62,6 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
-import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
@@ -92,7 +89,6 @@ import com.anu.launcher.ui.screens.HomeScreen
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.data.addHomePage

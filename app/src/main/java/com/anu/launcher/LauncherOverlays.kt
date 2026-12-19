@@ -81,9 +81,7 @@ import com.anu.launcher.data.addPinnedShortcutToHome
 import com.anu.launcher.data.clearAppLaunchCounts
 import com.anu.launcher.data.createDrawerFolder
 import com.anu.launcher.data.createHomeFolder
-import com.anu.launcher.data.deleteNotificationCardContainer
 import com.anu.launcher.data.deleteSmartHubCanvasIcon
-import com.anu.launcher.data.deleteSmartHubWidget
 import com.anu.launcher.data.deleteSmartHubWidgetSlot
 import com.anu.launcher.data.dropContactIntoFolder
 import com.anu.launcher.data.dropPinnedShortcutIntoFolder

@@ -42,9 +42,7 @@ import com.anu.launcher.data.addIconsToSmartHubCanvas
 import com.anu.launcher.data.addOrUpdateNotificationCardContainer
 import com.anu.launcher.data.addOrUpdateNotificationRule
 import com.anu.launcher.data.createSmartHubCanvas
-import com.anu.launcher.data.deleteNotificationCardContainer
 import com.anu.launcher.data.deleteNotificationRule
-import com.anu.launcher.data.deleteSmartHubWidget
 import com.anu.launcher.data.deleteSmartHubWidgetSlot
 import com.anu.launcher.data.moveSmartHubSection
 import com.anu.launcher.data.recordAppLaunch
