@@ -50,8 +50,6 @@ import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.WallpaperColorSource
-import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.RecentSearchConfig
 import com.anu.launcher.model.RecentSearchStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -72,6 +70,7 @@ import com.anu.launcher.data.setPageVerticalScrollEnabled
 import com.anu.launcher.data.toggleDrawerBottomBarButtonVisibility
 import com.anu.launcher.data.toggleDrawerSectionVisibility
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.ThemeAccentOption
 
 private val DefaultLauncherSettings = LauncherSettings()
 
@@ -119,12 +118,19 @@ internal fun ThemeAndSystemBarsSettingsSection(
         ThemeLivePreviewCard(
             cornerRadiusDp = settings.notificationCornerRadiusDp,
             themeModeLabel = settings.themeMode.label,
+            paletteLabel = settings.themeAccent.label,
             contrastLabel = settings.themeContrast.label
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Perceptual OKLCH tonal & glass engine applied across Home, Drawer, Folders, A–Z Pad & Smart Hub",
-            style = MaterialTheme.typography.bodySmall,
+            text = "Surface mode",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Choose light, dark, pure black AMOLED, or frosted glass surfaces independently of your color palette",
+            style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -153,11 +159,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             )
             Spacer(modifier = Modifier.height(6.dp))
             WallpaperVariantPickerRow(
-                selectedVariant = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.AMOLED) {
-                    WallpaperThemeVariant.DARK
-                } else {
-                    settings.wallpaperThemeVariant
-                },
+                selectedVariant = settings.wallpaperThemeVariant,
                 onSelectVariant = { stateHolder.updateSettings { copy(wallpaperThemeVariant = it) } }
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -182,72 +184,31 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 valueSuffix = "dp",
                 onValueChange = { stateHolder.setGlassBlurRadiusDp(it) }
             )
-
-            if (palette.extractedWallpaperColors.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                ExtractedWallpaperColorsStrip(
-                    swatches = palette.extractedWallpaperColors
-                )
-            }
-        }
-
-        if (settings.themeMode == ThemeModeOption.WALLPAPER) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Wallpaper theme variant",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            WallpaperVariantPickerRow(
-                selectedVariant = settings.wallpaperThemeVariant,
-                includeAmoled = true,
-                onSelectVariant = { stateHolder.updateSettings { copy(wallpaperThemeVariant = it) } }
-            )
-            if (settings.wallpaperThemeVariant == WallpaperThemeVariant.SYSTEM) {
-                Spacer(modifier = Modifier.height(6.dp))
-                SettingToggleRow(
-                    title = "Use AMOLED black in dark mode",
-                    subtitle = "Use pure black OLED surfaces with dynamic wallpaper accents when system dark mode is active",
-                    checked = settings.useAmoledInSystemDark,
-                    onCheckedChange = { stateHolder.updateSettings { copy(useAmoledInSystemDark = it) } }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Wallpaper color source",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            WallpaperColorSourcePickerRow(
-                selectedSource = settings.wallpaperColorSource,
-                supportsMaterialYou = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                onSelectSource = { stateHolder.updateSettings { copy(wallpaperColorSource = it) } }
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) {
-                    "Extracts primary, secondary & tertiary colors directly from your wallpaper on all Android versions"
-                } else {
-                    "Follows Android 12+ system Wallpaper & style Material You palette"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textHint
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-            ExtractedWallpaperColorsStrip(
-                swatches = palette.extractedWallpaperColors
-            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Accent color",
+            text = "Color palette",
             style = MaterialTheme.typography.titleSmall,
             color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = when (settings.themeAccent) {
+                ThemeAccentOption.MATERIAL_YOU -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    "Follows Android 12+ system Material You dynamic colors across any surface"
+                } else {
+                    "Falls back to direct wallpaper colors on Android 11 and below"
+                }
+                ThemeAccentOption.WALLPAPER ->
+                    "Extracts primary, secondary & tertiary colors directly from your wallpaper using OKLCH tonal math"
+                ThemeAccentOption.MONO ->
+                    "Clean neutral monochrome palette with WCAG contrast tuning"
+                else ->
+                    "Generates a full OKLCH tonal palette from ${settings.themeAccent.label}"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(6.dp))
         ThemeAccentPickerRow(
@@ -255,6 +216,15 @@ internal fun ThemeAndSystemBarsSettingsSection(
             isDark = palette.isDark,
             onSelectAccent = { stateHolder.updateSettings { copy(themeAccent = it) } }
         )
+        if (
+            settings.themeAccent == ThemeAccentOption.WALLPAPER ||
+            (settings.themeMode == ThemeModeOption.TRANSPARENT && palette.extractedWallpaperColors.isNotEmpty())
+        ) {
+            Spacer(modifier = Modifier.height(8.dp))
+            ExtractedWallpaperColorsStrip(
+                swatches = palette.extractedWallpaperColors
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
@@ -454,7 +424,6 @@ internal fun ThemeAndSystemBarsSettingsSection(
         val isCustomThemeAndSurfaces = settings.themeMode != themeDefaults.themeMode ||
             settings.wallpaperThemeVariant != themeDefaults.wallpaperThemeVariant ||
             settings.useAmoledInSystemDark != themeDefaults.useAmoledInSystemDark ||
-            settings.wallpaperColorSource != themeDefaults.wallpaperColorSource ||
             settings.themeAccent != themeDefaults.themeAccent ||
             settings.themeContrast != themeDefaults.themeContrast ||
             settings.themeSurfaceTint != themeDefaults.themeSurfaceTint ||

@@ -100,7 +100,6 @@ import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
@@ -109,6 +108,10 @@ import com.anu.launcher.ui.theme.fontFamilyForStyle
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlin.math.roundToInt
 import kotlin.math.abs
+import android.os.Build
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -801,8 +804,8 @@ internal fun ThemeModePickerRow(
     val baseRadius = LocalLauncherCornerRadiusDp.current
     val rows = remember {
         listOf(
-            listOf(ThemeModeOption.DARK, ThemeModeOption.AMOLED, ThemeModeOption.LIGHT),
-            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.WALLPAPER, ThemeModeOption.TRANSPARENT)
+            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.LIGHT, ThemeModeOption.DARK),
+            listOf(ThemeModeOption.AMOLED, ThemeModeOption.TRANSPARENT)
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -866,16 +869,35 @@ internal fun ThemeAccentPickerRow(
     onSelectAccent: (ThemeAccentOption) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
+    val supportsMaterialYou = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamicPreviewPrimary = remember(context, isDark, supportsMaterialYou) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                if (isDark) dynamicDarkColorScheme(context).primary else dynamicLightColorScheme(context).primary
+            }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val options = remember(supportsMaterialYou) {
+        if (supportsMaterialYou) {
+            ThemeAccentOption.entries
+        } else {
+            ThemeAccentOption.entries.filterNot { it == ThemeAccentOption.MATERIAL_YOU }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ThemeAccentOption.entries.forEach { option ->
+        options.forEach { option ->
             val isSelected = option == selectedAccent
             val swatchArgb = if (isDark) option.darkPrimaryArgb else option.lightPrimaryArgb
             val swatchColor = when {
+                option == ThemeAccentOption.MATERIAL_YOU -> dynamicPreviewPrimary ?: palette.primary
                 option == ThemeAccentOption.WALLPAPER -> palette.extractedWallpaperColors.firstOrNull() ?: palette.primary
                 swatchArgb != null -> Color(swatchArgb)
                 else -> palette.primary
@@ -1032,6 +1054,7 @@ internal fun ThemeFontStylePickerRow(
 internal fun ThemeLivePreviewCard(
     cornerRadiusDp: Int,
     themeModeLabel: String,
+    paletteLabel: String,
     contrastLabel: String
 ) {
     val palette = LocalLauncherPalette.current
@@ -1091,7 +1114,7 @@ internal fun ThemeLivePreviewCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$themeModeLabel • $contrastLabel contrast",
+                        text = "$themeModeLabel • $paletteLabel • $contrastLabel contrast",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
                         maxLines = 1,
@@ -1124,7 +1147,7 @@ internal fun ThemeLivePreviewCard(
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "Container",
+                        text = "Primary",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.onPrimaryContainer
                     )
@@ -1132,27 +1155,25 @@ internal fun ThemeLivePreviewCard(
                 Box(
                     modifier = Modifier
                         .clip(chipShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, chipShape)
+                        .background(palette.secondaryContainer)
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "Secondary",
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.secondary
+                        color = palette.onSecondaryContainer
                     )
                 }
                 Box(
                     modifier = Modifier
                         .clip(chipShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, chipShape)
+                        .background(palette.tertiaryContainer)
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "Tertiary",
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.tertiary
+                        color = palette.onTertiaryContainer
                     )
                 }
             }
@@ -1163,46 +1184,13 @@ internal fun ThemeLivePreviewCard(
 @Composable
 internal fun WallpaperVariantPickerRow(
     selectedVariant: WallpaperThemeVariant,
-    includeAmoled: Boolean = false,
     onSelectVariant: (WallpaperThemeVariant) -> Unit
 ) {
-    val options = remember(includeAmoled) {
-        if (includeAmoled) {
-            WallpaperThemeVariant.entries
-        } else {
-            WallpaperThemeVariant.entries.filterNot { it == WallpaperThemeVariant.AMOLED }
-        }
-    }
-    val effectiveSelected = if (!includeAmoled && selectedVariant == WallpaperThemeVariant.AMOLED) {
-        WallpaperThemeVariant.DARK
-    } else {
-        selectedVariant
-    }
     ExpressiveConnectedButtonGroup(
-        options = options,
-        selected = effectiveSelected,
+        options = WallpaperThemeVariant.entries,
+        selected = selectedVariant,
         labelOf = { it.label },
         onSelect = onSelectVariant
-    )
-}
-
-@Composable
-internal fun WallpaperColorSourcePickerRow(
-    selectedSource: WallpaperColorSource,
-    supportsMaterialYou: Boolean,
-    onSelectSource: (WallpaperColorSource) -> Unit
-) {
-    val options = if (supportsMaterialYou) {
-        WallpaperColorSource.entries
-    } else {
-        listOf(WallpaperColorSource.DIRECT)
-    }
-    val effectiveSelected = if (supportsMaterialYou) selectedSource else WallpaperColorSource.DIRECT
-    ExpressiveConnectedButtonGroup(
-        options = options,
-        selected = effectiveSelected,
-        labelOf = { it.label },
-        onSelect = onSelectSource
     )
 }
 

@@ -59,7 +59,6 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -76,7 +75,13 @@ data class LauncherPalette(
     val primaryContainer: Color,
     val onPrimaryContainer: Color,
     val secondary: Color,
+    val onSecondary: Color = Color.White,
+    val secondaryContainer: Color = Color(0xFF1E3A3A),
+    val onSecondaryContainer: Color = Color(0xFFD6F5EC),
     val tertiary: Color,
+    val onTertiary: Color = Color.White,
+    val tertiaryContainer: Color = Color(0xFF3A2E1E),
+    val onTertiaryContainer: Color = Color(0xFFFDE68A),
     val danger: Color,
     val dangerContainer: Color,
     val warning: Color,
@@ -380,7 +385,6 @@ private fun resolveWallpaperSeeds(
 
 private fun resolveSeedsForConfig(
     accent: ThemeAccentOption,
-    isWallpaperMode: Boolean,
     isTransparentMode: Boolean,
     isDark: Boolean,
     wallpaperColors: WallpaperColors?
@@ -389,10 +393,7 @@ private fun resolveSeedsForConfig(
     val defaultSeeds = if (isDark) DefaultDarkSeeds else DefaultLightSeeds
 
     return when (accent) {
-        ThemeAccentOption.AUTO -> {
-            if (isWallpaperMode || isTransparentMode) wallpaperSeeds else defaultSeeds
-        }
-        ThemeAccentOption.WALLPAPER -> wallpaperSeeds
+        ThemeAccentOption.MATERIAL_YOU, ThemeAccentOption.WALLPAPER -> wallpaperSeeds
         ThemeAccentOption.MONO -> TonalSeeds(
             primary = if (isDark) Color(0xFFE6EAF2) else Color(0xFF1A202C),
             secondary = if (isDark) Color(0xFFBDC5D4) else Color(0xFF475569),
@@ -406,7 +407,7 @@ private fun resolveSeedsForConfig(
             val pLch = ColorMath.toOklch(primarySeed)
             val secondarySeed = ColorMath.shiftHue(primarySeed, degrees = 34f, targetChroma = (pLch.c * 0.76f).coerceIn(0.05f, 0.15f))
             val tertiarySeed = ColorMath.shiftHue(primarySeed, degrees = -46f, targetChroma = (pLch.c * 0.88f).coerceIn(0.06f, 0.17f))
-            val neutralSeed = if (isWallpaperMode || isTransparentMode) wallpaperSeeds.neutralTint else primarySeed
+            val neutralSeed = if (isTransparentMode) wallpaperSeeds.neutralTint else primarySeed
             TonalSeeds(
                 primary = primarySeed,
                 secondary = secondarySeed,
@@ -806,32 +807,29 @@ private fun buildTonalColorScheme(
     }
 }
 
-private fun applyAccentAndContrastToDynamicScheme(
+private fun tuneDynamicColorScheme(
     base: ColorScheme,
-    accent: ThemeAccentOption,
     isDark: Boolean,
     isAmoled: Boolean,
     contrast: ThemeContrastOption,
-    surfaceTint: ThemeSurfaceTintOption,
-    wallpaperColors: WallpaperColors?
+    surfaceTint: ThemeSurfaceTintOption
 ): ColorScheme {
     if (
-        accent == ThemeAccentOption.AUTO &&
         contrast == ThemeContrastOption.STANDARD &&
         !isAmoled &&
         surfaceTint == ThemeSurfaceTintOption.SUBTLE
     ) {
         return base
     }
-    val seeds = resolveSeedsForConfig(
-        accent = accent,
-        isWallpaperMode = true,
-        isTransparentMode = false,
-        isDark = isDark,
-        wallpaperColors = wallpaperColors
+    val dynamicSeeds = TonalSeeds(
+        primary = base.primary,
+        secondary = base.secondary,
+        tertiary = base.tertiary,
+        neutralTint = base.primary,
+        isMonochrome = ColorMath.toOklch(base.primary).c < 0.02f
     )
     val tuned = buildTonalColorScheme(
-        seeds = seeds,
+        seeds = dynamicSeeds,
         isDark = isDark,
         isAmoled = isAmoled,
         contrast = contrast,
@@ -849,7 +847,9 @@ private fun applyAccentAndContrastToDynamicScheme(
             surfaceContainerHigh = tuned.surfaceContainerHigh,
             surfaceContainerHighest = tuned.surfaceContainerHighest,
             surfaceVariant = tuned.surfaceContainerHigh,
-            primaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.primary, 0.28f)
+            primaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.primary, 0.28f),
+            secondaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.secondary, 0.26f),
+            tertiaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.tertiary, 0.26f)
         )
         surfaceTint != ThemeSurfaceTintOption.SUBTLE -> base.copy(
             background = tuned.background,
@@ -871,53 +871,61 @@ private fun applyAccentAndContrastToDynamicScheme(
         ThemeContrastOption.HIGH -> 7.0f
     }
     val onSurfTarget = if (contrast == ThemeContrastOption.HIGH) 13.0f else 10.5f
-    val adjSecondary = ColorMath.ensureContrast(surfaceAdjusted.secondary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    val adjTertiary = ColorMath.ensureContrast(surfaceAdjusted.tertiary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    val adjError = ColorMath.ensureContrast(surfaceAdjusted.error, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    return if (accent == ThemeAccentOption.AUTO) {
-        val adjPrimary = ColorMath.ensureContrast(surfaceAdjusted.primary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-        val adjPrimaryCont = if (isAmoled && isDark) {
-            ColorMath.mixOklab(Color(0xFF0E1117), adjPrimary, 0.28f)
-        } else {
-            surfaceAdjusted.primaryContainer
-        }
-        val adjOnPrimaryCont = ColorMath.ensureContrast(
-            surfaceAdjusted.onPrimaryContainer,
-            adjPrimaryCont,
-            minRatio,
-            preferLighter = isDark
-        )
-        surfaceAdjusted.copy(
-            primary = adjPrimary,
-            onPrimary = ColorMath.bestOnColor(adjPrimary),
-            primaryContainer = adjPrimaryCont,
-            onPrimaryContainer = adjOnPrimaryCont,
-            secondary = adjSecondary,
-            onSecondary = ColorMath.bestOnColor(adjSecondary),
-            tertiary = adjTertiary,
-            onTertiary = ColorMath.bestOnColor(adjTertiary),
-            error = adjError,
-            onError = ColorMath.bestOnColor(adjError),
-            onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
-            onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-        )
+    val adjPrimary = ColorMath.ensureContrast(surfaceAdjusted.primary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    val adjPrimaryCont = if (isAmoled && isDark) {
+        ColorMath.mixOklab(Color(0xFF0E1117), adjPrimary, 0.28f)
     } else {
-        surfaceAdjusted.copy(
-            primary = tuned.primary,
-            onPrimary = tuned.onPrimary,
-            primaryContainer = tuned.primaryContainer,
-            onPrimaryContainer = tuned.onPrimaryContainer,
-            secondary = adjSecondary,
-            onSecondary = ColorMath.bestOnColor(adjSecondary),
-            tertiary = adjTertiary,
-            onTertiary = ColorMath.bestOnColor(adjTertiary),
-            error = adjError,
-            onError = ColorMath.bestOnColor(adjError),
-            surfaceTint = tuned.primary,
-            onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
-            onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-        )
+        surfaceAdjusted.primaryContainer
     }
+    val adjOnPrimaryCont = ColorMath.ensureContrast(
+        surfaceAdjusted.onPrimaryContainer,
+        adjPrimaryCont,
+        minRatio,
+        preferLighter = isDark
+    )
+    val adjSecondary = ColorMath.ensureContrast(surfaceAdjusted.secondary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    val adjSecondaryCont = if (isAmoled && isDark) {
+        ColorMath.mixOklab(Color(0xFF0E1117), adjSecondary, 0.26f)
+    } else {
+        surfaceAdjusted.secondaryContainer
+    }
+    val adjOnSecondaryCont = ColorMath.ensureContrast(
+        surfaceAdjusted.onSecondaryContainer,
+        adjSecondaryCont,
+        minRatio,
+        preferLighter = isDark
+    )
+    val adjTertiary = ColorMath.ensureContrast(surfaceAdjusted.tertiary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    val adjTertiaryCont = if (isAmoled && isDark) {
+        ColorMath.mixOklab(Color(0xFF0E1117), adjTertiary, 0.26f)
+    } else {
+        surfaceAdjusted.tertiaryContainer
+    }
+    val adjOnTertiaryCont = ColorMath.ensureContrast(
+        surfaceAdjusted.onTertiaryContainer,
+        adjTertiaryCont,
+        minRatio,
+        preferLighter = isDark
+    )
+    val adjError = ColorMath.ensureContrast(surfaceAdjusted.error, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    return surfaceAdjusted.copy(
+        primary = adjPrimary,
+        onPrimary = ColorMath.bestOnColor(adjPrimary),
+        primaryContainer = adjPrimaryCont,
+        onPrimaryContainer = adjOnPrimaryCont,
+        secondary = adjSecondary,
+        onSecondary = ColorMath.bestOnColor(adjSecondary),
+        secondaryContainer = adjSecondaryCont,
+        onSecondaryContainer = adjOnSecondaryCont,
+        tertiary = adjTertiary,
+        onTertiary = ColorMath.bestOnColor(adjTertiary),
+        tertiaryContainer = adjTertiaryCont,
+        onTertiaryContainer = adjOnTertiaryCont,
+        error = adjError,
+        onError = ColorMath.bestOnColor(adjError),
+        onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
+        onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    )
 }
 
 private fun scaleSurfaceAlpha(
@@ -943,6 +951,7 @@ private fun buildPaletteFromColorScheme(
     surfaceOpacityPercent: Int,
     contrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    preferWallpaperGlassTint: Boolean = true,
     extractedWallpaperColors: List<Color>
 ): LauncherPalette {
     val contrastBoost = when (contrast) {
@@ -952,7 +961,11 @@ private fun buildPaletteFromColorScheme(
     }
 
     if (isTransparentTheme) {
-        val glassTintColor = extractedWallpaperColors.firstOrNull() ?: scheme.primary
+        val glassTintColor = if (preferWallpaperGlassTint) {
+            extractedWallpaperColors.firstOrNull() ?: scheme.primary
+        } else {
+            scheme.primary
+        }
         val darkGlassTintWeight = when (surfaceTint) {
             ThemeSurfaceTintOption.NEUTRAL -> 0.03f
             ThemeSurfaceTintOption.SUBTLE -> 0.14f
@@ -1056,6 +1069,36 @@ private fun buildPaletteFromColorScheme(
             Color(0xFF0F172A).copy(alpha = (0.14f + contrastBoost * 0.55f).coerceAtMost(0.30f))
         }
 
+        val secondaryCont = if (isDark) {
+            ColorMath.mixOklab(glassAnchor, secondary, 0.32f).copy(alpha = glassAlpha(0.46f, 0.82f))
+        } else {
+            ColorMath.mixOklab(Color.White, secondary, 0.19f).copy(alpha = glassAlpha(0.60f, 0.88f))
+        }
+        val secondaryContOpaque = ColorMath.compositeOver(secondaryCont, effectiveBackdrop)
+        val onSecondaryCont = ColorMath.ensureContrast(
+            foreground = if (isDark) ColorMath.mixOklab(secondary, Color.White, 0.76f) else ColorMath.mixOklab(secondary, Color(0xFF0A0F1A), 0.52f),
+            background = secondaryContOpaque,
+            minRatio = minAccent,
+            preferLighter = isDark
+        )
+        val tertiaryCont = if (isDark) {
+            ColorMath.mixOklab(glassAnchor, tertiary, 0.32f).copy(alpha = glassAlpha(0.46f, 0.82f))
+        } else {
+            ColorMath.mixOklab(Color.White, tertiary, 0.19f).copy(alpha = glassAlpha(0.60f, 0.88f))
+        }
+        val tertiaryContOpaque = ColorMath.compositeOver(tertiaryCont, effectiveBackdrop)
+        val onTertiaryCont = ColorMath.ensureContrast(
+            foreground = if (isDark) ColorMath.mixOklab(tertiary, Color.White, 0.76f) else ColorMath.mixOklab(tertiary, Color(0xFF0A0F1A), 0.52f),
+            background = tertiaryContOpaque,
+            minRatio = minAccent,
+            preferLighter = isDark
+        )
+        val warningColor = ColorMath.ensureContrast(
+            foreground = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
+            background = effectiveBackdrop,
+            minRatio = minAccent,
+            preferLighter = isDark
+        )
         val successColor = ColorMath.ensureContrast(
             foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
             background = effectiveBackdrop,
@@ -1072,10 +1115,16 @@ private fun buildPaletteFromColorScheme(
             primaryContainer = primaryCont,
             onPrimaryContainer = onPrimaryCont,
             secondary = secondary,
+            onSecondary = ColorMath.bestOnColor(secondary),
+            secondaryContainer = secondaryCont,
+            onSecondaryContainer = onSecondaryCont,
             tertiary = tertiary,
+            onTertiary = ColorMath.bestOnColor(tertiary),
+            tertiaryContainer = tertiaryCont,
+            onTertiaryContainer = onTertiaryCont,
             danger = ColorMath.ensureContrast(scheme.error, effectiveBackdrop, minAccent, preferLighter = isDark),
             dangerContainer = Color(0xE0DC2626),
-            warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
+            warning = warningColor,
             warningContainer = if (isDark) Color(0x45D97706) else Color(0x38F59E0B),
             success = successColor,
             onSuccess = ColorMath.bestOnColor(successColor),
@@ -1175,6 +1224,12 @@ private fun buildPaletteFromColorScheme(
         ThemeContrastOption.MEDIUM -> 5.6f
         ThemeContrastOption.HIGH -> 7.0f
     }
+    val tonalWarningColor = ColorMath.ensureContrast(
+        foreground = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
+        background = surfaceElev,
+        minRatio = tonalSuccessMinRatio,
+        preferLighter = isDark
+    )
     val tonalSuccessColor = ColorMath.ensureContrast(
         foreground = if (isDark) Color(0xFF22C55E) else Color(0xFF15803D),
         background = surfaceElev,
@@ -1191,10 +1246,16 @@ private fun buildPaletteFromColorScheme(
         primaryContainer = if (isDark) scheme.primaryContainer.copy(alpha = 0.88f) else scheme.primaryContainer,
         onPrimaryContainer = scheme.onPrimaryContainer,
         secondary = scheme.secondary,
+        onSecondary = scheme.onSecondary,
+        secondaryContainer = if (isDark) scheme.secondaryContainer.copy(alpha = 0.88f) else scheme.secondaryContainer,
+        onSecondaryContainer = scheme.onSecondaryContainer,
         tertiary = scheme.tertiary,
+        onTertiary = scheme.onTertiary,
+        tertiaryContainer = if (isDark) scheme.tertiaryContainer.copy(alpha = 0.88f) else scheme.tertiaryContainer,
+        onTertiaryContainer = scheme.onTertiaryContainer,
         danger = scheme.error,
         dangerContainer = Color(0xE0DC2626),
-        warning = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
+        warning = tonalWarningColor,
         warningContainer = if (isDark) Color(0x3AD97706) else Color(0x33F59E0B),
         success = tonalSuccessColor,
         onSuccess = ColorMath.bestOnColor(tonalSuccessColor),
@@ -1279,8 +1340,7 @@ fun MinimalLauncherTheme(
     themeMode: ThemeModeOption = ThemeModeOption.DARK,
     wallpaperVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
     useAmoledInSystemDark: Boolean = false,
-    wallpaperColorSource: WallpaperColorSource = WallpaperColorSource.DIRECT,
-    themeAccent: ThemeAccentOption = ThemeAccentOption.AUTO,
+    themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
     themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
@@ -1326,7 +1386,6 @@ fun MinimalLauncherTheme(
     }
 
     val isTransparentTheme = themeMode == ThemeModeOption.TRANSPARENT
-    val isWallpaperMode = themeMode == ThemeModeOption.WALLPAPER
     val wallpaperColors = remember(context, wallpaperTick, themeRefreshTick) {
         readWallpaperColors(context)
     }
@@ -1340,17 +1399,15 @@ fun MinimalLauncherTheme(
         ThemeModeOption.DARK, ThemeModeOption.AMOLED -> true
         ThemeModeOption.LIGHT -> false
         ThemeModeOption.SYSTEM -> systemDark
-        ThemeModeOption.WALLPAPER, ThemeModeOption.TRANSPARENT -> when (wallpaperVariant) {
+        ThemeModeOption.TRANSPARENT -> when (wallpaperVariant) {
             WallpaperThemeVariant.SYSTEM -> systemDark
             WallpaperThemeVariant.LIGHT -> false
-            WallpaperThemeVariant.DARK, WallpaperThemeVariant.AMOLED -> true
+            WallpaperThemeVariant.DARK -> true
         }
     }
     val isAmoled = when (themeMode) {
         ThemeModeOption.AMOLED -> true
         ThemeModeOption.SYSTEM -> systemDark && useAmoledInSystemDark
-        ThemeModeOption.WALLPAPER -> wallpaperVariant == WallpaperThemeVariant.AMOLED ||
-            (wallpaperVariant == WallpaperThemeVariant.SYSTEM && systemDark && useAmoledInSystemDark)
         else -> false
     }
     val homeUsesDarkText = remember(isDark, isTransparentTheme, wallpaperIsBright) {
@@ -1364,9 +1421,7 @@ fun MinimalLauncherTheme(
     val colorScheme = remember(
         isDark,
         isAmoled,
-        isWallpaperMode,
         isTransparentTheme,
-        wallpaperColorSource,
         themeAccent,
         themeContrast,
         themeSurfaceTint,
@@ -1375,24 +1430,20 @@ fun MinimalLauncherTheme(
         wallpaperColors
     ) {
         if (
-            isWallpaperMode &&
-            wallpaperColorSource == WallpaperColorSource.MATERIAL_YOU &&
+            themeAccent == ThemeAccentOption.MATERIAL_YOU &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         ) {
             val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            applyAccentAndContrastToDynamicScheme(
+            tuneDynamicColorScheme(
                 base = dynamicBase,
-                accent = themeAccent,
                 isDark = isDark,
                 isAmoled = isAmoled,
                 contrast = themeContrast,
-                surfaceTint = themeSurfaceTint,
-                wallpaperColors = wallpaperColors
+                surfaceTint = themeSurfaceTint
             )
         } else {
             val seeds = resolveSeedsForConfig(
                 accent = themeAccent,
-                isWallpaperMode = isWallpaperMode,
                 isTransparentMode = isTransparentTheme,
                 isDark = isDark,
                 wallpaperColors = wallpaperColors
@@ -1407,6 +1458,7 @@ fun MinimalLauncherTheme(
         }
     }
 
+    val preferWallpaperGlassTint = themeAccent == ThemeAccentOption.WALLPAPER
     val palette = remember(
         colorScheme,
         isDark,
@@ -1416,6 +1468,7 @@ fun MinimalLauncherTheme(
         surfaceOpacityPercent,
         themeContrast,
         themeSurfaceTint,
+        preferWallpaperGlassTint,
         extractedSwatches
     ) {
         buildPaletteFromColorScheme(
@@ -1427,6 +1480,7 @@ fun MinimalLauncherTheme(
             surfaceOpacityPercent = surfaceOpacityPercent,
             contrast = themeContrast,
             surfaceTint = themeSurfaceTint,
+            preferWallpaperGlassTint = preferWallpaperGlassTint,
             extractedWallpaperColors = extractedSwatches
         )
     }
@@ -1536,7 +1590,13 @@ fun MinimalLauncherTheme(
                 primaryContainer = palette.primaryContainer,
                 onPrimaryContainer = palette.onPrimaryContainer,
                 secondary = palette.secondary,
+                onSecondary = palette.onSecondary,
+                secondaryContainer = palette.secondaryContainer,
+                onSecondaryContainer = palette.onSecondaryContainer,
                 tertiary = palette.tertiary,
+                onTertiary = palette.onTertiary,
+                tertiaryContainer = palette.tertiaryContainer,
+                onTertiaryContainer = palette.onTertiaryContainer,
                 error = palette.danger,
                 onSurface = palette.textPrimary,
                 onSurfaceVariant = palette.textSecondary,

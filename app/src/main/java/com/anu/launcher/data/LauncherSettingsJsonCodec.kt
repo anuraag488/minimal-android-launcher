@@ -37,7 +37,6 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
@@ -65,6 +64,36 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
         )
+    val rawThemeMode = settingsObj?.optString("themeMode")?.trim().orEmpty()
+    val rawWallpaperVariant = settingsObj?.optString("wallpaperThemeVariant")?.trim().orEmpty()
+    val rawLegacyColorSource = settingsObj?.optString("wallpaperColorSource")?.trim().orEmpty()
+    val rawThemeAccent = settingsObj?.optString("themeAccent")?.trim().orEmpty()
+    val isLegacyWallpaperMode = rawThemeMode.equals("wallpaper", ignoreCase = true)
+    val migratedThemeMode = if (isLegacyWallpaperMode) {
+        when (rawWallpaperVariant.lowercase()) {
+            "light" -> ThemeModeOption.LIGHT
+            "dark" -> ThemeModeOption.DARK
+            "amoled" -> ThemeModeOption.AMOLED
+            else -> ThemeModeOption.SYSTEM
+        }
+    } else {
+        ThemeModeOption.fromStorageKey(rawThemeMode)
+    }
+    val isLegacyAutoAccent = rawThemeAccent.isEmpty() || rawThemeAccent.equals("auto", ignoreCase = true)
+    val migratedThemeAccent = when {
+        isLegacyWallpaperMode && isLegacyAutoAccent -> {
+            if (rawLegacyColorSource.equals("material_you", ignoreCase = true)) {
+                ThemeAccentOption.MATERIAL_YOU
+            } else {
+                ThemeAccentOption.WALLPAPER
+            }
+        }
+        migratedThemeMode == ThemeModeOption.TRANSPARENT && isLegacyAutoAccent -> {
+            ThemeAccentOption.WALLPAPER
+        }
+        isLegacyAutoAccent -> ThemeAccentOption.COBALT
+        else -> ThemeAccentOption.fromStorageKey(rawThemeAccent)
+    }
     return LauncherSettings(
         showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
         autoRemoveEmptyPages = settingsObj?.optBoolean("autoRemoveEmptyPages", false) ?: false,
@@ -421,11 +450,10 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         showShortcutOwnerBadge = settingsObj?.optBoolean("showShortcutOwnerBadge", true) ?: true,
         transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
-        themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
-        wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(settingsObj?.optString("wallpaperThemeVariant")),
+        themeMode = migratedThemeMode,
+        wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(rawWallpaperVariant),
         useAmoledInSystemDark = settingsObj?.optBoolean("useAmoledInSystemDark", false) ?: false,
-        wallpaperColorSource = WallpaperColorSource.fromStorageKey(settingsObj?.optString("wallpaperColorSource")),
-        themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
+        themeAccent = migratedThemeAccent,
         themeContrast = ThemeContrastOption.fromStorageKey(settingsObj?.optString("themeContrast")),
         themeSurfaceTint = ThemeSurfaceTintOption.fromStorageKey(settingsObj?.optString("themeSurfaceTint")),
         themeMotionStyle = ThemeMotionStyleOption.fromStorageKey(settingsObj?.optString("themeMotionStyle")),
@@ -677,7 +705,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("themeMode", settings.themeMode.storageKey)
         put("wallpaperThemeVariant", settings.wallpaperThemeVariant.storageKey)
         put("useAmoledInSystemDark", settings.useAmoledInSystemDark)
-        put("wallpaperColorSource", settings.wallpaperColorSource.storageKey)
         put("themeAccent", settings.themeAccent.storageKey)
         put("themeContrast", settings.themeContrast.storageKey)
         put("themeSurfaceTint", settings.themeSurfaceTint.storageKey)

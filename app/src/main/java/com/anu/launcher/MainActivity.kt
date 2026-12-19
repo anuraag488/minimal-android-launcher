@@ -441,7 +441,6 @@ class MainActivity : ComponentActivity() {
                 themeMode = themeSlice.themeMode,
                 wallpaperVariant = themeSlice.wallpaperThemeVariant,
                 useAmoledInSystemDark = themeSlice.useAmoledInSystemDark,
-                wallpaperColorSource = themeSlice.wallpaperColorSource,
                 themeAccent = themeSlice.themeAccent,
                 themeContrast = themeSlice.themeContrast,
                 themeSurfaceTint = themeSlice.themeSurfaceTint,

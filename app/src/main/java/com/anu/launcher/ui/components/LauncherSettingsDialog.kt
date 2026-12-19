@@ -65,14 +65,11 @@ import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
-import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.WallpaperColorSource
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlinx.coroutines.Dispatchers
@@ -132,11 +129,11 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme mode", "dark amoled light system wallpaper transparent glass"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface mode", "dark amoled light system transparent glass oled black"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & overlay blur", "backdrop blur radius transparent frosted"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Wallpaper & System AMOLED dark variant", "material you direct dynamic colors amoled black dark mode"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Accent color, contrast & surface tint intensity", "cobalt teal sage amber terracotta rose violet mono contrast wcag surface tint neutral subtle tinted rich"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette (Material You, Wallpaper & presets)", "material you dynamic colors wallpaper accent cobalt teal sage amber terracotta rose violet mono"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Contrast level & surface tint intensity", "contrast wcag surface tint neutral subtle tinted rich"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Motion style & font family", "material expressive springs standard reduced motion animations font sans serif mono typography"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
@@ -261,26 +258,11 @@ private fun buildLauncherSettingsSummaries(
         append(settings.themeMode.label)
         if (settings.themeMode == ThemeModeOption.SYSTEM && settings.useAmoledInSystemDark) {
             append(" (AMOLED dark)")
-        } else if (settings.themeMode == ThemeModeOption.WALLPAPER) {
-            val srcShort = if (settings.wallpaperColorSource == WallpaperColorSource.DIRECT) "Direct" else "Material You"
-            val variantLabel = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.SYSTEM && settings.useAmoledInSystemDark) {
-                "System AMOLED"
-            } else {
-                settings.wallpaperThemeVariant.label
-            }
-            append(" ($variantLabel, $srcShort)")
         } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
             val blurPart = if (settings.glassBlurRadiusDp > 0) ", ${settings.glassBlurRadiusDp}dp blur" else ", no blur"
-            val toneLabel = if (settings.wallpaperThemeVariant == WallpaperThemeVariant.AMOLED) {
-                WallpaperThemeVariant.DARK.label
-            } else {
-                settings.wallpaperThemeVariant.label
-            }
-            append(" ($toneLabel$blurPart)")
+            append(" (${settings.wallpaperThemeVariant.label}$blurPart)")
         }
-        if (settings.themeAccent != ThemeAccentOption.AUTO) {
-            append(" • ${settings.themeAccent.label}")
-        }
+        append(" • ${settings.themeAccent.label}")
         if (settings.themeContrast != ThemeContrastOption.STANDARD) {
             append(" • ${settings.themeContrast.label} contrast")
         }

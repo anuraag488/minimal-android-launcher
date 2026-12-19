@@ -8,7 +8,6 @@ enum class ThemeModeOption(
     AMOLED("amoled", "AMOLED"),
     LIGHT("light", "Light"),
     SYSTEM("system", "System"),
-    WALLPAPER("wallpaper", "Wallpaper"),
     TRANSPARENT("transparent", "Transparent");
 
     companion object {
@@ -24,7 +23,7 @@ enum class ThemeAccentOption(
     val darkPrimaryArgb: Int?,
     val lightPrimaryArgb: Int?
 ) {
-    AUTO("auto", "Auto", null, null),
+    MATERIAL_YOU("material_you", "Material You", null, null),
     WALLPAPER("wallpaper", "Wallpaper", null, null),
     COBALT("cobalt", "Cobalt", 0xFF6EA8FF.toInt(), 0xFF2563EB.toInt()),
     TEAL("teal", "Teal", 0xFF45D9C4.toInt(), 0xFF0D8B7B.toInt()),
@@ -37,7 +36,8 @@ enum class ThemeAccentOption(
 
     companion object {
         fun fromStorageKey(key: String?): ThemeAccentOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: AUTO
+            if (key.equals("auto", ignoreCase = true)) return COBALT
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: COBALT
         }
     }
 }
@@ -131,26 +131,12 @@ enum class WallpaperThemeVariant(
 ) {
     SYSTEM("system", "System"),
     LIGHT("light", "Light"),
-    DARK("dark", "Dark"),
-    AMOLED("amoled", "AMOLED");
+    DARK("dark", "Dark");
 
     companion object {
         fun fromStorageKey(key: String?): WallpaperThemeVariant {
+            if (key.equals("amoled", ignoreCase = true)) return DARK
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
-        }
-    }
-}
-
-enum class WallpaperColorSource(
-    val storageKey: String,
-    val label: String
-) {
-    DIRECT("direct", "Direct Wallpaper"),
-    MATERIAL_YOU("material_you", "Material You");
-
-    companion object {
-        fun fromStorageKey(key: String?): WallpaperColorSource {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DIRECT
         }
     }
 }
