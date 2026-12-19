@@ -64,6 +64,8 @@ import com.anu.launcher.data.setAppLockTimeoutSeconds
 import com.anu.launcher.data.setLockHiddenItemsVault
 import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.IconPackRepository
+import com.anu.launcher.data.setIconPackPackage
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -112,6 +114,34 @@ internal fun IconsAppearanceSettingsSection(
             checked = settings.showIconLabelBackground,
             onCheckedChange = { stateHolder.updateSettings { copy(showIconLabelBackground = it) } }
         )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val iconPackContext = LocalContext.current
+        var showIconPackPicker by remember { mutableStateOf(false) }
+        val activePackLabel = remember(settings.iconPackPackage) {
+            if (settings.iconPackPackage.isBlank()) {
+                "System default"
+            } else {
+                IconPackRepository.resolvePackLabel(iconPackContext, settings.iconPackPackage)
+                    ?: "${settings.iconPackPackage} (Not installed)"
+            }
+        }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_apps,
+            label = "Icon pack: $activePackLabel",
+            tint = if (settings.iconPackPackage.isNotBlank()) palette.primary else palette.textPrimary
+        ) {
+            showIconPackPicker = true
+        }
+        if (showIconPackPicker) {
+            IconPackPickerDialog(
+                selectedPackPackage = settings.iconPackPackage,
+                iconShape = settings.iconShape,
+                onSelectPack = { pkg -> stateHolder.setIconPackPackage(pkg) },
+                onDismiss = { showIconPackPicker = false }
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 

@@ -387,6 +387,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             ).coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
         showIconLabelBackground = settingsObj?.optBoolean("showIconLabelBackground", false) ?: false,
         iconShape = IconShapeOption.fromStorageKey(settingsObj?.optString("iconShape")),
+        iconPackPackage = settingsObj?.optString("iconPackPackage", "")?.trim().orEmpty(),
         normalizeIconSizes = settingsObj?.optBoolean("normalizeIconSizes", true) ?: true,
         reshapeLegacyIcons = settingsObj?.optBoolean("reshapeLegacyIcons", true) ?: true,
         iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(
@@ -657,6 +658,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("iconLabelSizeSp", settings.iconLabelSizeSp)
         put("showIconLabelBackground", settings.showIconLabelBackground)
         put("iconShape", settings.iconShape.storageKey)
+        put("iconPackPackage", settings.iconPackPackage)
         put("normalizeIconSizes", settings.normalizeIconSizes)
         put("reshapeLegacyIcons", settings.reshapeLegacyIcons)
         put("enableDebugLogging", settings.enableDebugLogging)

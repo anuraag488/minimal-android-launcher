@@ -64,6 +64,7 @@ data class CalendarEffectsSlice(
 @Immutable
 data class IconStyleSlice(
     val iconShape: IconShapeOption,
+    val iconPackPackage: String,
     val reshapeLegacyIcons: Boolean,
     val normalizeIconSizes: Boolean
 )
@@ -160,6 +161,7 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
 internal fun LauncherState.toIconStyleSlice(): IconStyleSlice =
     IconStyleSlice(
         iconShape = settings.iconShape,
+        iconPackPackage = settings.iconPackPackage,
         reshapeLegacyIcons = settings.reshapeLegacyIcons,
         normalizeIconSizes = settings.normalizeIconSizes
     )

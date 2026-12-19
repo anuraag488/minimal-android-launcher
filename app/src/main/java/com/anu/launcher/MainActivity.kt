@@ -97,6 +97,7 @@ import android.os.CancellationSignal
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.IconPackRepository
 
 class MainActivity : ComponentActivity() {
 
@@ -652,6 +653,7 @@ class MainActivity : ComponentActivity() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             ContactsRepository.clearMemoryCaches()
             WeatherRepository.clearMemoryCaches()
+            IconPackRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
         }
     }

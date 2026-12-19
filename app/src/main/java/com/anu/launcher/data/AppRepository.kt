@@ -35,9 +35,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.time.LocalDate
 
 private data class AppIconStyleKey(
     val iconShape: IconShapeOption,
+    val iconPackPackage: String,
+    val iconPackStamp: Long,
+    val calendarDay: Int,
     val reshapeLegacyIcons: Boolean,
     val normalizeIconSizes: Boolean,
     val iconSizePx: Int,
@@ -105,7 +109,8 @@ object AppRepository {
         context: Context,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
-        normalizeIconSizes: Boolean = true
+        normalizeIconSizes: Boolean = true,
+        iconPackPackage: String = ""
     ): List<AppInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -122,8 +127,14 @@ object AppRepository {
         val selfPackage = context.packageName
         // Render up to 192px so scaled icons remain sharp while cutting bitmap RAM by ~64%
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val loadedPack = iconPackPackage.trim().takeIf { it.isNotEmpty() }?.let { pkg ->
+            IconPackRepository.loadPackBlocking(context, pkg)
+        }
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
+            iconPackPackage = loadedPack?.packageName.orEmpty(),
+            iconPackStamp = loadedPack?.stamp ?: 0L,
+            calendarDay = if (loadedPack?.hasCalendarMappings == true) LocalDate.now().dayOfMonth else 0,
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
@@ -175,12 +186,26 @@ object AppRepository {
                             cached.bitmap
                         } else {
                             val fresh = runCatching {
-                                info.loadIcon(pm).toShapedIconBitmap(
-                                    sizePx = iconSizePx,
-                                    iconShape = iconShape,
-                                    reshapeLegacy = reshapeLegacyIcons,
-                                    normalizeSize = normalizeIconSizes
-                                )
+                                val sysDrawable = info.loadIcon(pm)
+                                if (loadedPack != null) {
+                                    IconPackRepository.renderAppIconWithPack(
+                                        pack = loadedPack,
+                                        packageName = pkg,
+                                        activityName = act,
+                                        fallbackDrawable = sysDrawable,
+                                        sizePx = iconSizePx,
+                                        iconShape = iconShape,
+                                        reshapeLegacy = reshapeLegacyIcons,
+                                        normalizeSize = normalizeIconSizes
+                                    )
+                                } else {
+                                    sysDrawable.toShapedIconBitmap(
+                                        sizePx = iconSizePx,
+                                        iconShape = iconShape,
+                                        reshapeLegacy = reshapeLegacyIcons,
+                                        normalizeSize = normalizeIconSizes
+                                    )
+                                }
                             }.getOrNull()
                             if (fresh != null && lastUpdateTime > 0L) {
                                 synchronized(iconCacheLock) {
@@ -245,6 +270,7 @@ object AppRepository {
         iconShape: IconShapeOption = IconShapeOption.SYSTEM,
         reshapeLegacyIcons: Boolean = false,
         normalizeIconSizes: Boolean = true,
+        iconPackPackage: String = "",
         changedComponents: Set<String>? = null,
         existingPackageApps: List<AppInfo> = emptyList()
     ): List<AppInfo>? = withContext(Dispatchers.IO) {
@@ -280,8 +306,14 @@ object AppRepository {
         }
 
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val loadedPack = iconPackPackage.trim().takeIf { it.isNotEmpty() }?.let { pkg ->
+            IconPackRepository.loadPackBlocking(context, pkg)
+        }
         val styleKey = AppIconStyleKey(
             iconShape = iconShape,
+            iconPackPackage = loadedPack?.packageName.orEmpty(),
+            iconPackStamp = loadedPack?.stamp ?: 0L,
+            calendarDay = if (loadedPack?.hasCalendarMappings == true) LocalDate.now().dayOfMonth else 0,
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
@@ -308,12 +340,26 @@ object AppRepository {
             val appKey = "$packageName/$act"
             val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { packageName }
             val iconBitmap = runCatching {
-                info.loadIcon(pm).toShapedIconBitmap(
-                    sizePx = iconSizePx,
-                    iconShape = iconShape,
-                    reshapeLegacy = reshapeLegacyIcons,
-                    normalizeSize = normalizeIconSizes
-                )
+                val sysDrawable = info.loadIcon(pm)
+                if (loadedPack != null) {
+                    IconPackRepository.renderAppIconWithPack(
+                        pack = loadedPack,
+                        packageName = packageName,
+                        activityName = act,
+                        fallbackDrawable = sysDrawable,
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
+                    )
+                } else {
+                    sysDrawable.toShapedIconBitmap(
+                        sizePx = iconSizePx,
+                        iconShape = iconShape,
+                        reshapeLegacy = reshapeLegacyIcons,
+                        normalizeSize = normalizeIconSizes
+                    )
+                }
             }.getOrNull()
             if (iconBitmap != null && lastUpdateTime > 0L) {
                 synchronized(iconCacheLock) {

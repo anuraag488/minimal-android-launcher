@@ -1169,6 +1169,12 @@ fun LauncherStateHolder.setAppLockTimeoutSeconds(seconds: Int) {
     }
 }
 
+fun LauncherStateHolder.setIconPackPackage(packageName: String) {
+    val cleaned = packageName.trim()
+    if (state.settings.iconPackPackage == cleaned) return
+    updateSettings { copy(iconPackPackage = cleaned) }
+}
+
 fun LauncherStateHolder.setDirectCallContacts(enabled: Boolean) {
     updateSettings { copy(directCallContacts = enabled) }
 }

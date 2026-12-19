@@ -32,6 +32,7 @@ import kotlinx.coroutines.isActive
 import com.anu.launcher.data.reconcileInstalledApps
 import androidx.compose.runtime.derivedStateOf
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.data.IconPackRepository
 
 private fun applyAppCustomizations(
     apps: List<AppInfo>,
@@ -279,11 +280,17 @@ private fun LauncherPackageAndAppSyncEffects(
 
                 var currentApps = ui.allApps
                 var anyAppsChanged = false
+                var activeIconPackTouched = false
                 var shouldRefreshWidgets = false
+                val activePackPkg = activeIconStyle.iconPackPackage
                 val updatedPackages = HashSet<String>()
                 val updatedWidgetPackages = HashSet<String>()
 
                 for ((pkg, event) in batch) {
+                    if (activePackPkg.isNotBlank() && pkg == activePackPkg) {
+                        IconPackRepository.invalidateCache(pkg)
+                        activeIconPackTouched = true
+                    }
                     val existingForPkg = currentApps.filter { it.packageName == pkg }
                     val hasPlacedWidget = hasWidgetForPackage(pkg)
                     when (event) {
@@ -311,6 +318,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
+                                iconPackPackage = activeIconStyle.iconPackPackage,
                                 changedComponents = null,
                                 existingPackageApps = existingForPkg
                             )
@@ -337,6 +345,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
+                                iconPackPackage = activeIconStyle.iconPackPackage,
                                 changedComponents = event.components,
                                 existingPackageApps = existingForPkg
                             )
@@ -388,6 +397,9 @@ private fun LauncherPackageAndAppSyncEffects(
                 updatedWidgetPackages.forEach { pkg ->
                     ui.widgetPackageEpochs[pkg] = (ui.widgetPackageEpochs[pkg] ?: 0) + 1
                 }
+                if (activeIconPackTouched) {
+                    ui.refreshTrigger++
+                }
                 if (shouldRefreshWidgets) {
                     ui.widgetPackageRefreshEpoch++
                 }
@@ -413,7 +425,8 @@ private fun LauncherPackageAndAppSyncEffects(
             context = context,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-            normalizeIconSizes = iconStyle.normalizeIconSizes
+            normalizeIconSizes = iconStyle.normalizeIconSizes,
+            iconPackPackage = iconStyle.iconPackPackage
         )
         val customizedApps = applyAppCustomizations(
             apps = loadedApps,

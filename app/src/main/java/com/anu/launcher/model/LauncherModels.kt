@@ -115,6 +115,7 @@ data class LauncherSettings(
     val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
     val showIconLabelBackground: Boolean = false,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    val iconPackPackage: String = "",
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,
     val iconBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
