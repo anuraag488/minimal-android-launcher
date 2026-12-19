@@ -509,9 +509,9 @@ internal fun LauncherSmartHubContainersManagerHost(
                     widgetIds = launcherState.smartHubWidgets.map { it.id }
                 ).toMutableList()
                 fun isVisibleHere(tok: String): Boolean = when {
-                    tok == SmartHubSectionKeys.WEATHER_CALENDAR -> effShowWc
-                    tok == SmartHubSectionKeys.NOTIFICATIONS -> effShowNotif
-                    tok == SmartHubSectionKeys.APP_DRAWER -> effShowAppDrawer
+                    tok == SmartHubSectionKeys.WEATHER_CALENDAR -> true
+                    tok == SmartHubSectionKeys.NOTIFICATIONS -> true
+                    tok == SmartHubSectionKeys.APP_DRAWER -> true
                     SmartHubSectionKeys.containerIdFrom(tok) != null ->
                         SmartHubSectionKeys.containerIdFrom(tok) in effEnabledContainerIds
                     SmartHubSectionKeys.widgetIdFrom(tok) != null ->

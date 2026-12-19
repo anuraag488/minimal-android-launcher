@@ -106,7 +106,6 @@ fun NotificationCardContainersSheetDialog(
     val sortedUserFolders = remember(allFolders) {
         allFolders.values.sortedBy { it.name.lowercase() }
     }
-    var showBuiltInPicker by remember { mutableStateOf(false) }
     var showQuickFolderPicker by remember { mutableStateOf(false) }
     var showExistingPicker by remember { mutableStateOf(false) }
     var editingHubWidgetId by remember { mutableStateOf<String?>(null) }
@@ -119,40 +118,13 @@ fun NotificationCardContainersSheetDialog(
             widgetIds = hubWidgets.map { it.id }
         )
     }
-    val visibleTokens = remember(
-        orderedTokens,
-        showWeatherCalendar,
-        showNotifications,
-        showAppDrawer
-    ) {
-        orderedTokens.filter { token ->
-            when (token) {
-                SmartHubSectionKeys.WEATHER_CALENDAR -> showWeatherCalendar
-                SmartHubSectionKeys.NOTIFICATIONS -> showNotifications
-                SmartHubSectionKeys.APP_DRAWER -> showAppDrawer
-                else -> true
-            }
-        }
-    }
-    val defaultVisibleOrder = remember(
-        containers,
-        hubWidgets,
-        showWeatherCalendar,
-        showNotifications,
-        showAppDrawer
-    ) {
+    val visibleTokens = orderedTokens
+    val defaultVisibleOrder = remember(containers, hubWidgets) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = emptyList(),
             containerIds = containers.map { it.id },
             widgetIds = hubWidgets.map { it.id }
-        ).filter { token ->
-            when (token) {
-                SmartHubSectionKeys.WEATHER_CALENDAR -> showWeatherCalendar
-                SmartHubSectionKeys.NOTIFICATIONS -> showNotifications
-                SmartHubSectionKeys.APP_DRAWER -> showAppDrawer
-                else -> true
-            }
-        }
+        )
     }
 
     LauncherBottomSheetDialog(
@@ -208,24 +180,10 @@ fun NotificationCardContainersSheetDialog(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            val missingBuiltInCount = listOf(!showWeatherCalendar, !showNotifications, !showAppDrawer).count { it }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (missingBuiltInCount > 0) {
-                    QuickContainerPresetChip(
-                        label = if (showBuiltInPicker) "✕ Built-in" else "+ Built-in ($missingBuiltInCount)",
-                        highlighted = true
-                    ) {
-                        val next = !showBuiltInPicker
-                        showBuiltInPicker = next
-                        if (next) {
-                            showQuickFolderPicker = false
-                            showExistingPicker = false
-                        }
-                    }
-                }
                 QuickContainerPresetChip("+ Pinned") {
                     onCreatePreset(
                         NotificationCardItemContainer(
@@ -277,7 +235,6 @@ fun NotificationCardContainersSheetDialog(
                         val next = !showQuickFolderPicker
                         showQuickFolderPicker = next
                         if (next) {
-                            showBuiltInPicker = false
                             showExistingPicker = false
                         }
                     }
@@ -326,51 +283,7 @@ fun NotificationCardContainersSheetDialog(
                         val next = !showExistingPicker
                         showExistingPicker = next
                         if (next) {
-                            showBuiltInPicker = false
                             showQuickFolderPicker = false
-                        }
-                    }
-                }
-            }
-
-            if (showBuiltInPicker && missingBuiltInCount > 0) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Add a built-in widget section:",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (!showWeatherCalendar) {
-                            QuickContainerPresetChip("+ Weather & Calendar", highlighted = true) {
-                                onToggleWeatherCalendar(true)
-                                if (missingBuiltInCount <= 1) showBuiltInPicker = false
-                            }
-                        }
-                        if (!showNotifications) {
-                            QuickContainerPresetChip("+ Notifications", highlighted = true) {
-                                onToggleNotifications(true)
-                                if (missingBuiltInCount <= 1) showBuiltInPicker = false
-                            }
-                        }
-                        if (!showAppDrawer) {
-                            QuickContainerPresetChip("+ App Drawer", highlighted = true) {
-                                onToggleAppDrawer(true)
-                                if (missingBuiltInCount <= 1) showBuiltInPicker = false
-                            }
                         }
                     }
                 }
@@ -530,7 +443,7 @@ fun NotificationCardContainersSheetDialog(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_weather),
                                         contentDescription = null,
-                                        tint = palette.primary,
+                                        tint = if (showWeatherCalendar) palette.primary else palette.textHint,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -539,18 +452,22 @@ fun NotificationCardContainersSheetDialog(
                                             text = "Weather & Calendar",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = palette.textPrimary
+                                            color = if (showWeatherCalendar) palette.textPrimary else palette.textSecondary
                                         )
                                         Text(
-                                            text = if (pinWeatherCalendar) {
-                                                "Built-in • Pinned at top • Tap to configure Weather & Calendar"
-                                            } else {
-                                                "Built-in • Tap to configure Weather, Calendar & Pin"
+                                            text = when {
+                                                !showWeatherCalendar -> "Built-in • Off • Toggle on to show in Smart Hub"
+                                                pinWeatherCalendar -> "Built-in • Pinned at top • Tap to configure Weather & Calendar"
+                                                else -> "Built-in • Tap to configure Weather, Calendar & Pin"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )
                                     }
+                                    LauncherSwitch(
+                                        checked = showWeatherCalendar,
+                                        onCheckedChange = onToggleWeatherCalendar
+                                    )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
@@ -595,12 +512,6 @@ fun NotificationCardContainersSheetDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                    ConfirmableDangerIconButton(
-                                        contentDescription = "Remove Weather & Calendar",
-                                        iconSize = 16.dp,
-                                        buttonSize = 28.dp,
-                                        onConfirm = { onToggleWeatherCalendar(false) }
-                                    )
                                 }
                             }
                         }
@@ -622,7 +533,7 @@ fun NotificationCardContainersSheetDialog(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_notifications),
                                         contentDescription = null,
-                                        tint = palette.primary,
+                                        tint = if (showNotifications) palette.primary else palette.textHint,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -631,22 +542,30 @@ fun NotificationCardContainersSheetDialog(
                                             text = "Notifications",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = palette.textPrimary
+                                            color = if (showNotifications) palette.textPrimary else palette.textSecondary
                                         )
-                                        val notifSub = buildList {
-                                            add("Built-in")
-                                            if (pinNotifications) add("Pinned")
-                                            if (autoCollapseNotifications) add("Auto-collapse")
-                                            if (notificationIncludeCount > 0) add("Only $notificationIncludeCount app${if (notificationIncludeCount == 1) "" else "s"}")
-                                            if (notificationExcludeCount > 0) add("$notificationExcludeCount excluded")
-                                            if (size == 1) add("Tap for settings & app filters")
-                                        }.joinToString(" • ")
+                                        val notifSub = if (!showNotifications) {
+                                            "Built-in • Off • Toggle on to show in Smart Hub"
+                                        } else {
+                                            buildList {
+                                                add("Built-in")
+                                                if (pinNotifications) add("Pinned")
+                                                if (autoCollapseNotifications) add("Auto-collapse")
+                                                if (notificationIncludeCount > 0) add("Only $notificationIncludeCount app${if (notificationIncludeCount == 1) "" else "s"}")
+                                                if (notificationExcludeCount > 0) add("$notificationExcludeCount excluded")
+                                                if (size == 1) add("Tap for settings & app filters")
+                                            }.joinToString(" • ")
+                                        }
                                         Text(
                                             text = notifSub,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )
                                     }
+                                    LauncherSwitch(
+                                        checked = showNotifications,
+                                        onCheckedChange = onToggleNotifications
+                                    )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
@@ -691,12 +610,6 @@ fun NotificationCardContainersSheetDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
-                                    ConfirmableDangerIconButton(
-                                        contentDescription = "Remove Notifications",
-                                        iconSize = 16.dp,
-                                        buttonSize = 28.dp,
-                                        onConfirm = { onToggleNotifications(false) }
-                                    )
                                 }
                             }
                         }
@@ -722,7 +635,7 @@ fun NotificationCardContainersSheetDialog(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_apps),
                                         contentDescription = null,
-                                        tint = palette.primary,
+                                        tint = if (showAppDrawer) palette.primary else palette.textHint,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -731,46 +644,58 @@ fun NotificationCardContainersSheetDialog(
                                             text = "App Drawer",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = palette.textPrimary
+                                            color = if (showAppDrawer) palette.textPrimary else palette.textSecondary
                                         )
                                         Text(
-                                            text = "Built-in widget • Height ${clampedDrawerH}dp • Tap for Drawer settings",
+                                            text = if (showAppDrawer) {
+                                                "Built-in widget • Height ${clampedDrawerH}dp • Tap for Drawer settings"
+                                            } else {
+                                                "Built-in widget • Off • Toggle on to show in Smart Hub"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = palette.textMuted
                                         )
                                     }
+                                    LauncherSwitch(
+                                        checked = showAppDrawer,
+                                        onCheckedChange = onToggleAppDrawer
+                                    )
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        TextButton(
-                                            onClick = {
-                                                onChangeAppDrawerHeight(
-                                                    (clampedDrawerH - NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP)
-                                                        .coerceAtLeast(NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP)
-                                                )
-                                            },
-                                            enabled = clampedDrawerH > NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP
+                                    if (showAppDrawer) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text("−20dp", style = MaterialTheme.typography.labelSmall)
+                                            TextButton(
+                                                onClick = {
+                                                    onChangeAppDrawerHeight(
+                                                        (clampedDrawerH - NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP)
+                                                            .coerceAtLeast(NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP)
+                                                    )
+                                                },
+                                                enabled = clampedDrawerH > NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP
+                                            ) {
+                                                Text("−20dp", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    onChangeAppDrawerHeight(
+                                                        (clampedDrawerH + NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP)
+                                                            .coerceAtMost(NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP)
+                                                    )
+                                                },
+                                                enabled = clampedDrawerH < NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
+                                            ) {
+                                                Text("+20dp", style = MaterialTheme.typography.labelSmall)
+                                            }
                                         }
-                                        TextButton(
-                                            onClick = {
-                                                onChangeAppDrawerHeight(
-                                                    (clampedDrawerH + NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP)
-                                                        .coerceAtMost(NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP)
-                                                )
-                                            },
-                                            enabled = clampedDrawerH < NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
-                                        ) {
-                                            Text("+20dp", style = MaterialTheme.typography.labelSmall)
-                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.width(1.dp))
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (canMoveUp) {
@@ -810,12 +735,6 @@ fun NotificationCardContainersSheetDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                        ConfirmableDangerIconButton(
-                                            contentDescription = "Remove App Drawer",
-                                            iconSize = 16.dp,
-                                            buttonSize = 28.dp,
-                                            onConfirm = { onToggleAppDrawer(false) }
-                                        )
                                     }
                                 }
                             }

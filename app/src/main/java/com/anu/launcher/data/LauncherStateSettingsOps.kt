@@ -484,19 +484,10 @@ fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
             containerIds = current.notificationCardContainers.map { it.id },
             widgetIds = current.smartHubWidgets.map { it.id }
         ).toMutableList()
-        fun isVisibleInSheet(tok: String): Boolean = when (tok) {
-            SmartHubSectionKeys.WEATHER_CALENDAR -> current.settings.showWeatherCalendarCard
-            SmartHubSectionKeys.NOTIFICATIONS -> current.settings.showNotificationsInNotificationCard
-            SmartHubSectionKeys.APP_DRAWER -> current.settings.showAppDrawerInSmartHub
-            else -> true
-        }
         val idx = sanitized.indexOf(token)
         if (idx < 0 || delta == 0) return@update current
         val step = if (delta < 0) -1 else 1
-        var targetIdx = idx + step
-        while (targetIdx in sanitized.indices && !isVisibleInSheet(sanitized[targetIdx])) {
-            targetIdx += step
-        }
+        val targetIdx = idx + step
         if (targetIdx !in sanitized.indices || targetIdx == idx) return@update current
         val moved = sanitized.removeAt(idx)
         sanitized.add(targetIdx, moved)
