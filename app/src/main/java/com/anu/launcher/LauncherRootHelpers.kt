@@ -35,6 +35,28 @@ import com.anu.launcher.ui.components.QuickHubTileItem
 import com.anu.launcher.ui.screens.DrawerAzPadCell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.data.recordAppLaunch
+import com.anu.launcher.data.recordShortcutLaunch
+import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.LauncherActionType
+import com.anu.launcher.model.LauncherBuiltinShortcuts
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.service.NotificationHub
+import com.anu.launcher.service.NotificationRuleEngine
+import com.anu.launcher.ui.components.NotificationBadgeInfo
+import com.anu.launcher.ui.components.NotificationCardBehaviorConfig
+import com.anu.launcher.ui.components.NotificationSnoozeStore
+import com.anu.launcher.ui.components.computeNotifiedAppKeys
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun LauncherBackHandler(
@@ -470,5 +492,401 @@ internal fun rememberQuickHubBridge(
                 )
             }
         }
+    )
+}
+
+@Stable
+internal class LauncherActionHandlers(
+    val executeLauncherAction: (LauncherActionType) -> Unit,
+    val executePinnedShortcut: (PinnedShortcut) -> Unit,
+    val triggerHomeGestureAction: (HomeGestureAction, String) -> Unit,
+    val homeSwipeUpCallback: (() -> Unit)?,
+    val homeSwipeDownCallback: (() -> Unit)?
+)
+
+@Composable
+internal fun rememberLauncherActionHandlers(
+    ui: LauncherUiState,
+    launcherState: LauncherState,
+    stateHolder: LauncherStateHolder,
+    appsByKey: Map<String, AppInfo>,
+    callbacks: LauncherActivityCallbacks
+): LauncherActionHandlers {
+    val executeLauncherAction: (LauncherActionType) -> Unit = { action ->
+        when (action) {
+            LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
+            LauncherActionType.PULL_NOTIFICATIONS -> callbacks.onPullNotifications()
+            LauncherActionType.PULL_STATUS_BAR -> callbacks.onPullStatusBar()
+            LauncherActionType.RECENTS -> callbacks.onOpenRecents()
+            LauncherActionType.APP_DRAWER -> {
+                ui.openFolderTarget = null
+                ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
+                ui.drawerAutoFocusSearch = false
+                ui.isDrawerOpen = true
+            }
+            LauncherActionType.SEARCH -> {
+                ui.openFolderTarget = null
+                ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
+                ui.drawerSearchQuery = ""
+                ui.drawerAutoFocusSearch = true
+                ui.isDrawerOpen = true
+            }
+            LauncherActionType.NOTIFICATIONS -> {
+                ui.openFolderTarget = null
+                ui.resizingWidgetId = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.openDialog(LauncherDialog.AllNotifications)
+            }
+            LauncherActionType.SETTINGS -> {
+                ui.openFolderTarget = null
+                ui.resizingWidgetId = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.openDialog(LauncherDialog.Settings())
+            }
+        }
+    }
+
+    val executePinnedShortcut: (PinnedShortcut) -> Unit = { sc ->
+        stateHolder.recordShortcutLaunch(sc.id)
+        val action = LauncherBuiltinShortcuts.resolveAction(sc)
+        when {
+            LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                ui.activePopupWidgetShortcutId = sc.id
+            }
+            action != null -> executeLauncherAction(action)
+            LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                ui.openFolderTarget = null
+                ui.isDrawerOpen = false
+                ui.drawerAutoFocusSearch = false
+                ui.drawerSearchQuery = ""
+                ui.openDialog(LauncherDialog.NotificationHistory)
+            }
+            else -> callbacks.onLaunchPinnedShortcut(sc)
+        }
+    }
+
+    val triggerHomeGestureAction: (HomeGestureAction, String) -> Unit = { gestureAction, target ->
+        when (gestureAction) {
+            HomeGestureAction.NONE -> Unit
+            HomeGestureAction.LAUNCH_APP -> {
+                val app = appsByKey[target]
+                if (app != null) {
+                    ui.openFolderTarget = null
+                    ui.resizingWidgetId = null
+                    ui.editingSmartHubWidgetId = null
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.drawerSearchQuery = ""
+                    stateHolder.recordAppLaunch(app.key)
+                    callbacks.onLaunchApp(app)
+                } else {
+                    callbacks.onShowToast("Assigned app is unavailable")
+                }
+            }
+            HomeGestureAction.LAUNCH_SHORTCUT -> {
+                val sc = launcherState.pinnedShortcuts[target]
+                if (sc != null) {
+                    executePinnedShortcut(sc)
+                } else {
+                    callbacks.onShowToast("Assigned shortcut is unavailable")
+                }
+            }
+            else -> gestureAction.launcherAction?.let(executeLauncherAction)
+        }
+    }
+
+    val homeSwipeUpCallback: (() -> Unit)? =
+        if (launcherState.settings.swipeUpHomeAction != HomeGestureAction.NONE) {
+            {
+                triggerHomeGestureAction(
+                    launcherState.settings.swipeUpHomeAction,
+                    launcherState.settings.swipeUpHomeTarget
+                )
+            }
+        } else {
+            null
+        }
+    val homeSwipeDownCallback: (() -> Unit)? =
+        if (launcherState.settings.swipeDownHomeAction != HomeGestureAction.NONE) {
+            {
+                triggerHomeGestureAction(
+                    launcherState.settings.swipeDownHomeAction,
+                    launcherState.settings.swipeDownHomeTarget
+                )
+            }
+        } else {
+            null
+        }
+
+    return LauncherActionHandlers(
+        executeLauncherAction = executeLauncherAction,
+        executePinnedShortcut = executePinnedShortcut,
+        triggerHomeGestureAction = triggerHomeGestureAction,
+        homeSwipeUpCallback = homeSwipeUpCallback,
+        homeSwipeDownCallback = homeSwipeDownCallback
+    )
+}
+
+@Stable
+internal class LauncherNotificationUiState(
+    val activeNotifications: List<ActiveNotificationItem>,
+    val visibleNotifications: List<ActiveNotificationItem>,
+    val hiddenOngoingCount: Int,
+    val notifiedAppKeys: List<String>,
+    val notificationCardBehavior: NotificationCardBehaviorConfig,
+    val notificationBadgesByPackage: Map<String, NotificationBadgeInfo>
+)
+
+@Composable
+internal fun rememberLauncherNotificationUiState(
+    ui: LauncherUiState,
+    launcherState: LauncherState,
+    isActivityStarted: Boolean,
+    resumeTick: Int,
+    homeSwipeUpCallback: (() -> Unit)?,
+    homeSwipeDownCallback: (() -> Unit)?,
+    callbacks: LauncherActivityCallbacks
+): LauncherNotificationUiState {
+    val context = LocalContext.current
+
+    var activeNotifications by remember { mutableStateOf(NotificationHub.notifications.value) }
+    LaunchedEffect(isActivityStarted) {
+        if (!isActivityStarted) return@LaunchedEffect
+        NotificationHub.notifications.collect { activeNotifications = it }
+    }
+    LaunchedEffect(activeNotifications) {
+        NotificationSnoozeStore.ensureLoadedAsync(context)
+        NotificationSnoozeStore.pruneExpiredOrReappeared(
+            activeKeys = activeNotifications.mapTo(HashSet()) { it.key },
+            context = context
+        )
+    }
+
+    LaunchedEffect(isActivityStarted, NotificationSnoozeStore.entries.size) {
+        if (!isActivityStarted || NotificationSnoozeStore.entries.isEmpty()) return@LaunchedEffect
+        NotificationSnoozeStore.pruneExpiredOrReappeared(
+            activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
+            context = context
+        )
+        while (NotificationSnoozeStore.entries.isNotEmpty()) {
+            delay(15_000L)
+            NotificationSnoozeStore.pruneExpiredOrReappeared(
+                activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
+                context = context
+            )
+        }
+    }
+
+    var ruleTimeWindowTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isActivityStarted, launcherState.notificationRules, ruleTimeWindowTick) {
+        if (!isActivityStarted) return@LaunchedEffect
+        val waitMs = NotificationRuleEngine.nextTimeWindowBoundaryDelayMillis(launcherState.notificationRules)
+            ?: return@LaunchedEffect
+        delay(waitMs + 500L)
+        if (isActivityStarted) {
+            ruleTimeWindowTick++
+        }
+    }
+
+    val visibleNotifications = remember(
+        activeNotifications,
+        launcherState.settings.hideOngoingNotifications,
+        launcherState.notificationRules,
+        resumeTick,
+        ruleTimeWindowTick
+    ) {
+        val decorated = if (launcherState.notificationRules.isEmpty()) {
+            activeNotifications
+        } else {
+            val nowMs = System.currentTimeMillis()
+            activeNotifications.map { notif ->
+                val eval = NotificationRuleEngine.evaluateDisplay(
+                    notification = notif,
+                    rules = launcherState.notificationRules,
+                    nowMillis = nowMs
+                )
+                notif.copy(
+                    isRulePinned = eval.isPinned,
+                    ruleHighlightColorArgb = eval.highlightColorArgb,
+                    isRuleForceIncluded = eval.forceIncludeInCard
+                )
+            }
+        }
+        val filtered = if (launcherState.settings.hideOngoingNotifications) {
+            decorated.filter {
+                it.isMedia || (it.isClearable && !it.isOngoing) || it.isRuleForceIncluded
+            }
+        } else {
+            decorated
+        }
+        filtered.sortedWith(
+            compareByDescending<ActiveNotificationItem> { it.isRulePinned }
+                .thenByDescending { it.isMedia }
+                .thenByDescending { it.postTime }
+        )
+    }
+    val hiddenOngoingCount = (activeNotifications.size - visibleNotifications.size).coerceAtLeast(0)
+    val notifiedAppKeys = remember(visibleNotifications, ui.allApps) {
+        computeNotifiedAppKeys(visibleNotifications, ui.allApps)
+    }
+
+    val notificationCardBehavior = remember(
+        launcherState.settings.showNotificationsInNotificationCard,
+        launcherState.settings.showWeatherCalendarCard,
+        launcherState.settings.pinWeatherCalendarInNotificationCard,
+        launcherState.settings.pinNotificationsInSmartHub,
+        launcherState.settings.notificationIncludePackages,
+        launcherState.settings.notificationExcludePackages,
+        launcherState.settings.notificationSwipeLeftAction,
+        launcherState.settings.notificationSwipeRightAction,
+        launcherState.settings.notificationSnoozeMinutes,
+        launcherState.settings.swipeUpHomeAction,
+        launcherState.settings.swipeUpHomeTarget,
+        launcherState.settings.swipeDownHomeAction,
+        launcherState.settings.swipeDownHomeTarget,
+        launcherState.settings.showWidgetBorders,
+        launcherState.settings.notificationTextScalePercent,
+        launcherState.settings.notificationHeaderTextScalePercent,
+        launcherState.settings.notificationTitleTextScalePercent,
+        launcherState.settings.notificationBodyTextScalePercent,
+        launcherState.settings.notificationImageScalePercent,
+        launcherState.settings.notificationAppIconScalePercent,
+        launcherState.settings.notificationThumbScalePercent,
+        launcherState.settings.notificationBigPictureScalePercent,
+        launcherState.settings.notificationChatPhotoScalePercent,
+        launcherState.settings.showNotificationSnoozeButton,
+        launcherState.settings.notificationControlButtonScalePercent,
+        launcherState.settings.notificationActionButtonScalePercent,
+        launcherState.settings.notificationItemSpacingDp,
+        launcherState.settings.smartHubContainerSpacingDp,
+        launcherState.settings.notificationCardPaddingDp,
+        launcherState.settings.hideNotificationCardBackground,
+        launcherState.settings.showNotificationCardHeader,
+        launcherState.settings.notificationMaxVisibleCount,
+        launcherState.settings.autoCollapseEmptyNotifications,
+        launcherState.settings.groupNotificationsByApp,
+        launcherState.settings.smartHubStickyContainerHeaders,
+        launcherState.settings.smartHubPinCollapsedScrolledHeaders,
+        NotificationSnoozeStore.entries.size
+    ) {
+        NotificationCardBehaviorConfig(
+            showNotifications = launcherState.settings.showNotificationsInNotificationCard,
+            showWeatherCalendarCard = launcherState.settings.showWeatherCalendarCard,
+            pinWeatherCalendarAtTop = launcherState.settings.pinWeatherCalendarInNotificationCard,
+            pinNotificationsAtTop = launcherState.settings.pinNotificationsInSmartHub,
+            includePackages = launcherState.settings.notificationIncludePackages,
+            excludePackages = launcherState.settings.notificationExcludePackages,
+            swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
+            swipeRightAction = launcherState.settings.notificationSwipeRightAction,
+            defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
+            onSnoozeNotification = { key, mins ->
+                val targetNotif = NotificationHub.notifications.value.firstOrNull { it.key == key }
+                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
+                if (ok) {
+                    if (targetNotif != null) {
+                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
+                    }
+                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
+                } else {
+                    callbacks.onShowToast("Unable to snooze notification")
+                }
+            },
+            onSwipeUpHome = homeSwipeUpCallback,
+            onSwipeDownHome = homeSwipeDownCallback,
+            showWidgetBorders = launcherState.settings.showWidgetBorders,
+            textScalePercent = launcherState.settings.notificationTextScalePercent,
+            headerTextScalePercent = launcherState.settings.notificationHeaderTextScalePercent,
+            titleTextScalePercent = launcherState.settings.notificationTitleTextScalePercent,
+            bodyTextScalePercent = launcherState.settings.notificationBodyTextScalePercent,
+            imageScalePercent = launcherState.settings.notificationImageScalePercent,
+            appIconScalePercent = launcherState.settings.notificationAppIconScalePercent,
+            thumbScalePercent = launcherState.settings.notificationThumbScalePercent,
+            bigPictureScalePercent = launcherState.settings.notificationBigPictureScalePercent,
+            chatPhotoScalePercent = launcherState.settings.notificationChatPhotoScalePercent,
+            showSnoozeButton = launcherState.settings.showNotificationSnoozeButton,
+            controlButtonScalePercent = launcherState.settings.notificationControlButtonScalePercent,
+            actionButtonScalePercent = launcherState.settings.notificationActionButtonScalePercent,
+            itemSpacingDp = launcherState.settings.notificationItemSpacingDp,
+            containerSpacingDp = launcherState.settings.smartHubContainerSpacingDp,
+            cardPaddingDp = launcherState.settings.notificationCardPaddingDp,
+            hideCardBackground = launcherState.settings.hideNotificationCardBackground,
+            showCardHeader = launcherState.settings.showNotificationCardHeader,
+            maxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
+            autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
+            groupNotificationsByApp = launcherState.settings.groupNotificationsByApp,
+            stickyContainerHeaders = launcherState.settings.smartHubStickyContainerHeaders,
+            pinCollapsedScrolledHeaders = launcherState.settings.smartHubPinCollapsedScrolledHeaders,
+            snoozedCount = NotificationSnoozeStore.entries.size,
+            onOpenSnoozedQueue = {
+                ui.openFolderTarget = null
+                ui.openDialog(LauncherDialog.SnoozedQueue)
+            },
+            onOpenNotificationHistory = {
+                ui.openFolderTarget = null
+                ui.openDialog(LauncherDialog.NotificationHistory)
+            },
+            onOpenNotificationRules = {
+                ui.openFolderTarget = null
+                ui.openDialog(LauncherDialog.NotificationRules)
+            },
+            onOpenAllNotifications = {
+                ui.openFolderTarget = null
+                ui.openDialog(LauncherDialog.AllNotifications)
+            },
+            onOpenSettings = {
+                ui.openFolderTarget = null
+                ui.openDialog(LauncherDialog.NotificationsSectionSettings())
+            },
+            onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
+                ui.layout.notifCardScrollControllers[cardId] = isScrolled to scrollToTop
+            },
+            onUnregisterScrollController = { cardId ->
+                ui.layout.notifCardScrollControllers.remove(cardId)
+            }
+        )
+    }
+
+    LaunchedEffect(visibleNotifications) {
+        NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
+    }
+
+    val notificationBadgesByPackage by remember(
+        visibleNotifications,
+        launcherState.settings.showNotificationBadges
+    ) {
+        derivedStateOf {
+            if (!launcherState.settings.showNotificationBadges || visibleNotifications.isEmpty()) {
+                emptyMap()
+            } else {
+                val grouped = LinkedHashMap<String, NotificationBadgeInfo>()
+                visibleNotifications.forEach { notif ->
+                    val unseen = !NotificationUiRuntimeStore.isNotificationSeen(notif)
+                    val prev = grouped[notif.packageName]
+                    grouped[notif.packageName] = if (prev == null) {
+                        NotificationBadgeInfo(count = 1, hasUnseen = unseen)
+                    } else {
+                        NotificationBadgeInfo(count = prev.count + 1, hasUnseen = prev.hasUnseen || unseen)
+                    }
+                }
+                grouped
+            }
+        }
+    }
+
+    return LauncherNotificationUiState(
+        activeNotifications = activeNotifications,
+        visibleNotifications = visibleNotifications,
+        hiddenOngoingCount = hiddenOngoingCount,
+        notifiedAppKeys = notifiedAppKeys,
+        notificationCardBehavior = notificationCardBehavior,
+        notificationBadgesByPackage = notificationBadgesByPackage
     )
 }
