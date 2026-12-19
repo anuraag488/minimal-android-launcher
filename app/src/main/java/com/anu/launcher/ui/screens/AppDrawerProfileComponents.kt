@@ -368,7 +368,7 @@ internal fun PrivateSpaceDrawerCard(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     GridTileLabel(
                                         text = app.label,
-                                        color = palette.textPrimary
+                                        onWallpaper = false
                                     )
                                 }
                             }

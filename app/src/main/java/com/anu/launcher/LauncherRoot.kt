@@ -508,7 +508,7 @@ internal fun LauncherRoot(
         LocalOnLongPressProfileApp provides remember(ui) {
             { app: AppInfo ->
                 ui.activeContextMenu = ContextMenuTarget.App(
-                    AppMenuTarget(app = app, isInDrawer = true)
+                    AppMenuTarget(app = app, homeItemId = null, isInDrawer = true)
                 )
             }
         },
