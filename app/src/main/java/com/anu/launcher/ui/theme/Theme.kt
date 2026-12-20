@@ -22,10 +22,8 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -59,9 +57,11 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.WallpaperThemeVariant
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import com.materialkolor.Contrast
+import com.materialkolor.PaletteStyle
+import com.materialkolor.material3.dynamicColorScheme
 
 @Immutable
 data class LauncherPalette(
@@ -302,23 +302,19 @@ private fun buildLauncherTypography(fontStyle: ThemeFontStyleOption): Typography
 
 private data class TonalSeeds(
     val primary: Color,
-    val secondary: Color,
-    val tertiary: Color,
-    val neutralTint: Color,
+    val secondaryOverride: Color? = null,
+    val tertiaryOverride: Color? = null,
+    val neutralTint: Color = primary,
     val isMonochrome: Boolean = false
 )
 
 private val DefaultDarkSeeds = TonalSeeds(
     primary = Color(0xFF5B9BFF),
-    secondary = Color(0xFF38C9A2),
-    tertiary = Color(0xFFF3B74B),
     neutralTint = Color(0xFF6B84A8)
 )
 
 private val DefaultLightSeeds = TonalSeeds(
     primary = Color(0xFF2563EB),
-    secondary = Color(0xFF0E8F6D),
-    tertiary = Color(0xFFC47A16),
     neutralTint = Color(0xFF5D708A)
 )
 
@@ -366,18 +362,13 @@ private fun resolveWallpaperSeeds(
     val pLch = ColorMath.toOklch(rawPrimary)
     val isNeutralWallpaper = pLch.c < 0.025f
 
-    val rawSecondary = swatches.getOrNull(1)
-        ?.takeIf { ColorMath.toOklch(it).c >= 0.02f }
-        ?: ColorMath.shiftHue(rawPrimary, degrees = 38f, targetChroma = if (isNeutralWallpaper) 0.018f else maxOf(pLch.c * 0.78f, 0.06f))
-
-    val rawTertiary = swatches.getOrNull(2)
-        ?.takeIf { ColorMath.toOklch(it).c >= 0.02f }
-        ?: ColorMath.shiftHue(rawPrimary, degrees = -44f, targetChroma = if (isNeutralWallpaper) 0.02f else maxOf(pLch.c * 0.85f, 0.07f))
+    val rawSecondary = swatches.getOrNull(1)?.takeIf { ColorMath.toOklch(it).c >= 0.025f }
+    val rawTertiary = swatches.getOrNull(2)?.takeIf { ColorMath.toOklch(it).c >= 0.025f }
 
     return TonalSeeds(
         primary = rawPrimary,
-        secondary = rawSecondary,
-        tertiary = rawTertiary,
+        secondaryOverride = if (isNeutralWallpaper) null else rawSecondary,
+        tertiaryOverride = if (isNeutralWallpaper) null else rawTertiary,
         neutralTint = rawPrimary,
         isMonochrome = isNeutralWallpaper
     )
@@ -396,22 +387,15 @@ private fun resolveSeedsForConfig(
         ThemeAccentOption.MATERIAL_YOU, ThemeAccentOption.WALLPAPER -> wallpaperSeeds
         ThemeAccentOption.MONO -> TonalSeeds(
             primary = if (isDark) Color(0xFFE6EAF2) else Color(0xFF1A202C),
-            secondary = if (isDark) Color(0xFFBDC5D4) else Color(0xFF475569),
-            tertiary = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
             neutralTint = Color(0xFF808896),
             isMonochrome = true
         )
         else -> {
             val rawArgb = if (isDark) accent.darkPrimaryArgb else accent.lightPrimaryArgb
             val primarySeed = rawArgb?.let { Color(it) } ?: defaultSeeds.primary
-            val pLch = ColorMath.toOklch(primarySeed)
-            val secondarySeed = ColorMath.shiftHue(primarySeed, degrees = 34f, targetChroma = (pLch.c * 0.76f).coerceIn(0.05f, 0.15f))
-            val tertiarySeed = ColorMath.shiftHue(primarySeed, degrees = -46f, targetChroma = (pLch.c * 0.88f).coerceIn(0.06f, 0.17f))
             val neutralSeed = if (isTransparentMode) wallpaperSeeds.neutralTint else primarySeed
             TonalSeeds(
                 primary = primarySeed,
-                secondary = secondarySeed,
-                tertiary = tertiarySeed,
                 neutralTint = neutralSeed,
                 isMonochrome = false
             )
@@ -419,83 +403,33 @@ private fun resolveSeedsForConfig(
     }
 }
 
-/**
- * Generates a complete, contrast-verified Material 3 [ColorScheme] with full tonal surface
- * container hierarchy using OKLCH tonal ramps.
- */
-private fun buildTonalColorScheme(
-    seeds: TonalSeeds,
+private fun applySurfaceTintIntensity(
+    scheme: ColorScheme,
+    neutralTint: Color,
     isDark: Boolean,
     isAmoled: Boolean,
-    contrast: ThemeContrastOption,
-    surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE
+    isMonochrome: Boolean,
+    surfaceTint: ThemeSurfaceTintOption
 ): ColorScheme {
-    val chromaBoost = when (contrast) {
-        ThemeContrastOption.STANDARD -> 1.0f
-        ThemeContrastOption.MEDIUM -> 1.08f
-        ThemeContrastOption.HIGH -> 1.14f
+    if (isMonochrome || surfaceTint == ThemeSurfaceTintOption.SUBTLE) {
+        return scheme
     }
-    val minTextContrast = when (contrast) {
-        ThemeContrastOption.STANDARD -> 4.5f
-        ThemeContrastOption.MEDIUM -> 5.8f
-        ThemeContrastOption.HIGH -> 7.2f
-    }
-    val minAccentContrast = when (contrast) {
-        ThemeContrastOption.STANDARD -> 4.5f
-        ThemeContrastOption.MEDIUM -> 5.6f
-        ThemeContrastOption.HIGH -> 7.0f
-    }
-
-    val primaryRamp = if (seeds.isMonochrome) {
-        TonalRamp(hue = 240f, baseChroma = 0.008f)
-    } else {
-        TonalRamp.fromSeed(seeds.primary, minChroma = 0.09f, maxChroma = 0.21f, chromaScale = chromaBoost)
-    }
-    val secondaryRamp = if (seeds.isMonochrome) {
-        TonalRamp(hue = 240f, baseChroma = 0.006f)
-    } else {
-        TonalRamp.fromSeed(seeds.secondary, minChroma = 0.06f, maxChroma = 0.16f, chromaScale = 0.92f)
-    }
-    val tertiaryRamp = if (seeds.isMonochrome) {
-        TonalRamp(hue = 240f, baseChroma = 0.006f)
-    } else {
-        TonalRamp.fromSeed(seeds.tertiary, minChroma = 0.07f, maxChroma = 0.18f, chromaScale = 0.95f)
-    }
-    val neutralChroma = when {
-        seeds.isMonochrome -> 0.006f
-        isAmoled -> when (surfaceTint) {
-            ThemeSurfaceTintOption.NEUTRAL -> 0.003f
+    val neutralChroma = if (isAmoled && isDark) {
+        when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.002f
             ThemeSurfaceTintOption.SUBTLE -> 0.006f
             ThemeSurfaceTintOption.TINTED -> 0.022f
             ThemeSurfaceTintOption.RICH -> 0.038f
         }
-        else -> when (surfaceTint) {
-            ThemeSurfaceTintOption.NEUTRAL -> 0.004f
+    } else {
+        when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.003f
             ThemeSurfaceTintOption.SUBTLE -> 0.018f
             ThemeSurfaceTintOption.TINTED -> 0.038f
             ThemeSurfaceTintOption.RICH -> 0.062f
         }
     }
-    val neutralVariantChroma = when {
-        seeds.isMonochrome -> 0.010f
-        isAmoled -> when (surfaceTint) {
-            ThemeSurfaceTintOption.NEUTRAL -> 0.006f
-            ThemeSurfaceTintOption.SUBTLE -> 0.012f
-            ThemeSurfaceTintOption.TINTED -> 0.032f
-            ThemeSurfaceTintOption.RICH -> 0.052f
-        }
-        else -> when (surfaceTint) {
-            ThemeSurfaceTintOption.NEUTRAL -> 0.008f
-            ThemeSurfaceTintOption.SUBTLE -> 0.032f
-            ThemeSurfaceTintOption.TINTED -> 0.056f
-            ThemeSurfaceTintOption.RICH -> 0.082f
-        }
-    }
-    val neutralSeedLch = ColorMath.toOklch(seeds.neutralTint)
-    val neutralRamp = TonalRamp(hue = neutralSeedLch.h, baseChroma = neutralChroma)
-    val neutralVariantRamp = TonalRamp(hue = neutralSeedLch.h, baseChroma = neutralVariantChroma)
-    val errorRamp = TonalRamp(hue = 24f, baseChroma = 0.19f)
-
+    val neutralRamp = TonalRamp(hue = ColorMath.toOklch(neutralTint).h, baseChroma = neutralChroma)
     return if (isDark) {
         val amoledTintMix = when (surfaceTint) {
             ThemeSurfaceTintOption.NEUTRAL -> 0f
@@ -504,307 +438,69 @@ private fun buildTonalColorScheme(
             ThemeSurfaceTintOption.RICH -> 0.78f
         }
         fun amoledElevated(baseHex: Color, toneVal: Int): Color =
-            if (amoledTintMix > 0f && !seeds.isMonochrome) {
-                ColorMath.mixOklab(baseHex, neutralRamp.tone(toneVal), amoledTintMix)
-            } else {
-                baseHex
-            }
-        val bg = if (isAmoled) Color.Black else neutralRamp.tone(11)
-        val surface = if (isAmoled) Color.Black else neutralRamp.tone(14)
-        val surfaceDim = if (isAmoled) Color.Black else neutralRamp.tone(10)
-        val surfaceBright = if (isAmoled) neutralRamp.tone(24) else neutralRamp.tone(28)
-        val surfLowest = if (isAmoled) Color.Black else neutralRamp.tone(9)
-        val surfLow = if (isAmoled) amoledElevated(Color(0xFF0A0C10), 10) else neutralRamp.tone(17)
-        val surfContainer = if (isAmoled) amoledElevated(Color(0xFF101319), 14) else neutralRamp.tone(20)
-        val surfHigh = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24)
-        val surfHighest = if (isAmoled) amoledElevated(Color(0xFF1F2430), 24) else neutralRamp.tone(29)
-
-        val onSurface = ColorMath.ensureContrast(
-            foreground = neutralRamp.tone(if (contrast == ThemeContrastOption.HIGH) 99 else 94),
-            background = surface,
-            minRatio = if (contrast == ThemeContrastOption.HIGH) 13.5f else 10.5f,
-            preferLighter = true
-        )
-        val onSurfaceVariant = ColorMath.ensureContrast(
-            foreground = neutralVariantRamp.tone(if (contrast == ThemeContrastOption.HIGH) 88 else 79),
-            background = surfContainer,
-            minRatio = minTextContrast,
-            preferLighter = true
-        )
-
-        val primaryTone = when (contrast) {
-            ThemeContrastOption.STANDARD -> if (seeds.isMonochrome) 90 else 78
-            ThemeContrastOption.MEDIUM -> if (seeds.isMonochrome) 94 else 83
-            ThemeContrastOption.HIGH -> if (seeds.isMonochrome) 98 else 88
-        }
-        val primary = ColorMath.ensureContrast(
-            foreground = primaryRamp.tone(primaryTone),
-            background = surfContainer,
-            minRatio = minAccentContrast,
-            preferLighter = true
-        )
-        val onPrimary = ColorMath.bestOnColor(
-            background = primary,
-            darkInk = primaryRamp.tone(14),
-            lightInk = Color(0xFFFCFDFF)
-        )
-        val primaryContainer = if (isAmoled) {
-            ColorMath.mixOklab(Color(0xFF0E1117), primary, if (seeds.isMonochrome) 0.18f else 0.28f)
-        } else {
-            primaryRamp.tone(if (seeds.isMonochrome) 26 else 31)
-        }
-        val onPrimaryContainer = ColorMath.ensureContrast(
-            foreground = primaryRamp.tone(93),
-            background = primaryContainer,
-            minRatio = minTextContrast,
-            preferLighter = true
-        )
-
-        val secondary = ColorMath.ensureContrast(
-            foreground = secondaryRamp.tone(if (contrast == ThemeContrastOption.HIGH) 85 else 76),
-            background = surfContainer,
-            minRatio = minAccentContrast,
-            preferLighter = true
-        )
-        val onSecondary = ColorMath.bestOnColor(secondary, darkInk = secondaryRamp.tone(15))
-        val secondaryContainer = secondaryRamp.tone(28)
-        val onSecondaryContainer = ColorMath.ensureContrast(
-            foreground = secondaryRamp.tone(92),
-            background = secondaryContainer,
-            minRatio = minTextContrast,
-            preferLighter = true
-        )
-
-        val tertiary = ColorMath.ensureContrast(
-            foreground = tertiaryRamp.tone(if (contrast == ThemeContrastOption.HIGH) 86 else 78),
-            background = surfContainer,
-            minRatio = minAccentContrast,
-            preferLighter = true
-        )
-        val onTertiary = ColorMath.bestOnColor(tertiary, darkInk = tertiaryRamp.tone(15))
-        val tertiaryContainer = tertiaryRamp.tone(28)
-        val onTertiaryContainer = ColorMath.ensureContrast(
-            foreground = tertiaryRamp.tone(92),
-            background = tertiaryContainer,
-            minRatio = minTextContrast,
-            preferLighter = true
-        )
-
-        val error = ColorMath.ensureContrast(errorRamp.tone(76), surfContainer, minAccentContrast, preferLighter = true)
-        val onError = ColorMath.bestOnColor(error, darkInk = errorRamp.tone(16))
-        val errorContainer = errorRamp.tone(28)
-        val onErrorContainer = ColorMath.ensureContrast(errorRamp.tone(92), errorContainer, minTextContrast, preferLighter = true)
-
-        val primaryFixed = primaryRamp.tone(90)
-        val primaryFixedDim = primaryRamp.tone(80)
-        val onPrimaryFixed = ColorMath.ensureContrast(primaryRamp.tone(10), primaryFixed, minTextContrast, preferLighter = false)
-        val onPrimaryFixedVariant = ColorMath.ensureContrast(primaryRamp.tone(30), primaryFixedDim, minTextContrast, preferLighter = false)
-        val secondaryFixed = secondaryRamp.tone(90)
-        val secondaryFixedDim = secondaryRamp.tone(80)
-        val onSecondaryFixed = ColorMath.ensureContrast(secondaryRamp.tone(10), secondaryFixed, minTextContrast, preferLighter = false)
-        val onSecondaryFixedVariant = ColorMath.ensureContrast(secondaryRamp.tone(30), secondaryFixedDim, minTextContrast, preferLighter = false)
-        val tertiaryFixed = tertiaryRamp.tone(90)
-        val tertiaryFixedDim = tertiaryRamp.tone(80)
-        val onTertiaryFixed = ColorMath.ensureContrast(tertiaryRamp.tone(10), tertiaryFixed, minTextContrast, preferLighter = false)
-        val onTertiaryFixedVariant = ColorMath.ensureContrast(tertiaryRamp.tone(30), tertiaryFixedDim, minTextContrast, preferLighter = false)
-
-        darkColorScheme(
-            primary = primary,
-            onPrimary = onPrimary,
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onPrimaryContainer,
-            inversePrimary = primaryRamp.tone(44),
-            secondary = secondary,
-            onSecondary = onSecondary,
-            secondaryContainer = secondaryContainer,
-            onSecondaryContainer = onSecondaryContainer,
-            tertiary = tertiary,
-            onTertiary = onTertiary,
-            tertiaryContainer = tertiaryContainer,
-            onTertiaryContainer = onTertiaryContainer,
-            background = bg,
-            onBackground = onSurface,
-            surface = surface,
-            onSurface = onSurface,
-            surfaceVariant = surfHigh,
-            onSurfaceVariant = onSurfaceVariant,
-            surfaceTint = primary,
-            inverseSurface = neutralRamp.tone(92),
-            inverseOnSurface = neutralRamp.tone(18),
-            error = error,
-            onError = onError,
-            errorContainer = errorContainer,
-            onErrorContainer = onErrorContainer,
-            outline = neutralVariantRamp.tone(if (contrast == ThemeContrastOption.HIGH) 72 else 56),
-            outlineVariant = neutralVariantRamp.tone(if (contrast == ThemeContrastOption.HIGH) 44 else 32),
-            scrim = Color.Black,
-            surfaceBright = surfaceBright,
-            surfaceDim = surfaceDim,
-            surfaceContainerLowest = surfLowest,
-            surfaceContainerLow = surfLow,
-            surfaceContainer = surfContainer,
-            surfaceContainerHigh = surfHigh,
-            surfaceContainerHighest = surfHighest,
-            primaryFixed = primaryFixed,
-            primaryFixedDim = primaryFixedDim,
-            onPrimaryFixed = onPrimaryFixed,
-            onPrimaryFixedVariant = onPrimaryFixedVariant,
-            secondaryFixed = secondaryFixed,
-            secondaryFixedDim = secondaryFixedDim,
-            onSecondaryFixed = onSecondaryFixed,
-            onSecondaryFixedVariant = onSecondaryFixedVariant,
-            tertiaryFixed = tertiaryFixed,
-            tertiaryFixedDim = tertiaryFixedDim,
-            onTertiaryFixed = onTertiaryFixed,
-            onTertiaryFixedVariant = onTertiaryFixedVariant
+            if (amoledTintMix > 0f) ColorMath.mixOklab(baseHex, neutralRamp.tone(toneVal), amoledTintMix) else baseHex
+        scheme.copy(
+            background = if (isAmoled) Color.Black else neutralRamp.tone(11),
+            surface = if (isAmoled) Color.Black else neutralRamp.tone(14),
+            surfaceDim = if (isAmoled) Color.Black else neutralRamp.tone(10),
+            surfaceBright = if (isAmoled) neutralRamp.tone(24) else neutralRamp.tone(28),
+            surfaceContainerLowest = if (isAmoled) Color.Black else neutralRamp.tone(9),
+            surfaceContainerLow = if (isAmoled) amoledElevated(Color(0xFF0A0C10), 10) else neutralRamp.tone(17),
+            surfaceContainer = if (isAmoled) amoledElevated(Color(0xFF101319), 14) else neutralRamp.tone(20),
+            surfaceContainerHigh = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24),
+            surfaceContainerHighest = if (isAmoled) amoledElevated(Color(0xFF1F2430), 24) else neutralRamp.tone(29),
+            surfaceVariant = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24)
         )
     } else {
-        val bg = neutralRamp.tone(96)
-        val surface = neutralRamp.tone(97)
-        val surfaceDim = neutralRamp.tone(90)
-        val surfaceBright = neutralRamp.tone(99)
-        val surfLowest = Color.White
-        val surfLow = neutralRamp.tone(95)
-        val surfContainer = neutralRamp.tone(93)
-        val surfHigh = neutralRamp.tone(90)
-        val surfHighest = neutralRamp.tone(86)
-
-        val onSurface = ColorMath.ensureContrast(
-            foreground = neutralRamp.tone(if (contrast == ThemeContrastOption.HIGH) 6 else 14),
-            background = surface,
-            minRatio = if (contrast == ThemeContrastOption.HIGH) 13.5f else 10.5f,
-            preferLighter = false
-        )
-        val onSurfaceVariant = ColorMath.ensureContrast(
-            foreground = neutralVariantRamp.tone(if (contrast == ThemeContrastOption.HIGH) 22 else 34),
-            background = surfContainer,
-            minRatio = minTextContrast,
-            preferLighter = false
-        )
-
-        val primaryTone = when (contrast) {
-            ThemeContrastOption.STANDARD -> if (seeds.isMonochrome) 22 else 46
-            ThemeContrastOption.MEDIUM -> if (seeds.isMonochrome) 16 else 40
-            ThemeContrastOption.HIGH -> if (seeds.isMonochrome) 10 else 33
-        }
-        val primary = ColorMath.ensureContrast(
-            foreground = primaryRamp.tone(primaryTone),
-            background = surfLow,
-            minRatio = minAccentContrast,
-            preferLighter = false
-        )
-        val onPrimary = ColorMath.bestOnColor(
-            background = primary,
-            darkInk = Color(0xFF0A0F1A),
-            lightInk = Color.White
-        )
-        val primaryContainer = primaryRamp.tone(if (seeds.isMonochrome) 88 else 90)
-        val onPrimaryContainer = ColorMath.ensureContrast(
-            foreground = primaryRamp.tone(20),
-            background = primaryContainer,
-            minRatio = minTextContrast,
-            preferLighter = false
-        )
-
-        val secondary = ColorMath.ensureContrast(
-            foreground = secondaryRamp.tone(if (contrast == ThemeContrastOption.HIGH) 34 else 44),
-            background = surfLow,
-            minRatio = minAccentContrast,
-            preferLighter = false
-        )
-        val onSecondary = ColorMath.bestOnColor(secondary, lightInk = Color.White)
-        val secondaryContainer = secondaryRamp.tone(90)
-        val onSecondaryContainer = ColorMath.ensureContrast(
-            foreground = secondaryRamp.tone(20),
-            background = secondaryContainer,
-            minRatio = minTextContrast,
-            preferLighter = false
-        )
-
-        val tertiary = ColorMath.ensureContrast(
-            foreground = tertiaryRamp.tone(if (contrast == ThemeContrastOption.HIGH) 36 else 46),
-            background = surfLow,
-            minRatio = minAccentContrast,
-            preferLighter = false
-        )
-        val onTertiary = ColorMath.bestOnColor(tertiary, lightInk = Color.White)
-        val tertiaryContainer = tertiaryRamp.tone(90)
-        val onTertiaryContainer = ColorMath.ensureContrast(
-            foreground = tertiaryRamp.tone(20),
-            background = tertiaryContainer,
-            minRatio = minTextContrast,
-            preferLighter = false
-        )
-
-        val error = ColorMath.ensureContrast(errorRamp.tone(44), surfLow, minAccentContrast, preferLighter = false)
-        val onError = Color.White
-        val errorContainer = errorRamp.tone(92)
-        val onErrorContainer = ColorMath.ensureContrast(errorRamp.tone(20), errorContainer, minTextContrast, preferLighter = false)
-
-        val primaryFixed = primaryRamp.tone(90)
-        val primaryFixedDim = primaryRamp.tone(80)
-        val onPrimaryFixed = ColorMath.ensureContrast(primaryRamp.tone(10), primaryFixed, minTextContrast, preferLighter = false)
-        val onPrimaryFixedVariant = ColorMath.ensureContrast(primaryRamp.tone(30), primaryFixedDim, minTextContrast, preferLighter = false)
-        val secondaryFixed = secondaryRamp.tone(90)
-        val secondaryFixedDim = secondaryRamp.tone(80)
-        val onSecondaryFixed = ColorMath.ensureContrast(secondaryRamp.tone(10), secondaryFixed, minTextContrast, preferLighter = false)
-        val onSecondaryFixedVariant = ColorMath.ensureContrast(secondaryRamp.tone(30), secondaryFixedDim, minTextContrast, preferLighter = false)
-        val tertiaryFixed = tertiaryRamp.tone(90)
-        val tertiaryFixedDim = tertiaryRamp.tone(80)
-        val onTertiaryFixed = ColorMath.ensureContrast(tertiaryRamp.tone(10), tertiaryFixed, minTextContrast, preferLighter = false)
-        val onTertiaryFixedVariant = ColorMath.ensureContrast(tertiaryRamp.tone(30), tertiaryFixedDim, minTextContrast, preferLighter = false)
-
-        lightColorScheme(
-            primary = primary,
-            onPrimary = onPrimary,
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onPrimaryContainer,
-            inversePrimary = primaryRamp.tone(80),
-            secondary = secondary,
-            onSecondary = onSecondary,
-            secondaryContainer = secondaryContainer,
-            onSecondaryContainer = onSecondaryContainer,
-            tertiary = tertiary,
-            onTertiary = onTertiary,
-            tertiaryContainer = tertiaryContainer,
-            onTertiaryContainer = onTertiaryContainer,
-            background = bg,
-            onBackground = onSurface,
-            surface = surface,
-            onSurface = onSurface,
-            surfaceVariant = surfHigh,
-            onSurfaceVariant = onSurfaceVariant,
-            surfaceTint = primary,
-            inverseSurface = neutralRamp.tone(20),
-            inverseOnSurface = neutralRamp.tone(95),
-            error = error,
-            onError = onError,
-            errorContainer = errorContainer,
-            onErrorContainer = onErrorContainer,
-            outline = neutralVariantRamp.tone(if (contrast == ThemeContrastOption.HIGH) 36 else 52),
-            outlineVariant = neutralVariantRamp.tone(if (contrast == ThemeContrastOption.HIGH) 68 else 82),
-            scrim = Color.Black,
-            surfaceBright = surfaceBright,
-            surfaceDim = surfaceDim,
-            surfaceContainerLowest = surfLowest,
-            surfaceContainerLow = surfLow,
-            surfaceContainer = surfContainer,
-            surfaceContainerHigh = surfHigh,
-            surfaceContainerHighest = surfHighest,
-            primaryFixed = primaryFixed,
-            primaryFixedDim = primaryFixedDim,
-            onPrimaryFixed = onPrimaryFixed,
-            onPrimaryFixedVariant = onPrimaryFixedVariant,
-            secondaryFixed = secondaryFixed,
-            secondaryFixedDim = secondaryFixedDim,
-            onSecondaryFixed = onSecondaryFixed,
-            onSecondaryFixedVariant = onSecondaryFixedVariant,
-            tertiaryFixed = tertiaryFixed,
-            tertiaryFixedDim = tertiaryFixedDim,
-            onTertiaryFixed = onTertiaryFixed,
-            onTertiaryFixedVariant = onTertiaryFixedVariant
+        scheme.copy(
+            background = neutralRamp.tone(96),
+            surface = neutralRamp.tone(97),
+            surfaceDim = neutralRamp.tone(90),
+            surfaceBright = neutralRamp.tone(99),
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = neutralRamp.tone(95),
+            surfaceContainer = neutralRamp.tone(93),
+            surfaceContainerHigh = neutralRamp.tone(90),
+            surfaceContainerHighest = neutralRamp.tone(86),
+            surfaceVariant = neutralRamp.tone(90)
         )
     }
+}
+
+/**
+ * Generates a complete Material 3 [ColorScheme] via MaterialKolor's HCT [PaletteStyle.TonalSpot]
+ * (or [PaletteStyle.Monochrome] for neutral palettes), with optional [ThemeSurfaceTintOption] tuning.
+ */
+private fun buildTonalColorScheme(
+    seeds: TonalSeeds,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    contrast: ThemeContrastOption,
+    surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE
+): ColorScheme {
+    val contrastValue = when (contrast) {
+        ThemeContrastOption.STANDARD -> Contrast.Default.value
+        ThemeContrastOption.MEDIUM -> Contrast.Medium.value
+        ThemeContrastOption.HIGH -> Contrast.High.value
+    }
+    val style = if (seeds.isMonochrome) PaletteStyle.Monochrome else PaletteStyle.TonalSpot
+    val base = dynamicColorScheme(
+        seedColor = seeds.primary,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        secondary = seeds.secondaryOverride,
+        tertiary = seeds.tertiaryOverride,
+        style = style,
+        contrastLevel = contrastValue
+    )
+    return applySurfaceTintIntensity(
+        scheme = base,
+        neutralTint = seeds.neutralTint,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        isMonochrome = seeds.isMonochrome,
+        surfaceTint = surfaceTint
+    )
 }
 
 private fun tuneDynamicColorScheme(
@@ -823,8 +519,8 @@ private fun tuneDynamicColorScheme(
     }
     val dynamicSeeds = TonalSeeds(
         primary = base.primary,
-        secondary = base.secondary,
-        tertiary = base.tertiary,
+        secondaryOverride = base.secondary,
+        tertiaryOverride = base.tertiary,
         neutralTint = base.primary,
         isMonochrome = ColorMath.toOklch(base.primary).c < 0.02f
     )
@@ -967,10 +663,10 @@ private fun buildPaletteFromColorScheme(
             scheme.primary
         }
         val darkGlassTintWeight = when (surfaceTint) {
-            ThemeSurfaceTintOption.NEUTRAL -> 0.03f
-            ThemeSurfaceTintOption.SUBTLE -> 0.14f
-            ThemeSurfaceTintOption.TINTED -> 0.26f
-            ThemeSurfaceTintOption.RICH -> 0.38f
+            ThemeSurfaceTintOption.NEUTRAL -> if (isAmoled) 0.01f else 0.03f
+            ThemeSurfaceTintOption.SUBTLE -> if (isAmoled) 0.05f else 0.14f
+            ThemeSurfaceTintOption.TINTED -> if (isAmoled) 0.13f else 0.26f
+            ThemeSurfaceTintOption.RICH -> if (isAmoled) 0.22f else 0.38f
         }
         val lightGlassTintWeight = when (surfaceTint) {
             ThemeSurfaceTintOption.NEUTRAL -> 0.02f
@@ -979,7 +675,8 @@ private fun buildPaletteFromColorScheme(
             ThemeSurfaceTintOption.RICH -> 0.28f
         }
         val glassAnchor = if (isDark) {
-            ColorMath.mixOklab(Color(0xFF0A0E17), glassTintColor, darkGlassTintWeight)
+            val darkBase = if (isAmoled) Color.Black else Color(0xFF0A0E17)
+            ColorMath.mixOklab(darkBase, glassTintColor, darkGlassTintWeight)
         } else {
             ColorMath.mixOklab(Color(0xFFF6F8FC), glassTintColor, lightGlassTintWeight)
         }
@@ -1002,7 +699,7 @@ private fun buildPaletteFromColorScheme(
 
         val effectiveBackdrop = ColorMath.compositeOver(
             glassAnchor.copy(alpha = cardElevGlassAlpha.coerceAtLeast(0.42f)),
-            if (isDark) Color(0xFF1A202C) else Color(0xFFDCE3EE)
+            if (isDark) (if (isAmoled) Color(0xFF090B10) else Color(0xFF1A202C)) else Color(0xFFDCE3EE)
         )
         val minAccent = when (contrast) {
             ThemeContrastOption.STANDARD -> 4.5f
@@ -1044,7 +741,8 @@ private fun buildPaletteFromColorScheme(
         }
 
         val specularTop = if (isDark) {
-            ColorMath.mixOklab(Color.White, primary, 0.14f).copy(alpha = (0.14f + contrastBoost * 0.25f).coerceAtMost(0.24f))
+            val baseSheen = if (isAmoled) 0.08f else 0.14f
+            ColorMath.mixOklab(Color.White, primary, 0.14f).copy(alpha = (baseSheen + contrastBoost * 0.25f).coerceAtMost(0.24f))
         } else {
             Color.White.copy(alpha = (0.48f + contrastBoost * 0.25f).coerceAtMost(0.64f))
         }
@@ -1136,9 +834,21 @@ private fun buildPaletteFromColorScheme(
                 preferLighter = isDark
             ),
             scrimOverlayLight = if (isDark) Color(0x42000000) else Color(0x280F172A),
-            homeScrimTop = if (homeUsesDarkText) Color(0x1CFFFFFF) else Color(0x3E000000),
-            homeScrimCenter = Color.Transparent,
-            homeScrimBottom = if (homeUsesDarkText) Color(0x16FFFFFF) else Color(0x32000000),
+            homeScrimTop = when {
+                isDark -> Color(0x52000000)
+                homeUsesDarkText -> Color(0x22FFFFFF)
+                else -> Color(0x36000000)
+            },
+            homeScrimCenter = when {
+                isDark -> Color(0x16000000)
+                homeUsesDarkText -> Color(0x06FFFFFF)
+                else -> Color(0x10000000)
+            },
+            homeScrimBottom = when {
+                isDark -> Color(0x48000000)
+                homeUsesDarkText -> Color(0x1CFFFFFF)
+                else -> Color(0x2E000000)
+            },
             drawerBackground = glassAnchor.copy(alpha = drawerGlassAlpha),
             dialogSurface = glassAnchor.copy(alpha = dialogGlassAlpha),
             cardSurface = Color.Transparent,
@@ -1152,11 +862,11 @@ private fun buildPaletteFromColorScheme(
             textSecondary = textSecondary,
             textMuted = textMuted,
             textHint = textHint,
-            homeTextPrimary = if (homeUsesDarkText) Color(0xFF0B1120) else Color.White,
-            homeTextMuted = if (homeUsesDarkText) Color(0xBD0B1120) else Color(0xD4FFFFFF),
-            homeTextShadow = if (homeUsesDarkText) Color(0xD4FFFFFF) else Color(0xE0000000),
-            homeDotActive = if (homeUsesDarkText) Color(0xFF0B1120) else Color.White,
-            homeDotInactive = if (homeUsesDarkText) Color(0x5A0B1120) else Color(0x75FFFFFF),
+            homeTextPrimary = if (!isDark && homeUsesDarkText) Color(0xFF0B1120) else Color.White,
+            homeTextMuted = if (!isDark && homeUsesDarkText) Color(0xA60B1120) else Color(0xC2FFFFFF),
+            homeTextShadow = if (!isDark && homeUsesDarkText) Color(0x66FFFFFF) else Color(0xB8000000),
+            homeDotActive = if (!isDark && homeUsesDarkText) Color(0xFF0B1120) else Color.White,
+            homeDotInactive = if (!isDark && homeUsesDarkText) Color(0x520B1120) else Color(0x6EFFFFFF),
             borderSubtle = if (isDark) {
                 Color.White.copy(alpha = (0.24f + contrastBoost * 0.85f).coerceAtMost(0.46f))
             } else {
@@ -1338,7 +1048,7 @@ val LocalLauncherPalette = staticCompositionLocalOf {
 @Composable
 fun MinimalLauncherTheme(
     themeMode: ThemeModeOption = ThemeModeOption.DARK,
-    wallpaperVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    transparentSurfaces: Boolean = false,
     useAmoledInSystemDark: Boolean = false,
     themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
     themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
@@ -1385,7 +1095,7 @@ fun MinimalLauncherTheme(
         }
     }
 
-    val isTransparentTheme = themeMode == ThemeModeOption.TRANSPARENT
+    val isTransparentTheme = transparentSurfaces
     val wallpaperColors = remember(context, wallpaperTick, themeRefreshTick) {
         readWallpaperColors(context)
     }
@@ -1396,26 +1106,13 @@ fun MinimalLauncherTheme(
         doesWallpaperSupportDarkText(wallpaperColors)
     }
     val isDark = when (themeMode) {
-        ThemeModeOption.DARK, ThemeModeOption.AMOLED -> true
+        ThemeModeOption.DARK -> true
         ThemeModeOption.LIGHT -> false
         ThemeModeOption.SYSTEM -> systemDark
-        ThemeModeOption.TRANSPARENT -> when (wallpaperVariant) {
-            WallpaperThemeVariant.SYSTEM -> systemDark
-            WallpaperThemeVariant.LIGHT -> false
-            WallpaperThemeVariant.DARK -> true
-        }
     }
-    val isAmoled = when (themeMode) {
-        ThemeModeOption.AMOLED -> true
-        ThemeModeOption.SYSTEM -> systemDark && useAmoledInSystemDark
-        else -> false
-    }
-    val homeUsesDarkText = remember(isDark, isTransparentTheme, wallpaperIsBright) {
-        if (isTransparentTheme) {
-            wallpaperIsBright
-        } else {
-            !isDark && wallpaperIsBright
-        }
+    val isAmoled = isDark && useAmoledInSystemDark
+    val homeUsesDarkText = remember(isDark, wallpaperIsBright) {
+        !isDark && wallpaperIsBright
     }
 
     val colorScheme = remember(

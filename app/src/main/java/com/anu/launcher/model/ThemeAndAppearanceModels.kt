@@ -4,14 +4,16 @@ enum class ThemeModeOption(
     val storageKey: String,
     val label: String
 ) {
-    DARK("dark", "Dark"),
-    AMOLED("amoled", "AMOLED"),
-    LIGHT("light", "Light"),
     SYSTEM("system", "System"),
-    TRANSPARENT("transparent", "Transparent");
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
 
     companion object {
         fun fromStorageKey(key: String?): ThemeModeOption {
+            if (key.equals("amoled", ignoreCase = true)) return DARK
+            if (key.equals("transparent", ignoreCase = true) || key.equals("wallpaper", ignoreCase = true)) {
+                return SYSTEM
+            }
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DARK
         }
     }
@@ -123,22 +125,6 @@ object ThemeAppearanceConfig {
     const val MIN_GLASS_VIBRANCY_PERCENT = 100
     const val MAX_GLASS_VIBRANCY_PERCENT = 160
     const val GLASS_VIBRANCY_STEP_PERCENT = 5
-}
-
-enum class WallpaperThemeVariant(
-    val storageKey: String,
-    val label: String
-) {
-    SYSTEM("system", "System"),
-    LIGHT("light", "Light"),
-    DARK("dark", "Dark");
-
-    companion object {
-        fun fromStorageKey(key: String?): WallpaperThemeVariant {
-            if (key.equals("amoled", ignoreCase = true)) return DARK
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
-        }
-    }
 }
 
 enum class IconShapeOption(

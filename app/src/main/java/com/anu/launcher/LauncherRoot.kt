@@ -43,7 +43,6 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.RecentSearchItem
-import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
@@ -428,7 +427,7 @@ internal fun LauncherRoot(
         callbacks = callbacks
     )
 
-    val glassBlurEnabled = launcherState.settings.themeMode == ThemeModeOption.TRANSPARENT &&
+    val glassBlurEnabled = launcherState.settings.transparentSurfaces &&
         launcherState.settings.glassBlurRadiusDp > 0
     val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 

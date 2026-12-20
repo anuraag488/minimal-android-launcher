@@ -11,7 +11,6 @@ import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
-import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.HomeGestureAction
@@ -19,7 +18,7 @@ import com.anu.launcher.model.HomeGestureAction
 @Immutable
 data class LauncherThemeSlice(
     val themeMode: ThemeModeOption,
-    val wallpaperThemeVariant: WallpaperThemeVariant,
+    val transparentSurfaces: Boolean,
     val useAmoledInSystemDark: Boolean,
     val themeAccent: ThemeAccentOption,
     val themeContrast: ThemeContrastOption,
@@ -118,7 +117,7 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
     val s = settings
     return LauncherThemeSlice(
         themeMode = s.themeMode,
-        wallpaperThemeVariant = s.wallpaperThemeVariant,
+        transparentSurfaces = s.transparentSurfaces,
         useAmoledInSystemDark = s.useAmoledInSystemDark,
         themeAccent = s.themeAccent,
         themeContrast = s.themeContrast,

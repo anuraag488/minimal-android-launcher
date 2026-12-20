@@ -37,7 +37,6 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
-import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
 import org.json.JSONArray
@@ -69,16 +68,25 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
     val rawLegacyColorSource = settingsObj?.optString("wallpaperColorSource")?.trim().orEmpty()
     val rawThemeAccent = settingsObj?.optString("themeAccent")?.trim().orEmpty()
     val isLegacyWallpaperMode = rawThemeMode.equals("wallpaper", ignoreCase = true)
-    val migratedThemeMode = if (isLegacyWallpaperMode) {
-        when (rawWallpaperVariant.lowercase()) {
+    val isLegacyTransparentMode = rawThemeMode.equals("transparent", ignoreCase = true)
+    val isLegacyAmoledMode = rawThemeMode.equals("amoled", ignoreCase = true)
+    val migratedThemeMode = when {
+        isLegacyWallpaperMode || isLegacyTransparentMode -> when (rawWallpaperVariant.lowercase()) {
             "light" -> ThemeModeOption.LIGHT
-            "dark" -> ThemeModeOption.DARK
-            "amoled" -> ThemeModeOption.AMOLED
+            "dark", "amoled" -> ThemeModeOption.DARK
             else -> ThemeModeOption.SYSTEM
         }
-    } else {
-        ThemeModeOption.fromStorageKey(rawThemeMode)
+        isLegacyAmoledMode -> ThemeModeOption.DARK
+        else -> ThemeModeOption.fromStorageKey(rawThemeMode)
     }
+    val migratedTransparentSurfaces = if (settingsObj?.has("transparentSurfaces") == true) {
+        settingsObj.optBoolean("transparentSurfaces", false)
+    } else {
+        isLegacyTransparentMode
+    }
+    val migratedUseAmoledInDark = (settingsObj?.optBoolean("useAmoledInSystemDark", false) ?: false) ||
+        isLegacyAmoledMode ||
+        (isLegacyWallpaperMode && rawWallpaperVariant.equals("amoled", ignoreCase = true))
     val isLegacyAutoAccent = rawThemeAccent.isEmpty() || rawThemeAccent.equals("auto", ignoreCase = true)
     val migratedThemeAccent = when {
         isLegacyWallpaperMode && isLegacyAutoAccent -> {
@@ -88,9 +96,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 ThemeAccentOption.WALLPAPER
             }
         }
-        migratedThemeMode == ThemeModeOption.TRANSPARENT && isLegacyAutoAccent -> {
-            ThemeAccentOption.WALLPAPER
-        }
+        isLegacyTransparentMode && isLegacyAutoAccent -> ThemeAccentOption.WALLPAPER
         isLegacyAutoAccent -> ThemeAccentOption.COBALT
         else -> ThemeAccentOption.fromStorageKey(rawThemeAccent)
     }
@@ -451,8 +457,8 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
         themeMode = migratedThemeMode,
-        wallpaperThemeVariant = WallpaperThemeVariant.fromStorageKey(rawWallpaperVariant),
-        useAmoledInSystemDark = settingsObj?.optBoolean("useAmoledInSystemDark", false) ?: false,
+        transparentSurfaces = migratedTransparentSurfaces,
+        useAmoledInSystemDark = migratedUseAmoledInDark,
         themeAccent = migratedThemeAccent,
         themeContrast = ThemeContrastOption.fromStorageKey(settingsObj?.optString("themeContrast")),
         themeSurfaceTint = ThemeSurfaceTintOption.fromStorageKey(settingsObj?.optString("themeSurfaceTint")),
@@ -703,7 +709,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("transparentStatusBar", settings.transparentStatusBar)
         put("transparentNavigationBar", settings.transparentNavigationBar)
         put("themeMode", settings.themeMode.storageKey)
-        put("wallpaperThemeVariant", settings.wallpaperThemeVariant.storageKey)
+        put("transparentSurfaces", settings.transparentSurfaces)
         put("useAmoledInSystemDark", settings.useAmoledInSystemDark)
         put("themeAccent", settings.themeAccent.storageKey)
         put("themeContrast", settings.themeContrast.storageKey)

@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
             val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(
                 themeMode = themeSlice.themeMode,
-                wallpaperVariant = themeSlice.wallpaperThemeVariant,
+                transparentSurfaces = themeSlice.transparentSurfaces,
                 useAmoledInSystemDark = themeSlice.useAmoledInSystemDark,
                 themeAccent = themeSlice.themeAccent,
                 themeContrast = themeSlice.themeContrast,

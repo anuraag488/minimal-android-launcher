@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.materialkolor.material3)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -100,7 +100,6 @@ import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import com.anu.launcher.model.WallpaperThemeVariant
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -794,72 +793,17 @@ internal fun IconShapePickerGrid(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThemeModePickerRow(
     selectedMode: ThemeModeOption,
     onSelectMode: (ThemeModeOption) -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
-    val baseRadius = LocalLauncherCornerRadiusDp.current
-    val rows = remember {
-        listOf(
-            listOf(ThemeModeOption.SYSTEM, ThemeModeOption.LIGHT, ThemeModeOption.DARK),
-            listOf(ThemeModeOption.AMOLED, ThemeModeOption.TRANSPARENT)
-        )
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { rowModes ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowModes.forEach { option ->
-                    val isSelected = option == selectedMode
-                    val chipRadius by animateDpAsState(
-                        targetValue = if (baseRadius == 0) 0.dp else if (isSelected) (baseRadius * 0.9f).roundToInt().coerceIn(8, 22).dp else (baseRadius * 0.55f).roundToInt().coerceIn(4, 14).dp,
-                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                        label = "theme_mode_radius"
-                    )
-                    val chipBg by animateColorAsState(
-                        targetValue = if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "theme_mode_bg"
-                    )
-                    val chipBorder by animateColorAsState(
-                        targetValue = if (isSelected) palette.primary else palette.borderSubtle,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "theme_mode_border"
-                    )
-                    val chipShape = RoundedCornerShape(chipRadius)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(chipShape)
-                            .background(chipBg)
-                            .border(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = chipBorder,
-                                shape = chipShape
-                            )
-                            .clickable { onSelectMode(option) }
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ExpressiveConnectedButtonGroup(
+        options = ThemeModeOption.entries,
+        selected = selectedMode,
+        labelOf = { it.label },
+        onSelect = onSelectMode
+    )
 }
 
 @Composable
@@ -1179,19 +1123,6 @@ internal fun ThemeLivePreviewCard(
             }
         }
     }
-}
-
-@Composable
-internal fun WallpaperVariantPickerRow(
-    selectedVariant: WallpaperThemeVariant,
-    onSelectVariant: (WallpaperThemeVariant) -> Unit
-) {
-    ExpressiveConnectedButtonGroup(
-        options = WallpaperThemeVariant.entries,
-        selected = selectedVariant,
-        labelOf = { it.label },
-        onSelect = onSelectVariant
-    )
 }
 
 @Composable

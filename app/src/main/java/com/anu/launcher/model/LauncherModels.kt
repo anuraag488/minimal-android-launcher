@@ -129,7 +129,7 @@ data class LauncherSettings(
     val transparentStatusBar: Boolean = true,
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
-    val wallpaperThemeVariant: WallpaperThemeVariant = WallpaperThemeVariant.SYSTEM,
+    val transparentSurfaces: Boolean = false,
     val useAmoledInSystemDark: Boolean = false,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
     val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,

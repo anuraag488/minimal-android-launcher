@@ -115,9 +115,17 @@ internal fun ThemeAndSystemBarsSettingsSection(
         onToggle = onToggle
     ) {
         SettingsGroupSubheader("Theme & Glass", addTopDivider = false)
+        val previewSurfaceLabel = buildString {
+            append(settings.themeMode.label)
+            if (settings.transparentSurfaces) {
+                append(if (palette.isDark && settings.useAmoledInSystemDark) " • Smoked glass" else " • Glass")
+            } else if (palette.isDark && settings.useAmoledInSystemDark) {
+                append(" • AMOLED")
+            }
+        }
         ThemeLivePreviewCard(
             cornerRadiusDp = settings.notificationCornerRadiusDp,
-            themeModeLabel = settings.themeMode.label,
+            themeModeLabel = previewSurfaceLabel,
             paletteLabel = settings.themeAccent.label,
             contrastLabel = settings.themeContrast.label
         )
@@ -129,7 +137,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Choose light, dark, pure black AMOLED, or frosted glass surfaces independently of your color palette",
+            text = "Choose System, Light, or Dark surfaces independently of AMOLED, glass transparency, and color palette",
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted
         )
@@ -140,36 +148,30 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onSelectMode = { stateHolder.updateSettings { copy(themeMode = it) } }
         )
 
-        if (settings.themeMode == ThemeModeOption.SYSTEM) {
+        if (settings.themeMode != ThemeModeOption.LIGHT) {
             Spacer(modifier = Modifier.height(8.dp))
             SettingToggleRow(
                 title = "Use AMOLED black in dark mode",
-                subtitle = "Switch to pure black OLED surfaces whenever the system is in Dark theme",
+                subtitle = if (settings.transparentSurfaces) {
+                    "Deepens dark frosted glass into pure-black smoked glass"
+                } else {
+                    "Switch to pure black OLED surfaces whenever dark mode is active"
+                },
                 checked = settings.useAmoledInSystemDark,
                 onCheckedChange = { stateHolder.updateSettings { copy(useAmoledInSystemDark = it) } }
             )
         }
 
-        if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Frosted glass tone",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            WallpaperVariantPickerRow(
-                selectedVariant = settings.wallpaperThemeVariant,
-                onSelectVariant = { stateHolder.updateSettings { copy(wallpaperThemeVariant = it) } }
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "System follows device Light / Dark mode; Home icon labels automatically stay crisp against your wallpaper",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textHint
-            )
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingToggleRow(
+            title = "Transparent frosted glass",
+            subtitle = "Apply layered frosted glass surfaces across App Drawer, Folders, Smart Hub, Menus & Dialogs",
+            checked = settings.transparentSurfaces,
+            onCheckedChange = { stateHolder.updateSettings { copy(transparentSurfaces = it) } }
+        )
 
-            Spacer(modifier = Modifier.height(8.dp))
+        if (settings.transparentSurfaces) {
+            Spacer(modifier = Modifier.height(6.dp))
             SettingSliderRow(
                 title = "Backdrop glass blur",
                 subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -198,14 +200,14 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 ThemeAccentOption.MATERIAL_YOU -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     "Follows Android 12+ system Material You dynamic colors across any surface"
                 } else {
-                    "Falls back to direct wallpaper colors on Android 11 and below"
+                    "Falls back to MaterialKolor Tonal Spot wallpaper colors on Android 11 and below"
                 }
                 ThemeAccentOption.WALLPAPER ->
-                    "Extracts primary, secondary & tertiary colors directly from your wallpaper using OKLCH tonal math"
+                    "Extracts wallpaper colors and builds a Material 3 Tonal Spot palette (HCT)"
                 ThemeAccentOption.MONO ->
-                    "Clean neutral monochrome palette with WCAG contrast tuning"
+                    "Clean neutral Material 3 Monochrome palette with contrast tuning"
                 else ->
-                    "Generates a full OKLCH tonal palette from ${settings.themeAccent.label}"
+                    "Generates a Material 3 Tonal Spot palette (HCT) from ${settings.themeAccent.label}"
             },
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted
@@ -218,7 +220,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
         )
         if (
             settings.themeAccent == ThemeAccentOption.WALLPAPER ||
-            (settings.themeMode == ThemeModeOption.TRANSPARENT && palette.extractedWallpaperColors.isNotEmpty())
+            (settings.transparentSurfaces && palette.extractedWallpaperColors.isNotEmpty())
         ) {
             Spacer(modifier = Modifier.height(8.dp))
             ExtractedWallpaperColorsStrip(
@@ -300,8 +302,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
         SettingsGroupSubheader("Surfaces & Corners")
         SettingSliderRow(
-            title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Glass frost density" else "Surface opacity",
-            subtitle = if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+            title = if (settings.transparentSurfaces) "Glass frost density" else "Surface opacity",
+            subtitle = if (settings.transparentSurfaces) {
                 "Dial frosted glass tint across App Drawer, Folders, Menus & Cards (0% = ultra clear)"
             } else {
                 "Adjust translucency across widgets, folders, cards & drawer (0% = clear widgets)"
@@ -327,8 +329,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
         Spacer(modifier = Modifier.height(4.dp))
         SettingToggleRow(
-            title = if (settings.themeMode == ThemeModeOption.TRANSPARENT) "Frosted glass widget frames" else "Show widget borders",
-            subtitle = if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
+            title = if (settings.transparentSurfaces) "Frosted glass widget frames" else "Show widget borders",
+            subtitle = if (settings.transparentSurfaces) {
                 "Wrap Smart Hub and App Drawer widgets in a subtle frosted glass rim (off = floating clear)"
             } else {
                 "Display subtle outlines around the Smart Hub and App Drawer widgets"
@@ -422,7 +424,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
         val themeDefaults = DefaultLauncherSettings
         val isCustomThemeAndSurfaces = settings.themeMode != themeDefaults.themeMode ||
-            settings.wallpaperThemeVariant != themeDefaults.wallpaperThemeVariant ||
+            settings.transparentSurfaces != themeDefaults.transparentSurfaces ||
             settings.useAmoledInSystemDark != themeDefaults.useAmoledInSystemDark ||
             settings.themeAccent != themeDefaults.themeAccent ||
             settings.themeContrast != themeDefaults.themeContrast ||

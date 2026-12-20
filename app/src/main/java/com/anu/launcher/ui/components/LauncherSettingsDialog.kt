@@ -129,8 +129,8 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface mode", "dark amoled light system transparent glass oled black"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Frosted glass tone & overlay blur", "backdrop blur radius transparent frosted"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Transparent frosted glass & backdrop blur", "backdrop blur radius transparent frosted smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette (Material You, Wallpaper & presets)", "material you dynamic colors wallpaper accent cobalt teal sage amber terracotta rose violet mono"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Contrast level & surface tint intensity", "contrast wcag surface tint neutral subtle tinted rich"),
@@ -256,11 +256,16 @@ private fun buildLauncherSettingsSummaries(
 
     val themeSummary = buildString {
         append(settings.themeMode.label)
-        if (settings.themeMode == ThemeModeOption.SYSTEM && settings.useAmoledInSystemDark) {
-            append(" (AMOLED dark)")
-        } else if (settings.themeMode == ThemeModeOption.TRANSPARENT) {
-            val blurPart = if (settings.glassBlurRadiusDp > 0) ", ${settings.glassBlurRadiusDp}dp blur" else ", no blur"
-            append(" (${settings.wallpaperThemeVariant.label}$blurPart)")
+        val qualifiers = buildList {
+            if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInSystemDark) {
+                add(if (settings.transparentSurfaces) "Smoked" else "AMOLED")
+            }
+            if (settings.transparentSurfaces) {
+                add(if (settings.glassBlurRadiusDp > 0) "Glass ${settings.glassBlurRadiusDp}dp" else "Glass")
+            }
+        }
+        if (qualifiers.isNotEmpty()) {
+            append(" (${qualifiers.joinToString(", ")})")
         }
         append(" • ${settings.themeAccent.label}")
         if (settings.themeContrast != ThemeContrastOption.STANDARD) {
@@ -275,7 +280,7 @@ private fun buildLauncherSettingsSummaries(
         if (settings.themeFontStyle != ThemeFontStyleOption.SYSTEM) {
             append(" • ${settings.themeFontStyle.label} font")
         }
-        append(" • ${settings.surfaceOpacityPercent}% ${if (settings.themeMode == ThemeModeOption.TRANSPARENT) "frost" else "opacity"}")
+        append(" • ${settings.surfaceOpacityPercent}% ${if (settings.transparentSurfaces) "frost" else "opacity"}")
         if (settings.widgetBlurEnabled) {
             append(" • ${settings.widgetBlurRadiusDp}dp blur (${settings.widgetBlurVibrancyPercent}%)")
         }

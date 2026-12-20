@@ -916,7 +916,7 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
     updateSettings {
         copy(
             themeMode = defaults.themeMode,
-            wallpaperThemeVariant = defaults.wallpaperThemeVariant,
+            transparentSurfaces = defaults.transparentSurfaces,
             useAmoledInSystemDark = defaults.useAmoledInSystemDark,
             themeAccent = defaults.themeAccent,
             themeContrast = defaults.themeContrast,
