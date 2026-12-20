@@ -234,7 +234,7 @@ private fun LauncherPackageAndAppSyncEffects(
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         val profileReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -255,7 +255,7 @@ private fun LauncherPackageAndAppSyncEffects(
             addAction("android.intent.action.PROFILE_ACCESSIBLE")
             addAction("android.intent.action.PROFILE_INACCESSIBLE")
         }
-        ContextCompat.registerReceiver(context, profileReceiver, profileFilter, ContextCompat.RECEIVER_EXPORTED)
+        ContextCompat.registerReceiver(context, profileReceiver, profileFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         val launcherApps = context.getSystemService(LauncherApps::class.java)
         val userManager = context.getSystemService(UserManager::class.java)

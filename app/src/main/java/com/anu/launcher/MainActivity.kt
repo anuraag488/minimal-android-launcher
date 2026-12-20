@@ -1272,7 +1272,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startBackupExport(includeApiKeys: Boolean = false) {
         pendingBackupIncludeApiKeys = includeApiKeys
-        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now())
+        val stamp = BACKUP_STAMP_FORMATTER.format(LocalDateTime.now())
         runCatching {
             backupDocumentLauncher.launch("minimal-launcher-backup-$stamp.json")
         }.onFailure {
@@ -1291,7 +1291,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startDebugLogExport() {
         pendingLogExportErrorsOnly = false
-        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
+        val stamp = LOG_STAMP_FORMATTER.format(LocalDateTime.now())
         runCatching {
             exportLogsDocumentLauncher.launch("minimal-launcher-logs-$stamp.txt")
         }.onFailure {
@@ -1301,7 +1301,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startErrorLogExport() {
         pendingLogExportErrorsOnly = true
-        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now())
+        val stamp = LOG_STAMP_FORMATTER.format(LocalDateTime.now())
         runCatching {
             exportLogsDocumentLauncher.launch("minimal-launcher-errors-$stamp.txt")
         }.onFailure {
@@ -1532,6 +1532,8 @@ class MainActivity : ComponentActivity() {
         private const val MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024
         private const val REQUEST_CONFIGURE_WIDGET = 4001
         private const val REQUEST_RECONFIGURE_WIDGET = 4002
+        private val BACKUP_STAMP_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
+        private val LOG_STAMP_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
         @Volatile
         private var clearSavedStateOnNextCreate: Boolean = false

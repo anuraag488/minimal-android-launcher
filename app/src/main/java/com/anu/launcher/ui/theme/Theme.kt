@@ -101,7 +101,6 @@ data class LauncherPalette(
     val errorContainer: Color = Color(0xFF4C1D24),
     val onErrorContainer: Color = Color(0xFFFFDAD6),
     val warning: Color,
-    val onWarning: Color = Color.White,
     val warningContainer: Color,
     val onWarningContainer: Color = Color(0xFFFDE68A),
     val success: Color = Color(0xFF16A34A),
@@ -336,11 +335,16 @@ private val DefaultLightSeeds = TonalSeeds(
     neutralTint = Color(0xFF5D708A)
 )
 
-private fun readWallpaperColors(context: Context): WallpaperColors? {
+@Volatile
+private var cachedWallpaperColors: WallpaperColors? = null
+
+private suspend fun readWallpaperColorsAsync(context: Context): WallpaperColors? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
-    return runCatching {
-        WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-    }.getOrNull()
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+        }.getOrNull()
+    }?.also { cachedWallpaperColors = it }
 }
 
 private fun extractWallpaperSwatchList(wallpaperColors: WallpaperColors?): List<Color> {
@@ -667,10 +671,7 @@ private fun tuneDynamicColorScheme(
             surfaceContainer = tuned.surfaceContainer,
             surfaceContainerHigh = tuned.surfaceContainerHigh,
             surfaceContainerHighest = tuned.surfaceContainerHighest,
-            surfaceVariant = tuned.surfaceContainerHigh,
-            primaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.primary, 0.28f),
-            secondaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.secondary, 0.26f),
-            tertiaryContainer = ColorMath.mixOklab(Color(0xFF0E1117), base.tertiary, 0.26f)
+            surfaceVariant = tuned.surfaceContainerHigh
         )
         surfaceTint != ThemeSurfaceTintOption.SUBTLE -> base.copy(
             background = tuned.background,
@@ -692,71 +693,49 @@ private fun tuneDynamicColorScheme(
         ThemeContrastOption.HIGH -> 7.0f
     }
     val onSurfTarget = if (contrast == ThemeContrastOption.HIGH) 13.0f else 10.5f
-    val adjPrimary = ColorMath.ensureContrast(surfaceAdjusted.primary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    val adjPrimaryCont = if (isAmoled && isDark) {
-        ColorMath.mixOklab(Color(0xFF0E1117), adjPrimary, 0.28f)
-    } else {
-        surfaceAdjusted.primaryContainer
+
+    fun tuneAccentGroup(
+        accent: Color,
+        container: Color,
+        onContainer: Color,
+        amoledMix: Float
+    ): HarmonizedSemanticRoles {
+        val adjAccent = ColorMath.ensureContrast(accent, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+        val adjCont = if (isAmoled && isDark) {
+            ColorMath.mixOklab(Color(0xFF0E1117), adjAccent, amoledMix)
+        } else {
+            container
+        }
+        val adjOnCont = ColorMath.ensureContrast(onContainer, adjCont, minRatio, preferLighter = isDark)
+        return HarmonizedSemanticRoles(
+            main = adjAccent,
+            onMain = ColorMath.bestOnColor(adjAccent),
+            container = adjCont,
+            onContainer = adjOnCont
+        )
     }
-    val adjOnPrimaryCont = ColorMath.ensureContrast(
-        surfaceAdjusted.onPrimaryContainer,
-        adjPrimaryCont,
-        minRatio,
-        preferLighter = isDark
-    )
-    val adjSecondary = ColorMath.ensureContrast(surfaceAdjusted.secondary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    val adjSecondaryCont = if (isAmoled && isDark) {
-        ColorMath.mixOklab(Color(0xFF0E1117), adjSecondary, 0.26f)
-    } else {
-        surfaceAdjusted.secondaryContainer
-    }
-    val adjOnSecondaryCont = ColorMath.ensureContrast(
-        surfaceAdjusted.onSecondaryContainer,
-        adjSecondaryCont,
-        minRatio,
-        preferLighter = isDark
-    )
-    val adjTertiary = ColorMath.ensureContrast(surfaceAdjusted.tertiary, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    val adjTertiaryCont = if (isAmoled && isDark) {
-        ColorMath.mixOklab(Color(0xFF0E1117), adjTertiary, 0.26f)
-    } else {
-        surfaceAdjusted.tertiaryContainer
-    }
-    val adjOnTertiaryCont = ColorMath.ensureContrast(
-        surfaceAdjusted.onTertiaryContainer,
-        adjTertiaryCont,
-        minRatio,
-        preferLighter = isDark
-    )
-    val adjError = ColorMath.ensureContrast(surfaceAdjusted.error, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
-    val adjErrorCont = if (isAmoled && isDark) {
-        ColorMath.mixOklab(Color(0xFF0E1117), adjError, 0.28f)
-    } else {
-        surfaceAdjusted.errorContainer
-    }
-    val adjOnErrorCont = ColorMath.ensureContrast(
-        surfaceAdjusted.onErrorContainer,
-        adjErrorCont,
-        minRatio,
-        preferLighter = isDark
-    )
+
+    val primaryRoles = tuneAccentGroup(surfaceAdjusted.primary, surfaceAdjusted.primaryContainer, surfaceAdjusted.onPrimaryContainer, 0.28f)
+    val secondaryRoles = tuneAccentGroup(surfaceAdjusted.secondary, surfaceAdjusted.secondaryContainer, surfaceAdjusted.onSecondaryContainer, 0.26f)
+    val tertiaryRoles = tuneAccentGroup(surfaceAdjusted.tertiary, surfaceAdjusted.tertiaryContainer, surfaceAdjusted.onTertiaryContainer, 0.26f)
+    val errorRoles = tuneAccentGroup(surfaceAdjusted.error, surfaceAdjusted.errorContainer, surfaceAdjusted.onErrorContainer, 0.28f)
     return surfaceAdjusted.copy(
-        primary = adjPrimary,
-        onPrimary = ColorMath.bestOnColor(adjPrimary),
-        primaryContainer = adjPrimaryCont,
-        onPrimaryContainer = adjOnPrimaryCont,
-        secondary = adjSecondary,
-        onSecondary = ColorMath.bestOnColor(adjSecondary),
-        secondaryContainer = adjSecondaryCont,
-        onSecondaryContainer = adjOnSecondaryCont,
-        tertiary = adjTertiary,
-        onTertiary = ColorMath.bestOnColor(adjTertiary),
-        tertiaryContainer = adjTertiaryCont,
-        onTertiaryContainer = adjOnTertiaryCont,
-        error = adjError,
-        onError = ColorMath.bestOnColor(adjError),
-        errorContainer = adjErrorCont,
-        onErrorContainer = adjOnErrorCont,
+        primary = primaryRoles.main,
+        onPrimary = primaryRoles.onMain,
+        primaryContainer = primaryRoles.container,
+        onPrimaryContainer = primaryRoles.onContainer,
+        secondary = secondaryRoles.main,
+        onSecondary = secondaryRoles.onMain,
+        secondaryContainer = secondaryRoles.container,
+        onSecondaryContainer = secondaryRoles.onContainer,
+        tertiary = tertiaryRoles.main,
+        onTertiary = tertiaryRoles.onMain,
+        tertiaryContainer = tertiaryRoles.container,
+        onTertiaryContainer = tertiaryRoles.onContainer,
+        error = errorRoles.main,
+        onError = errorRoles.onMain,
+        errorContainer = errorRoles.container,
+        onErrorContainer = errorRoles.onContainer,
         onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
         onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
     )
@@ -850,6 +829,32 @@ private fun buildPaletteFromColorScheme(
         ThemeContrastOption.MEDIUM -> 0.08f
         ThemeContrastOption.HIGH -> 0.16f
     }
+    val minContrastRatio = when (contrast) {
+        ThemeContrastOption.STANDARD -> 4.5f
+        ThemeContrastOption.MEDIUM -> 5.6f
+        ThemeContrastOption.HIGH -> 7.0f
+    }
+    val useDarkHomeInk = !isDark && homeUsesDarkText
+    val homeScrimTop = when {
+        isDark -> Color(0x52000000)
+        homeUsesDarkText -> Color(0x22FFFFFF)
+        else -> Color(0x36000000)
+    }
+    val homeScrimCenter = when {
+        isDark -> Color(0x16000000)
+        homeUsesDarkText -> Color(0x06FFFFFF)
+        else -> Color(0x10000000)
+    }
+    val homeScrimBottom = when {
+        isDark -> Color(0x48000000)
+        homeUsesDarkText -> Color(0x1CFFFFFF)
+        else -> Color(0x2E000000)
+    }
+    val homeTextPrimary = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
+    val homeTextMuted = if (useDarkHomeInk) Color(0xA60B1120) else Color(0xC2FFFFFF)
+    val homeTextShadow = if (useDarkHomeInk) Color(0x66FFFFFF) else Color(0xB8000000)
+    val homeDotActive = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
+    val homeDotInactive = if (useDarkHomeInk) Color(0x520B1120) else Color(0x6EFFFFFF)
 
     if (isTransparentTheme) {
         val glassTintColor = if (preferWallpaperGlassTint) {
@@ -893,31 +898,64 @@ private fun buildPaletteFromColorScheme(
         val cardSubtleGlassAlpha = if (isDark) glassAlpha(0.14f, 0.42f) else glassAlpha(0.24f, 0.54f)
         val folderGlassAlpha = if (isDark) glassAlpha(0.18f, 0.48f) else glassAlpha(0.28f, 0.58f)
         val pillGlassAlpha = if (isDark) glassAlpha(0.30f, 0.66f) else glassAlpha(0.42f, 0.76f)
+        val accentGlassAlpha = if (isDark) glassAlpha(0.46f, 0.82f) else glassAlpha(0.60f, 0.88f)
+        val semanticGlassAlpha = if (isDark) glassAlpha(0.42f, 0.76f) else glassAlpha(0.56f, 0.84f)
 
         val effectiveBackdrop = ColorMath.compositeOver(
             glassAnchor.copy(alpha = cardElevGlassAlpha.coerceAtLeast(0.42f)),
             if (isDark) (if (isAmoled) Color(0xFF090B10) else Color(0xFF1A202C)) else Color(0xFFDCE3EE)
         )
-        val minAccent = when (contrast) {
-            ThemeContrastOption.STANDARD -> 4.5f
-            ThemeContrastOption.MEDIUM -> 5.6f
-            ThemeContrastOption.HIGH -> 7.0f
-        }
-        val primary = ColorMath.ensureContrast(scheme.primary, effectiveBackdrop, minAccent, preferLighter = isDark)
-        val secondary = ColorMath.ensureContrast(scheme.secondary, effectiveBackdrop, minAccent, preferLighter = isDark)
-        val tertiary = ColorMath.ensureContrast(scheme.tertiary, effectiveBackdrop, minAccent, preferLighter = isDark)
 
-        val primaryCont = if (isDark) {
-            ColorMath.mixOklab(glassAnchor, primary, 0.34f).copy(alpha = glassAlpha(0.46f, 0.82f))
-        } else {
-            ColorMath.mixOklab(Color.White, primary, 0.20f).copy(alpha = glassAlpha(0.60f, 0.88f))
+        fun buildGlassAccentRoles(
+            rawAccent: Color,
+            darkMix: Float,
+            lightMix: Float,
+            containerAlpha: Float
+        ): HarmonizedSemanticRoles {
+            val main = ColorMath.ensureContrast(rawAccent, effectiveBackdrop, minContrastRatio, preferLighter = isDark)
+            val container = if (isDark) {
+                ColorMath.mixOklab(glassAnchor, main, darkMix).copy(alpha = containerAlpha)
+            } else {
+                ColorMath.mixOklab(Color.White, main, lightMix).copy(alpha = containerAlpha)
+            }
+            val containerOpaque = ColorMath.compositeOver(container, effectiveBackdrop)
+            val onContainer = ColorMath.ensureContrast(
+                foreground = if (isDark) ColorMath.mixOklab(main, Color.White, 0.76f) else ColorMath.mixOklab(main, Color(0xFF0A0F1A), 0.52f),
+                background = containerOpaque,
+                minRatio = minContrastRatio,
+                preferLighter = isDark
+            )
+            return HarmonizedSemanticRoles(
+                main = main,
+                onMain = ColorMath.bestOnColor(main),
+                container = container,
+                onContainer = onContainer
+            )
         }
-        val primaryContOpaque = ColorMath.compositeOver(primaryCont, effectiveBackdrop)
-        val onPrimaryCont = ColorMath.ensureContrast(
-            foreground = if (isDark) ColorMath.mixOklab(primary, Color.White, 0.76f) else ColorMath.mixOklab(primary, Color(0xFF0A0F1A), 0.52f),
-            background = primaryContOpaque,
-            minRatio = minAccent,
-            preferLighter = isDark
+
+        val primaryRoles = buildGlassAccentRoles(scheme.primary, darkMix = 0.34f, lightMix = 0.20f, containerAlpha = accentGlassAlpha)
+        val secondaryRoles = buildGlassAccentRoles(scheme.secondary, darkMix = 0.32f, lightMix = 0.19f, containerAlpha = accentGlassAlpha)
+        val tertiaryRoles = buildGlassAccentRoles(scheme.tertiary, darkMix = 0.32f, lightMix = 0.19f, containerAlpha = accentGlassAlpha)
+        val dangerRoles = buildGlassAccentRoles(scheme.error, darkMix = 0.32f, lightMix = 0.20f, containerAlpha = semanticGlassAlpha)
+        val warningRoles = buildHarmonizedSemanticRoles(
+            baseSeed = SemanticWarningSeed,
+            harmonizeWith = primaryRoles.main,
+            isDark = isDark,
+            isTransparent = true,
+            glassAnchor = glassAnchor,
+            containerAlpha = semanticGlassAlpha,
+            backdrop = effectiveBackdrop,
+            minRatio = minContrastRatio
+        )
+        val successRoles = buildHarmonizedSemanticRoles(
+            baseSeed = SemanticSuccessSeed,
+            harmonizeWith = primaryRoles.main,
+            isDark = isDark,
+            isTransparent = true,
+            glassAnchor = glassAnchor,
+            containerAlpha = semanticGlassAlpha,
+            backdrop = effectiveBackdrop,
+            minRatio = minContrastRatio
         )
 
         val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
@@ -939,14 +977,14 @@ private fun buildPaletteFromColorScheme(
 
         val specularTop = if (isDark) {
             val baseSheen = if (isAmoled) 0.08f else 0.14f
-            ColorMath.mixOklab(Color.White, primary, 0.14f).copy(alpha = (baseSheen + contrastBoost * 0.25f).coerceAtMost(0.24f))
+            ColorMath.mixOklab(Color.White, primaryRoles.main, 0.14f).copy(alpha = (baseSheen + contrastBoost * 0.25f).coerceAtMost(0.24f))
         } else {
             Color.White.copy(alpha = (0.48f + contrastBoost * 0.25f).coerceAtMost(0.64f))
         }
         val specularBottom = if (isDark) {
             ColorMath.mixOklab(glassAnchor, Color.Black, 0.24f).copy(alpha = 0.18f)
         } else {
-            ColorMath.mixOklab(glassAnchor, primary, 0.08f).copy(alpha = 0.10f)
+            ColorMath.mixOklab(glassAnchor, primaryRoles.main, 0.08f).copy(alpha = 0.10f)
         }
         val rimTop = if (isDark) {
             Color.White.copy(alpha = (0.34f + contrastBoost * 0.9f).coerceAtMost(0.62f))
@@ -964,88 +1002,29 @@ private fun buildPaletteFromColorScheme(
             Color(0xFF0F172A).copy(alpha = (0.14f + contrastBoost * 0.55f).coerceAtMost(0.30f))
         }
 
-        val secondaryCont = if (isDark) {
-            ColorMath.mixOklab(glassAnchor, secondary, 0.32f).copy(alpha = glassAlpha(0.46f, 0.82f))
-        } else {
-            ColorMath.mixOklab(Color.White, secondary, 0.19f).copy(alpha = glassAlpha(0.60f, 0.88f))
-        }
-        val secondaryContOpaque = ColorMath.compositeOver(secondaryCont, effectiveBackdrop)
-        val onSecondaryCont = ColorMath.ensureContrast(
-            foreground = if (isDark) ColorMath.mixOklab(secondary, Color.White, 0.76f) else ColorMath.mixOklab(secondary, Color(0xFF0A0F1A), 0.52f),
-            background = secondaryContOpaque,
-            minRatio = minAccent,
-            preferLighter = isDark
-        )
-        val tertiaryCont = if (isDark) {
-            ColorMath.mixOklab(glassAnchor, tertiary, 0.32f).copy(alpha = glassAlpha(0.46f, 0.82f))
-        } else {
-            ColorMath.mixOklab(Color.White, tertiary, 0.19f).copy(alpha = glassAlpha(0.60f, 0.88f))
-        }
-        val tertiaryContOpaque = ColorMath.compositeOver(tertiaryCont, effectiveBackdrop)
-        val onTertiaryCont = ColorMath.ensureContrast(
-            foreground = if (isDark) ColorMath.mixOklab(tertiary, Color.White, 0.76f) else ColorMath.mixOklab(tertiary, Color(0xFF0A0F1A), 0.52f),
-            background = tertiaryContOpaque,
-            minRatio = minAccent,
-            preferLighter = isDark
-        )
-        val semanticGlassAlpha = if (isDark) glassAlpha(0.42f, 0.76f) else glassAlpha(0.56f, 0.84f)
-        val dangerColor = ColorMath.ensureContrast(scheme.error, effectiveBackdrop, minAccent, preferLighter = isDark)
-        val errorCont = if (isDark) {
-            ColorMath.mixOklab(glassAnchor, dangerColor, 0.32f).copy(alpha = semanticGlassAlpha)
-        } else {
-            ColorMath.mixOklab(Color.White, dangerColor, 0.20f).copy(alpha = semanticGlassAlpha)
-        }
-        val errorContOpaque = ColorMath.compositeOver(errorCont, effectiveBackdrop)
-        val onErrorCont = ColorMath.ensureContrast(
-            foreground = if (isDark) ColorMath.mixOklab(dangerColor, Color.White, 0.76f) else ColorMath.mixOklab(dangerColor, Color(0xFF0A0F1A), 0.52f),
-            background = errorContOpaque,
-            minRatio = minAccent,
-            preferLighter = isDark
-        )
-        val warningRoles = buildHarmonizedSemanticRoles(
-            baseSeed = SemanticWarningSeed,
-            harmonizeWith = primary,
-            isDark = isDark,
-            isTransparent = true,
-            glassAnchor = glassAnchor,
-            containerAlpha = semanticGlassAlpha,
-            backdrop = effectiveBackdrop,
-            minRatio = minAccent
-        )
-        val successRoles = buildHarmonizedSemanticRoles(
-            baseSeed = SemanticSuccessSeed,
-            harmonizeWith = primary,
-            isDark = isDark,
-            isTransparent = true,
-            glassAnchor = glassAnchor,
-            containerAlpha = semanticGlassAlpha,
-            backdrop = effectiveBackdrop,
-            minRatio = minAccent
-        )
         return LauncherPalette(
             isDark = isDark,
             isTransparentTheme = true,
             homeUsesDarkText = homeUsesDarkText,
             extractedWallpaperColors = extractedWallpaperColors,
-            primary = primary,
-            onPrimary = ColorMath.bestOnColor(primary),
-            primaryContainer = primaryCont,
-            onPrimaryContainer = onPrimaryCont,
-            secondary = secondary,
-            onSecondary = ColorMath.bestOnColor(secondary),
-            secondaryContainer = secondaryCont,
-            onSecondaryContainer = onSecondaryCont,
-            tertiary = tertiary,
-            onTertiary = ColorMath.bestOnColor(tertiary),
-            tertiaryContainer = tertiaryCont,
-            onTertiaryContainer = onTertiaryCont,
-            danger = dangerColor,
-            onDanger = ColorMath.bestOnColor(dangerColor),
+            primary = primaryRoles.main,
+            onPrimary = primaryRoles.onMain,
+            primaryContainer = primaryRoles.container,
+            onPrimaryContainer = primaryRoles.onContainer,
+            secondary = secondaryRoles.main,
+            onSecondary = secondaryRoles.onMain,
+            secondaryContainer = secondaryRoles.container,
+            onSecondaryContainer = secondaryRoles.onContainer,
+            tertiary = tertiaryRoles.main,
+            onTertiary = tertiaryRoles.onMain,
+            tertiaryContainer = tertiaryRoles.container,
+            onTertiaryContainer = tertiaryRoles.onContainer,
+            danger = dangerRoles.main,
+            onDanger = dangerRoles.onMain,
             dangerContainer = Color(0xE0DC2626),
-            errorContainer = errorCont,
-            onErrorContainer = onErrorCont,
+            errorContainer = dangerRoles.container,
+            onErrorContainer = dangerRoles.onContainer,
             warning = warningRoles.main,
-            onWarning = warningRoles.onMain,
             warningContainer = warningRoles.container,
             onWarningContainer = warningRoles.onContainer,
             success = successRoles.main,
@@ -1053,39 +1032,27 @@ private fun buildPaletteFromColorScheme(
             successContainer = successRoles.container,
             onSuccessContainer = successRoles.onContainer,
             scrimOverlayLight = if (isDark) Color(0x42000000) else Color(0x280F172A),
-            homeScrimTop = when {
-                isDark -> Color(0x52000000)
-                homeUsesDarkText -> Color(0x22FFFFFF)
-                else -> Color(0x36000000)
-            },
-            homeScrimCenter = when {
-                isDark -> Color(0x16000000)
-                homeUsesDarkText -> Color(0x06FFFFFF)
-                else -> Color(0x10000000)
-            },
-            homeScrimBottom = when {
-                isDark -> Color(0x48000000)
-                homeUsesDarkText -> Color(0x1CFFFFFF)
-                else -> Color(0x2E000000)
-            },
+            homeScrimTop = homeScrimTop,
+            homeScrimCenter = homeScrimCenter,
+            homeScrimBottom = homeScrimBottom,
             drawerBackground = glassAnchor.copy(alpha = drawerGlassAlpha),
             dialogSurface = glassAnchor.copy(alpha = dialogGlassAlpha),
             cardSurface = Color.Transparent,
             cardSurfaceElevated = glassAnchor.copy(alpha = cardElevGlassAlpha),
             cardSurfaceSubtle = glassAnchor.copy(alpha = cardSubtleGlassAlpha),
-            mediaRowSurface = ColorMath.mixOklab(glassAnchor, primary, if (isDark) 0.16f else 0.11f)
+            mediaRowSurface = ColorMath.mixOklab(glassAnchor, primaryRoles.main, if (isDark) 0.16f else 0.11f)
                 .copy(alpha = (cardElevGlassAlpha + 0.10f).coerceAtMost(0.86f)),
-            outgoingBubbleSurface = primaryCont.copy(alpha = (cardElevGlassAlpha + 0.24f).coerceIn(0.66f, 0.92f)),
-            outgoingBubbleBorder = primary.copy(alpha = (0.50f + contrastBoost).coerceAtMost(0.85f)),
+            outgoingBubbleSurface = primaryRoles.container.copy(alpha = (cardElevGlassAlpha + 0.24f).coerceIn(0.66f, 0.92f)),
+            outgoingBubbleBorder = primaryRoles.main.copy(alpha = (0.50f + contrastBoost).coerceAtMost(0.85f)),
             textPrimary = textPrimary,
             textSecondary = textSecondary,
             textMuted = textMuted,
             textHint = textHint,
-            homeTextPrimary = if (!isDark && homeUsesDarkText) Color(0xFF0B1120) else Color.White,
-            homeTextMuted = if (!isDark && homeUsesDarkText) Color(0xA60B1120) else Color(0xC2FFFFFF),
-            homeTextShadow = if (!isDark && homeUsesDarkText) Color(0x66FFFFFF) else Color(0xB8000000),
-            homeDotActive = if (!isDark && homeUsesDarkText) Color(0xFF0B1120) else Color.White,
-            homeDotInactive = if (!isDark && homeUsesDarkText) Color(0x520B1120) else Color(0x6EFFFFFF),
+            homeTextPrimary = homeTextPrimary,
+            homeTextMuted = homeTextMuted,
+            homeTextShadow = homeTextShadow,
+            homeDotActive = homeDotActive,
+            homeDotInactive = homeDotInactive,
             borderSubtle = if (isDark) {
                 Color.White.copy(alpha = (0.24f + contrastBoost * 0.85f).coerceAtMost(0.46f))
             } else {
@@ -1148,11 +1115,6 @@ private fun buildPaletteFromColorScheme(
         else -> 0.11f
     } + contrastBoost * 0.6f).coerceAtMost(0.32f)
 
-    val tonalSuccessMinRatio = when (contrast) {
-        ThemeContrastOption.STANDARD -> 4.5f
-        ThemeContrastOption.MEDIUM -> 5.6f
-        ThemeContrastOption.HIGH -> 7.0f
-    }
     val semanticTonalAlpha = if (isDark) 0.88f else 1f
     val tonalWarningRoles = buildHarmonizedSemanticRoles(
         baseSeed = SemanticWarningSeed,
@@ -1162,7 +1124,7 @@ private fun buildPaletteFromColorScheme(
         glassAnchor = surfaceElev,
         containerAlpha = semanticTonalAlpha,
         backdrop = surfaceElev,
-        minRatio = tonalSuccessMinRatio
+        minRatio = minContrastRatio
     )
     val tonalSuccessRoles = buildHarmonizedSemanticRoles(
         baseSeed = SemanticSuccessSeed,
@@ -1172,7 +1134,7 @@ private fun buildPaletteFromColorScheme(
         glassAnchor = surfaceElev,
         containerAlpha = semanticTonalAlpha,
         backdrop = surfaceElev,
-        minRatio = tonalSuccessMinRatio
+        minRatio = minContrastRatio
     )
     return LauncherPalette(
         isDark = isDark,
@@ -1197,7 +1159,6 @@ private fun buildPaletteFromColorScheme(
         errorContainer = if (isDark) scheme.errorContainer.copy(alpha = 0.88f) else scheme.errorContainer,
         onErrorContainer = scheme.onErrorContainer,
         warning = tonalWarningRoles.main,
-        onWarning = tonalWarningRoles.onMain,
         warningContainer = tonalWarningRoles.container,
         onWarningContainer = tonalWarningRoles.onContainer,
         success = tonalSuccessRoles.main,
@@ -1205,21 +1166,9 @@ private fun buildPaletteFromColorScheme(
         successContainer = tonalSuccessRoles.container,
         onSuccessContainer = tonalSuccessRoles.onContainer,
         scrimOverlayLight = if (isDark) Color(0x5A000000) else Color(0x420F172A),
-        homeScrimTop = when {
-            isDark -> Color(0x52000000)
-            homeUsesDarkText -> Color(0x22FFFFFF)
-            else -> Color(0x36000000)
-        },
-        homeScrimCenter = when {
-            isDark -> Color(0x16000000)
-            homeUsesDarkText -> Color(0x06FFFFFF)
-            else -> Color(0x10000000)
-        },
-        homeScrimBottom = when {
-            isDark -> Color(0x48000000)
-            homeUsesDarkText -> Color(0x1CFFFFFF)
-            else -> Color(0x2E000000)
-        },
+        homeScrimTop = homeScrimTop,
+        homeScrimCenter = homeScrimCenter,
+        homeScrimBottom = homeScrimBottom,
         drawerBackground = surfaceBase.copy(alpha = drawerAlpha),
         dialogSurface = surfaceBase.copy(alpha = dialogAlpha),
         cardSurface = surfaceBase.copy(alpha = cardAlpha),
@@ -1232,11 +1181,11 @@ private fun buildPaletteFromColorScheme(
         textSecondary = scheme.onSurfaceVariant.copy(alpha = (0.94f + contrastBoost * 0.3f).coerceAtMost(1f)),
         textMuted = scheme.onSurfaceVariant.copy(alpha = (0.76f + contrastBoost * 0.8f).coerceAtMost(0.95f)),
         textHint = onSurf.copy(alpha = (0.50f + contrastBoost * 0.85f).coerceAtMost(0.74f)),
-        homeTextPrimary = if (!isDark && homeUsesDarkText) Color(0xFF0B1120) else Color.White,
-        homeTextMuted = if (!isDark && homeUsesDarkText) Color(0xA60B1120) else Color(0xC2FFFFFF),
-        homeTextShadow = if (!isDark && homeUsesDarkText) Color(0x66FFFFFF) else Color(0xB8000000),
-        homeDotActive = if (!isDark && homeUsesDarkText) Color(0xFF0B1120) else Color.White,
-        homeDotInactive = if (!isDark && homeUsesDarkText) Color(0x520B1120) else Color(0x6EFFFFFF),
+        homeTextPrimary = homeTextPrimary,
+        homeTextMuted = homeTextMuted,
+        homeTextShadow = homeTextShadow,
+        homeDotActive = homeDotActive,
+        homeDotInactive = homeDotInactive,
         borderSubtle = onSurf.copy(alpha = borderSubtleAlpha),
         borderStrong = onSurf.copy(alpha = borderStrongAlpha),
         divider = onSurf.copy(alpha = dividerAlpha),
@@ -1297,13 +1246,18 @@ fun MinimalLauncherTheme(
     val containerSize = LocalWindowInfo.current.containerSize
     val systemDark = isSystemInDarkTheme()
     var wallpaperTick by remember { mutableIntStateOf(0) }
+    var wallpaperColors by remember { mutableStateOf(cachedWallpaperColors) }
 
     DisposableEffect(context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
-            val listener = WallpaperManager.OnColorsChangedListener { _, which ->
+            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
                 if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
                     WallpaperBlurRepository.invalidateCache()
+                    if (colors != null) {
+                        cachedWallpaperColors = colors
+                        wallpaperColors = colors
+                    }
                     wallpaperTick++
                 }
             }
@@ -1323,8 +1277,11 @@ fun MinimalLauncherTheme(
     }
 
     val isTransparentTheme = transparentSurfaces
-    val wallpaperColors = remember(context, wallpaperTick, themeRefreshTick) {
-        readWallpaperColors(context)
+    LaunchedEffect(context, wallpaperTick, themeRefreshTick) {
+        val loaded = readWallpaperColorsAsync(context)
+        if (loaded != null || wallpaperColors == null) {
+            wallpaperColors = loaded
+        }
     }
     val systemWallpaperSwatches = remember(wallpaperColors) {
         extractWallpaperSwatchList(wallpaperColors)

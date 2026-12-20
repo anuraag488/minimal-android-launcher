@@ -61,6 +61,9 @@ fun NotificationCardHubConfigDialog(
     onDismiss: () -> Unit,
     onManageGlobalContainers: () -> Unit,
     onSave: (
+        showNotificationsOverride: Boolean?,
+        showWeatherCalendarOverride: Boolean?,
+        showAppDrawerOverride: Boolean?,
         hideCardBackgroundOverride: Boolean?,
         searchPositionOverride: NotificationCardSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
@@ -72,6 +75,9 @@ fun NotificationCardHubConfigDialog(
     val sharedSettings = stateHolder.state.settings
     var activeTab by remember(card.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
 
+    var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
+    var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
+    var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideCardBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
@@ -108,9 +114,9 @@ fun NotificationCardHubConfigDialog(
         if (useCustomWidgets) selectedHubWidgetIds.toSet()
         else allHubWidgets.filter { it.enabled }.mapTo(HashSet()) { it.id }
     }
-    val effectiveShowNotif = card.showNotificationsOverride ?: globalShowNotifications
-    val effectiveShowWc = card.showWeatherCalendarOverride ?: globalShowWeatherCalendar
-    val effectiveShowAppDrawer = card.showAppDrawerOverride ?: globalShowAppDrawer
+    val effectiveShowNotif = showNotifOv ?: globalShowNotifications
+    val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
+    val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
 
     val visibleOrderedTokens = remember(
         customSectionOrder,
@@ -329,6 +335,35 @@ fun NotificationCardHubConfigDialog(
                         onDismiss()
                         onManageGlobalContainers()
                     }
+
+                    StandaloneTriStateRow(
+                        title = "Weather & Calendar widget",
+                        globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
+                        trueLabel = "Show",
+                        falseLabel = "Hide",
+                        value = showWcOv,
+                        onChange = { showWcOv = it }
+                    )
+
+                    StandaloneTriStateRow(
+                        title = "Notifications widget",
+                        globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
+                        trueLabel = "Show",
+                        falseLabel = "Hide",
+                        value = showNotifOv,
+                        onChange = { showNotifOv = it }
+                    )
+
+                    StandaloneTriStateRow(
+                        title = "App Drawer widget",
+                        globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
+                        trueLabel = "Show",
+                        falseLabel = "Hide",
+                        value = showAppDrawerOv,
+                        onChange = { showAppDrawerOv = it }
+                    )
+
+                    HorizontalDivider(color = palette.divider)
 
                     StandaloneTriStateRow(
                         title = "Outer Smart Hub background",
@@ -641,6 +676,9 @@ fun NotificationCardHubConfigDialog(
                 if (activeTab == WidgetConfigEditorTab.THIS_WIDGET) {
                     TextButton(
                         onClick = {
+                            showNotifOv = null
+                            showWcOv = null
+                            showAppDrawerOv = null
                             hideBgOv = null
                             searchPosOv = null
                             useCustomContainers = false
@@ -668,6 +706,9 @@ fun NotificationCardHubConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
+                                showNotifOv,
+                                showWcOv,
+                                showAppDrawerOv,
                                 hideBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,

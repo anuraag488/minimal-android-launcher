@@ -33,6 +33,7 @@ object DebugLogExporter {
     private const val MAX_EXIT_TRACE_LINES = 30
     private const val MAX_EXIT_TRACE_CHARS = 3_000
 
+    private val TIMESTAMP_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")
     private val crashHandlerInstalled = AtomicBoolean(false)
 
     fun installCrashHandler(context: Context) {
@@ -42,7 +43,7 @@ object DebugLogExporter {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {
-                val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z").format(ZonedDateTime.now())
+                val stamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now())
                 val crashText = buildString {
                     appendLine("Timestamp: $stamp")
                     appendLine("Thread: ${thread.name} (id=${thread.id})")
@@ -91,7 +92,7 @@ object DebugLogExporter {
         errorsOnly: Boolean = false
     ): String {
         val appContext = context.applicationContext
-        val now = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z").format(ZonedDateTime.now())
+        val now = TIMESTAMP_FORMATTER.format(ZonedDateTime.now())
         val pkgName = appContext.packageName
         val (versionName, versionCode) = resolveVersionInfo(appContext, pkgName)
         val cfg = appContext.resources.configuration
@@ -238,11 +239,10 @@ object DebugLogExporter {
             if (exits.isEmpty()) {
                 return@runCatching "(no historical process exits recorded)"
             }
-            val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")
             val zone = ZoneId.systemDefault()
             buildString {
                 exits.forEachIndexed { idx, info ->
-                    val ts = fmt.format(Instant.ofEpochMilli(info.timestamp).atZone(zone))
+                    val ts = TIMESTAMP_FORMATTER.format(Instant.ofEpochMilli(info.timestamp).atZone(zone))
                     val reason = exitReasonName(info.reason)
                     val importance = importanceName(info.importance)
                     val pssMb = String.format(Locale.US, "%.1fMB", info.pss / 1024.0)

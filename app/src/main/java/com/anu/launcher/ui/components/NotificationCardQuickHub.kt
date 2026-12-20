@@ -211,7 +211,6 @@ internal fun NotificationCardQuickContainerCard(
         }
     }
     val shape = RoundedCornerShape(cardCornerRadius)
-    val onWallpaper = false
     val iconShape = bridge.launcherState.settings.iconShape
     val state = bridge.launcherState
 
@@ -302,7 +301,7 @@ internal fun NotificationCardQuickContainerCard(
                                 showBadges = true
                             )
                             Spacer(modifier = Modifier.height(3.dp))
-                            GridTileLabel(tile.label, onWallpaper = onWallpaper)
+                            GridTileLabel(tile.label)
                         }
                     }
                 }
@@ -427,7 +426,7 @@ internal fun NotificationCardQuickContainerCard(
                                             showBadges = true
                                         )
                                         Spacer(modifier = Modifier.height(3.dp))
-                                        GridTileLabel(tile.label, onWallpaper = onWallpaper)
+                                        GridTileLabel(tile.label)
                                     }
                                 }
                                 repeat(cols - rowItems.size) {

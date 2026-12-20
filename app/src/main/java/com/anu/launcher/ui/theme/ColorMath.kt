@@ -251,13 +251,6 @@ internal object ColorMath {
         return if (fallbackTry.second > primaryTry.second) fallbackTry.first else primaryTry.first
     }
 
-    fun shiftHue(color: Color, degrees: Float, targetChroma: Float? = null): Color {
-        val lch = toOklch(color)
-        val nextH = ((lch.h + degrees) % 360f + 360f) % 360f
-        val nextC = targetChroma ?: lch.c
-        return fromOklch(lch.l, nextC, nextH, color.alpha)
-    }
-
     fun smoothstep(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
         return x * x * (3f - 2f * x)
@@ -284,22 +277,5 @@ internal class TonalRamp(
             else -> 1f
         }
         return ColorMath.fromOklch(l = l, c = baseChroma * bell, h = hue)
-    }
-
-    companion object {
-        fun fromSeed(
-            seed: Color,
-            minChroma: Float = 0f,
-            maxChroma: Float = 0.22f,
-            chromaScale: Float = 1f
-        ): TonalRamp {
-            val lch = ColorMath.toOklch(seed)
-            val chroma = if (lch.c < 0.012f && minChroma == 0f) {
-                0f
-            } else {
-                (lch.c * chromaScale).coerceIn(minChroma, maxChroma)
-            }
-            return TonalRamp(hue = lch.h, baseChroma = chroma)
-        }
     }
 }

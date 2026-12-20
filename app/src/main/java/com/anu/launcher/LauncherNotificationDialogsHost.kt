@@ -849,9 +849,12 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringNotificationCard>() },
                 onManageGlobalContainers = { ui.openNotificationContainers(card.id) },
-                onSave = { hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
+                onSave = { showNotifOv, showWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
                     stateHolder.updateNotificationCard(card.id) { currentCard ->
                         currentCard.copy(
+                            showNotificationsOverride = showNotifOv,
+                            showWeatherCalendarOverride = showWcOv,
+                            showAppDrawerOverride = showAppDrawerOv,
                             hideCardBackgroundOverride = hideBgOv,
                             searchPositionOverride = searchPosOv,
                             enabledContainerIdsOverride = containerIdsOv,
