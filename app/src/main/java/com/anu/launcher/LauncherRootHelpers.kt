@@ -518,6 +518,13 @@ internal fun rememberSmartHubBridge(
                     smartHubContainerToken = sectionToken
                 )
             }
+        },
+        getHoveredFolderId = { ui.layout.hoveredFolderDropId },
+        onRegisterFolderBounds = { key, folderId, rect ->
+            ui.layout.smartHubFolderBounds[key] = folderId to rect
+        },
+        onUnregisterFolderBounds = { key ->
+            ui.layout.smartHubFolderBounds.remove(key)
         }
     )
     }

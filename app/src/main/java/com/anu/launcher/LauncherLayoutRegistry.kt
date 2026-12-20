@@ -5,6 +5,9 @@ import androidx.compose.ui.geometry.Rect
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * Non-snapshot layout measurement & scroll controller registry separated from [LauncherUiState]
@@ -21,6 +24,8 @@ internal class LauncherLayoutRegistry {
     var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
     val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
+    val smartHubFolderBounds = HashMap<String, Pair<String, Rect>>()
+    var hoveredFolderDropId by mutableStateOf<String?>(null)
     val topPagePillBounds = HashMap<String, Rect>()
     var topActionRowBottomY: Float = 0f
     var fullDrawerTopY: Float = 0f

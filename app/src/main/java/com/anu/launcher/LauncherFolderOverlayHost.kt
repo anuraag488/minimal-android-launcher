@@ -160,7 +160,7 @@ internal fun LauncherFolderOverlayHost(
                                 (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
                                 (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
                         val shouldPromote = current.promotedToHome ||
-                            (isDrawerFolderItem && nextDist >= current.dragThresholdPx && nextPos.y < getTopZoneHeightPx())
+                            (isDrawerFolderItem && nextDist >= current.dragThresholdPx && (!ui.isDrawerOpen || nextPos.y < getTopZoneHeightPx()))
                         current.copy(
                             currentPosition = nextPos,
                             totalDistancePx = nextDist,

@@ -75,6 +75,7 @@ internal fun rememberLauncherDragSession(
         if (!isDragSessionActive) {
             ui.layout.topPagePillBounds.clear()
             ui.layout.topActionRowBottomY = 0f
+            ui.layout.hoveredFolderDropId = null
         }
     }
 
@@ -157,8 +158,11 @@ internal fun rememberLauncherDragSession(
 
     val drawerDropExtraPx = with(density) { 88.dp.toPx() }
     val getDrawerHomeDropY: () -> Float = {
-        val activeDrawerTopY = if (ui.isDrawerOpen) ui.layout.fullDrawerTopY else ui.layout.embeddedDrawerTopY
-        maxOf(effectiveTopRemoveBottomY, activeDrawerTopY + drawerDropExtraPx)
+        if (ui.isDrawerOpen) {
+            maxOf(effectiveTopRemoveBottomY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
+        } else {
+            maxOf(effectiveTopRemoveBottomY, ui.layout.embeddedDrawerTopY)
+        }
     }
 
     val hoverTarget by remember(
@@ -174,8 +178,11 @@ internal fun rememberLauncherDragSession(
             if (drag == null || !drag.hasEnteredDragMode) {
                 null
             } else {
-                val activeDrawerTopY = if (ui.isDrawerOpen) ui.layout.fullDrawerTopY else ui.layout.embeddedDrawerTopY
-                val dropY = maxOf(effectiveTopRemoveBottomY, activeDrawerTopY + drawerDropExtraPx)
+                val dropY = if (ui.isDrawerOpen) {
+                    maxOf(effectiveTopRemoveBottomY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
+                } else {
+                    maxOf(effectiveTopRemoveBottomY, ui.layout.embeddedDrawerTopY)
+                }
                 computeHoverTarget(
                     drag = drag,
                     state = launcherState,
@@ -188,10 +195,21 @@ internal fun rememberLauncherDragSession(
                     pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
                     homeTileBounds = ui.layout.homeTileBounds,
                     drawerTileBounds = ui.layout.drawerTileBounds,
+                    smartHubFolderBounds = ui.layout.smartHubFolderBounds,
+                    isFullDrawerOpen = ui.isDrawerOpen,
                     topPagePillBounds = ui.layout.topPagePillBounds
                 )
             }
         }
+    }
+
+    val hoveredDropFolderId = when (val h = hoverTarget) {
+        is HoverTarget.DrawerFolder -> h.folderId
+        is HoverTarget.HomeFolder -> h.folderId
+        else -> null
+    }
+    LaunchedEffect(hoveredDropFolderId) {
+        ui.layout.hoveredFolderDropId = hoveredDropFolderId
     }
 
     // Hovering briefly over a page pill in the Top Page Drop Bar switches to that page

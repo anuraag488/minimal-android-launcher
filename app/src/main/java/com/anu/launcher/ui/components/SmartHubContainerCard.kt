@@ -72,6 +72,7 @@ import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.SmartHubWidget
 import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
+import com.anu.launcher.model.SmartFolders
 
 @Stable
 class SmartHubBridge(
@@ -128,7 +129,10 @@ class SmartHubBridge(
     val onSetSmartHubCanvasDynamicHeight: (containerId: String, dynamicHeight: Boolean) -> Unit = { _, _ -> },
     val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
     val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },
-    val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> }
+    val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> },
+    val getHoveredFolderId: () -> String? = { null },
+    val onRegisterFolderBounds: (key: String, folderId: String, rect: Rect) -> Unit = { _, _, _ -> },
+    val onUnregisterFolderBounds: (key: String) -> Unit = {}
 )
 
 val LocalSmartHubBridge = compositionLocalOf { SmartHubBridge() }
@@ -275,11 +279,40 @@ internal fun SmartHubContainerCard(
                 ) {
                     lazyRowItems(items, key = { "${container.id}_${it.uniqueKey}" }) { tile ->
                         val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
+                        val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
+                            ?.folder?.id
+                            ?.takeIf { !SmartFolders.isSmartFolder(it) }
+                        val folderBoundsKey = dropFolderId?.let { "$cardId:${container.id}:$it" }
+                        if (folderBoundsKey != null) {
+                            DisposableEffect(folderBoundsKey) {
+                                onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
+                            }
+                        }
+                        val isDropHighlighted = dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
                         Column(
                             modifier = Modifier
                                 .width(tileWidth)
-                                .onGloballyPositioned { tileBoundsHolder.rect = it.boundsInRoot() }
+                                .onGloballyPositioned { coords ->
+                                    val r = coords.boundsInRoot()
+                                    tileBoundsHolder.rect = r
+                                    if (folderBoundsKey != null && dropFolderId != null) {
+                                        if (r.width > 4f && r.height > 4f) {
+                                            bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
+                                        } else {
+                                            bridge.onUnregisterFolderBounds(folderBoundsKey)
+                                        }
+                                    }
+                                }
                                 .clip(RoundedCornerShape(12.dp))
+                                .then(
+                                    if (isDropHighlighted) {
+                                        Modifier
+                                            .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                            .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .combinedClickable(
                                     onClick = {
                                         onTileActivated()
@@ -347,6 +380,7 @@ internal fun SmartHubContainerCard(
                                         chipLabelStyle = chipLabelStyle,
                                         badgesByPackage = badgesByPackage,
                                         fillLabelWeight = true,
+                                        boundsKeyPrefix = "$cardId:${container.id}",
                                         onAfterClick = onTileActivated,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -374,6 +408,7 @@ internal fun SmartHubContainerCard(
                                 chipLabelStyle = chipLabelStyle,
                                 badgesByPackage = badgesByPackage,
                                 fillLabelWeight = false,
+                                boundsKeyPrefix = "$cardId:${container.id}",
                                 onAfterClick = onTileActivated
                             )
                         }
@@ -400,11 +435,40 @@ internal fun SmartHubContainerCard(
                             ) {
                                 rowItems.forEach { tile ->
                                     val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
+                                    val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
+                                        ?.folder?.id
+                                        ?.takeIf { !SmartFolders.isSmartFolder(it) }
+                                    val folderBoundsKey = dropFolderId?.let { "$cardId:${container.id}:$it" }
+                                    if (folderBoundsKey != null) {
+                                        DisposableEffect(folderBoundsKey) {
+                                            onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
+                                        }
+                                    }
+                                    val isDropHighlighted = dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .onGloballyPositioned { tileBoundsHolder.rect = it.boundsInRoot() }
+                                            .onGloballyPositioned { coords ->
+                                                val r = coords.boundsInRoot()
+                                                tileBoundsHolder.rect = r
+                                                if (folderBoundsKey != null && dropFolderId != null) {
+                                                    if (r.width > 4f && r.height > 4f) {
+                                                        bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
+                                                    } else {
+                                                        bridge.onUnregisterFolderBounds(folderBoundsKey)
+                                                    }
+                                                }
+                                            }
                                             .clip(RoundedCornerShape(12.dp))
+                                            .then(
+                                                if (isDropHighlighted) {
+                                                    Modifier
+                                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                                        .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                             .combinedClickable(
                                                 onClick = {
                                                     onTileActivated()
@@ -483,6 +547,7 @@ private fun SmartHubCompactChipItem(
     chipLabelStyle: TextStyle,
     badgesByPackage: Map<String, NotificationBadgeInfo>,
     fillLabelWeight: Boolean,
+    boundsKeyPrefix: String = "",
     onAfterClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -490,6 +555,16 @@ private fun SmartHubCompactChipItem(
     val haptic = LocalHapticFeedback.current
     val badgeAppearance = LocalIconBadgeAppearance.current
     val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
+    val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
+        ?.folder?.id
+        ?.takeIf { !SmartFolders.isSmartFolder(it) }
+    val folderBoundsKey = dropFolderId?.let { "$boundsKeyPrefix:$it" }
+    if (folderBoundsKey != null) {
+        DisposableEffect(folderBoundsKey) {
+            onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
+        }
+    }
+    val isDropHighlighted = dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
     val tileBadge = smartHubChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
     val isTilePinned = when (tile) {
         is SmartHubTileItem.AppTile -> tile.isPinned
@@ -507,10 +582,24 @@ private fun SmartHubCompactChipItem(
     }
     Row(
         modifier = modifier
-            .onGloballyPositioned { tileBoundsHolder.rect = it.boundsInRoot() }
+            .onGloballyPositioned { coords ->
+                val r = coords.boundsInRoot()
+                tileBoundsHolder.rect = r
+                if (folderBoundsKey != null && dropFolderId != null) {
+                    if (r.width > 4f && r.height > 4f) {
+                        bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
+                    } else {
+                        bridge.onUnregisterFolderBounds(folderBoundsKey)
+                    }
+                }
+            }
             .clip(chipShape)
-            .background(chipBg)
-            .border(0.75.dp, palette.borderSubtle, chipShape)
+            .background(if (isDropHighlighted) palette.primaryContainer.copy(alpha = 0.78f) else chipBg)
+            .border(
+                width = if (isDropHighlighted) 1.5.dp else 0.75.dp,
+                color = if (isDropHighlighted) palette.primary else palette.borderSubtle,
+                shape = chipShape
+            )
             .combinedClickable(
                 onClick = {
                     onAfterClick()
