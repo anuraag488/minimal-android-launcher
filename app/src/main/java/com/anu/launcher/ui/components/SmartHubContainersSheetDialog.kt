@@ -144,7 +144,7 @@ fun SmartHubContainersSheetDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_apps),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }

@@ -89,7 +89,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_weather),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -352,7 +352,7 @@ fun SmartHubNotificationsSettingsDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_notifications),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -709,7 +709,7 @@ fun SmartHubAppDrawerSettingsDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_apps),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }

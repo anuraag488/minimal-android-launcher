@@ -128,7 +128,7 @@ internal fun CollapsibleSettingsSection(
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = if (expanded) palette.primary else palette.textSecondary,
+                    tint = if (expanded) palette.onPrimaryContainer else palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             }

@@ -119,7 +119,7 @@ fun NotificationRulesSheetDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_rule),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }

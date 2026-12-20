@@ -91,7 +91,7 @@ internal fun DrawerProfileTabBar(
                 Icon(
                     painter = painterResource(R.drawable.ic_person),
                     contentDescription = null,
-                    tint = if (personalSelected) palette.primary else palette.textSecondary,
+                    tint = if (personalSelected) palette.onPrimaryContainer else palette.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -118,7 +118,7 @@ internal fun DrawerProfileTabBar(
                 Icon(
                     painter = painterResource(R.drawable.ic_cat_work),
                     contentDescription = null,
-                    tint = if (workSelected) palette.primary else palette.textSecondary,
+                    tint = if (workSelected) palette.onPrimaryContainer else palette.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -154,7 +154,7 @@ internal fun DrawerProfileTabBar(
                 Icon(
                     painter = painterResource(if (isWorkPaused) R.drawable.ic_media_play else R.drawable.ic_media_pause),
                     contentDescription = if (isWorkPaused) "Resume Work apps" else "Pause Work apps",
-                    tint = if (isWorkPaused) palette.primary else palette.textSecondary,
+                    tint = if (isWorkPaused) palette.onPrimaryContainer else palette.textSecondary,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -272,7 +272,7 @@ internal fun PrivateSpaceDrawerCard(
                 Icon(
                     painter = painterResource(if (isLocked) R.drawable.ic_lock else R.drawable.ic_cat_shield),
                     contentDescription = "Private Space",
-                    tint = palette.primary,
+                    tint = if (isLocked) palette.primary else palette.onPrimaryContainer,
                     modifier = Modifier.size(17.dp)
                 )
             }

@@ -151,7 +151,7 @@ fun NotificationHistoryDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_history),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -664,7 +664,7 @@ fun AllNotificationsSheetDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_notifications),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -937,7 +937,7 @@ fun SnoozedNotificationsSheetDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_snooze),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }

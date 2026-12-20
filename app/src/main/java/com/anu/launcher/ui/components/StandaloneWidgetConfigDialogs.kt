@@ -194,7 +194,7 @@ fun NotificationsWidgetConfigDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_notifications),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -553,7 +553,7 @@ fun AppDrawerWidgetConfigDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_apps),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }

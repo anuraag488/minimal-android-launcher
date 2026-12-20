@@ -773,7 +773,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                         Icon(
                             painter = painterResource(R.drawable.ic_home),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
                         )
                     }

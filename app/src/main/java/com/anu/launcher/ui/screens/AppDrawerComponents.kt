@@ -793,7 +793,7 @@ internal fun AppShortcutSearchResultRow(
                     Icon(
                         painter = painterResource(R.drawable.ic_shortcut),
                         contentDescription = shortcut.label,
-                        tint = palette.primary,
+                        tint = palette.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
                 }

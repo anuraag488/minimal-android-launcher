@@ -504,7 +504,7 @@ fun FolderOpenOverlay(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_notifications),
                                     contentDescription = null,
-                                    tint = overlayPalette.primary,
+                                    tint = overlayPalette.onPrimaryContainer,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))

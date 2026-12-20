@@ -177,7 +177,7 @@ fun PickExistingFolderDialog(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_folder),
                                     contentDescription = null,
-                                    tint = palette.primary,
+                                    tint = palette.onPrimaryContainer,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -262,7 +262,7 @@ fun FolderSettingsDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_settings),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -627,7 +627,7 @@ private fun FolderGridStepperRow(
                     Text(
                         text = "Reset",
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary,
+                        color = palette.onPrimaryContainer,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(palette.primaryContainer)

@@ -1125,7 +1125,7 @@ internal fun NotificationAppearancePreviewStudioDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_visibility),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
                     }

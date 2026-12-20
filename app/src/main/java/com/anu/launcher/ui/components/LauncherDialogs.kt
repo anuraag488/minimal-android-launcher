@@ -106,14 +106,20 @@ internal fun QuickIconAction(
             armed = false
         }
     }
-    val effectiveTint = if (armed) palette.danger else tint
+    val effectiveTint = if (armed) Color.White else tint
     val shape = MaterialTheme.shapes.small
     val iconContainerBg = when {
-        armed -> palette.danger.copy(alpha = 0.22f)
+        armed -> Color.White.copy(alpha = 0.20f)
         tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         tint == palette.warning -> palette.warningContainer
-        tint == palette.primary -> palette.primaryContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+        tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
+    }
+    val iconTint = when {
+        armed -> Color.White
+        tint == palette.warning -> palette.onWarningContainer
+        tint == palette.primary -> palette.onPrimaryContainer
+        else -> effectiveTint
     }
     Column(
         modifier = modifier
@@ -163,7 +169,7 @@ internal fun QuickIconAction(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = if (armed) confirmLabel else label,
-                tint = effectiveTint,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -332,7 +338,7 @@ fun HomeBackgroundMenuDialog(
                             Icon(
                                 painter = painterResource(R.drawable.ic_lock),
                                 contentDescription = null,
-                                tint = if (isEditLocked) menuPalette.warning else menuPalette.textPrimary,
+                                tint = if (isEditLocked) menuPalette.onWarningContainer else menuPalette.textPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -414,7 +420,7 @@ fun HomeBackgroundMenuDialog(
                             Icon(
                                 painter = painterResource(R.drawable.ic_arrow_down),
                                 contentDescription = null,
-                                tint = if (isVerticalScrollEnabled) menuPalette.primary else menuPalette.textPrimary,
+                                tint = if (isVerticalScrollEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -489,13 +495,19 @@ internal fun ActionMenuRow(
     val launcherIconShape = LocalLauncherIconShape.current
     val actionIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
     val shape = MaterialTheme.shapes.small
-    val effectiveTint = if (armed) palette.danger else tint
+    val effectiveTint = if (armed) Color.White else tint
     val iconContainerBg = when {
-        armed -> palette.danger.copy(alpha = 0.22f)
+        armed -> Color.White.copy(alpha = 0.20f)
         tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         tint == palette.warning -> palette.warningContainer
-        tint == palette.primary -> palette.primaryContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+        tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
+    }
+    val iconTint = when {
+        armed -> Color.White
+        tint == palette.warning -> palette.onWarningContainer
+        tint == palette.primary -> palette.onPrimaryContainer
+        else -> effectiveTint
     }
     Row(
         modifier = Modifier
@@ -546,7 +558,7 @@ internal fun ActionMenuRow(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = effectiveTint,
+                tint = iconTint,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -794,7 +806,7 @@ fun ReorderPinnedDrawerItemsDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_pin),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
                     }

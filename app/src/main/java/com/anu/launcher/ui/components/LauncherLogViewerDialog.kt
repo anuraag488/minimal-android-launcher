@@ -175,7 +175,7 @@ fun LauncherLogViewerDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_info),
                             contentDescription = null,
-                            tint = if (errorAndCrashCount > 0) palette.warning else palette.primary,
+                            tint = if (errorAndCrashCount > 0) palette.onWarningContainer else palette.onPrimaryContainer,
                             modifier = Modifier.size(19.dp)
                         )
                     }

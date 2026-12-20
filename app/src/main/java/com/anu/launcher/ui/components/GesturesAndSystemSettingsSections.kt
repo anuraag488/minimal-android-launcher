@@ -233,14 +233,14 @@ internal fun GesturesSettingsSection(
                 Icon(
                     painter = painterResource(R.drawable.ic_notifications),
                     contentDescription = null,
-                    tint = palette.warning,
+                    tint = palette.onWarningContainer,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Tap to enable Notification Access for the Notifications gesture",
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.warning,
+                    color = palette.onWarningContainer,
                     modifier = Modifier.weight(1f)
                 )
             }

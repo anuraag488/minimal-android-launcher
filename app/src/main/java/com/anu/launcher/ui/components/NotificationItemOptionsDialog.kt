@@ -240,7 +240,7 @@ internal fun NotificationItemOptionsDialog(
                     Icon(
                         painter = painterResource(R.drawable.ic_notifications),
                         contentDescription = null,
-                        tint = palette.primary,
+                        tint = palette.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
                 }

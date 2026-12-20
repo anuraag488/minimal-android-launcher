@@ -116,7 +116,7 @@ fun WidgetOptionsOverlay(
                         Icon(
                             painter = painterResource(headerIconRes),
                             contentDescription = null,
-                            tint = palette.primary,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }

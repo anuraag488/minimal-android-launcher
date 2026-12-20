@@ -747,7 +747,7 @@ private fun NotificationRowHeader(
                 Icon(
                     painter = painterResource(profileIconRes),
                     contentDescription = profileLabel,
-                    tint = palette.primary,
+                    tint = palette.onPrimaryContainer,
                     modifier = Modifier.size(10.dp)
                 )
                 Spacer(modifier = Modifier.width(3.dp))
@@ -772,14 +772,14 @@ private fun NotificationRowHeader(
                 Icon(
                     painter = painterResource(R.drawable.ic_pin),
                     contentDescription = "Pinned",
-                    tint = palette.tertiary,
+                    tint = palette.onWarningContainer,
                     modifier = Modifier.size(10.dp)
                 )
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = "Pinned",
                     style = metrics.headerLabelStyle,
-                    color = palette.warning
+                    color = palette.onWarningContainer
                 )
             }
         }
@@ -1467,7 +1467,7 @@ private fun NotificationSnoozeIconButton(
             Icon(
                 painter = painterResource(R.drawable.ic_snooze),
                 contentDescription = "Snooze notification",
-                tint = palette.warning,
+                tint = palette.onWarningContainer,
                 modifier = Modifier.size(iconSize)
             )
         }

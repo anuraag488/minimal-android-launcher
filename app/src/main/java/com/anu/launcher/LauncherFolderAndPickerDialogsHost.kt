@@ -679,7 +679,7 @@ internal fun LauncherItemPickerDialogsHost(
                             Icon(
                                 painter = painterResource(launcherActionIconRes(action)),
                                 contentDescription = action.label,
-                                tint = palette.primary,
+                                tint = palette.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp)
                             )
                         }

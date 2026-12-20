@@ -438,7 +438,7 @@ private fun MiniFolderCell(
                 Icon(
                     painter = painterResource(R.drawable.ic_folder),
                     contentDescription = item.label,
-                    tint = palette.primary,
+                    tint = palette.onPrimaryContainer,
                     modifier = Modifier.size((cellSize * 0.68f).coerceAtLeast(8.dp))
                 )
             }
