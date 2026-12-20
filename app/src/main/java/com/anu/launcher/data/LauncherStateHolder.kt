@@ -76,6 +76,8 @@ class LauncherStateHolder(
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
     val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
     val homeGridSettingsSlice: HomeGridSettingsSlice by derivedStateOf { state.toHomeGridSettingsSlice() }
+    val smartHubBridgeSlice: SmartHubBridgeSlice by derivedStateOf { state.toSmartHubBridgeSlice() }
+    val appDrawerSettingsSlice: AppDrawerSettingsSlice by derivedStateOf { state.toAppDrawerSettingsSlice() }
 
     @Volatile
     private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()

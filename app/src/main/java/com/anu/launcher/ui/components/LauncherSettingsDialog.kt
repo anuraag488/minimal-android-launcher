@@ -260,7 +260,7 @@ private fun buildLauncherSettingsSummaries(
     val themeSummary = buildString {
         append(settings.themeMode.label)
         val qualifiers = buildList {
-            if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInSystemDark) {
+            if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInDarkMode) {
                 add(if (settings.transparentSurfaces) "Smoked" else "AMOLED")
             }
             if (settings.transparentSurfaces) {

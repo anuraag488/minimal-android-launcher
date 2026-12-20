@@ -130,7 +130,7 @@ data class LauncherSettings(
     val transparentNavigationBar: Boolean = true,
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
     val transparentSurfaces: Boolean = false,
-    val useAmoledInSystemDark: Boolean = false,
+    val useAmoledInDarkMode: Boolean = false,
     val themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
     val themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
     val customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,

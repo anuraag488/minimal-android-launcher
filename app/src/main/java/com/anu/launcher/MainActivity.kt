@@ -440,7 +440,7 @@ class MainActivity : ComponentActivity() {
             MinimalLauncherTheme(
                 themeMode = themeSlice.themeMode,
                 transparentSurfaces = themeSlice.transparentSurfaces,
-                useAmoledInSystemDark = themeSlice.useAmoledInSystemDark,
+                useAmoledInDarkMode = themeSlice.useAmoledInDarkMode,
                 themeAccent = themeSlice.themeAccent,
                 themeSchemeStyle = themeSlice.themeSchemeStyle,
                 customAccentColorArgb = themeSlice.customAccentColorArgb,

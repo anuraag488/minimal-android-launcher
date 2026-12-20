@@ -15,6 +15,11 @@ import com.anu.launcher.service.NotificationHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import com.anu.launcher.data.AtomicJsonFileStore
+import com.anu.launcher.data.CoalescingDiskWriter
+import com.anu.launcher.data.SerializedIoQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.launch
 
 /**
  * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
@@ -29,6 +34,9 @@ object NotificationUiRuntimeStore {
 
     @Volatile
     private var loadedFromPrefs = false
+    private val preloadStarted = AtomicBoolean(false)
+    private val clearedBeforeLoad = ConcurrentHashMap.newKeySet<String>()
+    private val prefsIoQueue = SerializedIoQueue()
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
 
@@ -56,56 +64,68 @@ object NotificationUiRuntimeStore {
             if (loadedFromPrefs) return@post
             loadedFromPrefs = true
             loaded.forEach { (cardId, expanded) ->
-                if (cardId !in cardExpandedMap) {
+                if (cardId !in cardExpandedMap && cardId !in clearedBeforeLoad) {
                     cardExpandedMap[cardId] = expanded
                 }
             }
+            clearedBeforeLoad.clear()
         }
     }
 
-    private fun ensureLoaded(context: Context) {
+    private fun triggerAsyncPreloadIfNeeded(context: Context) {
         if (loadedFromPrefs) return
-        loadedFromPrefs = true
-        readPrefsMap(context.applicationContext).forEach { (cardId, expanded) ->
-            if (cardId !in cardExpandedMap) {
-                cardExpandedMap[cardId] = expanded
+        if (preloadStarted.compareAndSet(false, true)) {
+            val appCtx = context.applicationContext
+            AtomicJsonFileStore.ioScope.launch {
+                preloadFromBackground(appCtx)
             }
         }
     }
 
     fun isCardExpanded(context: Context, cardId: String): Boolean {
-        ensureLoaded(context)
+        triggerAsyncPreloadIfNeeded(context)
         return cardExpandedMap[cardId] ?: true
     }
 
     fun setCardExpanded(context: Context, cardId: String, expanded: Boolean) {
-        ensureLoaded(context)
+        triggerAsyncPreloadIfNeeded(context)
+        clearedBeforeLoad.remove(cardId)
         cardExpandedMap[cardId] = expanded
-        runCatching {
-            context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean("$KEY_CARD_PREFIX$cardId", expanded)
-                .apply()
+        val appCtx = context.applicationContext
+        prefsIoQueue.execute {
+            runCatching {
+                appCtx
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("$KEY_CARD_PREFIX$cardId", expanded)
+                    .apply()
+            }
         }
     }
 
     fun clearCard(context: Context, cardId: String) {
-        ensureLoaded(context)
+        triggerAsyncPreloadIfNeeded(context)
         val drawerKey = "hub_drawer_$cardId"
+        if (!loadedFromPrefs) {
+            clearedBeforeLoad.add(cardId)
+            clearedBeforeLoad.add(drawerKey)
+        }
         cardExpandedMap.remove(cardId)
         cardExpandedMap.remove(drawerKey)
         val groupPrefix = "$cardId|"
         appGroupExpandedMap.keys.toList().forEach { k ->
             if (k.startsWith(groupPrefix)) appGroupExpandedMap.remove(k)
         }
-        runCatching {
-            context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .remove("$KEY_CARD_PREFIX$cardId")
-                .remove("$KEY_CARD_PREFIX$drawerKey")
-                .apply()
+        val appCtx = context.applicationContext
+        prefsIoQueue.execute {
+            runCatching {
+                appCtx
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove("$KEY_CARD_PREFIX$cardId")
+                    .remove("$KEY_CARD_PREFIX$drawerKey")
+                    .apply()
+            }
         }
     }
 
@@ -217,6 +237,11 @@ object NotificationSnoozeStore {
 
     @Volatile
     private var loadedFromPrefs = false
+    private val preloadStarted = AtomicBoolean(false)
+    private val removedKeysBeforeLoad = ConcurrentHashMap.newKeySet<String>()
+    private val persistWriter = CoalescingDiskWriter<Pair<Context, List<SnoozedNotificationEntry>>>(
+        onWrite = { (appCtx, snapshot) -> writeSnapshotToPrefs(appCtx, snapshot) }
+    )
     val entries = mutableStateListOf<SnoozedNotificationEntry>()
 
     private fun runOnMain(block: () -> Unit) {
@@ -269,16 +294,30 @@ object NotificationSnoozeStore {
     ) {
         if (loadedFromPrefs) return
         loadedFromPrefs = true
+        var needsPersist = prunedExpired
         if (parsed.isNotEmpty()) {
             val existingKeys = entries.mapTo(HashSet()) { it.key }
             parsed.forEach { entry ->
-                if (entry.key !in existingKeys) {
+                if (entry.key in removedKeysBeforeLoad) {
+                    needsPersist = true
+                } else if (entry.key !in existingKeys) {
                     entries.add(entry)
                 }
             }
         }
-        if (prunedExpired) {
+        removedKeysBeforeLoad.clear()
+        if (needsPersist) {
             persist(appCtx)
+        }
+    }
+
+    private fun triggerAsyncPreloadIfNeeded(context: Context) {
+        if (loadedFromPrefs) return
+        if (preloadStarted.compareAndSet(false, true)) {
+            val appCtx = context.applicationContext
+            AtomicJsonFileStore.ioScope.launch {
+                preloadFromBackground(appCtx)
+            }
         }
     }
 
@@ -302,18 +341,10 @@ object NotificationSnoozeStore {
         }
     }
 
-    fun ensureLoaded(context: Context) {
-        if (loadedFromPrefs) return
-        val appCtx = context.applicationContext
-        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
-        applyLoadedEntriesOnMain(appCtx, parsed, prunedExpired)
-    }
-
-    private fun persist(context: Context?) {
-        val appCtx = context?.applicationContext ?: return
+    private fun writeSnapshotToPrefs(appCtx: Context, snapshot: List<SnoozedNotificationEntry>) {
         runCatching {
             val arr = JSONArray()
-            entries.forEach { e ->
+            snapshot.forEach { e ->
                 arr.put(
                     JSONObject().apply {
                         put("key", e.key)
@@ -330,6 +361,11 @@ object NotificationSnoozeStore {
                 .putString(KEY_ENTRIES_JSON, arr.toString())
                 .apply()
         }
+    }
+
+    private fun persist(context: Context?) {
+        val appCtx = context?.applicationContext ?: return
+        persistWriter.enqueue(appCtx to entries.toList())
     }
 
     fun recordSnooze(item: ActiveNotificationItem, durationMinutes: Int, context: Context? = null) {
@@ -365,7 +401,8 @@ object NotificationSnoozeStore {
             wakeAtMillis = wakeAt
         )
         runOnMain {
-            if (appCtx != null) ensureLoaded(appCtx)
+            if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+            removedKeysBeforeLoad.remove(key)
             entries.removeAll { it.key == key }
             entries.add(0, entry)
             persist(appCtx)
@@ -375,7 +412,8 @@ object NotificationSnoozeStore {
     fun removeByKey(key: String, context: Context? = null) {
         val appCtx = context?.applicationContext
         runOnMain {
-            if (appCtx != null) ensureLoaded(appCtx)
+            if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+            if (!loadedFromPrefs) removedKeysBeforeLoad.add(key)
             if (entries.removeAll { it.key == key }) {
                 persist(appCtx)
             }
@@ -390,7 +428,10 @@ object NotificationSnoozeStore {
         val appCtx = context?.applicationContext
         val activeCopy = if (activeKeys.isEmpty()) emptySet() else HashSet(activeKeys)
         runOnMain {
-            if (appCtx != null) ensureLoaded(appCtx)
+            if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+            if (!loadedFromPrefs && activeCopy.isNotEmpty()) {
+                removedKeysBeforeLoad.addAll(activeCopy)
+            }
             if (entries.isEmpty()) return@runOnMain
             if (entries.removeAll { it.wakeAtMillis <= nowMillis || it.key in activeCopy }) {
                 persist(appCtx)

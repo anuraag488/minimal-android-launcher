@@ -222,7 +222,7 @@ private fun buildLauncherTypography(fontStyle: ThemeFontStyleOption): Typography
 fun MinimalLauncherTheme(
     themeMode: ThemeModeOption = ThemeModeOption.DARK,
     transparentSurfaces: Boolean = false,
-    useAmoledInSystemDark: Boolean = false,
+    useAmoledInDarkMode: Boolean = false,
     themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
     themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
     customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
@@ -304,7 +304,7 @@ fun MinimalLauncherTheme(
         ThemeModeOption.LIGHT -> false
         ThemeModeOption.SYSTEM -> systemDark
     }
-    val isAmoled = isDark && useAmoledInSystemDark
+    val isAmoled = isDark && useAmoledInDarkMode
     val homeUsesDarkText = remember(isDark, wallpaperIsBright) {
         !isDark && wallpaperIsBright
     }

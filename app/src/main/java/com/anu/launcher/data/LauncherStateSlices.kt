@@ -15,12 +15,31 @@ import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.ThemeSchemeStyleOption
+import com.anu.launcher.model.AppUsageStats
+import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.DrawerLayoutStyle
+import com.anu.launcher.model.DrawerScrollMode
+import com.anu.launcher.model.DrawerScrollTopPosition
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
+import com.anu.launcher.model.DrawerSortMode
+import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.FloatingSearchGestureAction
+import com.anu.launcher.model.FolderSortMode
+import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.SmartHubWidget
 
 @Immutable
 data class LauncherThemeSlice(
     val themeMode: ThemeModeOption,
     val transparentSurfaces: Boolean,
-    val useAmoledInSystemDark: Boolean,
+    val useAmoledInDarkMode: Boolean,
     val themeAccent: ThemeAccentOption,
     val themeSchemeStyle: ThemeSchemeStyleOption,
     val customAccentColorArgb: Int,
@@ -117,12 +136,65 @@ data class HomeGridSettingsSlice(
     val widgetPaddingDp: Int
 )
 
+@Immutable
+data class SmartHubBridgeSlice(
+    val folders: Map<String, LauncherFolder>,
+    val pinnedShortcuts: Map<String, PinnedShortcut>,
+    val cachedContacts: Map<String, CachedContact>,
+    val drawerFolderIds: List<String>,
+    val drawerShortcutIds: List<String>,
+    val drawerContactLookupKeys: List<String>,
+    val pinnedDrawerItemOrder: List<String>,
+    val hiddenDrawerItemKeys: Set<String>,
+    val appUsageStats: Map<String, AppUsageStats>,
+    val recentSearchItems: List<RecentSearchItem>,
+    val homeScreenAppKeys: Set<String>,
+    val notificationCardContainers: List<NotificationCardItemContainer>,
+    val smartHubWidgets: List<SmartHubWidget>,
+    val searchPosition: NotificationCardSearchPosition,
+    val showAppDrawerInSmartHub: Boolean,
+    val smartHubAppDrawerHeightDp: Int,
+    val smartHubSectionOrder: List<String>,
+    val widgetPaddingDp: Int,
+    val lockLayoutEditing: Boolean,
+    val subGridPositioning: Boolean,
+    val iconShape: IconShapeOption,
+    val iconSizePercent: Int,
+    val compactChipSizePercent: Int,
+    val compactChipCornerRadiusDp: Int,
+    val folderSortMode: FolderSortMode,
+    val showMostUsedFolderInDrawer: Boolean,
+    val showNotificationsFolderInDrawer: Boolean,
+    val drawerSortMode: DrawerSortMode,
+    val floatingSearchTapAction: FloatingSearchGestureAction,
+    val floatingSearchLongPressAction: FloatingSearchGestureAction,
+    val floatingSearchSwipeUpAction: FloatingSearchGestureAction,
+    val floatingSearchSlideAction: FloatingSearchGestureAction,
+    val floatingSearchButtonOrder: List<FloatingSearchExtraButton>
+)
+
+@Immutable
+data class AppDrawerSettingsSlice(
+    val layoutStyle: DrawerLayoutStyle,
+    val columns: Int,
+    val searchBarPosition: DrawerSearchBarPosition,
+    val azRailPosition: DrawerAzRailPosition,
+    val sortMode: DrawerSortMode,
+    val scrollMode: DrawerScrollMode,
+    val scrollTopPosition: DrawerScrollTopPosition,
+    val keyboardMode: DrawerKeyboardMode,
+    val sectionOrder: List<DrawerSectionOption>,
+    val hiddenSections: Set<DrawerSectionOption>,
+    val azPadDimBackground: Boolean,
+    val azPadWidthPercent: Int
+)
+
 internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
     val s = settings
     return LauncherThemeSlice(
         themeMode = s.themeMode,
         transparentSurfaces = s.transparentSurfaces,
-        useAmoledInSystemDark = s.useAmoledInSystemDark,
+        useAmoledInDarkMode = s.useAmoledInDarkMode,
         themeAccent = s.themeAccent,
         themeSchemeStyle = s.themeSchemeStyle,
         customAccentColorArgb = s.customAccentColorArgb,
@@ -249,5 +321,62 @@ internal fun LauncherState.toHomeGridSettingsSlice(): HomeGridSettingsSlice {
         homeVerticalMarginDp = s.homeVerticalMarginDp,
         iconTilePaddingDp = s.iconTilePaddingDp,
         widgetPaddingDp = s.widgetPaddingDp
+    )
+}
+
+internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
+    val s = settings
+    return SmartHubBridgeSlice(
+        folders = folders,
+        pinnedShortcuts = pinnedShortcuts,
+        cachedContacts = cachedContacts,
+        drawerFolderIds = drawerFolderIds,
+        drawerShortcutIds = drawerShortcutIds,
+        drawerContactLookupKeys = drawerContactLookupKeys,
+        pinnedDrawerItemOrder = pinnedDrawerItemOrder,
+        hiddenDrawerItemKeys = hiddenDrawerItemKeys,
+        appUsageStats = appUsageStats,
+        recentSearchItems = recentSearchItems,
+        homeScreenAppKeys = homeScreenAppKeys(),
+        notificationCardContainers = notificationCardContainers,
+        smartHubWidgets = smartHubWidgets,
+        searchPosition = s.notificationCardSearchPosition,
+        showAppDrawerInSmartHub = s.showAppDrawerInSmartHub,
+        smartHubAppDrawerHeightDp = s.smartHubAppDrawerHeightDp,
+        smartHubSectionOrder = s.smartHubSectionOrder,
+        widgetPaddingDp = s.widgetPaddingDp,
+        lockLayoutEditing = s.lockLayoutEditing,
+        subGridPositioning = s.subGridPositioning,
+        iconShape = s.iconShape,
+        iconSizePercent = s.iconSizePercent,
+        compactChipSizePercent = s.compactChipSizePercent,
+        compactChipCornerRadiusDp = s.compactChipCornerRadiusDp,
+        folderSortMode = s.folderSortMode,
+        showMostUsedFolderInDrawer = s.showMostUsedFolderInDrawer,
+        showNotificationsFolderInDrawer = s.showNotificationsFolderInDrawer,
+        drawerSortMode = s.drawerSortMode,
+        floatingSearchTapAction = s.floatingSearchTapAction,
+        floatingSearchLongPressAction = s.floatingSearchLongPressAction,
+        floatingSearchSwipeUpAction = s.floatingSearchSwipeUpAction,
+        floatingSearchSlideAction = s.floatingSearchSlideAction,
+        floatingSearchButtonOrder = s.floatingSearchButtonOrder
+    )
+}
+
+internal fun LauncherState.toAppDrawerSettingsSlice(): AppDrawerSettingsSlice {
+    val s = settings
+    return AppDrawerSettingsSlice(
+        layoutStyle = s.drawerLayoutStyle,
+        columns = s.drawerColumns,
+        searchBarPosition = s.drawerSearchBarPosition,
+        azRailPosition = s.drawerAzRailPosition,
+        sortMode = s.drawerSortMode,
+        scrollMode = s.drawerScrollMode,
+        scrollTopPosition = s.drawerScrollTopPosition,
+        keyboardMode = s.drawerKeyboardMode,
+        sectionOrder = s.drawerSectionOrder,
+        hiddenSections = s.hiddenDrawerSections,
+        azPadDimBackground = s.drawerAzPadDimBackground,
+        azPadWidthPercent = s.drawerAzPadWidthPercent
     )
 }

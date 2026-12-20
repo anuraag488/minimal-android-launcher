@@ -203,7 +203,6 @@ internal fun LauncherBackHandler(
 
 @Composable
 internal fun rememberQuickHubBridge(
-    launcherState: LauncherState,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
@@ -216,12 +215,13 @@ internal fun rememberQuickHubBridge(
     onRequestBackupLayout: () -> Unit,
     callbacks: LauncherActivityCallbacks
 ): NotificationCardQuickHubBridge {
+    val smartHubSlice = stateHolder.smartHubBridgeSlice
     val latestOnLaunchApp by rememberUpdatedState(onLaunchApp)
     val latestOnExecutePinnedShortcut by rememberUpdatedState(onExecutePinnedShortcut)
     val latestOnOpenContact by rememberUpdatedState(onOpenContact)
     val latestOnRequestBackupLayout by rememberUpdatedState(onRequestBackupLayout)
     return remember(
-        launcherState,
+        smartHubSlice,
         ui.allApps,
         appsByKey,
         appIconByPackage,
@@ -231,26 +231,27 @@ internal fun rememberQuickHubBridge(
         notifCardAzPadRows,
         ui.editingSmartHubWidgetId
     ) {
-        val foldersCount = launcherState.countCreatedFolders()
-        val addedCount = launcherState.countAddedShortcutsAndContacts()
-        val hiddenCount = launcherState.hiddenDrawerItemKeys.size
+        val liveState = stateHolder.state
+        val foldersCount = liveState.countCreatedFolders()
+        val addedCount = liveState.countAddedShortcutsAndContacts()
+        val hiddenCount = smartHubSlice.hiddenDrawerItemKeys.size
         NotificationCardQuickHubBridge(
-            launcherState = launcherState,
+            launcherState = liveState,
             allApps = ui.allApps,
             appsByKey = appsByKey,
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             notifiedAppKeys = notifiedAppKeys,
-            searchPosition = launcherState.settings.notificationCardSearchPosition,
-            containers = launcherState.notificationCardContainers,
-            smartHubWidgets = launcherState.smartHubWidgets,
+            searchPosition = smartHubSlice.searchPosition,
+            containers = smartHubSlice.notificationCardContainers,
+            smartHubWidgets = smartHubSlice.smartHubWidgets,
             editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
             azPadRows = notifCardAzPadRows,
             foldersCount = foldersCount,
             addedItemsCount = addedCount,
             hiddenItemsCount = hiddenCount,
-            hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
+            hasReorderablePinnedItems = liveState.orderedPinnedDrawerItemTokens().size >= 2,
             onLaunchApp = { app -> latestOnLaunchApp(app) },
             onLongPressApp = { app, anchor ->
                 val recentId = stateHolder.state.recentSearchItems.firstOrNull {

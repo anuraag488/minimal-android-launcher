@@ -394,14 +394,14 @@ fun LauncherLogViewerDialog(
                         val isExpanded = expandedIds[entry.id] == true
                         val hasDetails = entry.details.isNotBlank()
                         val badgeBg = when (entry.level) {
-                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.dangerContainer
+                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.errorContainer
                             LauncherLogLevel.WARN -> palette.warningContainer
                             LauncherLogLevel.INFO -> palette.primaryContainer
                             LauncherLogLevel.DEBUG -> palette.cardSurfaceElevated
                         }
                         val badgeFg = when (entry.level) {
-                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.danger
-                            LauncherLogLevel.WARN -> palette.warning
+                            LauncherLogLevel.CRASH, LauncherLogLevel.ERROR -> palette.onErrorContainer
+                            LauncherLogLevel.WARN -> palette.onWarningContainer
                             LauncherLogLevel.INFO -> palette.onPrimaryContainer
                             LauncherLogLevel.DEBUG -> palette.textMuted
                         }

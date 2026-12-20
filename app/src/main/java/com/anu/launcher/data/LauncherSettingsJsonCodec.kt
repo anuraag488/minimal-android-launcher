@@ -64,43 +64,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
         )
-    val rawThemeMode = settingsObj?.optString("themeMode")?.trim().orEmpty()
-    val rawWallpaperVariant = settingsObj?.optString("wallpaperThemeVariant")?.trim().orEmpty()
-    val rawLegacyColorSource = settingsObj?.optString("wallpaperColorSource")?.trim().orEmpty()
-    val rawThemeAccent = settingsObj?.optString("themeAccent")?.trim().orEmpty()
-    val isLegacyWallpaperMode = rawThemeMode.equals("wallpaper", ignoreCase = true)
-    val isLegacyTransparentMode = rawThemeMode.equals("transparent", ignoreCase = true)
-    val isLegacyAmoledMode = rawThemeMode.equals("amoled", ignoreCase = true)
-    val migratedThemeMode = when {
-        isLegacyWallpaperMode || isLegacyTransparentMode -> when (rawWallpaperVariant.lowercase()) {
-            "light" -> ThemeModeOption.LIGHT
-            "dark", "amoled" -> ThemeModeOption.DARK
-            else -> ThemeModeOption.SYSTEM
-        }
-        isLegacyAmoledMode -> ThemeModeOption.DARK
-        else -> ThemeModeOption.fromStorageKey(rawThemeMode)
-    }
-    val migratedTransparentSurfaces = if (settingsObj?.has("transparentSurfaces") == true) {
-        settingsObj.optBoolean("transparentSurfaces", false)
-    } else {
-        isLegacyTransparentMode
-    }
-    val migratedUseAmoledInDark = (settingsObj?.optBoolean("useAmoledInSystemDark", false) ?: false) ||
-        isLegacyAmoledMode ||
-        (isLegacyWallpaperMode && rawWallpaperVariant.equals("amoled", ignoreCase = true))
-    val isLegacyAutoAccent = rawThemeAccent.isEmpty() || rawThemeAccent.equals("auto", ignoreCase = true)
-    val migratedThemeAccent = when {
-        isLegacyWallpaperMode && isLegacyAutoAccent -> {
-            if (rawLegacyColorSource.equals("material_you", ignoreCase = true)) {
-                ThemeAccentOption.MATERIAL_YOU
-            } else {
-                ThemeAccentOption.WALLPAPER
-            }
-        }
-        isLegacyTransparentMode && isLegacyAutoAccent -> ThemeAccentOption.WALLPAPER
-        isLegacyAutoAccent -> ThemeAccentOption.COBALT
-        else -> ThemeAccentOption.fromStorageKey(rawThemeAccent)
-    }
     return LauncherSettings(
         showPageIndicator = settingsObj?.optBoolean("showPageIndicator", true) ?: true,
         autoRemoveEmptyPages = settingsObj?.optBoolean("autoRemoveEmptyPages", false) ?: false,
@@ -457,10 +420,13 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         showShortcutOwnerBadge = settingsObj?.optBoolean("showShortcutOwnerBadge", true) ?: true,
         transparentStatusBar = settingsObj?.optBoolean("transparentStatusBar", true) ?: true,
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
-        themeMode = migratedThemeMode,
-        transparentSurfaces = migratedTransparentSurfaces,
-        useAmoledInSystemDark = migratedUseAmoledInDark,
-        themeAccent = migratedThemeAccent,
+        themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
+        transparentSurfaces = settingsObj?.optBoolean("transparentSurfaces", false) ?: false,
+        useAmoledInDarkMode = settingsObj?.optBoolean(
+            "useAmoledInDarkMode",
+            settingsObj.optBoolean("useAmoledInSystemDark", false)
+        ) ?: false,
+        themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
         themeSchemeStyle = ThemeSchemeStyleOption.fromStorageKey(settingsObj?.optString("themeSchemeStyle")),
         customAccentColorArgb = (
             settingsObj?.optInt(
@@ -721,7 +687,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("transparentNavigationBar", settings.transparentNavigationBar)
         put("themeMode", settings.themeMode.storageKey)
         put("transparentSurfaces", settings.transparentSurfaces)
-        put("useAmoledInSystemDark", settings.useAmoledInSystemDark)
+        put("useAmoledInDarkMode", settings.useAmoledInDarkMode)
         put("themeAccent", settings.themeAccent.storageKey)
         put("themeSchemeStyle", settings.themeSchemeStyle.storageKey)
         put("customAccentColorArgb", settings.customAccentColorArgb or (0xFF shl 24))

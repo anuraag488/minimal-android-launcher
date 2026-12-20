@@ -10,10 +10,6 @@ enum class ThemeModeOption(
 
     companion object {
         fun fromStorageKey(key: String?): ThemeModeOption {
-            if (key.equals("amoled", ignoreCase = true)) return DARK
-            if (key.equals("transparent", ignoreCase = true) || key.equals("wallpaper", ignoreCase = true)) {
-                return SYSTEM
-            }
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DARK
         }
     }
@@ -44,7 +40,6 @@ enum class ThemeAccentOption(
 
     companion object {
         fun fromStorageKey(key: String?): ThemeAccentOption {
-            if (key.equals("auto", ignoreCase = true)) return COBALT
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: COBALT
         }
     }

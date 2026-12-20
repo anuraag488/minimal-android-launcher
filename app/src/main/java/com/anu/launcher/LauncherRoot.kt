@@ -469,7 +469,6 @@ internal fun LauncherRoot(
     }
 
     val notificationCardQuickHubBridge = rememberQuickHubBridge(
-        launcherState = launcherState,
         ui = ui,
         stateHolder = stateHolder,
         appsByKey = appsByKey,
@@ -800,10 +799,11 @@ internal fun LauncherRoot(
             transparentNavigationBar = launcherState.settings.transparentNavigationBar
         )
 
+        val drawerSettingsSlice = stateHolder.appDrawerSettingsSlice
         LauncherWidgetAzPadOverlayHost(
             ui = ui,
-            dimBackground = launcherState.settings.drawerAzPadDimBackground,
-            widthPercent = launcherState.settings.drawerAzPadWidthPercent
+            dimBackground = drawerSettingsSlice.azPadDimBackground,
+            widthPercent = drawerSettingsSlice.azPadWidthPercent
         )
 
         if (dragEdgeDirection != 0) {
