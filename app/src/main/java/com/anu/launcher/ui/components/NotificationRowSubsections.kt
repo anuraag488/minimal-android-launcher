@@ -406,7 +406,6 @@ internal fun NotificationRowBody(
                 modifier = Modifier
                     .size(thumbSizeDp)
                     .clip(thumbShape)
-                    .border(0.75.dp, palette.borderSubtle, thumbShape)
             )
         }
     } else {

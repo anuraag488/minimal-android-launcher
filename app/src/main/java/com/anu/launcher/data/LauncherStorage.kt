@@ -7,7 +7,6 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderGridConfig
-import com.anu.launcher.model.FolderIconCategory
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.LauncherFolder
@@ -289,9 +288,6 @@ class LauncherStorage(context: Context) {
                 ?.let { FolderGridConfig.sanitizeRows(it) }
             val folderShowSections = obj.optBooleanOrNull("showSections")
             val customOrder = obj.optStringListOrNull("customItemOrder").orEmpty()
-            val folderIconCategory = obj.optStringOrNull("iconCategory")
-                ?.let { FolderIconCategory.fromStorageKeyOrNull(it)?.storageKey }
-            val folderIconColor = obj.optIntOrNull("iconColorArgb")
             foldersMap[id] = LauncherFolder(
                 id = id,
                 name = name.ifBlank { "Folder" },
@@ -304,9 +300,7 @@ class LauncherStorage(context: Context) {
                 gridColumns = folderGridCols,
                 gridRows = folderGridRows,
                 showSections = folderShowSections,
-                customItemOrder = customOrder,
-                iconCategory = folderIconCategory,
-                iconColorArgb = folderIconColor
+                customItemOrder = customOrder
             )
         }
         // Second pass: attach valid, acyclic nested childFolderIds
@@ -641,12 +635,6 @@ class LauncherStorage(context: Context) {
             }
             if (folder.customItemOrder.isNotEmpty()) {
                 obj.put("customItemOrder", JSONArray(folder.customItemOrder))
-            }
-            if (!folder.iconCategory.isNullOrBlank()) {
-                obj.put("iconCategory", folder.iconCategory)
-            }
-            if (folder.iconColorArgb != null) {
-                obj.put("iconColorArgb", folder.iconColorArgb)
             }
             foldersArray.put(obj)
         }

@@ -144,7 +144,6 @@ internal sealed interface LauncherDialog {
     data object ManageLockedApps : LauncherDialog
     data class ManageFolderApps(val folderId: String) : LauncherDialog
     data class FolderSettings(val folderId: String) : LauncherDialog
-    data class FolderIconPicker(val folderId: String) : LauncherDialog
     data class CreateFolder(val location: FolderLocation) : LauncherDialog
     data class CreateSubfolder(val parentFolderId: String) : LauncherDialog
     data class MoveFolderToParent(val childFolderId: String) : LauncherDialog

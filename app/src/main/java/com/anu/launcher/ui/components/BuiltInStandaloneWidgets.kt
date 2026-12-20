@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -744,19 +743,6 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (!smartHub.launcherState.settings.lockLayoutEditing && !isResizingHub) {
-                IconButton(
-                    onClick = onLongPressSection,
-                    modifier = Modifier.size(22.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        contentDescription = "App Drawer & Smart Hub options",
-                        tint = palette.textMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
             Icon(
                 painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
                 contentDescription = if (expanded) "Collapse App Drawer" else "Expand App Drawer",

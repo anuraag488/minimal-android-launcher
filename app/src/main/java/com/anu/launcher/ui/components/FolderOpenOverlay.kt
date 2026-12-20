@@ -124,7 +124,6 @@ fun FolderOpenOverlay(
     onManageAppsClick: () -> Unit,
     onCreateSubfolderClick: (() -> Unit)? = null,
     onFolderSettingsClick: () -> Unit = {},
-    onChangeFolderIconClick: (() -> Unit)? = null,
     onUpdateCustomOrder: (List<String>) -> Unit = {},
     onAddWidgetClick: () -> Unit,
     defaultWidgetPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
@@ -453,17 +452,7 @@ fun FolderOpenOverlay(
                     }
 
                     if (!isSmart) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 10.dp)
-                                .then(
-                                    if (!isEditLocked && onChangeFolderIconClick != null) {
-                                        Modifier.clickable { onChangeFolderIconClick() }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        ) {
+                        Box(modifier = Modifier.padding(end = 10.dp)) {
                             FolderPreviewIcon(
                                 folder = folder,
                                 appsByKey = appsByKey,
@@ -647,18 +636,6 @@ fun FolderOpenOverlay(
                                     onFolderSettingsClick()
                                 }
                             )
-                            if (!isSmart && !isEditLocked && onChangeFolderIconClick != null) {
-                                LauncherPopupMenuItem(
-                                    text = "Change folder icon",
-                                    iconRes = R.drawable.ic_folder,
-                                    onClick = {
-                                        overflowMenuExpanded = false
-                                        isReordering = false
-                                        selectedReorderToken = null
-                                        onChangeFolderIconClick()
-                                    }
-                                )
-                            }
 
                             if (!isSmart && !isEditLocked) {
                                 if (sortedUnifiedTiles.size >= 2) {

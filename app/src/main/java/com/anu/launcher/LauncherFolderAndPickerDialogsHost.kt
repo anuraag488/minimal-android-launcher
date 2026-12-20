@@ -29,7 +29,6 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.ui.components.ContactPickerDialog
 import com.anu.launcher.ui.components.DrawerItemPickerDialog
-import com.anu.launcher.ui.components.FolderIconPickerDialog
 import com.anu.launcher.ui.components.FolderSettingsDialog
 import com.anu.launcher.ui.components.PickExistingFolderDialog
 import com.anu.launcher.ui.components.LauncherBuiltinShortcutOption
@@ -61,7 +60,6 @@ import com.anu.launcher.data.forgetUninstalledAppInFolder
 import com.anu.launcher.data.moveHomeWidgetToFolder
 import com.anu.launcher.data.renameFolder
 import com.anu.launcher.data.updateFolderContents
-import com.anu.launcher.data.updateFolderIcon
 import com.anu.launcher.data.updateFolderSettings
 import com.anu.launcher.ui.components.launcherActionIconRes
 import androidx.compose.runtime.derivedStateOf
@@ -89,7 +87,6 @@ internal fun LauncherFolderManagementDialogsHost(
                     it is LauncherDialog.CreateSubfolder ||
                     it is LauncherDialog.MoveFolderToParent ||
                     it is LauncherDialog.FolderSettings ||
-                    it is LauncherDialog.FolderIconPicker ||
                     it is LauncherDialog.RenameFolder
             }
         }
@@ -102,7 +99,6 @@ internal fun LauncherFolderManagementDialogsHost(
     val createSubfolderDialog = ui.findDialog<LauncherDialog.CreateSubfolder>()
     val moveFolderDialog = ui.findDialog<LauncherDialog.MoveFolderToParent>()
     val folderSettingsDialog = ui.findDialog<LauncherDialog.FolderSettings>()
-    val folderIconDialog = ui.findDialog<LauncherDialog.FolderIconPicker>()
     val renameFolderDialog = ui.findDialog<LauncherDialog.RenameFolder>()
     val launcherState = stateHolder.state
     val notifiedAppKeys = LocalNotifiedAppKeys.current
@@ -382,33 +378,6 @@ internal fun LauncherFolderManagementDialogsHost(
                 onOpenGlobalSettings = {
                     ui.openFolderTarget = null
                     ui.openDialog(LauncherDialog.Settings())
-                }
-            )
-        }
-    }
-
-    folderIconDialog?.folderId?.let { folderId ->
-        val folder = launcherState.folders[folderId]
-        if (folder == null) {
-            LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.FolderIconPicker>() }
-        } else {
-            FolderIconPickerDialog(
-                folder = folder,
-                isLinked = launcherState.isFolderLinked(folder.id),
-                iconShape = launcherState.settings.iconShape,
-                appsByKey = appsByKey,
-                pinnedShortcuts = launcherState.pinnedShortcuts,
-                shortcutIcons = ui.shortcutIcons,
-                cachedContacts = launcherState.cachedContacts,
-                cachedContactPhotos = ui.cachedContactPhotos,
-                onDismiss = { ui.closeDialog<LauncherDialog.FolderIconPicker>() },
-                onSave = { iconCategory, iconColorArgb ->
-                    stateHolder.updateFolderIcon(folder.id, iconCategory, iconColorArgb)
-                    ui.closeDialog<LauncherDialog.FolderIconPicker>()
-                    callbacks.onShowToast(
-                        if (iconCategory != null) "Updated icon for '${folder.name}'"
-                        else "Reset '${folder.name}' to 2×2 grid"
-                    )
                 }
             )
         }

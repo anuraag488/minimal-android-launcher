@@ -178,7 +178,6 @@ internal fun LauncherFolderOverlayHost(
                     null
                 },
                 onFolderSettingsClick = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
-                onChangeFolderIconClick = if (!isSmart) { { ui.openDialog(LauncherDialog.FolderIconPicker(folder.id)) } } else null,
                 onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
                 onAddWidgetClick = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.FolderTarget(folder.id))) },
                 defaultWidgetPaddingDp = launcherState.settings.widgetPaddingDp,

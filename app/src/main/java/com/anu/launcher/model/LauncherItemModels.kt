@@ -496,9 +496,7 @@ data class LauncherFolder(
     val gridColumns: Int? = null,
     val gridRows: Int? = null,
     val showSections: Boolean? = null,
-    val customItemOrder: List<String> = emptyList(),
-    val iconCategory: String? = null,
-    val iconColorArgb: Int? = null
+    val customItemOrder: List<String> = emptyList()
 )
 
 /**
