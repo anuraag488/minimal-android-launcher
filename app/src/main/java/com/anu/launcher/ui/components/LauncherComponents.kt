@@ -118,7 +118,7 @@ fun NotificationCountBadge(
     val hPadDp = (4f * scale).coerceIn(2f, 8f).dp
     val textSp = (10f * scale).coerceIn(6.5f, 17f)
     val badgeBg = if (hasUnseen) palette.success else palette.danger
-    val badgeFg = if (hasUnseen) palette.onSuccess else Color.White
+    val badgeFg = if (hasUnseen) palette.onSuccess else palette.onDanger
     val badgeText = if (count > 99) "99+" else count.toString()
     Box(
         modifier = modifier
@@ -1055,8 +1055,8 @@ fun ContactAvatarIcon(
                 else -> Color(0x380F172A)
             }
             val badgeTint = when {
-                hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondary
-                hasDefault -> palette.primary
+                hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.onSecondaryContainer
+                hasDefault -> palette.onPrimaryContainer
                 else -> palette.secondary
             }
             Box(

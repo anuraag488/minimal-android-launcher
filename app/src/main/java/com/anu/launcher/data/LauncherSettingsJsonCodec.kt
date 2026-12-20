@@ -46,6 +46,7 @@ import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.service.AppLockConfig
+import com.anu.launcher.model.ThemeSchemeStyleOption
 
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
     val parsedHiddenDrawerSections = buildSet {
@@ -460,6 +461,16 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         transparentSurfaces = migratedTransparentSurfaces,
         useAmoledInSystemDark = migratedUseAmoledInDark,
         themeAccent = migratedThemeAccent,
+        themeSchemeStyle = ThemeSchemeStyleOption.fromStorageKey(settingsObj?.optString("themeSchemeStyle")),
+        customAccentColorArgb = (
+            settingsObj?.optInt(
+                "customAccentColorArgb",
+                ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB
+            ) ?: ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB
+            ) or (0xFF shl 24),
+        wallpaperSwatchIndex = (
+            settingsObj?.optInt("wallpaperSwatchIndex", 0) ?: 0
+            ).coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
         themeContrast = ThemeContrastOption.fromStorageKey(settingsObj?.optString("themeContrast")),
         themeSurfaceTint = ThemeSurfaceTintOption.fromStorageKey(settingsObj?.optString("themeSurfaceTint")),
         themeMotionStyle = ThemeMotionStyleOption.fromStorageKey(settingsObj?.optString("themeMotionStyle")),
@@ -712,6 +723,12 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("transparentSurfaces", settings.transparentSurfaces)
         put("useAmoledInSystemDark", settings.useAmoledInSystemDark)
         put("themeAccent", settings.themeAccent.storageKey)
+        put("themeSchemeStyle", settings.themeSchemeStyle.storageKey)
+        put("customAccentColorArgb", settings.customAccentColorArgb or (0xFF shl 24))
+        put(
+            "wallpaperSwatchIndex",
+            settings.wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1)
+        )
         put("themeContrast", settings.themeContrast.storageKey)
         put("themeSurfaceTint", settings.themeSurfaceTint.storageKey)
         put("themeMotionStyle", settings.themeMotionStyle.storageKey)

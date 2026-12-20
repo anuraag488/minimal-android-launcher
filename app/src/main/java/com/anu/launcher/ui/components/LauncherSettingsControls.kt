@@ -111,6 +111,8 @@ import android.os.Build
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
+import com.anu.launcher.model.ThemeSchemeStyleOption
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -810,6 +812,8 @@ internal fun ThemeModePickerRow(
 internal fun ThemeAccentPickerRow(
     selectedAccent: ThemeAccentOption,
     isDark: Boolean,
+    customAccentColorArgb: Int,
+    wallpaperSwatchIndex: Int,
     onSelectAccent: (ThemeAccentOption) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -842,7 +846,10 @@ internal fun ThemeAccentPickerRow(
             val swatchArgb = if (isDark) option.darkPrimaryArgb else option.lightPrimaryArgb
             val swatchColor = when {
                 option == ThemeAccentOption.MATERIAL_YOU -> dynamicPreviewPrimary ?: palette.primary
-                option == ThemeAccentOption.WALLPAPER -> palette.extractedWallpaperColors.firstOrNull() ?: palette.primary
+                option == ThemeAccentOption.WALLPAPER -> palette.extractedWallpaperColors.getOrNull(
+                    wallpaperSwatchIndex.coerceIn(0, (palette.extractedWallpaperColors.size - 1).coerceAtLeast(0))
+                ) ?: palette.primary
+                option == ThemeAccentOption.CUSTOM -> Color(customAccentColorArgb or (0xFF shl 24))
                 swatchArgb != null -> Color(swatchArgb)
                 else -> palette.primary
             }
@@ -886,6 +893,178 @@ internal fun ThemeAccentPickerRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun ThemeSchemeStylePickerRow(
+    selectedStyle: ThemeSchemeStyleOption,
+    onSelectStyle: (ThemeSchemeStyleOption) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ThemeSchemeStyleOption.entries.forEach { option ->
+            ExpressiveOptionChip(
+                label = option.label,
+                selected = option == selectedStyle,
+                onClick = { onSelectStyle(option) },
+                unselectedSurface = palette.cardSurfaceElevated,
+                horizontalPadding = 11.dp,
+                verticalPadding = 7.dp
+            )
+        }
+    }
+}
+
+private val QuickCustomSeedSwatches = listOf(
+    0xFF6366F1.toInt(),
+    0xFF06B6D4.toInt(),
+    0xFF10B981.toInt(),
+    0xFF84CC16.toInt(),
+    0xFFEAB308.toInt(),
+    0xFFF97316.toInt(),
+    0xFFEF4444.toInt(),
+    0xFFEC4899.toInt(),
+    0xFFA855F7.toInt(),
+    0xFF64748B.toInt()
+)
+
+private fun formatArgbAsHex(argb: Int): String =
+    String.format("#%06X", argb and 0x00FFFFFF)
+
+private fun parseHexColorOrNull(raw: String): Int? {
+    val clean = raw.trim().removePrefix("#")
+    if (clean.length != 6) return null
+    val rgb = clean.toIntOrNull(16) ?: return null
+    return rgb or (0xFF shl 24)
+}
+
+@Composable
+internal fun CustomAccentColorEditor(
+    colorArgb: Int,
+    onColorChange: (Int) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val activeColor = remember(colorArgb) { Color(colorArgb or (0xFF shl 24)) }
+    val lch = remember(colorArgb) { ColorMath.toOklch(activeColor) }
+    val hueDeg = lch.h.roundToInt().coerceIn(0, 360)
+    val chromaPercent = ((lch.c / 0.24f) * 100f).roundToInt().coerceIn(5, 100)
+    var hexText by remember(colorArgb) { mutableStateOf(formatArgbAsHex(colorArgb)) }
+    val isHexValid = parseHexColorOrNull(hexText) != null
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(1.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(activeColor)
+                    .border(1.5.dp, palette.borderStrong, CircleShape)
+            )
+            OutlinedTextField(
+                value = hexText,
+                onValueChange = { input ->
+                    val filtered = input.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                    hexText = filtered
+                    parseHexColorOrNull(filtered)?.let { parsed ->
+                        if (parsed != (colorArgb or (0xFF shl 24))) {
+                            onColorChange(parsed)
+                        }
+                    }
+                },
+                label = { Text("Custom seed hex (#RRGGBB)") },
+                singleLine = true,
+                isError = hexText.isNotEmpty() && !isHexValid,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            QuickCustomSeedSwatches.forEach { swatchArgb ->
+                val swatchColor = Color(swatchArgb)
+                val isSelected = (swatchArgb and 0x00FFFFFF) == (colorArgb and 0x00FFFFFF)
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderStrong,
+                            shape = CircleShape
+                        )
+                        .clickable { onColorChange(swatchArgb) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = ColorMath.bestOnColor(swatchColor),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingSliderRow(
+            title = "Hue",
+            subtitle = "Rotate custom seed color around the color wheel",
+            value = hueDeg,
+            min = 0,
+            max = 360,
+            step = 5,
+            valueSuffix = "°",
+            onValueChange = { nextHue ->
+                val nextColor = ColorMath.fromOklch(
+                    l = 0.62f,
+                    c = (chromaPercent / 100f) * 0.24f,
+                    h = nextHue.toFloat()
+                )
+                onColorChange(nextColor.toArgb() or (0xFF shl 24))
+            }
+        )
+
+        SettingSliderRow(
+            title = "Vividness",
+            subtitle = "Adjust custom seed saturation before MaterialKolor builds your tonal ramps",
+            value = chromaPercent,
+            min = 10,
+            max = 100,
+            step = 5,
+            valueSuffix = "%",
+            onValueChange = { nextChromaPct ->
+                val nextColor = ColorMath.fromOklch(
+                    l = 0.62f,
+                    c = (nextChromaPct / 100f) * 0.24f,
+                    h = hueDeg.toFloat()
+                )
+                onColorChange(nextColor.toArgb() or (0xFF shl 24))
+            }
+        )
     }
 }
 
@@ -1120,6 +1299,31 @@ internal fun ThemeLivePreviewCard(
                         color = palette.onTertiaryContainer
                     )
                 }
+                Spacer(modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(palette.successContainer)
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "OK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onSuccessContainer
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(palette.warningContainer)
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Warn",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onWarningContainer
+                    )
+                }
             }
         }
     }
@@ -1127,40 +1331,82 @@ internal fun ThemeLivePreviewCard(
 
 @Composable
 internal fun ExtractedWallpaperColorsStrip(
-    swatches: List<Color>
+    swatches: List<Color>,
+    selectedIndex: Int = 0,
+    selectable: Boolean = false,
+    onSelectIndex: ((Int) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
-    Row(
+    val safeSelected = selectedIndex.coerceIn(0, (swatches.size - 1).coerceAtLeast(0))
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(palette.cardSurfaceSubtle)
             .border(1.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = if (swatches.isNotEmpty()) "Extracted wallpaper colors" else "No wallpaper colors reported",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (swatches.isNotEmpty()) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                swatches.forEach { color ->
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .border(1.dp, palette.borderStrong, CircleShape)
-                    )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = when {
+                    swatches.isEmpty() -> "No wallpaper colors reported"
+                    selectable -> "Wallpaper seed (${safeSelected + 1}/${swatches.size})"
+                    else -> "Extracted wallpaper colors (${swatches.size})"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (swatches.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    swatches.forEachIndexed { idx, color ->
+                        val isSelected = selectable && idx == safeSelected
+                        Box(
+                            modifier = Modifier
+                                .size(if (selectable) 22.dp else 18.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) palette.primary else palette.borderStrong,
+                                    shape = CircleShape
+                                )
+                                .then(
+                                    if (selectable && onSelectIndex != null) {
+                                        Modifier.clickable { onSelectIndex(idx) }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_check),
+                                    contentDescription = "Selected wallpaper seed ${idx + 1}",
+                                    tint = ColorMath.bestOnColor(color),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
+        }
+        if (selectable && swatches.size in 1..3) {
+            Text(
+                text = "Tap a swatch to switch seed • Grant Wallpaper Blur access for up to 6 extracted wallpaper colors",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textHint
+            )
         }
     }
 }

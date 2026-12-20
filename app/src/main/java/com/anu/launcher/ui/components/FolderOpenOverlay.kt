@@ -534,20 +534,20 @@ fun FolderOpenOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(overlayPalette.warningContainer)
+                                    .background(overlayPalette.tertiaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_star),
                                     contentDescription = null,
-                                    tint = overlayPalette.tertiary,
+                                    tint = overlayPalette.onTertiaryContainer,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Recency-weighted • 7-day half-life",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = overlayPalette.warning
+                                    color = overlayPalette.onTertiaryContainer
                                 )
                             }
                         } else if (isLinked) {
@@ -562,14 +562,14 @@ fun FolderOpenOverlay(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_link),
                                     contentDescription = null,
-                                    tint = overlayPalette.primary,
+                                    tint = overlayPalette.onPrimaryContainer,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Linked in Home & Drawer",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = overlayPalette.primary
+                                    color = overlayPalette.onPrimaryContainer
                                 )
                             }
                         } else if (uninstalledRememberedCount > 0) {

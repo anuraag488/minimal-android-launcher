@@ -27,12 +27,18 @@ enum class ThemeAccentOption(
 ) {
     MATERIAL_YOU("material_you", "Material You", null, null),
     WALLPAPER("wallpaper", "Wallpaper", null, null),
+    CUSTOM("custom", "Custom", null, null),
     COBALT("cobalt", "Cobalt", 0xFF6EA8FF.toInt(), 0xFF2563EB.toInt()),
+    INDIGO("indigo", "Indigo", 0xFF818CF8.toInt(), 0xFF4338CA.toInt()),
     TEAL("teal", "Teal", 0xFF45D9C4.toInt(), 0xFF0D8B7B.toInt()),
+    EMERALD("emerald", "Emerald", 0xFF34D399.toInt(), 0xFF047857.toInt()),
     SAGE("sage", "Sage", 0xFF7AD69E.toInt(), 0xFF2F7D57.toInt()),
+    GOLD("gold", "Gold", 0xFFFBBF24.toInt(), 0xFFA16207.toInt()),
     AMBER("amber", "Amber", 0xFFF6BD52.toInt(), 0xFFC2780A.toInt()),
     TERRACOTTA("terracotta", "Terracotta", 0xFFE8916D.toInt(), 0xFFB85432.toInt()),
+    CRIMSON("crimson", "Crimson", 0xFFF87171.toInt(), 0xFFB91C1C.toInt()),
     ROSE("rose", "Rose", 0xFFF47B9A.toInt(), 0xFFC93561.toInt()),
+    PLUM("plum", "Plum", 0xFFD8B4FE.toInt(), 0xFF7E22CE.toInt()),
     VIOLET("violet", "Violet", 0xFFB095FF.toInt(), 0xFF6D4AFF.toInt()),
     MONO("mono", "Mono", 0xFFE6EAF2.toInt(), 0xFF1A202C.toInt());
 
@@ -40,6 +46,28 @@ enum class ThemeAccentOption(
         fun fromStorageKey(key: String?): ThemeAccentOption {
             if (key.equals("auto", ignoreCase = true)) return COBALT
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: COBALT
+        }
+    }
+}
+
+enum class ThemeSchemeStyleOption(
+    val storageKey: String,
+    val label: String,
+    val description: String
+) {
+    TONAL_SPOT("tonal_spot", "Tonal Spot", "Balanced Material 3 default with calm surfaces and moderate accents"),
+    EXPRESSIVE("expressive", "Expressive", "Material 3 Expressive style with bold, contrasting accent hues"),
+    VIBRANT("vibrant", "Vibrant", "High-chroma accents with punchier secondary & tertiary shifts"),
+    FIDELITY("fidelity", "Fidelity", "Keeps primary tones faithful to the exact seed color"),
+    CONTENT("content", "Content", "Photo-adaptive fidelity tuned for rich wallpaper colors"),
+    NEUTRAL("neutral", "Neutral", "Subtle, restrained accents paired with near-neutral surfaces"),
+    RAINBOW("rainbow", "Rainbow", "Chromatic primary, secondary & tertiary over pure neutral grays"),
+    FRUIT_SALAD("fruit_salad", "Fruit Salad", "Playful multi-hue accents that stand out on colorful wallpapers"),
+    CMF("cmf", "CMF", "2026 Color-Material-Finish palette with optional wallpaper tertiary accent");
+
+    companion object {
+        fun fromStorageKey(key: String?): ThemeSchemeStyleOption {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: TONAL_SPOT
         }
     }
 }
@@ -125,6 +153,9 @@ object ThemeAppearanceConfig {
     const val MIN_GLASS_VIBRANCY_PERCENT = 100
     const val MAX_GLASS_VIBRANCY_PERCENT = 160
     const val GLASS_VIBRANCY_STEP_PERCENT = 5
+
+    const val DEFAULT_CUSTOM_ACCENT_COLOR_ARGB: Int = 0xFF6366F1.toInt()
+    const val MAX_WALLPAPER_SWATCH_COUNT: Int = 6
 }
 
 enum class IconShapeOption(

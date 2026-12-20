@@ -81,6 +81,8 @@ import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.data.resetAllSettingsToDefaults
+import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeSchemeStyleOption
 
 enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),
@@ -132,7 +134,8 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Transparent frosted glass & backdrop blur", "backdrop blur radius transparent frosted smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette (Material You, Wallpaper & presets)", "material you dynamic colors wallpaper accent cobalt teal sage amber terracotta rose violet mono"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette, custom color & wallpaper swatches", "material you dynamic colors wallpaper swatches custom hex hue indigo emerald crimson gold plum cobalt teal sage amber terracotta rose violet mono"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Scheme style (Tonal Spot, Expressive, Vibrant, CMF)", "palette style tonal spot expressive vibrant fidelity content neutral rainbow fruit salad cmf materialkolor"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Contrast level & surface tint intensity", "contrast wcag surface tint neutral subtle tinted rich"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Motion style & font family", "material expressive springs standard reduced motion animations font sans serif mono typography"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
@@ -268,6 +271,12 @@ private fun buildLauncherSettingsSummaries(
             append(" (${qualifiers.joinToString(", ")})")
         }
         append(" • ${settings.themeAccent.label}")
+        if (
+            settings.themeAccent != ThemeAccentOption.MONO &&
+            settings.themeSchemeStyle != ThemeSchemeStyleOption.TONAL_SPOT
+        ) {
+            append(" (${settings.themeSchemeStyle.label})")
+        }
         if (settings.themeContrast != ThemeContrastOption.STANDARD) {
             append(" • ${settings.themeContrast.label} contrast")
         }

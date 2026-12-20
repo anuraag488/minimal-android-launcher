@@ -71,6 +71,7 @@ import com.anu.launcher.data.toggleDrawerBottomBarButtonVisibility
 import com.anu.launcher.data.toggleDrawerSectionVisibility
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeSchemeStyleOption
 
 private val DefaultLauncherSettings = LauncherSettings()
 
@@ -123,10 +124,18 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 append(" • AMOLED")
             }
         }
+        val previewPaletteLabel = if (
+            settings.themeAccent != ThemeAccentOption.MONO &&
+            settings.themeSchemeStyle != ThemeSchemeStyleOption.TONAL_SPOT
+        ) {
+            "${settings.themeAccent.label} (${settings.themeSchemeStyle.label})"
+        } else {
+            settings.themeAccent.label
+        }
         ThemeLivePreviewCard(
             cornerRadiusDp = settings.notificationCornerRadiusDp,
             themeModeLabel = previewSurfaceLabel,
-            paletteLabel = settings.themeAccent.label,
+            paletteLabel = previewPaletteLabel,
             contrastLabel = settings.themeContrast.label
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -198,16 +207,22 @@ internal fun ThemeAndSystemBarsSettingsSection(
         Text(
             text = when (settings.themeAccent) {
                 ThemeAccentOption.MATERIAL_YOU -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    "Follows Android 12+ system Material You dynamic colors across any surface"
+                    if (settings.themeSchemeStyle == ThemeSchemeStyleOption.TONAL_SPOT) {
+                        "Follows Android 12+ system Material You dynamic colors across any surface"
+                    } else {
+                        "Seeds MaterialKolor ${settings.themeSchemeStyle.label} from your live Android Material You palette"
+                    }
                 } else {
-                    "Falls back to MaterialKolor Tonal Spot wallpaper colors on Android 11 and below"
+                    "Falls back to MaterialKolor ${settings.themeSchemeStyle.label} wallpaper colors on Android 11 and below"
                 }
                 ThemeAccentOption.WALLPAPER ->
-                    "Extracts wallpaper colors and builds a Material 3 Tonal Spot palette (HCT)"
+                    "Extracts up to 6 wallpaper colors and builds a Material 3 ${settings.themeSchemeStyle.label} palette (HCT)"
+                ThemeAccentOption.CUSTOM ->
+                    "Builds a Material 3 ${settings.themeSchemeStyle.label} palette (HCT) from your custom seed color"
                 ThemeAccentOption.MONO ->
                     "Clean neutral Material 3 Monochrome palette with contrast tuning"
                 else ->
-                    "Generates a Material 3 Tonal Spot palette (HCT) from ${settings.themeAccent.label}"
+                    "Generates a Material 3 ${settings.themeSchemeStyle.label} palette (HCT) from ${settings.themeAccent.label}"
             },
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted
@@ -216,15 +231,51 @@ internal fun ThemeAndSystemBarsSettingsSection(
         ThemeAccentPickerRow(
             selectedAccent = settings.themeAccent,
             isDark = palette.isDark,
+            customAccentColorArgb = settings.customAccentColorArgb,
+            wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
             onSelectAccent = { stateHolder.updateSettings { copy(themeAccent = it) } }
         )
+        if (settings.themeAccent == ThemeAccentOption.CUSTOM) {
+            Spacer(modifier = Modifier.height(8.dp))
+            CustomAccentColorEditor(
+                colorArgb = settings.customAccentColorArgb,
+                onColorChange = { nextArgb ->
+                    stateHolder.updateSettings { copy(customAccentColorArgb = nextArgb) }
+                }
+            )
+        }
         if (
             settings.themeAccent == ThemeAccentOption.WALLPAPER ||
             (settings.transparentSurfaces && palette.extractedWallpaperColors.isNotEmpty())
         ) {
             Spacer(modifier = Modifier.height(8.dp))
             ExtractedWallpaperColorsStrip(
-                swatches = palette.extractedWallpaperColors
+                swatches = palette.extractedWallpaperColors,
+                selectedIndex = settings.wallpaperSwatchIndex,
+                selectable = settings.themeAccent == ThemeAccentOption.WALLPAPER,
+                onSelectIndex = { idx ->
+                    stateHolder.updateSettings { copy(wallpaperSwatchIndex = idx) }
+                }
+            )
+        }
+
+        if (settings.themeAccent != ThemeAccentOption.MONO) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Scheme style",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textPrimary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = settings.themeSchemeStyle.description,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            ThemeSchemeStylePickerRow(
+                selectedStyle = settings.themeSchemeStyle,
+                onSelectStyle = { stateHolder.updateSettings { copy(themeSchemeStyle = it) } }
             )
         }
 
@@ -427,6 +478,9 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.transparentSurfaces != themeDefaults.transparentSurfaces ||
             settings.useAmoledInSystemDark != themeDefaults.useAmoledInSystemDark ||
             settings.themeAccent != themeDefaults.themeAccent ||
+            settings.themeSchemeStyle != themeDefaults.themeSchemeStyle ||
+            settings.customAccentColorArgb != themeDefaults.customAccentColorArgb ||
+            settings.wallpaperSwatchIndex != themeDefaults.wallpaperSwatchIndex ||
             settings.themeContrast != themeDefaults.themeContrast ||
             settings.themeSurfaceTint != themeDefaults.themeSurfaceTint ||
             settings.themeMotionStyle != themeDefaults.themeMotionStyle ||
