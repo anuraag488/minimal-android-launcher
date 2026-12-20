@@ -55,6 +55,7 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
+import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.WidgetRepository
 import kotlinx.coroutines.CancellationException
