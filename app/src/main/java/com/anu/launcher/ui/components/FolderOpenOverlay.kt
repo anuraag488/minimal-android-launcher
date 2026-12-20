@@ -73,6 +73,8 @@ import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
  * In-window Folder overlay displaying live hosted widgets (if any), nested subfolders, and
@@ -232,6 +234,9 @@ fun FolderOpenOverlay(
     var overflowMenuExpanded by remember(folder.id) { mutableStateOf(false) }
     var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart && !isEditLocked) }
     var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
+    var inFolderDragToken by remember(folder.id) { mutableStateOf<String?>(null) }
+    var folderPopupBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
+    val canDirectDragReorder = !isSmart && !isEditLocked && !isReordering && effectiveSortMode == FolderSortMode.USER_DEFINED
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             isReordering = false
@@ -381,7 +386,7 @@ fun FolderOpenOverlay(
     val folderPopupShape = MaterialTheme.shapes.extraLarge
     AnchoredOverlayBox(
         anchorRect = anchorRect,
-        isPointerStillDown = heldFolderTileKey != null,
+        isPointerStillDown = heldFolderTileKey != null || inFolderDragToken != null,
         touchPosition = touchPosition,
         isHiddenForDrag = isDraggingOutOfFolder,
         maxPopupWidth = 396.dp,
@@ -391,7 +396,8 @@ fun FolderOpenOverlay(
         Surface(
             modifier = popupModifier
                 .fillMaxWidth()
-                .heightIn(max = folderPopupMaxHeightDp),
+                .heightIn(max = folderPopupMaxHeightDp)
+                .onGloballyPositioned { folderPopupBounds = it.boundsInRoot() },
             shape = folderPopupShape,
             color = Color.Transparent,
             shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
@@ -484,7 +490,15 @@ fun FolderOpenOverlay(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (heldFolderTileKey != null && !isDraggingOutOfFolder) {
+                        if (inFolderDragToken != null && !isDraggingOutOfFolder) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Drag to reorder • Drag outside to move",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = overlayPalette.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else if (heldFolderTileKey != null && !isDraggingOutOfFolder) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Drag out to move • Release for options",
@@ -1101,6 +1115,11 @@ fun FolderOpenOverlay(
                                                 isReordering = false,
                                                 selectedReorderToken = null,
                                                 onReorderTileTap = {},
+                                                canDirectDragReorder = canDirectDragReorder,
+                                                folderPopupBounds = folderPopupBounds,
+                                                activeInFolderDragToken = inFolderDragToken,
+                                                onInFolderDragTokenChange = { inFolderDragToken = it },
+                                                onDirectReorderSwap = swapOrMoveTokens,
                                                 folderIconSize = folderIconSize,
                                                 iconShape = iconShape,
                                                 appsByKey = appsByKey,
@@ -1118,7 +1137,7 @@ fun FolderOpenOverlay(
                                                 onFolderDragDelta = onFolderDragDelta,
                                                 onEndFolderDrag = onEndFolderDrag,
                                                 onCancelFolderDrag = onCancelFolderDrag,
-                                            onMeasureFirstRowHeight = onFirstRowMeasured
+                                                onMeasureFirstRowHeight = onFirstRowMeasured
                                             )
                                         }
                                     }
@@ -1133,6 +1152,11 @@ fun FolderOpenOverlay(
                                         isReordering = isReordering,
                                         selectedReorderToken = selectedReorderToken,
                                         onReorderTileTap = handleTileTapInReorder,
+                                        canDirectDragReorder = canDirectDragReorder,
+                                        folderPopupBounds = folderPopupBounds,
+                                        activeInFolderDragToken = inFolderDragToken,
+                                        onInFolderDragTokenChange = { inFolderDragToken = it },
+                                        onDirectReorderSwap = swapOrMoveTokens,
                                         folderIconSize = folderIconSize,
                                         iconShape = iconShape,
                                         appsByKey = appsByKey,

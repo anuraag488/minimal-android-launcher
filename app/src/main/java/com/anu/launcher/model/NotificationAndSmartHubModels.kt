@@ -442,7 +442,8 @@ data class SmartHubItemContainer(
     val includeApps: Boolean = true,
     val includeShortcuts: Boolean = true,
     val includeContacts: Boolean = true,
-    val includeFolders: Boolean = true
+    val includeFolders: Boolean = true,
+    val includeSmartFolders: Boolean = true
 ) {
     val hasAnyExclusion: Boolean
         get() = excludeShownAbove ||

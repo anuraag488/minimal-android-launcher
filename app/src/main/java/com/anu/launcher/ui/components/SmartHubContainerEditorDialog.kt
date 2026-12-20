@@ -243,6 +243,15 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
+                    if (SmartHubContainerSource.FOLDERS in selectedSources) {
+                        SettingToggleRow(
+                            title = "Include smart folders",
+                            subtitle = "Show Most Used and Notifications smart folders alongside your folders",
+                            checked = includeSmartFolders,
+                            onCheckedChange = { includeSmartFolders = it }
+                        )
+                    }
+
                     if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {
                         FolderContentsSourceSection(
                             launcherState = launcherState,
@@ -594,7 +603,8 @@ fun SmartHubContainerEditorDialog(
                                     includeApps = includeApps,
                                     includeShortcuts = includeShortcuts,
                                     includeContacts = includeContacts,
-                                    includeFolders = includeFolders
+                                    includeFolders = includeFolders,
+                                    includeSmartFolders = includeSmartFolders
                                 )
                             )
                         }

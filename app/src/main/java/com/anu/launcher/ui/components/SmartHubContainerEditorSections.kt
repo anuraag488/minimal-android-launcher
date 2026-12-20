@@ -71,6 +71,7 @@ internal class ContainerEditorDraft(existing: SmartHubItemContainer?) {
     var includeShortcuts by mutableStateOf(existing?.includeShortcuts ?: true)
     var includeContacts by mutableStateOf(existing?.includeContacts ?: true)
     var includeFolders by mutableStateOf(existing?.includeFolders ?: true)
+    var includeSmartFolders by mutableStateOf(existing?.includeSmartFolders ?: true)
     var manualTokens by mutableStateOf(existing?.manualItemTokens ?: emptyList())
     var sortMode by mutableStateOf(existing?.sortMode ?: SmartHubContainerSortMode.SOURCE_ORDER)
     var customItemOrder by mutableStateOf(existing?.customItemOrder ?: emptyList())
@@ -580,6 +581,7 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
         includeShortcuts,
         includeContacts,
         includeFolders,
+        includeSmartFolders,
         previewBridge
     ) {
         resolveSmartHubItems(
@@ -599,7 +601,8 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
                 includeApps = includeApps,
                 includeShortcuts = includeShortcuts,
                 includeContacts = includeContacts,
-                includeFolders = includeFolders
+                includeFolders = includeFolders,
+                includeSmartFolders = includeSmartFolders
             ),
             bridge = previewBridge,
             applyMaxLimit = false

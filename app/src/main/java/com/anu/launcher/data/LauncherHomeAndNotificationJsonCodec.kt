@@ -588,7 +588,8 @@ internal fun parseSmartHubContainersJson(arr: JSONArray?): List<SmartHubItemCont
                     includeApps = obj.optBoolean("includeApps", true),
                     includeShortcuts = obj.optBoolean("includeShortcuts", true),
                     includeContacts = obj.optBoolean("includeContacts", true),
-                    includeFolders = obj.optBoolean("includeFolders", true)
+                    includeFolders = obj.optBoolean("includeFolders", true),
+                    includeSmartFolders = obj.optBoolean("includeSmartFolders", true)
                 )
             )
         }
@@ -675,6 +676,9 @@ internal fun smartHubContainersToJson(containers: List<SmartHubItemContainer>): 
             }
             if (!container.includeFolders) {
                 put("includeFolders", false)
+            }
+            if (!container.includeSmartFolders) {
+                put("includeSmartFolders", false)
             }
         }
         containersArr.put(cObj)

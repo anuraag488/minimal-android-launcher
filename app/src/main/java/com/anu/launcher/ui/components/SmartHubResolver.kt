@@ -167,10 +167,10 @@ internal fun resolveSmartHubItems(
 
             SmartHubContainerSource.FOLDERS -> {
                 val folderList = buildList {
-                    if (state.settings.showMostUsedFolderInDrawer) {
+                    if (container.includeSmartFolders && state.settings.showMostUsedFolderInDrawer) {
                         state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { add(it) }
                     }
-                    if (state.settings.showNotificationsFolderInDrawer && notifiedAppKeys.isNotEmpty()) {
+                    if (container.includeSmartFolders && state.settings.showNotificationsFolderInDrawer && notifiedAppKeys.isNotEmpty()) {
                         state.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
                     }
                     state.drawerFolderIds
