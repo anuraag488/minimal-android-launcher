@@ -67,16 +67,16 @@ object NotificationHistoryStore {
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
             if (loaded) return
-            loaded = true
             val file = File(context.applicationContext.filesDir, FILE_NAME)
-            if (!file.exists()) {
-                _entries.value = emptyList()
-                return
+            val parsed = if (!file.exists()) {
+                emptyList()
+            } else {
+                runCatching { parseJson(file.readText(Charsets.UTF_8)) }
+                    .onFailure { LauncherLogger.e(TAG, "Failed to read notification_history.json", it) }
+                    .getOrDefault(emptyList())
             }
-            val parsed = runCatching { parseJson(file.readText(Charsets.UTF_8)) }
-                .onFailure { LauncherLogger.e(TAG, "Failed to read notification_history.json", it) }
-                .getOrDefault(emptyList())
             _entries.value = parsed
+            loaded = true
         }
     }
 

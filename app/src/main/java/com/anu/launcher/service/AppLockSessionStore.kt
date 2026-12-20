@@ -7,6 +7,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.update
 
 object AppLockConfig {
     const val MIN_TIMEOUT_SECONDS = 0
@@ -39,14 +41,13 @@ object AppLockSessionStore {
     private val unlockedAppUntilMs = ConcurrentHashMap<String, Long>()
     private val unlockedPackageUntilMs = ConcurrentHashMap<String, Long>()
 
-    @Volatile
-    private var hiddenVaultUnlockedUntilMs: Long = 0L
+    private val hiddenVaultUnlockedUntilMs = AtomicLong(0L)
 
     private val _sessionVersion = MutableStateFlow(0)
     val sessionVersion: StateFlow<Int> = _sessionVersion.asStateFlow()
 
     private fun bumpVersion() {
-        _sessionVersion.value = _sessionVersion.value + 1
+        _sessionVersion.update { it + 1 }
     }
 
     fun isDeviceSecure(context: Context): Boolean {
@@ -59,7 +60,7 @@ object AppLockSessionStore {
         val now = SystemClock.elapsedRealtime()
         val until = unlockedAppUntilMs[appKey] ?: return false
         if (now <= until) return true
-        unlockedAppUntilMs.remove(appKey)
+        unlockedAppUntilMs.remove(appKey, until)
         return false
     }
 
@@ -68,7 +69,7 @@ object AppLockSessionStore {
         val now = SystemClock.elapsedRealtime()
         val until = unlockedPackageUntilMs[packageName] ?: return false
         if (now <= until) return true
-        unlockedPackageUntilMs.remove(packageName)
+        unlockedPackageUntilMs.remove(packageName, until)
         return false
     }
 
@@ -94,18 +95,19 @@ object AppLockSessionStore {
     fun isHiddenVaultUnlocked(timeoutSeconds: Int): Boolean {
         if (timeoutSeconds <= 0) return false
         val now = SystemClock.elapsedRealtime()
-        if (now <= hiddenVaultUnlockedUntilMs) return true
-        hiddenVaultUnlockedUntilMs = 0L
+        val until = hiddenVaultUnlockedUntilMs.get()
+        if (now <= until) return true
+        if (until != 0L) hiddenVaultUnlockedUntilMs.compareAndSet(until, 0L)
         return false
     }
 
     fun markHiddenVaultUnlocked(timeoutSeconds: Int) {
         if (timeoutSeconds <= 0) {
-            hiddenVaultUnlockedUntilMs = 0L
+            hiddenVaultUnlockedUntilMs.set(0L)
             bumpVersion()
             return
         }
-        hiddenVaultUnlockedUntilMs = SystemClock.elapsedRealtime() + timeoutSeconds.toLong() * 1_000L
+        hiddenVaultUnlockedUntilMs.set(SystemClock.elapsedRealtime() + timeoutSeconds.toLong() * 1_000L)
         bumpVersion()
     }
 
@@ -119,20 +121,20 @@ object AppLockSessionStore {
     }
 
     fun lockHiddenVaultNow() {
-        hiddenVaultUnlockedUntilMs = 0L
+        hiddenVaultUnlockedUntilMs.set(0L)
         bumpVersion()
     }
 
     fun lockAllNow() {
         unlockedAppUntilMs.clear()
         unlockedPackageUntilMs.clear()
-        hiddenVaultUnlockedUntilMs = 0L
+        hiddenVaultUnlockedUntilMs.set(0L)
         bumpVersion()
     }
 
     fun hasAnyActiveSession(): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (hiddenVaultUnlockedUntilMs > now) return true
+        if (hiddenVaultUnlockedUntilMs.get() > now) return true
         return unlockedAppUntilMs.values.any { it > now } ||
             unlockedPackageUntilMs.values.any { it > now }
     }

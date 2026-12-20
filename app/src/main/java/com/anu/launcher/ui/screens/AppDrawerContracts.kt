@@ -18,7 +18,7 @@ import com.anu.launcher.model.RecentSearchItem
 import com.anu.launcher.service.ActiveNotificationItem
 
 @Immutable
-class AppDrawerData(
+data class AppDrawerData(
     val allApps: List<AppInfo>,
     val appsByKey: Map<String, AppInfo>,
     val shortcutIcons: Map<String, ImageBitmap?>,
@@ -35,7 +35,7 @@ class AppDrawerData(
 )
 
 @Immutable
-class AppDrawerDragState(
+data class AppDrawerDragState(
     val isDraggingOverHome: Boolean,
     val isDraggingDrawerAppInDrawer: Boolean,
     val draggedAppKey: String?,
@@ -45,7 +45,7 @@ class AppDrawerDragState(
 )
 
 @Immutable
-class AppDrawerActions(
+data class AppDrawerActions(
     val onSelectFilterMode: (DrawerFilterMode) -> Unit = {},
     val onSelectSortMode: (DrawerSortMode) -> Unit = {},
     val onSearchAutoFocusConsumed: () -> Unit,
@@ -82,7 +82,7 @@ class AppDrawerActions(
 )
 
 @Immutable
-class AppDrawerEmbeddedHost(
+data class AppDrawerEmbeddedHost(
     val isEmbeddedWidget: Boolean = false,
     val onEmbeddedWidgetOptionsClick: (() -> Unit)? = null,
     val onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,

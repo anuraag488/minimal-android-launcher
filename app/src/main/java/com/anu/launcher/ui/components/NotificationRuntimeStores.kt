@@ -14,6 +14,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
@@ -166,7 +167,7 @@ object NotificationUiRuntimeStore {
         stale.forEach { appGroupExpandedMap.remove(it) }
     }
 
-    private val autoCollapseControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    private val autoCollapseControllers = ConcurrentHashMap<String, Pair<() -> Boolean, () -> Unit>>()
 
     fun registerAutoCollapseController(
         key: String,

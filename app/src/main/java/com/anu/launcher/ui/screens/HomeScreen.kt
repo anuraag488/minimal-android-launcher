@@ -101,6 +101,7 @@ import com.anu.launcher.model.NotificationCardSearchPosition
 import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
 import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.layout.BoxScope
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -175,8 +176,9 @@ fun HomeScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
     val notifiedAppKeys = LocalNotifiedAppKeys.current
-    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
-    val appIconByPackage = quickHubBridge.appIconByPackage
+    val appIconByPackage = remember(data.appIconByPackage, allApps) {
+        data.appIconByPackage.ifEmpty { allApps.associate { it.packageName to it.icon } }
+    }
     val isDoubleTapEnabled = state.settings.doubleTapHomeAction != HomeGestureAction.NONE
     val isSwipeUpEnabled = state.settings.swipeUpHomeAction != HomeGestureAction.NONE
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
@@ -1139,37 +1141,13 @@ fun HomeScreen(
                         }
                         }
 
-                        // Viewport-pinned Floating Search cluster: always stays fixed at bottom of screen
+                        // Viewport-pinned Floating Search cluster: isolated so QuickHub bridge updates don't recompose HomeScreen
                         if (!isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && smartHubCardsOnPage.isNotEmpty()) {
-                            val pinnedSearchCards = remember(smartHubCardsOnPage, quickHubBridge.searchPosition) {
-                                val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
-                                smartHubCardsOnPage.mapNotNull { card ->
-                                    val pos = card.searchPositionOverride ?: quickHubBridge.searchPosition
-                                    if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
-                                        card to pos
-                                    } else {
-                                        null
-                                    }
-                                }
-                            }
-                            pinnedSearchCards.forEach { (card, pos) ->
-                                val searchAlign = when (pos) {
-                                    NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
-                                    NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-                                    NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-                                    NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
-                                }
-                                NotificationCardFloatingSearchCluster(
-                                    bridge = quickHubBridge,
-                                    position = pos,
-                                    onWidgetOptionsClick = { guardedOnLongPressWidget(card.id) },
-                                    isCurrentPage = pagerState.currentPage == pageIndex,
-                                    modifier = Modifier
-                                        .align(searchAlign)
-                                        .zIndex(20f)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                )
-                            }
+                            HomePageFloatingSearchOverlay(
+                                smartHubCardsOnPage = smartHubCardsOnPage,
+                                isCurrentPage = pagerState.currentPage == pageIndex,
+                                onWidgetOptionsClick = guardedOnLongPressWidget
+                            )
                         }
                     }
                 }
@@ -1335,5 +1313,43 @@ private fun DraggableHomeTile(
         verticalArrangement = Arrangement.Center
     ) {
         content()
+    }
+}
+
+@Composable
+private fun BoxScope.HomePageFloatingSearchOverlay(
+    smartHubCardsOnPage: List<HomeItem.NotificationCard>,
+    isCurrentPage: Boolean,
+    onWidgetOptionsClick: (String) -> Unit
+) {
+    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
+    val pinnedSearchCards = remember(smartHubCardsOnPage, quickHubBridge.searchPosition) {
+        val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
+        smartHubCardsOnPage.mapNotNull { card ->
+            val pos = card.searchPositionOverride ?: quickHubBridge.searchPosition
+            if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
+                card to pos
+            } else {
+                null
+            }
+        }
+    }
+    pinnedSearchCards.forEach { (card, pos) ->
+        val searchAlign = when (pos) {
+            NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
+            NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+            NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+            NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
+        }
+        NotificationCardFloatingSearchCluster(
+            bridge = quickHubBridge,
+            position = pos,
+            onWidgetOptionsClick = { onWidgetOptionsClick(card.id) },
+            isCurrentPage = isCurrentPage,
+            modifier = Modifier
+                .align(searchAlign)
+                .zIndex(20f)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        )
     }
 }

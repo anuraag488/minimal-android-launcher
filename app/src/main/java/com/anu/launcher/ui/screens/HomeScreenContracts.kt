@@ -21,9 +21,10 @@ import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 @Stable
-class HomeScreenData(
+data class HomeScreenData(
     val allApps: List<AppInfo> = emptyList(),
     val appsByKey: Map<String, AppInfo>,
+    val appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     val shortcutIcons: Map<String, ImageBitmap?>,
     val cachedContactPhotos: Map<String, ImageBitmap?>,
     val appWidgetHost: LauncherAppWidgetHost,
@@ -37,7 +38,7 @@ class HomeScreenData(
 )
 
 @Immutable
-class HomeScreenDragState(
+data class HomeScreenDragState(
     val resizingWidgetId: String?,
     val isEditingSmartHubCanvas: Boolean = false,
     val draggedHomeItemId: String?,
@@ -48,7 +49,7 @@ class HomeScreenDragState(
 )
 
 @Immutable
-class HomeScreenBoundsCallbacks(
+data class HomeScreenBoundsCallbacks(
     val onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     val onRegisterPageScrollY: (pageIndex: Int, scrollY: Float) -> Unit = { _, _ -> },
     val onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
@@ -58,7 +59,7 @@ class HomeScreenBoundsCallbacks(
 )
 
 @Immutable
-class HomeScreenInteractionCallbacks(
+data class HomeScreenInteractionCallbacks(
     val onDoubleTapEmptySpace: () -> Unit,
     val onLongPressEmptySpace: () -> Unit,
     val onSwipeUpHome: () -> Unit,
@@ -80,7 +81,7 @@ class HomeScreenInteractionCallbacks(
 )
 
 @Immutable
-class HomeScreenFeedCallbacks(
+data class HomeScreenFeedCallbacks(
     val onRefreshWeather: () -> Unit,
     val onConfigureWeather: () -> Unit,
     val onRequestLocationPermission: () -> Unit,

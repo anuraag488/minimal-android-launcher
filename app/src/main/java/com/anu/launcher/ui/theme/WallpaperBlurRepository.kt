@@ -53,6 +53,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import java.util.concurrent.atomic.AtomicInteger
 
 @Immutable
 data class WallpaperBlurBackdrop(
@@ -105,6 +106,7 @@ object WallpaperBlurRepository {
     )
 
     private val cropLock = Any()
+    private val cacheGeneration = AtomicInteger(0)
 
     @Volatile
     private var cachedCrop: CachedWallpaperCrop? = null
@@ -116,6 +118,7 @@ object WallpaperBlurRepository {
     private var cachedGrainBrush: ShaderBrush? = null
 
     fun invalidateCache() {
+        cacheGeneration.incrementAndGet()
         synchronized(cropLock) {
             val oldCrop = cachedCrop
             cachedCrop = null
@@ -192,6 +195,7 @@ object WallpaperBlurRepository {
         if (!enabled || blurRadiusDp <= 0) {
             return@withContext null to WallpaperBlurStatus.DISABLED
         }
+        val genAtStart = cacheGeneration.get()
         val appCtx = context.applicationContext
         val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
             ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
@@ -253,15 +257,20 @@ object WallpaperBlurRepository {
             }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
             synchronized(cropLock) {
-                val oldCrop = cachedCrop
-                cachedCrop = CachedWallpaperCrop(
-                    key = cacheKey,
-                    bitmap = cropped
-                )
-                if (oldCrop != null && oldCrop.bitmap !== cropped && !oldCrop.bitmap.isRecycled) {
-                    oldCrop.bitmap.recycle()
+                val copyForBlur = cropped.copy(Bitmap.Config.ARGB_8888, true)
+                if (cacheGeneration.get() == genAtStart) {
+                    val oldCrop = cachedCrop
+                    cachedCrop = CachedWallpaperCrop(
+                        key = cacheKey,
+                        bitmap = cropped
+                    )
+                    if (oldCrop != null && oldCrop.bitmap !== cropped && !oldCrop.bitmap.isRecycled) {
+                        oldCrop.bitmap.recycle()
+                    }
+                } else if (!cropped.isRecycled) {
+                    cropped.recycle()
                 }
-                cropped.copy(Bitmap.Config.ARGB_8888, true)
+                copyForBlur
             }
         } ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
@@ -289,10 +298,12 @@ object WallpaperBlurRepository {
             screenHeightPx = screenH,
             grainEnabled = grainEnabled
         )
-        cachedBackdrop = CachedBlurredBackdrop(
-            key = backdropCacheKey,
-            backdrop = backdrop
-        )
+        if (cacheGeneration.get() == genAtStart) {
+            cachedBackdrop = CachedBlurredBackdrop(
+                key = backdropCacheKey,
+                backdrop = backdrop
+            )
+        }
         LauncherLogger.d(
             TAG,
             "Wallpaper blur ready: radius=${blurRadiusDp}dp vibrancy=${clampedVibrancy}% grain=$grainEnabled screen=${screenW}x${screenH} ver=$wallpaperVersionKey wpId=$systemWallpaperId"

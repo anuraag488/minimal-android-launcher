@@ -215,72 +215,77 @@ internal fun rememberQuickHubBridge(
     onOpenContact: (CachedContact) -> Unit,
     onRequestBackupLayout: () -> Unit,
     callbacks: LauncherActivityCallbacks
-): NotificationCardQuickHubBridge = remember(
-    launcherState,
-    ui.allApps,
-    appsByKey,
-    appIconByPackage,
-    ui.shortcutIcons,
-    ui.cachedContactPhotos,
-    notifiedAppKeys,
-    notifCardAzPadRows,
-    ui.editingSmartHubWidgetId
-) {
-    val foldersCount = launcherState.countCreatedFolders()
-    val addedCount = launcherState.countAddedShortcutsAndContacts()
-    val hiddenCount = launcherState.hiddenDrawerItemKeys.size
-    NotificationCardQuickHubBridge(
-        launcherState = launcherState,
-        allApps = ui.allApps,
-        appsByKey = appsByKey,
-        appIconByPackage = appIconByPackage,
-        shortcutIcons = ui.shortcutIcons,
-        cachedContactPhotos = ui.cachedContactPhotos,
-        notifiedAppKeys = notifiedAppKeys,
-        searchPosition = launcherState.settings.notificationCardSearchPosition,
-        containers = launcherState.notificationCardContainers,
-        smartHubWidgets = launcherState.smartHubWidgets,
-        editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
-        azPadRows = notifCardAzPadRows,
-        foldersCount = foldersCount,
-        addedItemsCount = addedCount,
-        hiddenItemsCount = hiddenCount,
-        hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
-        onLaunchApp = onLaunchApp,
-        onLongPressApp = { app, anchor ->
-            val recentId = stateHolder.state.recentSearchItems.firstOrNull {
-                it is RecentSearchItem.App && it.appKey == app.key
-            }?.id
-            ui.activeContextMenu = ContextMenuTarget.App(
-                AppMenuTarget(
-                    app = app,
-                    homeItemId = null,
-                    isInDrawer = true,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId
+): NotificationCardQuickHubBridge {
+    val latestOnLaunchApp by rememberUpdatedState(onLaunchApp)
+    val latestOnExecutePinnedShortcut by rememberUpdatedState(onExecutePinnedShortcut)
+    val latestOnOpenContact by rememberUpdatedState(onOpenContact)
+    val latestOnRequestBackupLayout by rememberUpdatedState(onRequestBackupLayout)
+    return remember(
+        launcherState,
+        ui.allApps,
+        appsByKey,
+        appIconByPackage,
+        ui.shortcutIcons,
+        ui.cachedContactPhotos,
+        notifiedAppKeys,
+        notifCardAzPadRows,
+        ui.editingSmartHubWidgetId
+    ) {
+        val foldersCount = launcherState.countCreatedFolders()
+        val addedCount = launcherState.countAddedShortcutsAndContacts()
+        val hiddenCount = launcherState.hiddenDrawerItemKeys.size
+        NotificationCardQuickHubBridge(
+            launcherState = launcherState,
+            allApps = ui.allApps,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
+            cachedContactPhotos = ui.cachedContactPhotos,
+            notifiedAppKeys = notifiedAppKeys,
+            searchPosition = launcherState.settings.notificationCardSearchPosition,
+            containers = launcherState.notificationCardContainers,
+            smartHubWidgets = launcherState.smartHubWidgets,
+            editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
+            azPadRows = notifCardAzPadRows,
+            foldersCount = foldersCount,
+            addedItemsCount = addedCount,
+            hiddenItemsCount = hiddenCount,
+            hasReorderablePinnedItems = launcherState.orderedPinnedDrawerItemTokens().size >= 2,
+            onLaunchApp = { app -> latestOnLaunchApp(app) },
+            onLongPressApp = { app, anchor ->
+                val recentId = stateHolder.state.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.App && it.appKey == app.key
+                }?.id
+                ui.activeContextMenu = ContextMenuTarget.App(
+                    AppMenuTarget(
+                        app = app,
+                        homeItemId = null,
+                        isInDrawer = true,
+                        anchorRect = anchor,
+                        recentSearchItemId = recentId
+                    )
                 )
-            )
-        },
-        onLaunchShortcut = onExecutePinnedShortcut,
-        onLongPressShortcut = { sc, anchor ->
-            val live = stateHolder.state
-            val inDrawer = live.isShortcutInDrawer(sc.id)
-            val recentId = live.recentSearchItems.firstOrNull {
-                it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
-            }?.id
-            ui.activeContextMenu = ContextMenuTarget.Shortcut(
-                PinnedShortcutMenuTarget(
-                    shortcutId = sc.id,
-                    homeItemId = null,
-                    folderId = null,
-                    isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer,
-                    anchorRect = anchor,
-                    recentSearchItemId = recentId
+            },
+            onLaunchShortcut = { sc -> latestOnExecutePinnedShortcut(sc) },
+            onLongPressShortcut = { sc, anchor ->
+                val live = stateHolder.state
+                val inDrawer = live.isShortcutInDrawer(sc.id)
+                val recentId = live.recentSearchItems.firstOrNull {
+                    it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
+                }?.id
+                ui.activeContextMenu = ContextMenuTarget.Shortcut(
+                    PinnedShortcutMenuTarget(
+                        shortcutId = sc.id,
+                        homeItemId = null,
+                        folderId = null,
+                        isInDrawer = inDrawer,
+                        isMostUsedOnly = !inDrawer,
+                        anchorRect = anchor,
+                        recentSearchItemId = recentId
+                    )
                 )
-            )
-        },
-        onOpenContact = onOpenContact,
+            },
+            onOpenContact = { contact -> latestOnOpenContact(contact) },
         onLongPressContact = { contact, anchor ->
             val live = stateHolder.state
             val inDrawer = live.isContactInDrawer(contact.lookupKey)
@@ -385,7 +390,7 @@ internal fun rememberQuickHubBridge(
         onAddDrawerContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
         onCreateContact = { callbacks.onRequestCreateContact(null) },
         onOpenSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
-        onBackupLayout = onRequestBackupLayout,
+        onBackupLayout = { latestOnRequestBackupLayout() },
         onRestoreLayout = callbacks.onRestoreLayout,
         onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },
         onAddWidgetToSmartHubContainer = { containerId ->
@@ -514,6 +519,7 @@ internal fun rememberQuickHubBridge(
             }
         }
     )
+    }
 }
 
 @Stable
@@ -536,110 +542,127 @@ internal fun rememberLauncherActionHandlers(
     callbacks: LauncherActivityCallbacks
 ): LauncherActionHandlers {
     val context = LocalContext.current
-    val executeLauncherAction: (LauncherActionType) -> Unit = { action ->
-        when (action) {
-            LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
-            LauncherActionType.PULL_NOTIFICATIONS -> callbacks.onPullNotifications()
-            LauncherActionType.PULL_STATUS_BAR -> callbacks.onPullStatusBar()
-            LauncherActionType.RECENTS -> callbacks.onOpenRecents()
-            LauncherActionType.APP_DRAWER -> {
-                ui.openFolderTarget = null
-                ui.resizingWidgetId = null
-                ui.editingSmartHubWidgetId = null
-                ui.drawerAutoFocusSearch = false
-                ui.isDrawerOpen = true
-            }
-            LauncherActionType.SEARCH -> {
-                ui.openFolderTarget = null
-                ui.resizingWidgetId = null
-                ui.editingSmartHubWidgetId = null
-                ui.drawerSearchQuery = ""
-                ui.drawerAutoFocusSearch = true
-                ui.isDrawerOpen = true
-            }
-            LauncherActionType.NOTIFICATIONS -> {
-                ui.openFolderTarget = null
-                ui.resizingWidgetId = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.openDialog(LauncherDialog.AllNotifications)
-            }
-            LauncherActionType.SETTINGS -> {
-                ui.openFolderTarget = null
-                ui.resizingWidgetId = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.openDialog(LauncherDialog.Settings())
-            }
-            LauncherActionType.LOCK_ALL_APPS -> {
-                AppLockSessionStore.lockAllNow()
-                if (ui.drawerFilterMode == DrawerFilterMode.HIDDEN) {
-                    ui.drawerFilterMode = DrawerFilterMode.ALL
-                }
-                ui.widgetFilterModes.entries
-                    .filter { it.value == DrawerFilterMode.HIDDEN }
-                    .map { it.key }
-                    .forEach { ui.widgetFilterModes.remove(it) }
-                callbacks.onShowToast("Re-locked all protected apps & hidden vault")
-            }
-        }
-    }
-
-    val executePinnedShortcut: (PinnedShortcut) -> Unit = { sc ->
-        stateHolder.recordShortcutLaunch(sc.id)
-        val action = LauncherBuiltinShortcuts.resolveAction(sc)
-        when {
-            LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
-                ui.openFolderTarget = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                ui.activePopupWidgetShortcutId = sc.id
-            }
-            action != null -> executeLauncherAction(action)
-            LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
-                ui.openFolderTarget = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                ui.openDialog(LauncherDialog.NotificationHistory)
-            }
-            else -> callbacks.onLaunchPinnedShortcut(sc)
-        }
-    }
-
-    val triggerHomeGestureAction: (HomeGestureAction, String) -> Unit = { gestureAction, target ->
-        when (gestureAction) {
-            HomeGestureAction.NONE -> Unit
-            HomeGestureAction.LAUNCH_APP -> {
-                val app = appsByKey[target]
-                if (app != null) {
+    val latestAppsByKey by rememberUpdatedState(appsByKey)
+    val executeLauncherAction: (LauncherActionType) -> Unit = remember(ui, callbacks) {
+        { action ->
+            when (action) {
+                LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
+                LauncherActionType.PULL_NOTIFICATIONS -> callbacks.onPullNotifications()
+                LauncherActionType.PULL_STATUS_BAR -> callbacks.onPullStatusBar()
+                LauncherActionType.RECENTS -> callbacks.onOpenRecents()
+                LauncherActionType.APP_DRAWER -> {
                     ui.openFolderTarget = null
                     ui.resizingWidgetId = null
                     ui.editingSmartHubWidgetId = null
+                    ui.drawerAutoFocusSearch = false
+                    ui.isDrawerOpen = true
+                }
+                LauncherActionType.SEARCH -> {
+                    ui.openFolderTarget = null
+                    ui.resizingWidgetId = null
+                    ui.editingSmartHubWidgetId = null
+                    ui.drawerSearchQuery = ""
+                    ui.drawerAutoFocusSearch = true
+                    ui.isDrawerOpen = true
+                }
+                LauncherActionType.NOTIFICATIONS -> {
+                    ui.openFolderTarget = null
+                    ui.resizingWidgetId = null
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.openDialog(LauncherDialog.AllNotifications)
+                }
+                LauncherActionType.SETTINGS -> {
+                    ui.openFolderTarget = null
+                    ui.resizingWidgetId = null
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.openDialog(LauncherDialog.Settings())
+                }
+                LauncherActionType.LOCK_ALL_APPS -> {
+                    AppLockSessionStore.lockAllNow()
+                    if (ui.drawerFilterMode == DrawerFilterMode.HIDDEN) {
+                        ui.drawerFilterMode = DrawerFilterMode.ALL
+                    }
+                    ui.widgetFilterModes.entries
+                        .filter { it.value == DrawerFilterMode.HIDDEN }
+                        .map { it.key }
+                        .forEach { ui.widgetFilterModes.remove(it) }
+                    callbacks.onShowToast("Re-locked all protected apps & hidden vault")
+                }
+            }
+        }
+    }
+
+    val executePinnedShortcut: (PinnedShortcut) -> Unit = remember(ui, stateHolder, callbacks, executeLauncherAction) {
+        { sc ->
+            stateHolder.recordShortcutLaunch(sc.id)
+            val action = LauncherBuiltinShortcuts.resolveAction(sc)
+            when {
+                LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
+                    ui.openFolderTarget = null
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
-                    stateHolder.recordAppLaunch(app.key)
-                    callbacks.onLaunchApp(app)
-                } else {
-                    callbacks.onShowToast("Assigned app is unavailable")
+                    ui.activePopupWidgetShortcutId = sc.id
                 }
-            }
-            HomeGestureAction.LAUNCH_SHORTCUT -> {
-                val sc = launcherState.pinnedShortcuts[target]
-                if (sc != null) {
-                    executePinnedShortcut(sc)
-                } else {
-                    callbacks.onShowToast("Assigned shortcut is unavailable")
+                action != null -> executeLauncherAction(action)
+                LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                    ui.openFolderTarget = null
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.drawerSearchQuery = ""
+                    ui.openDialog(LauncherDialog.NotificationHistory)
                 }
+                else -> callbacks.onLaunchPinnedShortcut(sc)
             }
-            else -> gestureAction.launcherAction?.let(executeLauncherAction)
+        }
+    }
+
+    val triggerHomeGestureAction: (HomeGestureAction, String) -> Unit = remember(
+        ui,
+        stateHolder,
+        callbacks,
+        executeLauncherAction,
+        executePinnedShortcut
+    ) {
+        { gestureAction, target ->
+            when (gestureAction) {
+                HomeGestureAction.NONE -> Unit
+                HomeGestureAction.LAUNCH_APP -> {
+                    val app = latestAppsByKey[target]
+                    if (app != null) {
+                        ui.openFolderTarget = null
+                        ui.resizingWidgetId = null
+                        ui.editingSmartHubWidgetId = null
+                        ui.isDrawerOpen = false
+                        ui.drawerAutoFocusSearch = false
+                        ui.drawerSearchQuery = ""
+                        stateHolder.recordAppLaunch(app.key)
+                        callbacks.onLaunchApp(app)
+                    } else {
+                        callbacks.onShowToast("Assigned app is unavailable")
+                    }
+                }
+                HomeGestureAction.LAUNCH_SHORTCUT -> {
+                    val sc = stateHolder.state.pinnedShortcuts[target]
+                    if (sc != null) {
+                        executePinnedShortcut(sc)
+                    } else {
+                        callbacks.onShowToast("Assigned shortcut is unavailable")
+                    }
+                }
+                else -> gestureAction.launcherAction?.let(executeLauncherAction)
+            }
         }
     }
 
     val gestureSettings = stateHolder.gestureSettingsSlice
-    val homeSwipeUpCallback: (() -> Unit)? =
+    val homeSwipeUpCallback: (() -> Unit)? = remember(
+        gestureSettings.swipeUpHomeAction,
+        gestureSettings.swipeUpHomeTarget,
+        triggerHomeGestureAction
+    ) {
         if (gestureSettings.swipeUpHomeAction != HomeGestureAction.NONE) {
             {
                 triggerHomeGestureAction(
@@ -650,7 +673,12 @@ internal fun rememberLauncherActionHandlers(
         } else {
             null
         }
-    val homeSwipeDownCallback: (() -> Unit)? =
+    }
+    val homeSwipeDownCallback: (() -> Unit)? = remember(
+        gestureSettings.swipeDownHomeAction,
+        gestureSettings.swipeDownHomeTarget,
+        triggerHomeGestureAction
+    ) {
         if (gestureSettings.swipeDownHomeAction != HomeGestureAction.NONE) {
             {
                 triggerHomeGestureAction(
@@ -661,94 +689,106 @@ internal fun rememberLauncherActionHandlers(
         } else {
             null
         }
+    }
 
-    val handleContactTap: (CachedContact) -> Unit = { contact ->
-        val defaultAction = stateHolder.state.contactDefaultActions[contact.lookupKey]
-        if (defaultAction == null) {
-            ui.openDialog(LauncherDialog.ContactActions(contact))
-        } else {
-            fun dismissAndRecord() {
-                ui.openFolderTarget = null
-                ui.isDrawerOpen = false
-                ui.drawerAutoFocusSearch = false
-                ui.drawerSearchQuery = ""
-                stateHolder.recordContactInteraction(contact)
-            }
-            when (defaultAction.type) {
-                ContactDefaultActionType.CALL -> {
-                    val phone = defaultAction.phoneNumber?.takeIf { it.isNotBlank() } ?: contact.primaryPhone
-                    if (!phone.isNullOrBlank()) {
-                        dismissAndRecord()
-                        callbacks.onDialContact(phone)
-                    } else {
-                        ui.openDialog(LauncherDialog.ContactActions(contact))
-                    }
+    val handleContactTap: (CachedContact) -> Unit = remember(ui, stateHolder, scope, context, callbacks) {
+        { contact ->
+            val defaultAction = stateHolder.state.contactDefaultActions[contact.lookupKey]
+            if (defaultAction == null) {
+                ui.openDialog(LauncherDialog.ContactActions(contact))
+            } else {
+                fun dismissAndRecord() {
+                    ui.openFolderTarget = null
+                    ui.isDrawerOpen = false
+                    ui.drawerAutoFocusSearch = false
+                    ui.drawerSearchQuery = ""
+                    stateHolder.recordContactInteraction(contact)
                 }
-                ContactDefaultActionType.SMS -> {
-                    val phone = defaultAction.phoneNumber?.takeIf { it.isNotBlank() } ?: contact.primaryPhone
-                    if (!phone.isNullOrBlank()) {
-                        dismissAndRecord()
-                        callbacks.onMessageContact(phone)
-                    } else {
-                        ui.openDialog(LauncherDialog.ContactActions(contact))
-                    }
-                }
-                ContactDefaultActionType.EMAIL -> {
-                    val email = defaultAction.emailAddress?.takeIf { it.isNotBlank() }
-                    if (!email.isNullOrBlank()) {
-                        dismissAndRecord()
-                        callbacks.onEmailContact(email)
-                    } else {
-                        ui.openDialog(LauncherDialog.ContactActions(contact))
-                    }
-                }
-                ContactDefaultActionType.OPEN_CARD -> {
-                    dismissAndRecord()
-                    callbacks.onOpenContact(contact)
-                }
-                ContactDefaultActionType.DYNAMIC_APP -> {
-                    val pkg = defaultAction.packageName.orEmpty()
-                    val mime = defaultAction.mimeType.orEmpty()
-                    val cachedAction = ui.contactSearchResults
-                        .firstOrNull { it.lookupKey == contact.lookupKey || (contact.contactId > 0L && it.contactId == contact.contactId) }
-                        ?.dynamicActions
-                        ?.firstOrNull { it.packageName == pkg && it.mimeType.equals(mime, ignoreCase = true) }
-                    if (cachedAction != null) {
-                        dismissAndRecord()
-                        callbacks.onLaunchContactDynamicAction(cachedAction)
-                    } else if (pkg.isNotBlank() && mime.isNotBlank()) {
-                        scope.launch {
-                            val resolved = ContactsRepository.resolveDynamicActionForDefault(
-                                context = context,
-                                contact = contact,
-                                packageName = pkg,
-                                mimeType = mime,
-                                iconShape = stateHolder.state.settings.iconShape
-                            )
-                            if (resolved != null) {
-                                dismissAndRecord()
-                                callbacks.onLaunchContactDynamicAction(resolved)
-                            } else {
-                                callbacks.onShowToast("Saved default action unavailable — choose another")
-                                ui.openDialog(LauncherDialog.ContactActions(contact))
-                            }
+                when (defaultAction.type) {
+                    ContactDefaultActionType.CALL -> {
+                        val phone = defaultAction.phoneNumber?.takeIf { it.isNotBlank() } ?: contact.primaryPhone
+                        if (!phone.isNullOrBlank()) {
+                            dismissAndRecord()
+                            callbacks.onDialContact(phone)
+                        } else {
+                            ui.openDialog(LauncherDialog.ContactActions(contact))
                         }
-                    } else {
-                        ui.openDialog(LauncherDialog.ContactActions(contact))
+                    }
+                    ContactDefaultActionType.SMS -> {
+                        val phone = defaultAction.phoneNumber?.takeIf { it.isNotBlank() } ?: contact.primaryPhone
+                        if (!phone.isNullOrBlank()) {
+                            dismissAndRecord()
+                            callbacks.onMessageContact(phone)
+                        } else {
+                            ui.openDialog(LauncherDialog.ContactActions(contact))
+                        }
+                    }
+                    ContactDefaultActionType.EMAIL -> {
+                        val email = defaultAction.emailAddress?.takeIf { it.isNotBlank() }
+                        if (!email.isNullOrBlank()) {
+                            dismissAndRecord()
+                            callbacks.onEmailContact(email)
+                        } else {
+                            ui.openDialog(LauncherDialog.ContactActions(contact))
+                        }
+                    }
+                    ContactDefaultActionType.OPEN_CARD -> {
+                        dismissAndRecord()
+                        callbacks.onOpenContact(contact)
+                    }
+                    ContactDefaultActionType.DYNAMIC_APP -> {
+                        val pkg = defaultAction.packageName.orEmpty()
+                        val mime = defaultAction.mimeType.orEmpty()
+                        val cachedAction = ui.contactSearchResults
+                            .firstOrNull { it.lookupKey == contact.lookupKey || (contact.contactId > 0L && it.contactId == contact.contactId) }
+                            ?.dynamicActions
+                            ?.firstOrNull { it.packageName == pkg && it.mimeType.equals(mime, ignoreCase = true) }
+                        if (cachedAction != null) {
+                            dismissAndRecord()
+                            callbacks.onLaunchContactDynamicAction(cachedAction)
+                        } else if (pkg.isNotBlank() && mime.isNotBlank()) {
+                            scope.launch {
+                                val resolved = ContactsRepository.resolveDynamicActionForDefault(
+                                    context = context,
+                                    contact = contact,
+                                    packageName = pkg,
+                                    mimeType = mime,
+                                    iconShape = stateHolder.state.settings.iconShape
+                                )
+                                if (resolved != null) {
+                                    dismissAndRecord()
+                                    callbacks.onLaunchContactDynamicAction(resolved)
+                                } else {
+                                    callbacks.onShowToast("Saved default action unavailable — choose another")
+                                    ui.openDialog(LauncherDialog.ContactActions(contact))
+                                }
+                            }
+                        } else {
+                            ui.openDialog(LauncherDialog.ContactActions(contact))
+                        }
                     }
                 }
             }
         }
     }
 
-    return LauncherActionHandlers(
-        executeLauncherAction = executeLauncherAction,
-        executePinnedShortcut = executePinnedShortcut,
-        triggerHomeGestureAction = triggerHomeGestureAction,
-        handleContactTap = handleContactTap,
-        homeSwipeUpCallback = homeSwipeUpCallback,
-        homeSwipeDownCallback = homeSwipeDownCallback
-    )
+    return remember(
+        executeLauncherAction,
+        executePinnedShortcut,
+        triggerHomeGestureAction,
+        handleContactTap,
+        homeSwipeUpCallback,
+        homeSwipeDownCallback
+    ) {
+        LauncherActionHandlers(
+            executeLauncherAction = executeLauncherAction,
+            executePinnedShortcut = executePinnedShortcut,
+            triggerHomeGestureAction = triggerHomeGestureAction,
+            handleContactTap = handleContactTap,
+            homeSwipeUpCallback = homeSwipeUpCallback,
+            homeSwipeDownCallback = homeSwipeDownCallback
+        )
+    }
 }
 
 @Stable
@@ -1045,12 +1085,21 @@ internal fun rememberLauncherNotificationUiState(
         }
     }
 
-    return LauncherNotificationUiState(
-        activeNotifications = activeNotifications,
-        visibleNotifications = visibleNotifications,
-        hiddenOngoingCount = hiddenOngoingCount,
-        notifiedAppKeys = notifiedAppKeys,
-        notificationCardBehavior = notificationCardBehavior,
-        notificationBadgesByPackage = notificationBadgesByPackage
-    )
+    return remember(
+        activeNotifications,
+        visibleNotifications,
+        hiddenOngoingCount,
+        notifiedAppKeys,
+        notificationCardBehavior,
+        notificationBadgesByPackage
+    ) {
+        LauncherNotificationUiState(
+            activeNotifications = activeNotifications,
+            visibleNotifications = visibleNotifications,
+            hiddenOngoingCount = hiddenOngoingCount,
+            notifiedAppKeys = notifiedAppKeys,
+            notificationCardBehavior = notificationCardBehavior,
+            notificationBadgesByPackage = notificationBadgesByPackage
+        )
+    }
 }
