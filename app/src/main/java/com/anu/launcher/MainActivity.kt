@@ -476,7 +476,7 @@ class MainActivity : ComponentActivity() {
                 widgetBlurRadiusDp = themeSlice.widgetBlurRadiusDp,
                 widgetBlurVibrancyPercent = themeSlice.widgetBlurVibrancyPercent,
                 widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
-                cornerRadiusDp = themeSlice.notificationCornerRadiusDp,
+                cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick
@@ -1061,7 +1061,7 @@ class MainActivity : ComponentActivity() {
                     appWidgetId = widgetId,
                     heightDp = heightDp,
                     providerComponent = providerComponent,
-                    targetHubCardId = destination.targetHubCardId
+                    targetHubId = destination.targetHubId
                 )
                 if (created == null) {
                     runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }

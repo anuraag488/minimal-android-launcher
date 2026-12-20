@@ -399,7 +399,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             }
         }
 
-        val ruleForceIncluded = matchedRules.any { it.actionIncludeInCard }
+        val ruleForceIncluded = matchedRules.any { it.actionIncludeInSmartHub }
         val rulePinned = matchedRules.any { it.actionPinToTop }
         val ruleHighlightColor = matchedRules.firstOrNull { it.actionHighlight }?.highlightColorArgb
 

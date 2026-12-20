@@ -2,7 +2,7 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
-import com.anu.launcher.model.AppUsageStats
+import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerPinnedItemKeys
@@ -14,8 +14,8 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchConfig
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedConfig
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,8 +57,8 @@ class LauncherStorage(context: Context) {
 
         val telemetry = loadTelemetryIfPresent(baseState) ?: return@synchronized baseState
         baseState.copy(
-            appUsageStats = telemetry.first,
-            recentSearchItems = telemetry.second
+            usageStats = telemetry.first,
+            recentlyUsedItems = telemetry.second
         )
     }
 
@@ -67,7 +67,7 @@ class LauncherStorage(context: Context) {
     }
 
     fun save(state: LauncherState): Long = synchronized(ioLock) {
-        if (!telemetryFile.exists() && (state.appUsageStats.isNotEmpty() || state.recentSearchItems.isNotEmpty())) {
+        if (!telemetryFile.exists() && (state.usageStats.isNotEmpty() || state.recentlyUsedItems.isNotEmpty())) {
             saveTelemetry(state)
         }
         runCatching {
@@ -89,8 +89,8 @@ class LauncherStorage(context: Context) {
     fun saveTelemetry(state: LauncherState) = synchronized(telemetryLock) {
         runCatching {
             val root = JSONObject().apply {
-                put("appUsageStats", usageStatsToJson(state.appUsageStats))
-                put("recentSearchItems", recentSearchItemsToJson(state.recentSearchItems))
+                put("usageStats", usageStatsToJson(state.usageStats))
+                put("recentlyUsedItems", recentlyUsedItemsToJson(state.recentlyUsedItems))
             }
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = telemetryFile,
@@ -104,13 +104,13 @@ class LauncherStorage(context: Context) {
 
     private fun loadTelemetryIfPresent(
         baseState: LauncherState
-    ): Pair<Map<String, AppUsageStats>, List<RecentSearchItem>>? = synchronized(telemetryLock) {
+    ): Pair<Map<String, ItemUsageStats>, List<RecentlyUsedItem>>? = synchronized(telemetryLock) {
         if (!telemetryFile.exists()) return@synchronized null
         runCatching {
             val root = JSONObject(telemetryFile.readText(Charsets.UTF_8))
-            val stats = parseUsageStatsJson(root.optJSONObject("appUsageStats"))
-            val recents = parseRecentSearchItemsJson(
-                rArr = root.optJSONArray("recentSearchItems"),
+            val stats = parseUsageStatsJson(root.optJSONObject("usageStats"))
+            val recents = parseRecentlyUsedItemsJson(
+                rArr = root.optJSONArray("recentlyUsedItems"),
                 shortcutsMap = baseState.pinnedShortcuts,
                 foldersMap = baseState.folders,
                 contactsMap = baseState.cachedContacts
@@ -406,16 +406,16 @@ class LauncherStorage(context: Context) {
 
         val pages = parseHomePagesJson(root.optJSONArray("pages"), foldersMap, shortcutsMap, contactsMap, settings)
 
-        val usageStats = parseUsageStatsJson(root.optJSONObject("appUsageStats"))
-        val recentSearchItems = parseRecentSearchItemsJson(
-            rArr = root.optJSONArray("recentSearchItems"),
+        val usageStats = parseUsageStatsJson(root.optJSONObject("usageStats"))
+        val recentlyUsedItems = parseRecentlyUsedItemsJson(
+            rArr = root.optJSONArray("recentlyUsedItems"),
             shortcutsMap = shortcutsMap,
             foldersMap = foldersMap,
             contactsMap = contactsMap
         )
 
         val notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
-        val notificationCardContainers = parseNotificationCardContainersJson(root.optJSONArray("notificationCardContainers"))
+        val smartHubContainers = parseSmartHubContainersJson(root.optJSONArray("smartHubContainers"))
         val smartHubWidgets = parseSmartHubWidgetsJson(root.optJSONArray("smartHubWidgets"))
 
         val contactDefaultActions = linkedMapOf<String, ContactDefaultAction>()
@@ -476,21 +476,21 @@ class LauncherStorage(context: Context) {
             pages = pages,
             primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
             settings = settings,
-            appUsageStats = usageStats,
+            usageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
             cachedContacts = contactsMap,
             contactDefaultActions = contactDefaultActions,
             rememberedAppLabels = rememberedAppLabels,
-            recentSearchItems = recentSearchItems,
+            recentlyUsedItems = recentlyUsedItems,
             notificationRules = notificationRules,
-            notificationCardContainers = notificationCardContainers,
+            smartHubContainers = smartHubContainers,
             smartHubWidgets = smartHubWidgets
         )
     }
 
-    private fun parseUsageStatsJson(statsObj: JSONObject?): Map<String, AppUsageStats> {
+    private fun parseUsageStatsJson(statsObj: JSONObject?): Map<String, ItemUsageStats> {
         if (statsObj == null) return emptyMap()
-        val usageStats = linkedMapOf<String, AppUsageStats>()
+        val usageStats = linkedMapOf<String, ItemUsageStats>()
         val nowMillis = System.currentTimeMillis()
         val keys = statsObj.keys()
         while (keys.hasNext()) {
@@ -500,7 +500,7 @@ class LauncherStorage(context: Context) {
             val lastLaunch = entry.optLong("lastLaunchMillis", nowMillis).coerceAtLeast(0L)
             val total = entry.optInt("totalLaunches", 1).coerceAtLeast(1)
             if (appKey.isNotBlank() && score.isFinite() && score > 0.0) {
-                usageStats[appKey] = AppUsageStats(
+                usageStats[appKey] = ItemUsageStats(
                     score = score,
                     lastLaunchMillis = lastLaunch,
                     totalLaunches = total
@@ -510,12 +510,12 @@ class LauncherStorage(context: Context) {
         return usageStats
     }
 
-    private fun parseRecentSearchItemsJson(
+    private fun parseRecentlyUsedItemsJson(
         rArr: JSONArray?,
         shortcutsMap: Map<String, PinnedShortcut>,
         foldersMap: Map<String, LauncherFolder>,
         contactsMap: Map<String, CachedContact>
-    ): List<RecentSearchItem> {
+    ): List<RecentlyUsedItem> {
         if (rArr == null) return emptyList()
         return buildList {
             val seen = HashSet<String>()
@@ -524,23 +524,23 @@ class LauncherStorage(context: Context) {
                 val type = rObj.optString("type")
                 val ref = rObj.optString("ref")
                 if (ref.isBlank()) continue
-                val parsed: RecentSearchItem? = when (type) {
-                    "app" -> RecentSearchItem.App(ref)
-                    "shortcut" -> if (ref in shortcutsMap) RecentSearchItem.Shortcut(ref) else null
-                    "folder" -> if (ref in foldersMap || SmartFolders.isSmartFolder(ref)) RecentSearchItem.Folder(ref) else null
-                    "contact" -> if (ref in contactsMap) RecentSearchItem.Contact(ref) else null
+                val parsed: RecentlyUsedItem? = when (type) {
+                    "app" -> RecentlyUsedItem.App(ref)
+                    "shortcut" -> if (ref in shortcutsMap) RecentlyUsedItem.Shortcut(ref) else null
+                    "folder" -> if (ref in foldersMap || SmartFolders.isSmartFolder(ref)) RecentlyUsedItem.Folder(ref) else null
+                    "contact" -> if (ref in contactsMap) RecentlyUsedItem.Contact(ref) else null
                     else -> null
                 }
-                if (parsed != null && seen.add(parsed.id) && size < RecentSearchConfig.STORAGE_MAX_ITEMS) {
+                if (parsed != null && seen.add(parsed.id) && size < RecentlyUsedConfig.STORAGE_MAX_ITEMS) {
                     add(parsed)
                 }
             }
         }
     }
 
-    private fun usageStatsToJson(appUsageStats: Map<String, AppUsageStats>): JSONObject {
+    private fun usageStatsToJson(usageStats: Map<String, ItemUsageStats>): JSONObject {
         val statsObj = JSONObject()
-        appUsageStats.forEach { (appKey, stats) ->
+        usageStats.forEach { (appKey, stats) ->
             if (appKey.isNotBlank() && stats.score.isFinite() && stats.score > 0.0) {
                 val entry = JSONObject().apply {
                     put("score", stats.score)
@@ -553,24 +553,24 @@ class LauncherStorage(context: Context) {
         return statsObj
     }
 
-    private fun recentSearchItemsToJson(recentSearchItems: List<RecentSearchItem>): JSONArray {
+    private fun recentlyUsedItemsToJson(recentlyUsedItems: List<RecentlyUsedItem>): JSONArray {
         val recentArr = JSONArray()
-        recentSearchItems.take(RecentSearchConfig.STORAGE_MAX_ITEMS).forEach { item ->
+        recentlyUsedItems.take(RecentlyUsedConfig.STORAGE_MAX_ITEMS).forEach { item ->
             val rObj = JSONObject()
             when (item) {
-                is RecentSearchItem.App -> {
+                is RecentlyUsedItem.App -> {
                     rObj.put("type", "app")
                     rObj.put("ref", item.appKey)
                 }
-                is RecentSearchItem.Shortcut -> {
+                is RecentlyUsedItem.Shortcut -> {
                     rObj.put("type", "shortcut")
                     rObj.put("ref", item.shortcutId)
                 }
-                is RecentSearchItem.Folder -> {
+                is RecentlyUsedItem.Folder -> {
                     rObj.put("type", "folder")
                     rObj.put("ref", item.folderId)
                 }
-                is RecentSearchItem.Contact -> {
+                is RecentlyUsedItem.Contact -> {
                     rObj.put("type", "contact")
                     rObj.put("ref", item.lookupKey)
                 }
@@ -658,7 +658,7 @@ class LauncherStorage(context: Context) {
         root.put("primaryPageIndex", state.safePrimaryPageIndex)
 
         if (includeTelemetry) {
-            root.put("appUsageStats", usageStatsToJson(state.appUsageStats))
+            root.put("usageStats", usageStatsToJson(state.usageStats))
         }
 
         val shortcutsArr = JSONArray()
@@ -731,11 +731,11 @@ class LauncherStorage(context: Context) {
         }
 
         if (includeTelemetry) {
-            root.put("recentSearchItems", recentSearchItemsToJson(state.recentSearchItems))
+            root.put("recentlyUsedItems", recentlyUsedItemsToJson(state.recentlyUsedItems))
         }
 
         root.put("notificationRules", notificationRulesToJson(state.notificationRules))
-        root.put("notificationCardContainers", notificationCardContainersToJson(state.notificationCardContainers))
+        root.put("smartHubContainers", smartHubContainersToJson(state.smartHubContainers))
         if (state.smartHubWidgets.isNotEmpty()) {
             root.put("smartHubWidgets", smartHubWidgetsToJson(state.smartHubWidgets, resolveProvider))
         }
@@ -748,6 +748,6 @@ class LauncherStorage(context: Context) {
         private val ioLock = Any()
         private val telemetryLock = Any()
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 4
+        const val BACKUP_VERSION = 5
     }
 }

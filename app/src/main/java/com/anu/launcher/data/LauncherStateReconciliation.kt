@@ -2,7 +2,7 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.AppUsageStats
+import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
@@ -15,7 +15,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.SmartHubWidget
 
@@ -100,12 +100,12 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         }
         current.drawerShortcutIds.forEach { add(it) }
         current.pinnedDrawerShortcutIds.forEach { add(it) }
-        current.appUsageStats.keys.forEach { key ->
+        current.usageStats.keys.forEach { key ->
             MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
         }
-        current.recentSearchItems.filterIsInstance<RecentSearchItem.Shortcut>()
+        current.recentlyUsedItems.filterIsInstance<RecentlyUsedItem.Shortcut>()
             .forEach { add(it.shortcutId) }
-        current.notificationCardContainers.forEach { container ->
+        current.smartHubContainers.forEach { container ->
             container.manualItemTokens.forEach { tok ->
                 if (tok.startsWith("shortcut:")) {
                     val sid = tok.removePrefix("shortcut:")
@@ -150,12 +150,12 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
             folder.contactLookupKeys.forEach { add(it) }
         }
         current.drawerContactLookupKeys.forEach { add(it) }
-        current.appUsageStats.keys.forEach { key ->
+        current.usageStats.keys.forEach { key ->
             MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
         }
-        current.recentSearchItems.filterIsInstance<RecentSearchItem.Contact>()
+        current.recentlyUsedItems.filterIsInstance<RecentlyUsedItem.Contact>()
             .forEach { add(it.lookupKey) }
-        current.notificationCardContainers.forEach { container ->
+        current.smartHubContainers.forEach { container ->
             container.manualItemTokens.forEach { tok ->
                 if (tok.startsWith("contact:")) {
                     val lk = tok.removePrefix("contact:")
@@ -207,7 +207,7 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
 
     var containersChanged = false
     val nextContainers = if (
-        current.notificationCardContainers.any { c ->
+        current.smartHubContainers.any { c ->
             c.manualItemTokens.any { !isValidItemToken(it) } ||
                 c.customItemOrder.any { !isValidItemToken(it) } ||
                 c.excludedItemTokens.any { !isValidItemToken(it) } ||
@@ -215,7 +215,7 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         }
     ) {
         containersChanged = true
-        current.notificationCardContainers.map { c ->
+        current.smartHubContainers.map { c ->
             val nextManual = c.manualItemTokens.filter(::isValidItemToken)
             val nextOrder = c.customItemOrder.filter(::isValidItemToken)
             val nextExcluded = c.excludedItemTokens.filter(::isValidItemToken)
@@ -239,31 +239,31 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
             }
         }
     } else {
-        current.notificationCardContainers
+        current.smartHubContainers
     }
 
     var recentsChanged = false
     val nextRecents = if (
-        current.recentSearchItems.any { item ->
+        current.recentlyUsedItems.any { item ->
             when (item) {
-                is RecentSearchItem.Folder -> !SmartFolders.isSmartFolder(item.folderId) && item.folderId !in current.folders
-                is RecentSearchItem.Shortcut -> item.shortcutId !in nextPinned
-                is RecentSearchItem.Contact -> item.lookupKey !in nextContacts
+                is RecentlyUsedItem.Folder -> !SmartFolders.isSmartFolder(item.folderId) && item.folderId !in current.folders
+                is RecentlyUsedItem.Shortcut -> item.shortcutId !in nextPinned
+                is RecentlyUsedItem.Contact -> item.lookupKey !in nextContacts
                 else -> false
             }
         }
     ) {
         recentsChanged = true
-        current.recentSearchItems.filter { item ->
+        current.recentlyUsedItems.filter { item ->
             when (item) {
-                is RecentSearchItem.Folder -> SmartFolders.isSmartFolder(item.folderId) || item.folderId in current.folders
-                is RecentSearchItem.Shortcut -> item.shortcutId in nextPinned
-                is RecentSearchItem.Contact -> item.lookupKey in nextContacts
+                is RecentlyUsedItem.Folder -> SmartFolders.isSmartFolder(item.folderId) || item.folderId in current.folders
+                is RecentlyUsedItem.Shortcut -> item.shortcutId in nextPinned
+                is RecentlyUsedItem.Contact -> item.lookupKey in nextContacts
                 else -> true
             }
         }
     } else {
-        current.recentSearchItems
+        current.recentlyUsedItems
     }
 
     val drawerFolderSet = current.drawerFolderIds.toSet()
@@ -299,8 +299,8 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         pinnedShortcuts = nextPinned,
         cachedContacts = nextContacts,
         smartHubWidgets = nextSmartHubWidgets,
-        notificationCardContainers = nextContainers,
-        recentSearchItems = nextRecents,
+        smartHubContainers = nextContainers,
+        recentlyUsedItems = nextRecents,
         hiddenDrawerItemKeys = nextHidden
     )
 }
@@ -310,7 +310,7 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     if (shortcutId in current.pinnedDrawerShortcutIds) return true
     if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
     val manualToken = "shortcut:$shortcutId"
-    if (current.notificationCardContainers.any { manualToken in it.manualItemTokens }) return true
+    if (current.smartHubContainers.any { manualToken in it.manualItemTokens }) return true
     if (current.smartHubWidgets.any { hw -> hw.canvasIcons.any { it.token == manualToken } }) return true
     val gs = current.settings
     if (
@@ -340,7 +340,7 @@ internal fun pruneDeletedTokensFromHubs(
         deletedContactKeys.forEach { add("contact:$it") }
     }
     var containersChanged = false
-    val nextContainers = current.notificationCardContainers.map { container ->
+    val nextContainers = current.smartHubContainers.map { container ->
         val nextManual = container.manualItemTokens.filterNot { it in removedTokens }
         val nextOrder = container.customItemOrder.filterNot { it in removedTokens }
         val nextExcluded = container.excludedItemTokens.filterNot { it in removedTokens }
@@ -377,7 +377,7 @@ internal fun pruneDeletedTokensFromHubs(
     }
     if (!containersChanged && !widgetsChanged) return current
     return current.copy(
-        notificationCardContainers = if (containersChanged) nextContainers else current.notificationCardContainers,
+        smartHubContainers = if (containersChanged) nextContainers else current.smartHubContainers,
         smartHubWidgets = if (widgetsChanged) nextHubWidgets else current.smartHubWidgets
     )
 }
@@ -526,10 +526,10 @@ internal fun prepareRestoredState(
         pages = finalPages,
         drawerShortcutIds = restoredRaw.drawerShortcutIds.filterNot { it in droppedShortcutIds },
         pinnedDrawerItemOrder = restoredRaw.pinnedDrawerItemOrder.filterNot { it in droppedPinTokens },
-        recentSearchItems = restoredRaw.recentSearchItems.filterNot {
-            it is RecentSearchItem.Shortcut && it.shortcutId in droppedShortcutIds
+        recentlyUsedItems = restoredRaw.recentlyUsedItems.filterNot {
+            it is RecentlyUsedItem.Shortcut && it.shortcutId in droppedShortcutIds
         },
-        appUsageStats = if (droppedUsageKeys.isEmpty()) restoredRaw.appUsageStats else restoredRaw.appUsageStats - droppedUsageKeys,
+        usageStats = if (droppedUsageKeys.isEmpty()) restoredRaw.usageStats else restoredRaw.usageStats - droppedUsageKeys,
         smartHubWidgets = cleanedSmartHubWidgets,
         pinnedShortcuts = cleanedPinnedShortcuts,
         settings = restoredRaw.settings.let { rs ->
@@ -698,7 +698,7 @@ internal fun reconcileInstalledAppsState(
     }
 
     var containersChanged = false
-    val updatedContainers = current.notificationCardContainers.map { container ->
+    val updatedContainers = current.smartHubContainers.map { container ->
         var containerModified = false
         fun remapAppToken(tok: String): String {
             if (!tok.startsWith("app:")) return tok
@@ -754,12 +754,12 @@ internal fun reconcileInstalledAppsState(
     }
 
     var recentChanged = false
-    val updatedRecent = current.recentSearchItems.map { item ->
-        if (item is RecentSearchItem.App) {
+    val updatedRecent = current.recentlyUsedItems.map { item ->
+        if (item is RecentlyUsedItem.App) {
             val mapped = remapAppKey(item.appKey)
             if (mapped != item.appKey) {
                 recentChanged = true
-                RecentSearchItem.App(mapped)
+                RecentlyUsedItem.App(mapped)
             } else {
                 item
             }
@@ -769,8 +769,8 @@ internal fun reconcileInstalledAppsState(
     }.distinctBy { it.id }
 
     var usageChanged = false
-    val updatedUsage = LinkedHashMap<String, AppUsageStats>(current.appUsageStats.size)
-    current.appUsageStats.forEach { (key, stats) ->
+    val updatedUsage = LinkedHashMap<String, ItemUsageStats>(current.usageStats.size)
+    current.usageStats.forEach { (key, stats) ->
         val mappedKey = if (MostUsedKeys.isShortcutKey(key) || MostUsedKeys.isContactKey(key)) {
             key
         } else {
@@ -782,7 +782,7 @@ internal fun reconcileInstalledAppsState(
         updatedUsage[mappedKey] = if (prev == null) {
             stats
         } else {
-            AppUsageStats(
+            ItemUsageStats(
                 score = prev.score + stats.score,
                 lastLaunchMillis = maxOf(prev.lastLaunchMillis, stats.lastLaunchMillis),
                 totalLaunches = prev.totalLaunches + stats.totalLaunches
@@ -852,9 +852,9 @@ internal fun reconcileInstalledAppsState(
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
         lockedAppKeys = if (lockedChanged) updatedLockedKeys else current.lockedAppKeys,
-        notificationCardContainers = if (containersChanged) updatedContainers else current.notificationCardContainers,
+        smartHubContainers = if (containersChanged) updatedContainers else current.smartHubContainers,
         smartHubWidgets = if (hubWidgetsChanged) updatedHubWidgets else current.smartHubWidgets,
-        recentSearchItems = if (recentChanged) updatedRecent else current.recentSearchItems,
-        appUsageStats = if (usageChanged) updatedUsage else current.appUsageStats
+        recentlyUsedItems = if (recentChanged) updatedRecent else current.recentlyUsedItems,
+        usageStats = if (usageChanged) updatedUsage else current.usageStats
     )
 }

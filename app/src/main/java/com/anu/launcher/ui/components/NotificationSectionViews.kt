@@ -510,8 +510,8 @@ internal fun NotificationSectionColumnContent(
     hiddenOngoingCount: Int,
     groupedSlots: List<NotificationDisplaySlot>,
     truncatedCount: Int,
-    behavior: NotificationCardBehaviorConfig,
-    quickHub: NotificationCardQuickHubBridge,
+    behavior: SmartHubBehaviorConfig,
+    smartHub: SmartHubBridge,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     innerRadius: Dp,
@@ -583,7 +583,7 @@ internal fun NotificationSectionColumnContent(
                                 GroupedAppNotificationCard(
                                     appName = slot.appName,
                                     items = slot.items,
-                                    appIcon = quickHub.appIconByPackage[slot.packageName],
+                                    appIcon = smartHub.appIconByPackage[slot.packageName],
                                     expanded = groupExpanded,
                                     onToggleExpanded = {
                                         val nextExpanded = !groupExpanded
@@ -666,8 +666,8 @@ internal fun LazyListScope.notificationSectionItems(
     hiddenOngoingCount: Int,
     groupedSlots: List<NotificationDisplaySlot>,
     truncatedCount: Int,
-    behavior: NotificationCardBehaviorConfig,
-    quickHub: NotificationCardQuickHubBridge,
+    behavior: SmartHubBehaviorConfig,
+    smartHub: SmartHubBridge,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     innerRadius: Dp,
@@ -737,7 +737,7 @@ internal fun LazyListScope.notificationSectionItems(
                         GroupedAppNotificationCard(
                             appName = slot.appName,
                             items = slot.items,
-                            appIcon = quickHub.appIconByPackage[slot.packageName],
+                            appIcon = smartHub.appIconByPackage[slot.packageName],
                             expanded = groupExpanded,
                             onToggleExpanded = {
                                 val nextExpanded = !groupExpanded
@@ -865,7 +865,7 @@ private fun GroupedAppNotificationCard(
     appIcon: androidx.compose.ui.graphics.ImageBitmap?,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    behavior: NotificationCardBehaviorConfig,
+    behavior: SmartHubBehaviorConfig,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     cardCornerRadius: Dp,

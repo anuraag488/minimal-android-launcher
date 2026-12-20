@@ -71,7 +71,7 @@ internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPa
     is DragPayload.HomeApp -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeFolder -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
-    is DragPayload.HomeNotificationCard -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeSmartHub -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeWeatherCalendarWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeNotificationsWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeAppDrawerWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
@@ -474,7 +474,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
             val itemId = payload.itemId
             val (removedToast, clearNotifRuntime) = when (payload) {
                 is DragPayload.HomeWidget -> "Widget removed" to false
-                is DragPayload.HomeNotificationCard -> "Notification widget removed" to true
+                is DragPayload.HomeSmartHub -> "Notification widget removed" to true
                 is DragPayload.HomeWeatherCalendarWidget -> "Weather & Calendar widget removed" to false
                 is DragPayload.HomeNotificationsWidget -> "Notifications widget removed" to true
                 is DragPayload.HomeAppDrawerWidget -> "App Drawer widget removed" to false

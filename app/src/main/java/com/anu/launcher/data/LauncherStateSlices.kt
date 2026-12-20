@@ -15,7 +15,7 @@ import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.ThemeSchemeStyleOption
-import com.anu.launcher.model.AppUsageStats
+import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerKeyboardMode
@@ -29,10 +29,10 @@ import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.NotificationCardItemContainer
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartHubWidget
 
 @Immutable
@@ -53,7 +53,7 @@ data class LauncherThemeSlice(
     val widgetBlurRadiusDp: Int,
     val widgetBlurVibrancyPercent: Int,
     val widgetBlurGrainEnabled: Boolean,
-    val notificationCornerRadiusDp: Int,
+    val cardCornerRadiusDp: Int,
     val iconShape: IconShapeOption
 )
 
@@ -146,12 +146,12 @@ data class SmartHubBridgeSlice(
     val drawerContactLookupKeys: List<String>,
     val pinnedDrawerItemOrder: List<String>,
     val hiddenDrawerItemKeys: Set<String>,
-    val appUsageStats: Map<String, AppUsageStats>,
-    val recentSearchItems: List<RecentSearchItem>,
+    val usageStats: Map<String, ItemUsageStats>,
+    val recentlyUsedItems: List<RecentlyUsedItem>,
     val homeScreenAppKeys: Set<String>,
-    val notificationCardContainers: List<NotificationCardItemContainer>,
+    val smartHubContainers: List<SmartHubItemContainer>,
     val smartHubWidgets: List<SmartHubWidget>,
-    val searchPosition: NotificationCardSearchPosition,
+    val searchPosition: SmartHubSearchPosition,
     val showAppDrawerInSmartHub: Boolean,
     val smartHubAppDrawerHeightDp: Int,
     val smartHubSectionOrder: List<String>,
@@ -208,7 +208,7 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
         widgetBlurRadiusDp = s.widgetBlurRadiusDp,
         widgetBlurVibrancyPercent = s.widgetBlurVibrancyPercent,
         widgetBlurGrainEnabled = s.widgetBlurGrainEnabled,
-        notificationCornerRadiusDp = s.notificationCornerRadiusDp,
+        cardCornerRadiusDp = s.cardCornerRadiusDp,
         iconShape = s.iconShape
     )
 }
@@ -227,10 +227,10 @@ internal fun LauncherState.toWeatherEffectsSlice(): WeatherEffectsSlice {
         page.items.any { item ->
             when (item) {
                 is HomeItem.WeatherCalendarWidget ->
-                    item.showWeatherOverride ?: s.showWeatherInNotificationCard
-                is HomeItem.NotificationCard ->
-                    (item.showWeatherCalendarOverride ?: s.showWeatherCalendarCard) &&
-                        s.showWeatherInNotificationCard
+                    item.showWeatherOverride ?: s.showWeatherInSmartHub
+                is HomeItem.SmartHub ->
+                    (item.showWeatherCalendarOverride ?: s.showWeatherCalendarInSmartHub) &&
+                        s.showWeatherInSmartHub
                 else -> false
             }
         }
@@ -253,10 +253,10 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
         page.items.any { item ->
             when (item) {
                 is HomeItem.WeatherCalendarWidget ->
-                    item.showCalendarOverride ?: s.showCalendarInNotificationCard
-                is HomeItem.NotificationCard ->
-                    (item.showWeatherCalendarOverride ?: s.showWeatherCalendarCard) &&
-                        s.showCalendarInNotificationCard
+                    item.showCalendarOverride ?: s.showCalendarInSmartHub
+                is HomeItem.SmartHub ->
+                    (item.showWeatherCalendarOverride ?: s.showWeatherCalendarInSmartHub) &&
+                        s.showCalendarInSmartHub
                 else -> false
             }
         }
@@ -335,12 +335,12 @@ internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
         drawerContactLookupKeys = drawerContactLookupKeys,
         pinnedDrawerItemOrder = pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = hiddenDrawerItemKeys,
-        appUsageStats = appUsageStats,
-        recentSearchItems = recentSearchItems,
+        usageStats = usageStats,
+        recentlyUsedItems = recentlyUsedItems,
         homeScreenAppKeys = homeScreenAppKeys(),
-        notificationCardContainers = notificationCardContainers,
+        smartHubContainers = smartHubContainers,
         smartHubWidgets = smartHubWidgets,
-        searchPosition = s.notificationCardSearchPosition,
+        searchPosition = s.smartHubSearchPosition,
         showAppDrawerInSmartHub = s.showAppDrawerInSmartHub,
         smartHubAppDrawerHeightDp = s.smartHubAppDrawerHeightDp,
         smartHubSectionOrder = s.smartHubSectionOrder,

@@ -36,7 +36,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.AppUsageStats
+import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FolderGridConfig
@@ -87,7 +87,7 @@ internal fun sortFolderTiles(
     return when (sortMode) {
         FolderSortMode.NAME -> tiles.sortedBy { it.sortLabel.lowercase() }
         FolderSortMode.USAGE -> {
-            val stats: Map<String, AppUsageStats> = launcherState.appUsageStats
+            val stats: Map<String, ItemUsageStats> = launcherState.usageStats
             tiles.sortedWith(
                 compareByDescending<RegularFolderTile> { tile ->
                     when (tile) {

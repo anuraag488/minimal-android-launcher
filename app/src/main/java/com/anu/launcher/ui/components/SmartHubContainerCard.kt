@@ -53,10 +53,10 @@ import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationCardContainerConfig
-import com.anu.launcher.model.NotificationCardContainerStyle
-import com.anu.launcher.model.NotificationCardItemContainer
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubContainerConfig
+import com.anu.launcher.model.SmartHubContainerStyle
+import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.DrawerAzPadCell
@@ -74,7 +74,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
 
 @Stable
-class NotificationCardQuickHubBridge(
+class SmartHubBridge(
     val launcherState: LauncherState = LauncherState(),
     val allApps: List<AppInfo> = emptyList(),
     val appsByKey: Map<String, AppInfo> = emptyMap(),
@@ -82,8 +82,8 @@ class NotificationCardQuickHubBridge(
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     val notifiedAppKeys: List<String> = emptyList(),
-    val searchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
-    val containers: List<NotificationCardItemContainer> = emptyList(),
+    val searchPosition: SmartHubSearchPosition = SmartHubSearchPosition.OFF,
+    val containers: List<SmartHubItemContainer> = emptyList(),
     val smartHubWidgets: List<SmartHubWidget> = emptyList(),
     val editingSmartHubWidgetId: String? = null,
     val azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
@@ -126,33 +126,33 @@ class NotificationCardQuickHubBridge(
     val onDeleteSmartHubCanvasIcon: (containerId: String, iconId: String) -> Unit = { _, _ -> },
     val onUpdateSmartHubCanvasGridSize: (containerId: String, gridColumns: Int?, gridRows: Int?) -> Boolean = { _, _, _ -> false },
     val onSetSmartHubCanvasDynamicHeight: (containerId: String, dynamicHeight: Boolean) -> Unit = { _, _ -> },
-    val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
+    val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
     val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },
     val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> }
 )
 
-val LocalNotificationCardQuickHubBridge = compositionLocalOf { NotificationCardQuickHubBridge() }
+val LocalSmartHubBridge = compositionLocalOf { SmartHubBridge() }
 
-sealed interface QuickHubTileItem {
+sealed interface SmartHubTileItem {
     val uniqueKey: String
     val label: String
 
-    data class AppTile(val app: AppInfo, val isPinned: Boolean) : QuickHubTileItem {
+    data class AppTile(val app: AppInfo, val isPinned: Boolean) : SmartHubTileItem {
         override val uniqueKey: String get() = "app:${app.key}"
         override val label: String get() = app.label
     }
 
-    data class ShortcutTile(val shortcut: PinnedShortcut, val isPinned: Boolean) : QuickHubTileItem {
+    data class ShortcutTile(val shortcut: PinnedShortcut, val isPinned: Boolean) : SmartHubTileItem {
         override val uniqueKey: String get() = "shortcut:${shortcut.id}"
         override val label: String get() = shortcut.label
     }
 
-    data class ContactTile(val contact: CachedContact) : QuickHubTileItem {
+    data class ContactTile(val contact: CachedContact) : SmartHubTileItem {
         override val uniqueKey: String get() = "contact:${contact.lookupKey}"
         override val label: String get() = contact.displayName
     }
 
-    data class FolderTile(val folder: LauncherFolder, val isLinked: Boolean) : QuickHubTileItem {
+    data class FolderTile(val folder: LauncherFolder, val isLinked: Boolean) : SmartHubTileItem {
         override val uniqueKey: String get() = "folder:${folder.id}"
         override val label: String get() = folder.name
     }
@@ -160,13 +160,13 @@ sealed interface QuickHubTileItem {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun NotificationCardQuickContainerCard(
-    container: NotificationCardItemContainer,
-    bridge: NotificationCardQuickHubBridge,
+internal fun SmartHubContainerCard(
+    container: SmartHubItemContainer,
+    bridge: SmartHubBridge,
     cardCornerRadius: Dp,
     cardId: String = "",
     onLongPressCard: () -> Unit,
-    preResolvedItems: List<QuickHubTileItem>? = null,
+    preResolvedItems: List<SmartHubTileItem>? = null,
     stickyScrollPastTopPx: (() -> Float)? = null
 ) {
     val palette = LocalLauncherPalette.current
@@ -177,7 +177,7 @@ internal fun NotificationCardQuickContainerCard(
         bridge.allApps,
         bridge.notifiedAppKeys
     ) {
-        resolveQuickHubItems(container, bridge)
+        resolveSmartHubItems(container, bridge)
     }
     if (items.isEmpty()) return
 
@@ -266,7 +266,7 @@ internal fun NotificationCardQuickContainerCard(
     }
 
     val renderBody: @Composable () -> Unit = {
-            if (container.style == NotificationCardContainerStyle.HORIZONTAL_ROW) {
+            if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW) {
                 val iconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 54.dp)
                 val tileWidth = (iconSize + 18.dp).coerceIn(52.dp, 74.dp)
                 LazyRow(
@@ -274,7 +274,7 @@ internal fun NotificationCardQuickContainerCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     lazyRowItems(items, key = { "${container.id}_${it.uniqueKey}" }) { tile ->
-                        val tileBoundsHolder = remember(tile.uniqueKey) { QuickHubBoundsHolder() }
+                        val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
                         Column(
                             modifier = Modifier
                                 .width(tileWidth)
@@ -283,17 +283,17 @@ internal fun NotificationCardQuickContainerCard(
                                 .combinedClickable(
                                     onClick = {
                                         onTileActivated()
-                                        triggerQuickHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                                        triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
                                     },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        triggerQuickHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                        triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                     }
                                 )
                                 .padding(vertical = 2.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            QuickHubTileIcon(
+                            SmartHubTileIcon(
                                 tile = tile,
                                 size = iconSize,
                                 bridge = bridge,
@@ -305,7 +305,7 @@ internal fun NotificationCardQuickContainerCard(
                         }
                     }
                 }
-            } else if (container.style == NotificationCardContainerStyle.CHIPS) {
+            } else if (container.style == SmartHubContainerStyle.CHIPS) {
                 val chipMetrics = remember(
                     container.chipSizePercent,
                     state.settings.compactChipSizePercent,
@@ -337,7 +337,7 @@ internal fun NotificationCardQuickContainerCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 rowTiles.forEach { tile ->
-                                    QuickHubCompactChipItem(
+                                    SmartHubCompactChipItem(
                                         tile = tile,
                                         bridge = bridge,
                                         iconShape = iconShape,
@@ -364,7 +364,7 @@ internal fun NotificationCardQuickContainerCard(
                         verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
                     ) {
                         items.forEach { tile ->
-                            QuickHubCompactChipItem(
+                            SmartHubCompactChipItem(
                                 tile = tile,
                                 bridge = bridge,
                                 iconShape = iconShape,
@@ -381,8 +381,8 @@ internal fun NotificationCardQuickContainerCard(
                 }
             } else {
                 val cols = container.columns.coerceIn(
-                    NotificationCardContainerConfig.MIN_COLUMNS,
-                    NotificationCardContainerConfig.MAX_COLUMNS
+                    SmartHubContainerConfig.MIN_COLUMNS,
+                    SmartHubContainerConfig.MAX_COLUMNS
                 )
                 val rows = remember(items, cols) { items.chunked(cols) }
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -399,7 +399,7 @@ internal fun NotificationCardQuickContainerCard(
                                 horizontalArrangement = Arrangement.spacedBy(hGap)
                             ) {
                                 rowItems.forEach { tile ->
-                                    val tileBoundsHolder = remember(tile.uniqueKey) { QuickHubBoundsHolder() }
+                                    val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
@@ -408,17 +408,17 @@ internal fun NotificationCardQuickContainerCard(
                                             .combinedClickable(
                                                 onClick = {
                                                     onTileActivated()
-                                                    triggerQuickHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                                                    triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
                                                 },
                                                 onLongClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    triggerQuickHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                                    triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                                 }
                                             )
                                             .padding(vertical = 2.dp, horizontal = 2.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        QuickHubTileIcon(
+                                        SmartHubTileIcon(
                                             tile = tile,
                                             size = iconSize,
                                             bridge = bridge,
@@ -473,9 +473,9 @@ internal fun NotificationCardQuickContainerCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QuickHubCompactChipItem(
-    tile: QuickHubTileItem,
-    bridge: NotificationCardQuickHubBridge,
+private fun SmartHubCompactChipItem(
+    tile: SmartHubTileItem,
+    bridge: SmartHubBridge,
     iconShape: IconShapeOption,
     chipMetrics: CompactChipMetrics,
     chipShape: RoundedCornerShape,
@@ -489,15 +489,15 @@ private fun QuickHubCompactChipItem(
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    val tileBoundsHolder = remember(tile.uniqueKey) { QuickHubBoundsHolder() }
-    val tileBadge = quickHubChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
+    val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
+    val tileBadge = smartHubChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
     val isTilePinned = when (tile) {
-        is QuickHubTileItem.AppTile -> tile.isPinned
-        is QuickHubTileItem.ShortcutTile -> tile.isPinned
+        is SmartHubTileItem.AppTile -> tile.isPinned
+        is SmartHubTileItem.ShortcutTile -> tile.isPinned
         else -> false
     }
-    val isTileLinked = (tile as? QuickHubTileItem.FolderTile)?.isLinked == true
-    val shortcutTile = tile as? QuickHubTileItem.ShortcutTile
+    val isTileLinked = (tile as? SmartHubTileItem.FolderTile)?.isLinked == true
+    val shortcutTile = tile as? SmartHubTileItem.ShortcutTile
     val hasShortcutOwner = shortcutTile != null && !LauncherBuiltinShortcuts.isBuiltin(shortcutTile.shortcut)
     val shortcutOwnerIcon = if (hasShortcutOwner) {
         shortcutTile?.let { bridge.appIconByPackage[it.shortcut.packageName] }
@@ -513,11 +513,11 @@ private fun QuickHubCompactChipItem(
             .combinedClickable(
                 onClick = {
                     onAfterClick()
-                    triggerQuickHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                    triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
                 },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    triggerQuickHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                    triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                 }
             )
             .padding(
@@ -532,7 +532,7 @@ private fun QuickHubCompactChipItem(
             LocalNotificationBadgesByPackage provides emptyMap(),
             LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
         ) {
-            QuickHubTileIcon(
+            SmartHubTileIcon(
                 tile = tile,
                 size = chipMetrics.iconSizeDp.dp,
                 bridge = bridge,
@@ -561,22 +561,22 @@ private fun QuickHubCompactChipItem(
 }
 
 @Composable
-internal fun QuickHubTileIcon(
-    tile: QuickHubTileItem,
+internal fun SmartHubTileIcon(
+    tile: SmartHubTileItem,
     size: Dp,
-    bridge: NotificationCardQuickHubBridge,
+    bridge: SmartHubBridge,
     iconShape: IconShapeOption,
     showBadges: Boolean
 ) {
     when (tile) {
-        is QuickHubTileItem.AppTile -> AppIconImage(
+        is SmartHubTileItem.AppTile -> AppIconImage(
             app = tile.app,
             size = size,
             iconShape = iconShape,
             showNotificationBadge = showBadges,
             isPinnedBadge = showBadges && tile.isPinned
         )
-        is QuickHubTileItem.ShortcutTile -> PinnedShortcutIcon(
+        is SmartHubTileItem.ShortcutTile -> PinnedShortcutIcon(
             shortcut = tile.shortcut,
             icon = bridge.shortcutIcons[tile.shortcut.id],
             parentAppIcon = bridge.appIconByPackage[tile.shortcut.packageName],
@@ -584,7 +584,7 @@ internal fun QuickHubTileIcon(
             iconShape = iconShape,
             isPinnedBadge = showBadges && tile.isPinned
         )
-        is QuickHubTileItem.ContactTile -> ContactAvatarIcon(
+        is SmartHubTileItem.ContactTile -> ContactAvatarIcon(
             displayName = tile.contact.displayName,
             photo = bridge.cachedContactPhotos[tile.contact.lookupKey],
             size = size,
@@ -592,7 +592,7 @@ internal fun QuickHubTileIcon(
             showBadge = showBadges,
             contactLookupKey = tile.contact.lookupKey
         )
-        is QuickHubTileItem.FolderTile -> FolderPreviewIcon(
+        is SmartHubTileItem.FolderTile -> FolderPreviewIcon(
             folder = tile.folder,
             appsByKey = bridge.appsByKey,
             isLinked = tile.isLinked,
@@ -607,32 +607,32 @@ internal fun QuickHubTileIcon(
     }
 }
 
-private class QuickHubBoundsHolder {
+private class SmartHubBoundsHolder {
     var rect: Rect? = null
 }
 
-internal fun triggerQuickHubTileClick(
-    tile: QuickHubTileItem,
+internal fun triggerSmartHubTileClick(
+    tile: SmartHubTileItem,
     bounds: Rect?,
-    bridge: NotificationCardQuickHubBridge
+    bridge: SmartHubBridge
 ) {
     when (tile) {
-        is QuickHubTileItem.AppTile -> bridge.onLaunchApp(tile.app)
-        is QuickHubTileItem.ShortcutTile -> bridge.onLaunchShortcut(tile.shortcut)
-        is QuickHubTileItem.ContactTile -> bridge.onOpenContact(tile.contact)
-        is QuickHubTileItem.FolderTile -> bridge.onOpenFolder(tile.folder, bounds)
+        is SmartHubTileItem.AppTile -> bridge.onLaunchApp(tile.app)
+        is SmartHubTileItem.ShortcutTile -> bridge.onLaunchShortcut(tile.shortcut)
+        is SmartHubTileItem.ContactTile -> bridge.onOpenContact(tile.contact)
+        is SmartHubTileItem.FolderTile -> bridge.onOpenFolder(tile.folder, bounds)
     }
 }
 
-internal fun triggerQuickHubTileLongPress(
-    tile: QuickHubTileItem,
+internal fun triggerSmartHubTileLongPress(
+    tile: SmartHubTileItem,
     bounds: Rect?,
-    bridge: NotificationCardQuickHubBridge
+    bridge: SmartHubBridge
 ) {
     when (tile) {
-        is QuickHubTileItem.AppTile -> bridge.onLongPressApp(tile.app, bounds)
-        is QuickHubTileItem.ShortcutTile -> bridge.onLongPressShortcut(tile.shortcut, bounds)
-        is QuickHubTileItem.ContactTile -> bridge.onLongPressContact(tile.contact, bounds)
-        is QuickHubTileItem.FolderTile -> bridge.onLongPressFolder(tile.folder, bounds)
+        is SmartHubTileItem.AppTile -> bridge.onLongPressApp(tile.app, bounds)
+        is SmartHubTileItem.ShortcutTile -> bridge.onLongPressShortcut(tile.shortcut, bounds)
+        is SmartHubTileItem.ContactTile -> bridge.onLongPressContact(tile.contact, bounds)
+        is SmartHubTileItem.FolderTile -> bridge.onLongPressFolder(tile.folder, bounds)
     }
 }

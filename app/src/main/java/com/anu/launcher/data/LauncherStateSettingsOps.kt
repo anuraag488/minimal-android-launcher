@@ -1,7 +1,7 @@
 package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
-import com.anu.launcher.model.AppUsageStats
+import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
@@ -18,14 +18,14 @@ import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
-import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchConfig
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedConfig
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherProviderOption
 import java.util.UUID
@@ -43,20 +43,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private fun prependRecentUsedItem(
-    current: List<RecentSearchItem>,
-    entry: RecentSearchItem
-): List<RecentSearchItem> =
+    current: List<RecentlyUsedItem>,
+    entry: RecentlyUsedItem
+): List<RecentlyUsedItem> =
     (listOf(entry) + current.filterNot { it.id == entry.id })
-        .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
+        .take(RecentlyUsedConfig.STORAGE_MAX_ITEMS)
 
 private fun incrementUsageStat(
-    current: Map<String, AppUsageStats>,
+    current: Map<String, ItemUsageStats>,
     usageKey: String,
     nowMillis: Long
-): Map<String, AppUsageStats> {
+): Map<String, ItemUsageStats> {
     val existing = current[usageKey]
     val decayedScore = existing?.effectiveScore(nowMillis) ?: 0.0
-    val nextStats = AppUsageStats(
+    val nextStats = ItemUsageStats(
         score = decayedScore + 1.0,
         lastLaunchMillis = nowMillis,
         totalLaunches = (existing?.totalLaunches ?: 0) + 1
@@ -153,15 +153,15 @@ fun LauncherStateHolder.moveFloatingSearchButtonOrder(button: FloatingSearchExtr
     }
 }
 
-fun LauncherStateHolder.updateNotificationCard(
+fun LauncherStateHolder.updateSmartHub(
     itemId: String,
-    transform: (HomeItem.NotificationCard) -> HomeItem.NotificationCard
+    transform: (HomeItem.SmartHub) -> HomeItem.SmartHub
 ) {
     update { current ->
         val nextPages = current.pages.map { page ->
             page.copy(
                 items = page.items.map { item ->
-                    if (item is HomeItem.NotificationCard && item.id == itemId) {
+                    if (item is HomeItem.SmartHub && item.id == itemId) {
                         val next = transform(item)
                         next.copy(
                             enabledContainerIdsOverride = next.enabledContainerIdsOverride?.distinct(),
@@ -193,13 +193,13 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     val remainingHubs = current.pages
         .asSequence()
         .flatMap { it.items.asSequence() }
-        .filterIsInstance<HomeItem.NotificationCard>()
+        .filterIsInstance<HomeItem.SmartHub>()
         .toList()
 
     val orphanContainerIds = if (candidateContainerIds.isEmpty()) {
         emptySet()
     } else {
-        current.notificationCardContainers
+        current.smartHubContainers
             .asSequence()
             .filter { c ->
                 c.id in candidateContainerIds &&
@@ -229,7 +229,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
         orphanWidgetIds.forEach { add(SmartHubSectionKeys.forWidget(it)) }
     }
     val removedShortcutIds = buildList {
-        current.notificationCardContainers
+        current.smartHubContainers
             .filter { it.id in orphanContainerIds }
             .forEach { c ->
                 c.manualItemTokens.forEach { tok ->
@@ -244,9 +244,9 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     }.distinct()
 
     val nextContainers = if (orphanContainerIds.isEmpty()) {
-        current.notificationCardContainers
+        current.smartHubContainers
     } else {
-        current.notificationCardContainers
+        current.smartHubContainers
             .filterNot { it.id in orphanContainerIds }
             .map { c ->
                 if (c.excludedContainerIds.any { it in orphanContainerIds }) {
@@ -264,7 +264,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     val nextGlobalOrder = current.settings.smartHubSectionOrder.filterNot { it in removedTokens }
     val nextPages = current.pages.map { page ->
         val needsCleanup = page.items.any {
-            it is HomeItem.NotificationCard && (
+            it is HomeItem.SmartHub && (
                 it.enabledContainerIdsOverride?.any { id -> id in orphanContainerIds } == true ||
                     it.enabledHubWidgetIdsOverride?.any { id -> id in orphanWidgetIds } == true ||
                     it.sectionOrderOverride?.any { tok -> tok in removedTokens } == true
@@ -275,7 +275,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
         } else {
             page.copy(
                 items = page.items.map { item ->
-                    if (item is HomeItem.NotificationCard) {
+                    if (item is HomeItem.SmartHub) {
                         item.copy(
                             enabledContainerIdsOverride = item.enabledContainerIdsOverride?.filterNot { it in orphanContainerIds },
                             enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride?.filterNot { it in orphanWidgetIds },
@@ -290,7 +290,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     }
     val cleaned = current.copy(
         pages = nextPages,
-        notificationCardContainers = nextContainers,
+        smartHubContainers = nextContainers,
         smartHubWidgets = nextWidgets,
         settings = current.settings.copy(smartHubSectionOrder = nextGlobalOrder)
     )
@@ -323,8 +323,8 @@ fun LauncherStateHolder.updateWeatherCalendarWidgetOverrides(
 
 fun LauncherStateHolder.updateNotificationsWidgetOverrides(
     itemId: String,
-    showCardHeaderOverride: Boolean?,
-    hideCardBackgroundOverride: Boolean?,
+    showHeaderOverride: Boolean?,
+    hideBackgroundOverride: Boolean?,
     notificationIncludePackagesOverride: List<String>? = null,
     notificationExcludePackagesOverride: List<String>? = null,
     groupNotificationsOverride: Boolean? = null,
@@ -340,8 +340,8 @@ fun LauncherStateHolder.updateNotificationsWidgetOverrides(
                 items = page.items.map { item ->
                     if (item is HomeItem.NotificationsWidget && item.id == itemId) {
                         item.copy(
-                            showCardHeaderOverride = showCardHeaderOverride,
-                            hideCardBackgroundOverride = hideCardBackgroundOverride,
+                            showHeaderOverride = showHeaderOverride,
+                            hideBackgroundOverride = hideBackgroundOverride,
                             notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
                             notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct(),
                             groupNotificationsOverride = groupNotificationsOverride,
@@ -397,13 +397,13 @@ fun LauncherStateHolder.updateAppDrawerWidgetOverrides(
     }
 }
 
-fun LauncherStateHolder.addOrUpdateNotificationCardContainer(container: NotificationCardItemContainer) {
+fun LauncherStateHolder.addOrUpdateSmartHubContainer(container: SmartHubItemContainer) {
     update { current ->
-        val exists = current.notificationCardContainers.any { it.id == container.id }
+        val exists = current.smartHubContainers.any { it.id == container.id }
         val next = if (exists) {
-            current.notificationCardContainers.map { if (it.id == container.id) container else it }
+            current.smartHubContainers.map { if (it.id == container.id) container else it }
         } else {
-            current.notificationCardContainers + container
+            current.smartHubContainers + container
         }
         val nextOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
             SmartHubSectionKeys.sanitizeOrder(
@@ -415,25 +415,25 @@ fun LauncherStateHolder.addOrUpdateNotificationCardContainer(container: Notifica
             current.settings.smartHubSectionOrder
         }
         current.copy(
-            notificationCardContainers = next,
+            smartHubContainers = next,
             settings = current.settings.copy(smartHubSectionOrder = nextOrder)
         )
     }
 }
 
-fun LauncherStateHolder.toggleNotificationCardContainerEnabled(containerId: String, enabled: Boolean) {
+fun LauncherStateHolder.toggleSmartHubContainerEnabled(containerId: String, enabled: Boolean) {
     update { current ->
         current.copy(
-            notificationCardContainers = current.notificationCardContainers.map {
+            smartHubContainers = current.smartHubContainers.map {
                 if (it.id == containerId) it.copy(enabled = enabled) else it
             }
         )
     }
 }
 
-fun LauncherStateHolder.deleteNotificationCardContainer(containerId: String) {
+fun LauncherStateHolder.deleteSmartHubContainer(containerId: String) {
     update { current ->
-        val nextContainers = current.notificationCardContainers
+        val nextContainers = current.smartHubContainers
             .filterNot { it.id == containerId }
             .map { c ->
                 if (containerId in c.excludedContainerIds) {
@@ -446,7 +446,7 @@ fun LauncherStateHolder.deleteNotificationCardContainer(containerId: String) {
         val nextOrder = current.settings.smartHubSectionOrder.filterNot { it == token }
         val nextPages = current.pages.map { page ->
             val needsCleanup = page.items.any {
-                it is HomeItem.NotificationCard && (
+                it is HomeItem.SmartHub && (
                     it.enabledContainerIdsOverride?.contains(containerId) == true ||
                         it.sectionOrderOverride?.contains(token) == true
                     )
@@ -456,7 +456,7 @@ fun LauncherStateHolder.deleteNotificationCardContainer(containerId: String) {
             } else {
                 page.copy(
                     items = page.items.map { item ->
-                        if (item is HomeItem.NotificationCard) {
+                        if (item is HomeItem.SmartHub) {
                             item.copy(
                                 enabledContainerIdsOverride = item.enabledContainerIdsOverride?.filterNot { it == containerId },
                                 sectionOrderOverride = item.sectionOrderOverride?.filterNot { it == token }
@@ -468,14 +468,14 @@ fun LauncherStateHolder.deleteNotificationCardContainer(containerId: String) {
                 )
             }
         }
-        val removedShortcutIds = current.notificationCardContainers
+        val removedShortcutIds = current.smartHubContainers
             .firstOrNull { it.id == containerId }
             ?.manualItemTokens
             ?.mapNotNull { tok -> tok.takeIf { it.startsWith("shortcut:") }?.removePrefix("shortcut:") }
             .orEmpty()
         val updated = current.copy(
             pages = nextPages,
-            notificationCardContainers = nextContainers,
+            smartHubContainers = nextContainers,
             settings = current.settings.copy(smartHubSectionOrder = nextOrder)
         )
         pruneOrphanShortcutStats(updated, removedShortcutIds)
@@ -486,7 +486,7 @@ fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
     update { current ->
         val sanitized = SmartHubSectionKeys.sanitizeOrder(
             rawOrder = current.settings.smartHubSectionOrder,
-            containerIds = current.notificationCardContainers.map { it.id },
+            containerIds = current.smartHubContainers.map { it.id },
             widgetIds = current.smartHubWidgets.map { it.id }
         ).toMutableList()
         val idx = sanitized.indexOf(token)
@@ -500,9 +500,9 @@ fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
         sanitized.forEachIndexed { i, t ->
             SmartHubSectionKeys.containerIdFrom(t)?.let { cid -> containerRank[cid] = i }
         }
-        val sortedContainers = current.notificationCardContainers.sortedBy { containerRank[it.id] ?: Int.MAX_VALUE }
+        val sortedContainers = current.smartHubContainers.sortedBy { containerRank[it.id] ?: Int.MAX_VALUE }
         current.copy(
-            notificationCardContainers = sortedContainers,
+            smartHubContainers = sortedContainers,
             settings = current.settings.copy(smartHubSectionOrder = sanitized)
         )
     }
@@ -542,24 +542,24 @@ fun LauncherStateHolder.resetDrawerSectionOrder() {
     }
 }
 
-fun LauncherStateHolder.recordRecentSearchItem(item: RecentSearchItem) {
+fun LauncherStateHolder.recordRecentlyUsedItem(item: RecentlyUsedItem) {
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        val next = (listOf(item) + current.recentSearchItems.filterNot { it.id == item.id })
-            .take(RecentSearchConfig.STORAGE_MAX_ITEMS)
-        current.copy(recentSearchItems = next)
+        val next = (listOf(item) + current.recentlyUsedItems.filterNot { it.id == item.id })
+            .take(RecentlyUsedConfig.STORAGE_MAX_ITEMS)
+        current.copy(recentlyUsedItems = next)
     }
 }
 
-fun LauncherStateHolder.removeRecentSearchItem(itemId: String) {
+fun LauncherStateHolder.removeRecentlyUsedItem(itemId: String) {
     if (itemId.isBlank()) return
     update { current ->
-        current.copy(recentSearchItems = current.recentSearchItems.filterNot { it.id == itemId })
+        current.copy(recentlyUsedItems = current.recentlyUsedItems.filterNot { it.id == itemId })
     }
 }
 
-fun LauncherStateHolder.clearRecentSearchItems() {
+fun LauncherStateHolder.clearRecentlyUsedItems() {
     update { current ->
-        current.copy(recentSearchItems = emptyList())
+        current.copy(recentlyUsedItems = emptyList())
     }
 }
 
@@ -677,11 +677,11 @@ fun LauncherStateHolder.toggleFolderWidgetPadding(folderId: String, folderWidget
 
 fun LauncherStateHolder.recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
     if (appKey.isBlank()) return
-    val recentEntry = RecentSearchItem.App(appKey)
+    val recentEntry = RecentlyUsedItem.App(appKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
         current.copy(
-            appUsageStats = incrementUsageStat(current.appUsageStats, appKey, nowMillis),
-            recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
+            usageStats = incrementUsageStat(current.usageStats, appKey, nowMillis),
+            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
         )
     }
 }
@@ -689,11 +689,11 @@ fun LauncherStateHolder.recordAppLaunch(appKey: String, nowMillis: Long = System
 fun LauncherStateHolder.recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) {
     if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return
     val usageKey = MostUsedKeys.forShortcut(shortcutId)
-    val recentEntry = RecentSearchItem.Shortcut(shortcutId)
+    val recentEntry = RecentlyUsedItem.Shortcut(shortcutId)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
         current.copy(
-            appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
-            recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
+            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis),
+            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
         )
     }
 }
@@ -722,11 +722,11 @@ fun LauncherStateHolder.recordAppShortcutLaunch(
             current.pinnedShortcuts + (shortcut.id to shortcut)
         }
         val usageKey = MostUsedKeys.forShortcut(targetId)
-        val recentEntry = RecentSearchItem.Shortcut(targetId)
+        val recentEntry = RecentlyUsedItem.Shortcut(targetId)
         current.copy(
             pinnedShortcuts = nextShortcuts,
-            appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
-            recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
+            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis),
+            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
         )
     }
     return resolvedId
@@ -738,12 +738,12 @@ fun LauncherStateHolder.recordContactInteraction(
 ) {
     if (contact.lookupKey.isBlank()) return
     val usageKey = MostUsedKeys.forContact(contact.lookupKey)
-    val recentEntry = RecentSearchItem.Contact(contact.lookupKey)
+    val recentEntry = RecentlyUsedItem.Contact(contact.lookupKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
         current.copy(
             cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
-            appUsageStats = incrementUsageStat(current.appUsageStats, usageKey, nowMillis),
-            recentSearchItems = prependRecentUsedItem(current.recentSearchItems, recentEntry)
+            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis),
+            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
         )
     }
 }
@@ -751,13 +751,47 @@ fun LauncherStateHolder.recordContactInteraction(
 fun LauncherStateHolder.removeFromMostUsed(usageKey: String) {
     if (usageKey.isBlank()) return
     update { current ->
-        current.copy(appUsageStats = current.appUsageStats - usageKey)
+        current.copy(usageStats = current.usageStats - usageKey)
     }
 }
 
-fun LauncherStateHolder.clearAppLaunchCounts() {
+fun LauncherStateHolder.clearMostUsedHistory() {
     update { current ->
-        current.copy(appUsageStats = emptyMap())
+        current.copy(usageStats = emptyMap())
+    }
+}
+
+fun LauncherStateHolder.resetItemUsage(
+    usageKey: String? = null,
+    recentItemId: String? = null
+) {
+    val cleanUsageKey = usageKey?.takeIf { it.isNotBlank() }
+    val cleanRecentId = recentItemId?.takeIf { it.isNotBlank() }
+    if (cleanUsageKey == null && cleanRecentId == null) return
+    update { current ->
+        val nextUsage = if (cleanUsageKey != null && cleanUsageKey in current.usageStats) {
+            current.usageStats - cleanUsageKey
+        } else {
+            current.usageStats
+        }
+        val nextRecent = if (cleanRecentId != null) {
+            current.recentlyUsedItems.filterNot { it.id == cleanRecentId }
+        } else {
+            current.recentlyUsedItems
+        }
+        current.copy(
+            usageStats = nextUsage,
+            recentlyUsedItems = nextRecent
+        )
+    }
+}
+
+fun LauncherStateHolder.clearAllUsageHistory() {
+    update { current ->
+        current.copy(
+            usageStats = emptyMap(),
+            recentlyUsedItems = emptyList()
+        )
     }
 }
 
@@ -933,7 +967,7 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             themeFontStyle = defaults.themeFontStyle,
             surfaceOpacityPercent = defaults.surfaceOpacityPercent,
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
-            notificationCornerRadiusDp = defaults.notificationCornerRadiusDp,
+            cardCornerRadiusDp = defaults.cardCornerRadiusDp,
             showWidgetBorders = defaults.showWidgetBorders,
             widgetBlurEnabled = defaults.widgetBlurEnabled,
             widgetBlurRadiusDp = defaults.widgetBlurRadiusDp,

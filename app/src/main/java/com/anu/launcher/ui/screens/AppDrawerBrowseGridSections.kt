@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.RecentSearchStyleOption
+import com.anu.launcher.model.RecentlyUsedStyleOption
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
@@ -572,17 +572,17 @@ internal fun LazyGridScope.drawerMostUsedSection(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-internal fun LazyGridScope.drawerRecentSearchesSection(
+internal fun LazyGridScope.drawerRecentlyUsedSection(
     env: DrawerGridRenderEnv,
     catalog: AppDrawerCatalogData,
     hasNextSection: Boolean
 ) {
-    val resolvedRecentSearches = catalog.resolvedRecentSearches
+    val resolvedRecentlyUsed = catalog.resolvedRecentlyUsed
     with(env) {
         val recentChipShape = RoundedCornerShape(chipMetrics.cornerRadiusDp.dp)
 
         if (showSections) {
-            item(span = { GridItemSpan(drawerCols) }, key = "header_recent_searches", contentType = "recent_header") {
+            item(span = { GridItemSpan(drawerCols) }, key = "header_recently_used", contentType = "recent_header") {
                 DrawerSectionHeader(
                     cornerRadius = sectionHeaderCornerRadius,
                     title = "Recently Used",
@@ -594,7 +594,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                             color = palette.textMuted,
                             modifier = Modifier
                                 .clip(recentChipShape)
-                                .clickable(onClick = onClearRecentSearches)
+                                .clickable(onClick = onClearRecentlyUsed)
                                 .padding(horizontal = 8.dp, vertical = 1.dp)
                         )
                     }
@@ -602,28 +602,28 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
             }
         }
 
-        if (isCompactChipsMode && state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
-            drawerRecentSearchChipRows(
+        if (isCompactChipsMode && state.settings.recentlyUsedStyle == RecentlyUsedStyleOption.ICON_GRID) {
+            drawerRecentlyUsedChipRows(
                 env = env,
-                items = resolvedRecentSearches,
+                items = resolvedRecentlyUsed,
                 chipShape = recentChipShape,
                 rowKeyPrefix = "recent_wrap_chip_row"
             )
-        } else if (state.settings.recentSearchStyle == RecentSearchStyleOption.ICON_GRID) {
+        } else if (state.settings.recentlyUsedStyle == RecentlyUsedStyleOption.ICON_GRID) {
             items(
-                items = resolvedRecentSearches,
+                items = resolvedRecentlyUsed,
                 key = { "recent_grid_${it.itemId}" },
                 contentType = { recent ->
                     when (recent) {
-                        is ResolvedRecentSearch.AppItem -> "app"
-                        is ResolvedRecentSearch.ShortcutItem -> "shortcut"
-                        is ResolvedRecentSearch.FolderItem -> "folder"
-                        is ResolvedRecentSearch.ContactItem -> "contact"
+                        is ResolvedRecentlyUsedItem.AppItem -> "app"
+                        is ResolvedRecentlyUsedItem.ShortcutItem -> "shortcut"
+                        is ResolvedRecentlyUsedItem.FolderItem -> "folder"
+                        is ResolvedRecentlyUsedItem.ContactItem -> "contact"
                     }
                 }
             ) { recent ->
                 when (recent) {
-                    is ResolvedRecentSearch.AppItem -> {
+                    is ResolvedRecentlyUsedItem.AppItem -> {
                         val app = recent.app
                         val isHighlighted =
                             hoverTarget is HoverTarget.DrawerApp && hoverTarget.appKey == app.key
@@ -655,7 +655,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                         }
                     }
 
-                    is ResolvedRecentSearch.ShortcutItem -> {
+                    is ResolvedRecentlyUsedItem.ShortcutItem -> {
                         val sc = recent.shortcut
                         val parentIcon = appIconByPackage[sc.packageName]
                         DraggableDrawerTile(
@@ -692,7 +692,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                         }
                     }
 
-                    is ResolvedRecentSearch.FolderItem -> {
+                    is ResolvedRecentlyUsedItem.FolderItem -> {
                         val folder = recent.folder
                         val isHighlighted =
                             hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
@@ -735,7 +735,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                         }
                     }
 
-                    is ResolvedRecentSearch.ContactItem -> {
+                    is ResolvedRecentlyUsedItem.ContactItem -> {
                         val contact = recent.contact
                         DraggableDrawerTile(
                             payload = DragPayload.DrawerContact(contact.lookupKey),
@@ -773,20 +773,20 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                 }
             }
         } else {
-            item(span = { GridItemSpan(drawerCols) }, key = "recent_searches_chips", contentType = "recent_chips") {
+            item(span = { GridItemSpan(drawerCols) }, key = "recently_used_chips", contentType = "recent_chips") {
                 LazyRow(
                     modifier = if (isEmbeddedWidget) Modifier.nestedScroll(widgetHorizScrollBlocker) else Modifier,
                     horizontalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp)
                 ) {
                     lazyRowItems(
-                        items = resolvedRecentSearches,
+                        items = resolvedRecentlyUsed,
                         key = { "recent_${it.itemId}" }
                     ) { recent ->
                         val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
-                        val recentBadge = drawerRecentSearchBadgeInfo(recent, state, notificationBadgesByPackage)
-                        val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
-                        val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
+                        val recentBadge = drawerRecentlyUsedBadgeInfo(recent, state, notificationBadgesByPackage)
+                        val recentLinked = (recent as? ResolvedRecentlyUsedItem.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
+                        val recentSc = (recent as? ResolvedRecentlyUsedItem.ShortcutItem)?.shortcut
                         val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
                         val recentOwnerIcon = if (recentHasOwner) recentSc?.let { appIconByPackage[it.packageName] } else null
                         Row(
@@ -799,16 +799,16 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                                     onClick = {
                                         keyboardController?.hide()
                                         when (recent) {
-                                            is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
-                                            is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                            is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
-                                            is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
+                                            is ResolvedRecentlyUsedItem.AppItem -> onLaunchApp(recent.app)
+                                            is ResolvedRecentlyUsedItem.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
+                                            is ResolvedRecentlyUsedItem.FolderItem -> onFolderClick(recent.folder)
+                                            is ResolvedRecentlyUsedItem.ContactItem -> onOpenContact(recent.contact)
                                         }
                                     },
                                     onLongClick = {
                                         keyboardController?.hide()
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
+                                        onLongPressRecentlyUsedItem(recent.rawItem, rectHolder.rect)
                                     }
                                 )
                                 .padding(
@@ -824,7 +824,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                                 LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
                             ) {
                                 when (recent) {
-                                    is ResolvedRecentSearch.AppItem -> {
+                                    is ResolvedRecentlyUsedItem.AppItem -> {
                                         AppIconImage(
                                             app = recent.app,
                                             size = chipMetrics.iconSizeDp.dp,
@@ -832,7 +832,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                                             showNotificationBadge = false
                                         )
                                     }
-                                    is ResolvedRecentSearch.ShortcutItem -> {
+                                    is ResolvedRecentlyUsedItem.ShortcutItem -> {
                                         val parentIcon = appIconByPackage[recent.shortcut.packageName]
                                         PinnedShortcutIcon(
                                             shortcut = recent.shortcut,
@@ -842,7 +842,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                                             iconShape = iconShape
                                         )
                                     }
-                                    is ResolvedRecentSearch.FolderItem -> {
+                                    is ResolvedRecentlyUsedItem.FolderItem -> {
                                         FolderPreviewIcon(
                                             folder = recent.folder,
                                             appsByKey = appsByKey,
@@ -856,7 +856,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
                                             showNotificationBadge = false
                                         )
                                     }
-                                    is ResolvedRecentSearch.ContactItem -> {
+                                    is ResolvedRecentlyUsedItem.ContactItem -> {
                                         ContactAvatarIcon(
                                             displayName = recent.contact.displayName,
                                             photo = cachedContactPhotos[recent.contact.lookupKey],
@@ -889,7 +889,7 @@ internal fun LazyGridScope.drawerRecentSearchesSection(
         }
 
         if (showSections && hasNextSection) {
-            item(span = { GridItemSpan(drawerCols) }, key = "divider_recent_searches", contentType = "divider") {
+            item(span = { GridItemSpan(drawerCols) }, key = "divider_recently_used", contentType = "divider") {
                 HorizontalDivider(
                     color = palette.divider,
                     modifier = Modifier.padding(vertical = 2.dp)
@@ -908,14 +908,14 @@ internal fun LazyGridScope.drawerOtherAppsSection(
     val newlyInstalledDrawerApps = catalog.newlyInstalledDrawerApps
     val notifiedDrawerApps = catalog.notifiedDrawerApps
     val mostUsedTiles = catalog.mostUsedTiles
-    val resolvedRecentSearches = catalog.resolvedRecentSearches
+    val resolvedRecentlyUsed = catalog.resolvedRecentlyUsed
     val restUnifiedTiles = catalog.restUnifiedTiles
     with(env) {
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_all_apps", contentType = "section_header") {
                 DrawerSectionHeader(
                     cornerRadius = sectionHeaderCornerRadius,
-                    title = if (pinnedDrawerTiles.isNotEmpty() || newlyInstalledDrawerApps.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentSearches.isNotEmpty()) "Other Apps" else "All Apps",
+                    title = if (pinnedDrawerTiles.isNotEmpty() || newlyInstalledDrawerApps.isNotEmpty() || notifiedDrawerApps.isNotEmpty() || mostUsedTiles.isNotEmpty() || resolvedRecentlyUsed.isNotEmpty()) "Other Apps" else "All Apps",
                     titleColor = palette.textSecondary
                 )
             }

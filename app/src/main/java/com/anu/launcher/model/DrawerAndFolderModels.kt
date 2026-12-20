@@ -51,7 +51,7 @@ object MostUsedKeys {
  * sum of decayed weights across all past launches in O(1) storage per app.
  */
 @Immutable
-data class AppUsageStats(
+data class ItemUsageStats(
     val score: Double,
     val lastLaunchMillis: Long,
     val totalLaunches: Int = 1
@@ -82,7 +82,7 @@ object SmartFolders {
         folderId == MOST_USED_ID || folderId == NOTIFICATIONS_ID
 }
 
-object RecentSearchConfig {
+object RecentlyUsedConfig {
     const val STORAGE_MAX_ITEMS = 20
     const val DEFAULT_LIMIT = 8
     const val MIN_LIMIT = 2
@@ -90,7 +90,7 @@ object RecentSearchConfig {
     const val LIMIT_STEP = 1
 }
 
-enum class RecentSearchStyleOption(
+enum class RecentlyUsedStyleOption(
     val storageKey: String,
     val label: String
 ) {
@@ -98,7 +98,7 @@ enum class RecentSearchStyleOption(
     CHIPS("chips", "Compact chips");
 
     companion object {
-        fun fromStorageKey(key: String?): RecentSearchStyleOption {
+        fun fromStorageKey(key: String?): RecentlyUsedStyleOption {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
         }
     }
@@ -487,7 +487,6 @@ enum class DrawerFilterMode(
     ALL("All"),
     FOLDERS("Folders"),
     ADDED("Added"),
-    RECENTLY_UPDATED("Updated"),
     HIDDEN("Hidden")
 }
 
@@ -625,7 +624,7 @@ enum class DrawerSectionOption(
     FOLDERS("folders", "Folders"),
     NOTIFICATIONS("notifications", "Notifications"),
     MOST_USED("most_used", "Most Used"),
-    RECENT_SEARCHES("recent_searches", "Recently Used"),
+    RECENTLY_USED("recently_used", "Recently Used"),
     OTHER_APPS("other_apps", "Other Apps");
 
     companion object {
@@ -635,7 +634,7 @@ enum class DrawerSectionOption(
             FOLDERS,
             NOTIFICATIONS,
             MOST_USED,
-            RECENT_SEARCHES,
+            RECENTLY_USED,
             OTHER_APPS
         )
 
@@ -653,26 +652,26 @@ enum class DrawerSectionOption(
     }
 }
 
-sealed interface RecentSearchItem {
+sealed interface RecentlyUsedItem {
     val id: String
 
     @Immutable
-    data class App(val appKey: String) : RecentSearchItem {
+    data class App(val appKey: String) : RecentlyUsedItem {
         override val id: String get() = "app:$appKey"
     }
 
     @Immutable
-    data class Shortcut(val shortcutId: String) : RecentSearchItem {
+    data class Shortcut(val shortcutId: String) : RecentlyUsedItem {
         override val id: String get() = "shortcut:$shortcutId"
     }
 
     @Immutable
-    data class Folder(val folderId: String) : RecentSearchItem {
+    data class Folder(val folderId: String) : RecentlyUsedItem {
         override val id: String get() = "folder:$folderId"
     }
 
     @Immutable
-    data class Contact(val lookupKey: String) : RecentSearchItem {
+    data class Contact(val lookupKey: String) : RecentlyUsedItem {
         override val id: String get() = "contact:$lookupKey"
     }
 }

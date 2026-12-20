@@ -16,7 +16,7 @@ internal class LauncherLayoutRegistry {
     val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val drawerWidgetSearchOverlayClosers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val notifCardScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    val smartHubScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     var fullDrawerScrollController: Pair<() -> Boolean, () -> Unit>? = null
     var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
     val homeTileBounds = HashMap<String, Rect>()

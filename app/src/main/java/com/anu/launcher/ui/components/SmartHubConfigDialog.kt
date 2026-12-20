@@ -39,23 +39,23 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.NotificationCardItemContainer
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @Composable
-fun NotificationCardHubConfigDialog(
-    card: HomeItem.NotificationCard,
+fun SmartHubConfigDialog(
+    card: HomeItem.SmartHub,
     stateHolder: LauncherStateHolder,
-    allContainers: List<NotificationCardItemContainer>,
+    allContainers: List<SmartHubItemContainer>,
     allHubWidgets: List<SmartHubWidget> = emptyList(),
     globalShowNotifications: Boolean,
     globalShowWeatherCalendar: Boolean,
     globalShowAppDrawer: Boolean = false,
-    globalHideCardBackground: Boolean = false,
+    globalHideBackground: Boolean = false,
     globalSectionOrder: List<String> = emptyList(),
     onOpenAllSmartHubSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -64,8 +64,8 @@ fun NotificationCardHubConfigDialog(
         showNotificationsOverride: Boolean?,
         showWeatherCalendarOverride: Boolean?,
         showAppDrawerOverride: Boolean?,
-        hideCardBackgroundOverride: Boolean?,
-        searchPositionOverride: NotificationCardSearchPosition?,
+        hideBackgroundOverride: Boolean?,
+        searchPositionOverride: SmartHubSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
         enabledHubWidgetIdsOverride: List<String>?,
         sectionOrderOverride: List<String>?
@@ -78,7 +78,7 @@ fun NotificationCardHubConfigDialog(
     var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
     var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
     var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
-    var hideBgOv by remember(card.id) { mutableStateOf(card.hideCardBackgroundOverride) }
+    var hideBgOv by remember(card.id) { mutableStateOf(card.hideBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
     var selectedContainerIds by remember(card.id) {
@@ -272,24 +272,24 @@ fun NotificationCardHubConfigDialog(
                         onValueChange = { stateHolder.setSmartHubContainerSpacingDp(it) }
                     )
 
-                    if (!sharedSettings.hideNotificationCardBackground) {
+                    if (!sharedSettings.hideSmartHubBackground) {
                         SettingSliderRow(
                             title = "Smart Hub card padding",
                             subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
-                            value = sharedSettings.notificationCardPaddingDp,
+                            value = sharedSettings.smartHubPaddingDp,
                             min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
                             max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
                             step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
                             valueSuffix = "dp",
-                            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+                            onValueChange = { stateHolder.setSmartHubPaddingDp(it) }
                         )
                     }
 
                     SettingToggleRow(
                         title = "Hide Smart Hub background (default)",
                         subtitle = "Remove the outer Smart Hub frame & border when not overridden per hub",
-                        checked = sharedSettings.hideNotificationCardBackground,
-                        onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationCardBackground = it) } }
+                        checked = sharedSettings.hideSmartHubBackground,
+                        onCheckedChange = { stateHolder.updateSettings { copy(hideSmartHubBackground = it) } }
                     )
 
                     HorizontalDivider(color = palette.divider)
@@ -303,7 +303,7 @@ fun NotificationCardHubConfigDialog(
                     SharedFloatingSearchControls(
                         settings = sharedSettings,
                         stateHolder = stateHolder,
-                        forceShowGestures = searchPosOv != null && searchPosOv != NotificationCardSearchPosition.OFF,
+                        forceShowGestures = searchPosOv != null && searchPosOv != SmartHubSearchPosition.OFF,
                         compactPositionButtons = true
                     )
 
@@ -367,7 +367,7 @@ fun NotificationCardHubConfigDialog(
 
                     StandaloneTriStateRow(
                         title = "Outer Smart Hub background",
-                        globalLabel = if (globalHideCardBackground) "Global (Hidden)" else "Global (Shown)",
+                        globalLabel = if (globalHideBackground) "Global (Hidden)" else "Global (Shown)",
                         trueLabel = "Hide",
                         falseLabel = "Show",
                         value = hideBgOv,
@@ -381,12 +381,12 @@ fun NotificationCardHubConfigDialog(
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
                         )
-                        val posOptions: List<Pair<NotificationCardSearchPosition?, String>> = listOf(
+                        val posOptions: List<Pair<SmartHubSearchPosition?, String>> = listOf(
                             null to "Global",
-                            NotificationCardSearchPosition.OFF to "Off",
-                            NotificationCardSearchPosition.BOTTOM_LEFT to "Left",
-                            NotificationCardSearchPosition.BOTTOM_CENTER to "Center",
-                            NotificationCardSearchPosition.BOTTOM_RIGHT to "Right"
+                            SmartHubSearchPosition.OFF to "Off",
+                            SmartHubSearchPosition.BOTTOM_LEFT to "Left",
+                            SmartHubSearchPosition.BOTTOM_CENTER to "Center",
+                            SmartHubSearchPosition.BOTTOM_RIGHT to "Right"
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),

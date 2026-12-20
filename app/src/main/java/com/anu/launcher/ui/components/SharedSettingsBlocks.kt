@@ -39,7 +39,7 @@ import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.LauncherSettings
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.data.moveFloatingSearchButtonOrder
@@ -274,8 +274,8 @@ internal fun SharedFloatingSearchControls(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        NotificationCardSearchPosition.entries.forEach { pos ->
-            val isSelected = pos == settings.notificationCardSearchPosition
+        SmartHubSearchPosition.entries.forEach { pos ->
+            val isSelected = pos == settings.smartHubSearchPosition
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -286,16 +286,16 @@ internal fun SharedFloatingSearchControls(
                         color = if (isSelected) palette.primary else palette.borderSubtle,
                         shape = RoundedCornerShape(posCorner)
                     )
-                    .clickable { stateHolder.updateSettings { copy(notificationCardSearchPosition = pos) } }
+                    .clickable { stateHolder.updateSettings { copy(smartHubSearchPosition = pos) } }
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = when (pos) {
-                        NotificationCardSearchPosition.OFF -> "Off"
-                        NotificationCardSearchPosition.BOTTOM_LEFT -> "Left"
-                        NotificationCardSearchPosition.BOTTOM_CENTER -> "Center"
-                        NotificationCardSearchPosition.BOTTOM_RIGHT -> "Right"
+                        SmartHubSearchPosition.OFF -> "Off"
+                        SmartHubSearchPosition.BOTTOM_LEFT -> "Left"
+                        SmartHubSearchPosition.BOTTOM_CENTER -> "Center"
+                        SmartHubSearchPosition.BOTTOM_RIGHT -> "Right"
                     },
                     style = posTextStyle,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -306,7 +306,7 @@ internal fun SharedFloatingSearchControls(
         }
     }
 
-    if (settings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF || forceShowGestures) {
+    if (settings.smartHubSearchPosition != SmartHubSearchPosition.OFF || forceShowGestures) {
         if (!compactPositionButtons) {
             Spacer(modifier = Modifier.height(8.dp))
         }

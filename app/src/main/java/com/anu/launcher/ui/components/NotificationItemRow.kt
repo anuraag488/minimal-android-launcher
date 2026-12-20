@@ -135,7 +135,7 @@ internal fun SwipeableNotificationRow(
     onLongPress: () -> Unit
 ) {
     val alreadyScaled = LocalNotificationTextDensityApplied.current
-    val behavior = LocalNotificationCardBehavior.current
+    val behavior = LocalSmartHubBehavior.current
     val baseDensity = LocalDensity.current
     val rowDensity = remember(baseDensity, alreadyScaled, behavior.textScalePercent) {
         if (alreadyScaled) {
@@ -193,7 +193,7 @@ private data class NotificationRowScaleMetrics(
 
 @Composable
 private fun rememberNotificationRowScaleMetrics(
-    behavior: NotificationCardBehaviorConfig
+    behavior: SmartHubBehaviorConfig
 ): NotificationRowScaleMetrics {
     val headerTextScale = behavior.headerTextScalePercent.coerceIn(
         NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
@@ -284,7 +284,7 @@ private fun SwipeableNotificationRowContent(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val metrics = rememberNotificationRowScaleMetrics(LocalNotificationCardBehavior.current)
+    val metrics = rememberNotificationRowScaleMetrics(LocalSmartHubBehavior.current)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val swipeDismissSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()

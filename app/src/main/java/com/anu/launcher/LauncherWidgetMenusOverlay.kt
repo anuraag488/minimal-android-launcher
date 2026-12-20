@@ -20,7 +20,7 @@ import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.removeHomeItem
 import com.anu.launcher.data.toggleHomeWidgetPadding
 import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
-import com.anu.launcher.data.updateNotificationCard
+import com.anu.launcher.data.updateSmartHub
 import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
 import com.anu.launcher.data.removeSmartHubContainerForHub
@@ -120,14 +120,14 @@ internal fun LauncherWidgetMenusOverlay(
                     )
                 }
 
-                is HomeItem.NotificationCard -> {
+                is HomeItem.SmartHub -> {
                     val hubCount = remember(launcherState.pages) {
-                        launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.NotificationCard } }
+                        launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.SmartHub } }
                     }
                     val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
                     val pressedToken = widgetMenu.smartHubContainerToken
                     val pressedQuickContainer = pressedToken?.let { SmartHubSectionKeys.containerIdFrom(it) }
-                        ?.let { cid -> launcherState.notificationCardContainers.firstOrNull { it.id == cid } }
+                        ?.let { cid -> launcherState.smartHubContainers.firstOrNull { it.id == cid } }
                     val pressedCanvasWidget = pressedToken?.let { SmartHubSectionKeys.widgetIdFrom(it) }
                         ?.let { wid -> launcherState.smartHubWidgets.firstOrNull { it.id == wid } }
 
@@ -144,9 +144,9 @@ internal fun LauncherWidgetMenusOverlay(
                             {
                                 val scoped = item.hasCustomOverrides || hubCount > 1
                                 ui.openDialog(
-                                    LauncherDialog.NotificationContainerEditor(
+                                    LauncherDialog.SmartHubContainerEditor(
                                         existing = if (scoped) pressedQuickContainer.copy(enabled = true) else pressedQuickContainer,
-                                        targetCardId = if (scoped) item.id else null
+                                        targetHubId = if (scoped) item.id else null
                                     )
                                 )
                             }
@@ -189,7 +189,7 @@ internal fun LauncherWidgetMenusOverlay(
                         containerIds: List<String>? = item.enabledContainerIdsOverride,
                         hubWidgetIds: List<String>? = item.enabledHubWidgetIdsOverride
                     ) {
-                        stateHolder.updateNotificationCard(item.id) { card ->
+                        stateHolder.updateSmartHub(item.id) { card ->
                             card.copy(
                                 showNotificationsOverride = showNotif,
                                 showWeatherCalendarOverride = showWc,
@@ -228,7 +228,7 @@ internal fun LauncherWidgetMenusOverlay(
                                     applyHubOverride(showWc = false)
                                     callbacks.onShowToast("Removed Weather & Calendar from this Smart Hub")
                                 } else {
-                                    stateHolder.updateSettings { copy(showWeatherCalendarCard = false) }
+                                    stateHolder.updateSettings { copy(showWeatherCalendarInSmartHub = false) }
                                     callbacks.onShowToast("Weather & Calendar removed")
                                 }
                             }
@@ -239,7 +239,7 @@ internal fun LauncherWidgetMenusOverlay(
                                     applyHubOverride(showNotif = false)
                                     callbacks.onShowToast("Removed Notifications from this Smart Hub")
                                 } else {
-                                    stateHolder.updateSettings { copy(showNotificationsInNotificationCard = false) }
+                                    stateHolder.updateSettings { copy(showNotificationsInSmartHub = false) }
                                     callbacks.onShowToast("Notifications removed")
                                 }
                             }
@@ -259,7 +259,7 @@ internal fun LauncherWidgetMenusOverlay(
                     }
 
                     val showsNotificationsInThisHub =
-                        item.showNotificationsOverride ?: launcherState.settings.showNotificationsInNotificationCard
+                        item.showNotificationsOverride ?: launcherState.settings.showNotificationsInSmartHub
                     val showNotificationHistoryAction = showsNotificationsInThisHub &&
                         (pressedToken == null || pressedToken == SmartHubSectionKeys.NOTIFICATIONS)
 
@@ -293,10 +293,10 @@ internal fun LauncherWidgetMenusOverlay(
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
                         editContainerLabel = editContainerLabel,
                         onEditContainer = onEditContainerAction,
-                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringNotificationCard(item.id)) },
+                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringSmartHub(item.id)) },
                         onWidgetSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
                         widgetSettingsLabel = "Smart Hub settings",
-                        onManageQuickContainers = { ui.openNotificationContainers(item.id) },
+                        onManageQuickContainers = { ui.openSmartHubContainers(item.id) },
                         onNotificationHistory = if (showNotificationHistoryAction) {
                             { ui.openDialog(LauncherDialog.NotificationHistory) }
                         } else {
@@ -315,8 +315,8 @@ internal fun LauncherWidgetMenusOverlay(
                 }
 
                 is HomeItem.WeatherCalendarWidget -> {
-                    val showW = item.showWeatherOverride ?: launcherState.settings.showWeatherInNotificationCard
-                    val showC = item.showCalendarOverride ?: launcherState.settings.showCalendarInNotificationCard
+                    val showW = item.showWeatherOverride ?: launcherState.settings.showWeatherInSmartHub
+                    val showC = item.showCalendarOverride ?: launcherState.settings.showCalendarInSmartHub
                     WidgetOptionsOverlay(
                         title = "Weather & Calendar",
                         spanSubtitle = spanSub,
@@ -336,7 +336,7 @@ internal fun LauncherWidgetMenusOverlay(
                         isWeatherCalendarVisible = showC,
                         toggleSecondaryLabel = if (showC) "Hide Calendar on this widget" else "Show Calendar on this widget",
                         toggleSecondaryIconRes = if (showC) R.drawable.ic_visibility_off else R.drawable.ic_calendar,
-                        onToggleWeatherCalendarCard = {
+                        onToggleWeatherCalendarInSmartHub = {
                             stateHolder.updateWeatherCalendarWidgetOverrides(
                                 itemId = item.id,
                                 showWeatherOverride = item.showWeatherOverride,
@@ -355,8 +355,8 @@ internal fun LauncherWidgetMenusOverlay(
                 }
 
                 is HomeItem.NotificationsWidget -> {
-                    val showHeader = item.showCardHeaderOverride ?: launcherState.settings.showNotificationCardHeader
-                    val hideBg = item.hideCardBackgroundOverride ?: launcherState.settings.hideNotificationCardBackground
+                    val showHeader = item.showHeaderOverride ?: launcherState.settings.showNotificationsHeader
+                    val hideBg = item.hideBackgroundOverride ?: launcherState.settings.hideSmartHubBackground
                     WidgetOptionsOverlay(
                         title = "Notifications",
                         spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
@@ -370,8 +370,8 @@ internal fun LauncherWidgetMenusOverlay(
                         onEditContainer = {
                             stateHolder.updateNotificationsWidgetOverrides(
                                 itemId = item.id,
-                                showCardHeaderOverride = !showHeader,
-                                hideCardBackgroundOverride = item.hideCardBackgroundOverride,
+                                showHeaderOverride = !showHeader,
+                                hideBackgroundOverride = item.hideBackgroundOverride,
                                 notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
                                 notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
                                 groupNotificationsOverride = item.groupNotificationsOverride,
@@ -381,11 +381,11 @@ internal fun LauncherWidgetMenusOverlay(
                         isWeatherCalendarVisible = !hideBg,
                         toggleSecondaryLabel = if (hideBg) "Show card background" else "Hide card background",
                         toggleSecondaryIconRes = if (hideBg) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
-                        onToggleWeatherCalendarCard = {
+                        onToggleWeatherCalendarInSmartHub = {
                             stateHolder.updateNotificationsWidgetOverrides(
                                 itemId = item.id,
-                                showCardHeaderOverride = item.showCardHeaderOverride,
-                                hideCardBackgroundOverride = !hideBg,
+                                showHeaderOverride = item.showHeaderOverride,
+                                hideBackgroundOverride = !hideBg,
                                 notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
                                 notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
                                 groupNotificationsOverride = item.groupNotificationsOverride,

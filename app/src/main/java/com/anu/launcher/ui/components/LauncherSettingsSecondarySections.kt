@@ -317,7 +317,7 @@ internal fun SmartHubSettingsSection(
     val palette = LocalLauncherPalette.current
     val launcherState = stateHolder.state
     val settings = launcherState.settings
-    val notificationCardContainerCount = launcherState.notificationCardContainers.count { it.enabled }
+    val smartHubContainerCount = launcherState.smartHubContainers.count { it.enabled }
     val smartHubWidgetCount = launcherState.smartHubWidgets.count { it.enabled }
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_widgets,
@@ -329,7 +329,7 @@ internal fun SmartHubSettingsSection(
         val placedHubs = remember(launcherState.pages) {
             buildList {
                 launcherState.pages.forEachIndexed { pageIdx, page ->
-                    page.items.filterIsInstance<HomeItem.NotificationCard>().forEach { card ->
+                    page.items.filterIsInstance<HomeItem.SmartHub>().forEach { card ->
                         add(pageIdx to card)
                     }
                 }
@@ -338,10 +338,10 @@ internal fun SmartHubSettingsSection(
         if (placedHubs.isNotEmpty()) {
             SettingsGroupSubheader("Placed Smart Hub Widgets", addTopDivider = false)
             placedHubs.forEachIndexed { idx, (pageIdx, hubCard) ->
-                val showWc = hubCard.showWeatherCalendarOverride ?: settings.showWeatherCalendarCard
-                val showNotif = hubCard.showNotificationsOverride ?: settings.showNotificationsInNotificationCard
+                val showWc = hubCard.showWeatherCalendarOverride ?: settings.showWeatherCalendarInSmartHub
+                val showNotif = hubCard.showNotificationsOverride ?: settings.showNotificationsInSmartHub
                 val showDrawer = hubCard.showAppDrawerOverride ?: settings.showAppDrawerInSmartHub
-                val cCount = hubCard.enabledContainerIdsOverride?.size ?: notificationCardContainerCount
+                val cCount = hubCard.enabledContainerIdsOverride?.size ?: smartHubContainerCount
                 val wCount = hubCard.enabledHubWidgetIdsOverride?.size ?: smartHubWidgetCount
                 val activeParts = buildList {
                     if (showWc) add("Weather")
@@ -418,7 +418,7 @@ internal fun SmartHubSettingsSection(
             addTopDivider = placedHubs.isNotEmpty()
         )
         val hubCustomCounts = buildList {
-            if (notificationCardContainerCount > 0) add("$notificationCardContainerCount container${if (notificationCardContainerCount == 1) "" else "s"}")
+            if (smartHubContainerCount > 0) add("$smartHubContainerCount container${if (smartHubContainerCount == 1) "" else "s"}")
             if (smartHubWidgetCount > 0) add("$smartHubWidgetCount canvas${if (smartHubWidgetCount == 1) "" else "es"}")
         }.joinToString(", ")
         ActionMenuRow(
@@ -479,16 +479,16 @@ internal fun SmartHubSettingsSection(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        if (!settings.hideNotificationCardBackground) {
+        if (!settings.hideSmartHubBackground) {
             SettingSliderRow(
                 title = "Smart Hub card padding",
                 subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
-                value = settings.notificationCardPaddingDp,
+                value = settings.smartHubPaddingDp,
                 min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
                 max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
                 step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
                 valueSuffix = "dp",
-                onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+                onValueChange = { stateHolder.setSmartHubPaddingDp(it) }
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -497,8 +497,8 @@ internal fun SmartHubSettingsSection(
         SettingToggleRow(
             title = "Hide Smart Hub background",
             subtitle = "Remove the outer Smart Hub frame & border so Weather, Notifications, Containers & Widgets float separately with the same card styling",
-            checked = settings.hideNotificationCardBackground,
-            onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationCardBackground = it) } }
+            checked = settings.hideSmartHubBackground,
+            onCheckedChange = { stateHolder.updateSettings { copy(hideSmartHubBackground = it) } }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -609,9 +609,9 @@ internal fun NotificationsSettingsSection(
         val wcLabel = buildString {
             append("Weather & Calendar settings")
             val tags = buildList {
-                if (settings.showWeatherInNotificationCard) add(if (settings.weatherUseFahrenheit) "°F" else "°C")
-                if (settings.showCalendarInNotificationCard) add("${settings.calendarEventCount} events")
-                if (settings.pinWeatherCalendarInNotificationCard) add("pinned")
+                if (settings.showWeatherInSmartHub) add(if (settings.weatherUseFahrenheit) "°F" else "°C")
+                if (settings.showCalendarInSmartHub) add("${settings.calendarEventCount} events")
+                if (settings.pinWeatherCalendarInSmartHub) add("pinned")
             }
             if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
         }

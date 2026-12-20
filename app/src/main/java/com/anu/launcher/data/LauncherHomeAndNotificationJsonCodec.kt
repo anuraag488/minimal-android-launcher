@@ -14,12 +14,12 @@ import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.CompactChipConfig
-import com.anu.launcher.model.NotificationCardContainerConfig
-import com.anu.launcher.model.NotificationCardContainerSource
-import com.anu.launcher.model.NotificationCardContainerSortMode
-import com.anu.launcher.model.NotificationCardContainerStyle
-import com.anu.launcher.model.NotificationCardItemContainer
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubContainerConfig
+import com.anu.launcher.model.SmartHubContainerSource
+import com.anu.launcher.model.SmartHubContainerSortMode
+import com.anu.launcher.model.SmartHubContainerStyle
+import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
@@ -166,7 +166,7 @@ private fun parseHomeItemsJson(
                     )
                 }
             }
-            "notification_card" -> {
+            "smart_hub" -> {
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
@@ -174,11 +174,11 @@ private fun parseHomeItemsJson(
                 val showWcOv = obj.optBooleanOrNull("showWeatherCalendarOverride")
                 val pinWcOv = obj.optBooleanOrNull("pinWeatherCalendarOverride")
                 val searchPosOv = obj.optStringOrNull("searchPositionOverride")
-                    ?.let { NotificationCardSearchPosition.fromStorageKey(it) }
+                    ?.let { SmartHubSearchPosition.fromStorageKey(it) }
                 val containerIdsOv = obj.optStringListOrNull("enabledContainerIdsOverride")
                 val pinNotifOv = obj.optBooleanOrNull("pinNotificationsOverride")
-                val showHeaderOv = obj.optBooleanOrNull("showCardHeaderOverride")
-                val hideBgOv = obj.optBooleanOrNull("hideCardBackgroundOverride")
+                val showHeaderOv = obj.optBooleanOrNull("showHeaderOverride")
+                val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
                 val hubWidgetIdsOv = obj.optStringListOrNull("enabledHubWidgetIdsOverride")
                 val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
                 val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
@@ -188,7 +188,7 @@ private fun parseHomeItemsJson(
                 val maxVisOv = obj.optIntOrNull("maxVisibleCountOverride")
                     ?.coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT)
                 placed.add(
-                    HomeItem.NotificationCard(
+                    HomeItem.SmartHub(
                         id = id,
                         col = rect.col,
                         row = rect.row,
@@ -196,10 +196,10 @@ private fun parseHomeItemsJson(
                         rowSpan = rect.rowSpan,
                         showNotificationsOverride = showNotifOv,
                         pinNotificationsOverride = pinNotifOv,
-                        showCardHeaderOverride = showHeaderOv,
+                        showHeaderOverride = showHeaderOv,
                         showWeatherCalendarOverride = showWcOv,
                         pinWeatherCalendarOverride = pinWcOv,
-                        hideCardBackgroundOverride = hideBgOv,
+                        hideBackgroundOverride = hideBgOv,
                         searchPositionOverride = searchPosOv,
                         enabledContainerIdsOverride = containerIdsOv,
                         enabledHubWidgetIdsOverride = hubWidgetIdsOv,
@@ -234,8 +234,8 @@ private fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showHeaderOv = obj.optBooleanOrNull("showCardHeaderOverride")
-                val hideBgOv = obj.optBooleanOrNull("hideCardBackgroundOverride")
+                val showHeaderOv = obj.optBooleanOrNull("showHeaderOverride")
+                val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
                 val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
                 val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
                 val groupOv = obj.optBooleanOrNull("groupNotificationsOverride")
@@ -248,8 +248,8 @@ private fun parseHomeItemsJson(
                         row = rect.row,
                         colSpan = rect.colSpan,
                         rowSpan = rect.rowSpan,
-                        showCardHeaderOverride = showHeaderOv,
-                        hideCardBackgroundOverride = hideBgOv,
+                        showHeaderOverride = showHeaderOv,
+                        hideBackgroundOverride = hideBgOv,
                         notificationIncludePackagesOverride = includePkgsOv,
                         notificationExcludePackagesOverride = excludePkgsOv,
                         groupNotificationsOverride = groupOv,
@@ -364,16 +364,16 @@ internal fun homePagesToJson(
                         obj.put("removePadding", item.removePadding)
                     }
                 }
-                is HomeItem.NotificationCard -> {
-                    obj.put("type", "notification_card")
+                is HomeItem.SmartHub -> {
+                    obj.put("type", "smart_hub")
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
                     if (item.showNotificationsOverride != null) obj.put("showNotificationsOverride", item.showNotificationsOverride)
                     if (item.pinNotificationsOverride != null) obj.put("pinNotificationsOverride", item.pinNotificationsOverride)
-                    if (item.showCardHeaderOverride != null) obj.put("showCardHeaderOverride", item.showCardHeaderOverride)
+                    if (item.showHeaderOverride != null) obj.put("showHeaderOverride", item.showHeaderOverride)
                     if (item.showWeatherCalendarOverride != null) obj.put("showWeatherCalendarOverride", item.showWeatherCalendarOverride)
                     if (item.pinWeatherCalendarOverride != null) obj.put("pinWeatherCalendarOverride", item.pinWeatherCalendarOverride)
-                    if (item.hideCardBackgroundOverride != null) obj.put("hideCardBackgroundOverride", item.hideCardBackgroundOverride)
+                    if (item.hideBackgroundOverride != null) obj.put("hideBackgroundOverride", item.hideBackgroundOverride)
                     if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
@@ -395,8 +395,8 @@ internal fun homePagesToJson(
                     obj.put("type", "notifications_widget")
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
-                    if (item.showCardHeaderOverride != null) obj.put("showCardHeaderOverride", item.showCardHeaderOverride)
-                    if (item.hideCardBackgroundOverride != null) obj.put("hideCardBackgroundOverride", item.hideCardBackgroundOverride)
+                    if (item.showHeaderOverride != null) obj.put("showHeaderOverride", item.showHeaderOverride)
+                    if (item.hideBackgroundOverride != null) obj.put("hideBackgroundOverride", item.hideBackgroundOverride)
                     if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
                     if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
                     if (item.groupNotificationsOverride != null) obj.put("groupNotificationsOverride", item.groupNotificationsOverride)
@@ -457,7 +457,7 @@ internal fun parseNotificationRulesJson(arr: JSONArray?): List<NotificationRule>
                     timeWindowEnabled = obj.optBoolean("timeWindowEnabled", false),
                     startMinuteOfDay = obj.optInt("startMinuteOfDay", 9 * 60).coerceIn(0, 1439),
                     endMinuteOfDay = obj.optInt("endMinuteOfDay", 18 * 60).coerceIn(0, 1439),
-                    actionIncludeInCard = obj.optBoolean("actionIncludeInCard", false),
+                    actionIncludeInSmartHub = obj.optBoolean("actionIncludeInSmartHub", false),
                     actionPinToTop = obj.optBoolean("actionPinToTop", false),
                     actionHighlight = obj.optBoolean("actionHighlight", false),
                     highlightColorArgb = obj.optInt("highlightColorArgb", NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB),
@@ -501,7 +501,7 @@ internal fun notificationRulesToJson(rules: List<NotificationRule>): JSONArray {
             put("timeWindowEnabled", rule.timeWindowEnabled)
             put("startMinuteOfDay", rule.startMinuteOfDay)
             put("endMinuteOfDay", rule.endMinuteOfDay)
-            put("actionIncludeInCard", rule.actionIncludeInCard)
+            put("actionIncludeInSmartHub", rule.actionIncludeInSmartHub)
             put("actionPinToTop", rule.actionPinToTop)
             put("actionHighlight", rule.actionHighlight)
             put("highlightColorArgb", rule.highlightColorArgb)
@@ -518,7 +518,7 @@ internal fun notificationRulesToJson(rules: List<NotificationRule>): JSONArray {
     return rulesArr
 }
 
-internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<NotificationCardItemContainer> {
+internal fun parseSmartHubContainersJson(arr: JSONArray?): List<SmartHubItemContainer> {
     return buildList {
         val cArr = arr ?: return emptyList()
         for (i in 0 until cArr.length()) {
@@ -529,29 +529,29 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
             val parsedSources = buildList {
                 if (sourcesArr != null) {
                     for (j in 0 until sourcesArr.length()) {
-                        NotificationCardContainerSource.fromStorageKeyOrNull(sourcesArr.optString(j))?.let { add(it) }
+                        SmartHubContainerSource.fromStorageKeyOrNull(sourcesArr.optString(j))?.let { add(it) }
                     }
                 }
-            }.distinct().ifEmpty { listOf(NotificationCardContainerSource.PINNED) }
+            }.distinct().ifEmpty { listOf(SmartHubContainerSource.PINNED) }
             add(
-                NotificationCardItemContainer(
+                SmartHubItemContainer(
                     id = id,
                     title = title,
                     enabled = obj.optBoolean("enabled", true),
                     sources = parsedSources,
-                    style = NotificationCardContainerStyle.fromStorageKey(obj.optString("style")),
-                    columns = obj.optInt("columns", NotificationCardContainerConfig.DEFAULT_COLUMNS)
-                        .coerceIn(NotificationCardContainerConfig.MIN_COLUMNS, NotificationCardContainerConfig.MAX_COLUMNS),
-                    maxItems = obj.optInt("maxItems", NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
-                        .coerceIn(NotificationCardContainerConfig.MIN_MAX_ITEMS, NotificationCardContainerConfig.MAX_MAX_ITEMS),
+                    style = SmartHubContainerStyle.fromStorageKey(obj.optString("style")),
+                    columns = obj.optInt("columns", SmartHubContainerConfig.DEFAULT_COLUMNS)
+                        .coerceIn(SmartHubContainerConfig.MIN_COLUMNS, SmartHubContainerConfig.MAX_COLUMNS),
+                    maxItems = obj.optInt("maxItems", SmartHubContainerConfig.DEFAULT_MAX_ITEMS)
+                        .coerceIn(SmartHubContainerConfig.MIN_MAX_ITEMS, SmartHubContainerConfig.MAX_MAX_ITEMS),
                     showHeader = obj.optBoolean("showHeader", true),
                     manualItemTokens = obj.optNonBlankStringList("manualItemTokens"),
-                    sortMode = NotificationCardContainerSortMode.fromStorageKey(obj.optString("sortMode")),
+                    sortMode = SmartHubContainerSortMode.fromStorageKey(obj.optString("sortMode")),
                     customItemOrder = obj.optNonBlankStringList("customItemOrder"),
                     excludeShownAbove = obj.optBoolean("excludeShownAbove", false),
                     excludedContainerIds = obj.optNonBlankStringList("excludedContainerIds").filter { it != id },
                     excludedSources = obj.optNonBlankStringList("excludedSources")
-                        .mapNotNull { NotificationCardContainerSource.fromStorageKeyOrNull(it) }
+                        .mapNotNull { SmartHubContainerSource.fromStorageKeyOrNull(it) }
                         .distinct(),
                     excludeHomeApps = obj.optBoolean("excludeHomeApps", false),
                     excludeFolderItems = obj.optBoolean("excludeFolderItems", false),
@@ -566,16 +566,16 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
                         if (smObj == null || parsedSources.size < 2) {
                             emptyMap()
                         } else {
-                            val parsedMap = LinkedHashMap<NotificationCardContainerSource, Int>()
+                            val parsedMap = LinkedHashMap<SmartHubContainerSource, Int>()
                             val parsedSourceSet = parsedSources.toSet()
                             val keys = smObj.keys()
                             while (keys.hasNext()) {
                                 val k = keys.next()
-                                val src = NotificationCardContainerSource.fromStorageKeyOrNull(k)
+                                val src = SmartHubContainerSource.fromStorageKeyOrNull(k)
                                 if (src != null && src in parsedSourceSet) {
                                     parsedMap[src] = smObj.optInt(k, 0).coerceIn(
                                         0,
-                                        NotificationCardContainerConfig.MAX_MAX_ITEMS
+                                        SmartHubContainerConfig.MAX_MAX_ITEMS
                                     )
                                 }
                             }
@@ -596,7 +596,7 @@ internal fun parseNotificationCardContainersJson(arr: JSONArray?): List<Notifica
 
 }
 
-internal fun notificationCardContainersToJson(containers: List<NotificationCardItemContainer>): JSONArray {
+internal fun smartHubContainersToJson(containers: List<SmartHubItemContainer>): JSONArray {
     val containersArr = JSONArray()
     containers.forEach { container ->
         val cObj = JSONObject().apply {
@@ -611,7 +611,7 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
             if (container.manualItemTokens.isNotEmpty()) {
                 put("manualItemTokens", JSONArray(container.manualItemTokens))
             }
-            if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
+            if (container.sortMode != SmartHubContainerSortMode.SOURCE_ORDER) {
                 put("sortMode", container.sortMode.storageKey)
             }
             if (container.customItemOrder.isNotEmpty()) {
@@ -647,7 +647,7 @@ internal fun notificationCardContainersToJson(containers: List<NotificationCardI
                     container.sourceMaxItems[src]?.let { quota ->
                         smObj.put(
                             src.storageKey,
-                            quota.coerceIn(0, NotificationCardContainerConfig.MAX_MAX_ITEMS)
+                            quota.coerceIn(0, SmartHubContainerConfig.MAX_MAX_ITEMS)
                         )
                     }
                 }

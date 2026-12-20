@@ -197,13 +197,13 @@ enum class NotificationCategoryFilter(
     }
 }
 
-enum class NotificationCardContainerSource(
+enum class SmartHubContainerSource(
     val storageKey: String,
     val label: String
 ) {
     PINNED("pinned", "Pinned"),
     MOST_USED("most_used", "Most Used"),
-    RECENT_SEARCHES("recent_searches", "Recently Used"),
+    RECENTLY_USED("recently_used", "Recently Used"),
     FOLDERS("folders", "Folders"),
     FOLDER_CONTENTS("folder_contents", "Folder contents"),
     NOTIFICATIONS("notifications", "Notified Apps"),
@@ -211,13 +211,13 @@ enum class NotificationCardContainerSource(
     MANUAL("manual", "Manual picks");
 
     companion object {
-        fun fromStorageKeyOrNull(key: String?): NotificationCardContainerSource? {
+        fun fromStorageKeyOrNull(key: String?): SmartHubContainerSource? {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
         }
     }
 }
 
-enum class NotificationCardContainerStyle(
+enum class SmartHubContainerStyle(
     val storageKey: String,
     val label: String
 ) {
@@ -226,13 +226,13 @@ enum class NotificationCardContainerStyle(
     CHIPS("chips", "Compact chips");
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationCardContainerStyle {
+        fun fromStorageKey(key: String?): SmartHubContainerStyle {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: GRID
         }
     }
 }
 
-enum class NotificationCardContainerSortMode(
+enum class SmartHubContainerSortMode(
     val storageKey: String,
     val label: String
 ) {
@@ -243,13 +243,13 @@ enum class NotificationCardContainerSortMode(
     CUSTOM("custom", "Custom");
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationCardContainerSortMode {
+        fun fromStorageKey(key: String?): SmartHubContainerSortMode {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SOURCE_ORDER
         }
     }
 }
 
-enum class NotificationCardSearchPosition(
+enum class SmartHubSearchPosition(
     val storageKey: String,
     val label: String
 ) {
@@ -259,7 +259,7 @@ enum class NotificationCardSearchPosition(
     BOTTOM_RIGHT("bottom_right", "Bottom right");
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationCardSearchPosition {
+        fun fromStorageKey(key: String?): SmartHubSearchPosition {
             return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
         }
     }
@@ -309,7 +309,7 @@ enum class FloatingSearchExtraButton(
     }
 }
 
-object NotificationCardContainerConfig {
+object SmartHubContainerConfig {
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 7
     const val DEFAULT_COLUMNS = 5
@@ -318,18 +318,18 @@ object NotificationCardContainerConfig {
     const val DEFAULT_MAX_ITEMS = 10
 
     fun buildBalancedSourceSplit(
-        sources: List<NotificationCardContainerSource>,
+        sources: List<SmartHubContainerSource>,
         totalMax: Int
-    ): Map<NotificationCardContainerSource, Int> {
+    ): Map<SmartHubContainerSource, Int> {
         if (sources.size < 2) return emptyMap()
         if (totalMax <= 0) {
-            return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+            return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
                 sources.forEach { put(it, 5) }
             }
         }
         val base = totalMax / sources.size
         val rem = totalMax % sources.size
-        return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+        return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
             sources.forEachIndexed { idx, src ->
                 put(src, base + if (idx < rem) 1 else 0)
             }
@@ -337,10 +337,10 @@ object NotificationCardContainerConfig {
     }
 
     fun rescaleSourceSplitToTotal(
-        sources: List<NotificationCardContainerSource>,
-        current: Map<NotificationCardContainerSource, Int>,
+        sources: List<SmartHubContainerSource>,
+        current: Map<SmartHubContainerSource, Int>,
         newTotal: Int
-    ): Map<NotificationCardContainerSource, Int> {
+    ): Map<SmartHubContainerSource, Int> {
         if (sources.size < 2 || newTotal <= 0) return emptyMap()
         val activeValues = sources.map { (current[it] ?: 0).coerceAtLeast(0) }
         val oldSum = activeValues.sum()
@@ -355,25 +355,25 @@ object NotificationCardContainerConfig {
             remaining--
             k++
         }
-        return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+        return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
             sources.forEachIndexed { idx, src -> put(src, floored[idx]) }
         }
     }
 
     fun syncSourceSplitForSources(
-        nextSources: List<NotificationCardContainerSource>,
-        current: Map<NotificationCardContainerSource, Int>,
+        nextSources: List<SmartHubContainerSource>,
+        current: Map<SmartHubContainerSource, Int>,
         totalMax: Int
-    ): Map<NotificationCardContainerSource, Int> {
+    ): Map<SmartHubContainerSource, Int> {
         if (nextSources.size < 2 || current.isEmpty()) return emptyMap()
         if (totalMax <= 0) {
-            return LinkedHashMap<NotificationCardContainerSource, Int>(nextSources.size).apply {
+            return LinkedHashMap<SmartHubContainerSource, Int>(nextSources.size).apply {
                 nextSources.forEach { src ->
                     put(src, (current[src] ?: 5).coerceIn(0, MAX_MAX_ITEMS))
                 }
             }
         }
-        val seed = LinkedHashMap<NotificationCardContainerSource, Int>(nextSources.size).apply {
+        val seed = LinkedHashMap<SmartHubContainerSource, Int>(nextSources.size).apply {
             val fairNewShare = (totalMax / nextSources.size).coerceAtLeast(1)
             nextSources.forEach { src ->
                 put(src, (current[src] ?: fairNewShare).coerceAtLeast(0))
@@ -383,15 +383,15 @@ object NotificationCardContainerConfig {
     }
 
     fun adjustLinkedSourceQuota(
-        sources: List<NotificationCardContainerSource>,
-        current: Map<NotificationCardContainerSource, Int>,
-        changedSource: NotificationCardContainerSource,
+        sources: List<SmartHubContainerSource>,
+        current: Map<SmartHubContainerSource, Int>,
+        changedSource: SmartHubContainerSource,
         requestedValue: Int,
         totalMax: Int
-    ): Map<NotificationCardContainerSource, Int> {
+    ): Map<SmartHubContainerSource, Int> {
         if (sources.size < 2) return emptyMap()
         if (totalMax <= 0) {
-            return LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+            return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
                 sources.forEach { src ->
                     val v = if (src == changedSource) requestedValue else (current[src] ?: 0)
                     put(src, v.coerceIn(0, MAX_MAX_ITEMS))
@@ -399,7 +399,7 @@ object NotificationCardContainerConfig {
             }
         }
         val normalized = if (sources.sumOf { (current[it] ?: 0).coerceAtLeast(0) } == totalMax) {
-            LinkedHashMap<NotificationCardContainerSource, Int>(sources.size).apply {
+            LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
                 sources.forEach { put(it, (current[it] ?: 0).coerceAtLeast(0)) }
             }
         } else {
@@ -444,27 +444,27 @@ object NotificationCardContainerConfig {
 }
 
 @Immutable
-data class NotificationCardItemContainer(
+data class SmartHubItemContainer(
     val id: String,
     val title: String,
     val enabled: Boolean = true,
-    val sources: List<NotificationCardContainerSource> = listOf(NotificationCardContainerSource.PINNED),
-    val style: NotificationCardContainerStyle = NotificationCardContainerStyle.GRID,
-    val columns: Int = NotificationCardContainerConfig.DEFAULT_COLUMNS,
-    val maxItems: Int = NotificationCardContainerConfig.DEFAULT_MAX_ITEMS,
+    val sources: List<SmartHubContainerSource> = listOf(SmartHubContainerSource.PINNED),
+    val style: SmartHubContainerStyle = SmartHubContainerStyle.GRID,
+    val columns: Int = SmartHubContainerConfig.DEFAULT_COLUMNS,
+    val maxItems: Int = SmartHubContainerConfig.DEFAULT_MAX_ITEMS,
     val showHeader: Boolean = true,
     val manualItemTokens: List<String> = emptyList(),
-    val sortMode: NotificationCardContainerSortMode = NotificationCardContainerSortMode.SOURCE_ORDER,
+    val sortMode: SmartHubContainerSortMode = SmartHubContainerSortMode.SOURCE_ORDER,
     val customItemOrder: List<String> = emptyList(),
     val excludeShownAbove: Boolean = false,
     val excludedContainerIds: List<String> = emptyList(),
-    val excludedSources: List<NotificationCardContainerSource> = emptyList(),
+    val excludedSources: List<SmartHubContainerSource> = emptyList(),
     val excludeHomeApps: Boolean = false,
     val excludeFolderItems: Boolean = false,
     val excludedItemTokens: List<String> = emptyList(),
     val chipSizePercent: Int? = null,
     val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
-    val sourceMaxItems: Map<NotificationCardContainerSource, Int> = emptyMap(),
+    val sourceMaxItems: Map<SmartHubContainerSource, Int> = emptyMap(),
     val sourceFolderIds: List<String> = emptyList(),
     val autoCollapse: Boolean = false,
     val pinnedAtTop: Boolean = false,
@@ -621,7 +621,7 @@ data class NotificationRule(
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 18 * 60,
     // Combinable actions
-    val actionIncludeInCard: Boolean = false,
+    val actionIncludeInSmartHub: Boolean = false,
     val actionPinToTop: Boolean = false,
     val actionHighlight: Boolean = false,
     val highlightColorArgb: Int = NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB,
@@ -648,7 +648,7 @@ data class NotificationRule(
             timeWindowEnabled
 
     val hasAnyAction: Boolean
-        get() = actionIncludeInCard ||
+        get() = actionIncludeInSmartHub ||
             actionPinToTop ||
             actionHighlight ||
             actionAutoCopyOtp ||

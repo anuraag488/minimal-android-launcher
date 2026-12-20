@@ -85,7 +85,7 @@ import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.components.BuiltInAppDrawerCard
-import com.anu.launcher.ui.components.BuiltInNotificationCard
+import com.anu.launcher.ui.components.BuiltInSmartHubCard
 import com.anu.launcher.ui.components.BuiltInNotificationsWidgetCard
 import com.anu.launcher.ui.components.BuiltInWeatherCalendarWidgetCard
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
@@ -97,9 +97,9 @@ import com.anu.launcher.ui.components.GridWidgetCard
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.anu.launcher.model.NotificationCardSearchPosition
-import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
-import com.anu.launcher.ui.components.NotificationCardFloatingSearchCluster
+import com.anu.launcher.model.SmartHubSearchPosition
+import com.anu.launcher.ui.components.LocalSmartHubBridge
+import com.anu.launcher.ui.components.SmartHubFloatingSearchCluster
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.BoxScope
 
@@ -441,7 +441,7 @@ fun HomeScreen(
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val smartHubCardsOnPage = remember(page.items) {
-                            page.items.filterIsInstance<HomeItem.NotificationCard>()
+                            page.items.filterIsInstance<HomeItem.SmartHub>()
                         }
                         val effectiveVerticalScroll = page.verticalScrollEnabled
                         val lastPageScrollEndMs = remember(page.id) { longArrayOf(0L) }
@@ -806,7 +806,7 @@ fun HomeScreen(
                                         }
                                     }
 
-                                    is HomeItem.NotificationCard -> {
+                                    is HomeItem.SmartHub -> {
                                         val isCardResizing = resizingWidgetId == item.id
                                         val cardTopPx = with(density) { (subCellHeightDp * item.row).toPx() }
                                         DisposableEffect(pageIndex, item.id) {
@@ -822,7 +822,7 @@ fun HomeScreen(
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
                                         ) {
-                                            BuiltInNotificationCard(
+                                            BuiltInSmartHubCard(
                                                 item = item,
                                                 pageIndex = pageIndex,
                                                 appWidgetHost = appWidgetHost,
@@ -842,11 +842,11 @@ fun HomeScreen(
                                                 },
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
-                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
                                                 outerPaddingDp = state.settings.widgetPaddingDp,
-                                                showWeather = state.settings.showWeatherInNotificationCard,
+                                                showWeather = state.settings.showWeatherInSmartHub,
                                                 weatherState = weatherState,
-                                                showCalendar = state.settings.showCalendarInNotificationCard,
+                                                showCalendar = state.settings.showCalendarInSmartHub,
                                                 hasCalendarPermission = hasCalendarPermission,
                                                 upcomingEvents = upcomingCalendarEvents,
                                                 maxSubColumns = state.subColumns,
@@ -898,13 +898,13 @@ fun HomeScreen(
                                             BuiltInWeatherCalendarWidgetCard(
                                                 item = item,
                                                 pageIndex = pageIndex,
-                                                showWeather = state.settings.showWeatherInNotificationCard,
+                                                showWeather = state.settings.showWeatherInSmartHub,
                                                 weatherState = weatherState,
-                                                showCalendar = state.settings.showCalendarInNotificationCard,
+                                                showCalendar = state.settings.showCalendarInSmartHub,
                                                 hasCalendarPermission = hasCalendarPermission,
                                                 upcomingEvents = upcomingCalendarEvents,
                                                 isResizing = isWcResizing,
-                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
                                                 outerPaddingDp = state.settings.widgetPaddingDp,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
@@ -955,7 +955,7 @@ fun HomeScreen(
                                                 isOnScrollableHomePage = effectiveVerticalScroll,
                                                 showCloseButton = state.settings.showNotificationCloseButton,
                                                 closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
-                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
                                                 outerPaddingDp = state.settings.widgetPaddingDp,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
@@ -1006,7 +1006,7 @@ fun HomeScreen(
                                                 cachedContactPhotos = cachedContactPhotos,
                                                 notifications = notifications,
                                                 isResizing = isDrawerCardResizing,
-                                                cornerRadiusDp = state.settings.notificationCornerRadiusDp,
+                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
                                                 outerPaddingDp = state.settings.widgetPaddingDp,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
@@ -1141,7 +1141,7 @@ fun HomeScreen(
                         }
                         }
 
-                        // Viewport-pinned Floating Search cluster: isolated so QuickHub bridge updates don't recompose HomeScreen
+                        // Viewport-pinned Floating Search cluster: isolated so SmartHub bridge updates don't recompose HomeScreen
                         if (!isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && smartHubCardsOnPage.isNotEmpty()) {
                             HomePageFloatingSearchOverlay(
                                 smartHubCardsOnPage = smartHubCardsOnPage,
@@ -1318,16 +1318,16 @@ private fun DraggableHomeTile(
 
 @Composable
 private fun BoxScope.HomePageFloatingSearchOverlay(
-    smartHubCardsOnPage: List<HomeItem.NotificationCard>,
+    smartHubCardsOnPage: List<HomeItem.SmartHub>,
     isCurrentPage: Boolean,
     onWidgetOptionsClick: (String) -> Unit
 ) {
-    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
-    val pinnedSearchCards = remember(smartHubCardsOnPage, quickHubBridge.searchPosition) {
-        val seenPos = LinkedHashSet<NotificationCardSearchPosition>()
+    val smartHubBridge = LocalSmartHubBridge.current
+    val pinnedSearchCards = remember(smartHubCardsOnPage, smartHubBridge.searchPosition) {
+        val seenPos = LinkedHashSet<SmartHubSearchPosition>()
         smartHubCardsOnPage.mapNotNull { card ->
-            val pos = card.searchPositionOverride ?: quickHubBridge.searchPosition
-            if (pos != NotificationCardSearchPosition.OFF && seenPos.add(pos)) {
+            val pos = card.searchPositionOverride ?: smartHubBridge.searchPosition
+            if (pos != SmartHubSearchPosition.OFF && seenPos.add(pos)) {
                 card to pos
             } else {
                 null
@@ -1336,13 +1336,13 @@ private fun BoxScope.HomePageFloatingSearchOverlay(
     }
     pinnedSearchCards.forEach { (card, pos) ->
         val searchAlign = when (pos) {
-            NotificationCardSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
-            NotificationCardSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-            NotificationCardSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-            NotificationCardSearchPosition.OFF -> Alignment.BottomEnd
+            SmartHubSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
+            SmartHubSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
+            SmartHubSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+            SmartHubSearchPosition.OFF -> Alignment.BottomEnd
         }
-        NotificationCardFloatingSearchCluster(
-            bridge = quickHubBridge,
+        SmartHubFloatingSearchCluster(
+            bridge = smartHubBridge,
             position = pos,
             onWidgetOptionsClick = { onWidgetOptionsClick(card.id) },
             isCurrentPage = isCurrentPage,

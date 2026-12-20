@@ -205,7 +205,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     }
 
     if (drag.hasEnteredDragMode) {
-        val foldersWithSmart = remember(launcherState.folders, launcherState.appUsageStats, appsByKey, notifiedAppKeys, resumeTick) {
+        val foldersWithSmart = remember(launcherState.folders, launcherState.usageStats, appsByKey, notifiedAppKeys, resumeTick) {
             buildMap {
                 putAll(launcherState.folders)
                 launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { put(it.id, it) }

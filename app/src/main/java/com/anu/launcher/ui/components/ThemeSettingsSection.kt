@@ -61,7 +61,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.themeAccent.label
         }
         ThemeLivePreviewCard(
-            cornerRadiusDp = settings.notificationCornerRadiusDp,
+            cornerRadiusDp = settings.cardCornerRadiusDp,
             themeModeLabel = previewSurfaceLabel,
             paletteLabel = previewPaletteLabel,
             contrastLabel = settings.themeContrast.label
@@ -298,12 +298,12 @@ internal fun ThemeAndSystemBarsSettingsSection(
         SettingSliderRow(
             title = "Corner radius (cards, dialogs & search)",
             subtitle = "Roundness of Smart Hub, widgets, dialogs, folders, popups & search bars (0dp = sharp)",
-            value = settings.notificationCornerRadiusDp,
+            value = settings.cardCornerRadiusDp,
             min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
             max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
             step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = { stateHolder.setNotificationCornerRadiusDp(it) }
+            onValueChange = { stateHolder.setCardCornerRadiusDp(it) }
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -415,7 +415,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.themeFontStyle != themeDefaults.themeFontStyle ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
-            settings.notificationCornerRadiusDp != themeDefaults.notificationCornerRadiusDp ||
+            settings.cardCornerRadiusDp != themeDefaults.cardCornerRadiusDp ||
             settings.showWidgetBorders != themeDefaults.showWidgetBorders ||
             settings.widgetBlurEnabled != themeDefaults.widgetBlurEnabled ||
             settings.widgetBlurRadiusDp != themeDefaults.widgetBlurRadiusDp ||

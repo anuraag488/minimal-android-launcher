@@ -121,8 +121,8 @@ fun NotificationsWidgetConfigDialog(
     stateHolder: LauncherStateHolder,
     allApps: List<AppInfo>,
     iconShape: IconShapeOption,
-    globalShowCardHeader: Boolean,
-    globalHideCardBackground: Boolean,
+    globalShowHeader: Boolean,
+    globalHideBackground: Boolean,
     globalGroupByApp: Boolean,
     globalMaxVisibleCount: Int,
     globalIncludePackages: List<String>,
@@ -131,8 +131,8 @@ fun NotificationsWidgetConfigDialog(
     onOpenAllNotificationSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (
-        showCardHeaderOverride: Boolean?,
-        hideCardBackgroundOverride: Boolean?,
+        showHeaderOverride: Boolean?,
+        hideBackgroundOverride: Boolean?,
         groupNotificationsOverride: Boolean?,
         maxVisibleCountOverride: Int?,
         includePackagesOverride: List<String>?,
@@ -143,8 +143,8 @@ fun NotificationsWidgetConfigDialog(
     val sharedSettings = stateHolder.state.settings
     var activeTab by remember(widget.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
     var showPreviewStudio by remember(widget.id) { mutableStateOf(false) }
-    var showHeaderOv by remember(widget.id) { mutableStateOf(widget.showCardHeaderOverride) }
-    var hideBgOv by remember(widget.id) { mutableStateOf(widget.hideCardBackgroundOverride) }
+    var showHeaderOv by remember(widget.id) { mutableStateOf(widget.showHeaderOverride) }
+    var hideBgOv by remember(widget.id) { mutableStateOf(widget.hideBackgroundOverride) }
     var groupOv by remember(widget.id) { mutableStateOf(widget.groupNotificationsOverride) }
     var useCustomMaxVisible by remember(widget.id) { mutableStateOf(widget.maxVisibleCountOverride != null) }
     var customMaxVisible by remember(widget.id) {
@@ -251,14 +251,14 @@ fun NotificationsWidgetConfigDialog(
                     SettingToggleRow(
                         title = "Show Notifications header bar (default)",
                         subtitle = "Global default when a widget does not override it",
-                        checked = sharedSettings.showNotificationCardHeader,
-                        onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
+                        checked = sharedSettings.showNotificationsHeader,
+                        onCheckedChange = { stateHolder.setShowNotificationsHeader(it) }
                     )
 
                     SettingToggleRow(
                         title = "Auto-collapse container",
                         subtitle = "Start collapsed and fold back after opening or returning Home",
-                        checked = sharedSettings.autoCollapseEmptyNotifications && sharedSettings.showNotificationCardHeader,
+                        checked = sharedSettings.autoCollapseEmptyNotifications && sharedSettings.showNotificationsHeader,
                         onCheckedChange = { stateHolder.setAutoCollapseEmptyNotifications(it) }
                     )
 
@@ -314,14 +314,14 @@ fun NotificationsWidgetConfigDialog(
             ) {
                 StandaloneTriStateRow(
                     title = "Header bar",
-                    globalLabel = if (globalShowCardHeader) "Global (Show)" else "Global (Hide)",
+                    globalLabel = if (globalShowHeader) "Global (Show)" else "Global (Hide)",
                     value = showHeaderOv,
                     onChange = { showHeaderOv = it }
                 )
 
                 StandaloneTriStateRow(
                     title = "Card background",
-                    globalLabel = if (globalHideCardBackground) "Global (Hidden)" else "Global (Shown)",
+                    globalLabel = if (globalHideBackground) "Global (Hidden)" else "Global (Shown)",
                     trueLabel = "Hide",
                     falseLabel = "Show",
                     value = hideBgOv,

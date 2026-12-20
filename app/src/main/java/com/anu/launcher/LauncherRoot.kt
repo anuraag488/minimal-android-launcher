@@ -42,7 +42,7 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
@@ -51,14 +51,14 @@ import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
 import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
 import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
 import com.anu.launcher.ui.components.LocalWidgetPackageRefreshEpochs
-import com.anu.launcher.ui.components.LocalNotificationCardBehavior
-import com.anu.launcher.ui.components.LocalNotificationCardQuickHubBridge
-import com.anu.launcher.ui.components.buildNotificationCardAzPadRows
+import com.anu.launcher.ui.components.LocalSmartHubBehavior
+import com.anu.launcher.ui.components.LocalSmartHubBridge
+import com.anu.launcher.ui.components.buildSmartHubAzPadRows
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
@@ -73,7 +73,7 @@ import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.recordRecentSearchItem
+import com.anu.launcher.data.recordRecentlyUsedItem
 import com.anu.launcher.data.resizeWidgetRect
 import androidx.compose.ui.graphics.RenderEffect
 import kotlin.math.abs
@@ -186,7 +186,7 @@ internal fun LauncherRoot(
     val visibleNotifications = notifUi.visibleNotifications
     val hiddenOngoingCount = notifUi.hiddenOngoingCount
     val notifiedAppKeys = notifUi.notifiedAppKeys
-    val notificationCardBehavior = notifUi.notificationCardBehavior
+    val smartHubBehavior = notifUi.smartHubBehavior
     val notificationBadgesByPackage = notifUi.notificationBadgesByPackage
 
     val hasNotificationAccess = remember(resumeTick, activeNotifications) {
@@ -270,7 +270,7 @@ internal fun LauncherRoot(
                 page.items.forEach { item ->
                     when (item) {
                         is HomeItem.AppDrawerWidget -> add(item.id)
-                        is HomeItem.NotificationCard -> {
+                        is HomeItem.SmartHub -> {
                             if (item.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub) {
                                 add("hub_drawer_${item.id}")
                             }
@@ -295,13 +295,13 @@ internal fun LauncherRoot(
         ui.layout.drawerWidgetSearchOverlayClosers.keys.toList().forEach { id ->
             if (id !in activeWidgetIds) ui.layout.drawerWidgetSearchOverlayClosers.remove(id)
         }
-        val activeNotifCardIds = launcherState.pages
+        val activeSmartHubIds = launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
-            .filter { it is HomeItem.NotificationCard || it is HomeItem.NotificationsWidget }
+            .filter { it is HomeItem.SmartHub || it is HomeItem.NotificationsWidget }
             .mapTo(HashSet()) { it.id }
-        ui.layout.notifCardScrollControllers.keys.toList().forEach { id ->
-            if (id !in activeNotifCardIds) ui.layout.notifCardScrollControllers.remove(id)
+        ui.layout.smartHubScrollControllers.keys.toList().forEach { id ->
+            if (id !in activeSmartHubIds) ui.layout.smartHubScrollControllers.remove(id)
         }
         val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
         ui.layout.pageScrollControllers.keys.toList().forEach { pid ->
@@ -441,18 +441,18 @@ internal fun LauncherRoot(
         launcherState.settings.glassBlurRadiusDp > 0
     val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 
-    val anyNotifCardHasSearch = remember(launcherState.settings.notificationCardSearchPosition, launcherState.pages) {
-        launcherState.settings.notificationCardSearchPosition != NotificationCardSearchPosition.OFF ||
+    val anySmartHubHasSearch = remember(launcherState.settings.smartHubSearchPosition, launcherState.pages) {
+        launcherState.settings.smartHubSearchPosition != SmartHubSearchPosition.OFF ||
             launcherState.pages.any { p ->
                 p.items.any {
-                    it is HomeItem.NotificationCard &&
+                    it is HomeItem.SmartHub &&
                         it.searchPositionOverride != null &&
-                        it.searchPositionOverride != NotificationCardSearchPosition.OFF
+                        it.searchPositionOverride != SmartHubSearchPosition.OFF
                 }
             }
     }
-    val notifCardAzPadRows = remember(
-        anyNotifCardHasSearch,
+    val smartHubAzPadRows = remember(
+        anySmartHubHasSearch,
         ui.allApps,
         launcherState.folders,
         launcherState.pinnedShortcuts,
@@ -461,20 +461,20 @@ internal fun LauncherRoot(
         launcherState.drawerContactLookupKeys,
         launcherState.hiddenDrawerItemKeys
     ) {
-        if (!anyNotifCardHasSearch) {
+        if (!anySmartHubHasSearch) {
             emptyList()
         } else {
-            buildNotificationCardAzPadRows(launcherState, ui.allApps)
+            buildSmartHubAzPadRows(launcherState, ui.allApps)
         }
     }
 
-    val notificationCardQuickHubBridge = rememberQuickHubBridge(
+    val smartHubBridge = rememberSmartHubBridge(
         ui = ui,
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         notifiedAppKeys = notifiedAppKeys,
-        notifCardAzPadRows = notifCardAzPadRows,
+        smartHubAzPadRows = smartHubAzPadRows,
         onLaunchApp = launchOrPreviewApp,
         onExecutePinnedShortcut = executePinnedShortcut,
         onOpenContact = handleContactTap,
@@ -505,8 +505,8 @@ internal fun LauncherRoot(
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
-        LocalNotificationCardBehavior provides notificationCardBehavior,
-        LocalNotificationCardQuickHubBridge provides notificationCardQuickHubBridge,
+        LocalSmartHubBehavior provides smartHubBehavior,
+        LocalSmartHubBridge provides smartHubBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalNotifiedAppKeys provides notifiedAppKeys,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
@@ -630,7 +630,7 @@ internal fun LauncherRoot(
                 onLaunchPinnedShortcut = { sc -> latestExecutePinnedShortcut(sc) },
                 onOpenContact = { contact -> latestHandleContactTap(contact) },
                 onFolderClick = { folder ->
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+                    stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
                     val anchor = ui.layout.resolveHomeFolderRect(stateHolder.state, latestCurrentPageIndex, folder.id)
                     ui.openFolderTarget = FolderContextTarget(
                         folderId = folder.id,
@@ -689,7 +689,7 @@ internal fun LauncherRoot(
                     }
                 },
                 onClickFolderInWidget = { folder, anchor ->
-                    stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+                    stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
                     ui.openFolderTarget = FolderContextTarget(
                         folderId = folder.id,
                         location = FolderLocation.DRAWER,

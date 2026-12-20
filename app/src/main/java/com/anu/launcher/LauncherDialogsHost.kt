@@ -782,7 +782,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onConfirm = {
                     if (removePageContents) {
                         page.items.forEach { pageItem ->
-                            if (pageItem is HomeItem.NotificationCard || pageItem is HomeItem.NotificationsWidget) {
+                            if (pageItem is HomeItem.SmartHub || pageItem is HomeItem.NotificationsWidget) {
                                 NotificationUiRuntimeStore.clearCard(context, pageItem.id)
                             }
                         }
@@ -805,8 +805,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onOpenReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
                 onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
                 onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
-                onOpenSmartHubSectionsForCard = { cardId -> ui.openNotificationContainers(cardId) },
-                onCustomizeSmartHubCard = { cardId -> ui.openDialog(LauncherDialog.ConfiguringNotificationCard(cardId)) },
+                onOpenSmartHubSectionsForCard = { cardId -> ui.openSmartHubContainers(cardId) },
+                onCustomizeSmartHubCard = { cardId -> ui.openDialog(LauncherDialog.ConfiguringSmartHub(cardId)) },
                 onOpenNotificationsContainerSettings = { ui.openNotificationsSectionSettings(null) },
                 onOpenWeatherCalendarContainerSettings = { ui.openWeatherCalendarSectionSettings(null) },
                 onPickGestureShortcut = { slot -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.GestureTarget(slot))) },

@@ -91,7 +91,7 @@ fun AppLongPressMenuOverlay(
     onToggleHideInDrawer: (() -> Unit)? = null,
     isLockedApp: Boolean = false,
     onToggleLockApp: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    onResetUsage: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
@@ -242,7 +242,7 @@ fun AppLongPressMenuOverlay(
                         onPickFolderForShortcut = { pickingFolderForShortcut = it },
                         onCreateShortcut = onCreateShortcut,
                         onPickFolderForCreateShortcut = { pickingFolderForCreateShortcut = it },
-                        onRemoveFromRecentSearches = onRemoveFromRecentSearches,
+                        onResetUsage = onResetUsage,
                         onDismiss = onDismiss
                     )
                 }
@@ -485,7 +485,7 @@ private fun AppLongPressMainActionsSection(
     onPickFolderForShortcut: (AppShortcutItem) -> Unit,
     onCreateShortcut: (CreateShortcutActivityItem, PinDestination) -> Unit,
     onPickFolderForCreateShortcut: (CreateShortcutActivityItem) -> Unit,
-    onRemoveFromRecentSearches: (() -> Unit)?,
+    onResetUsage: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -660,17 +660,17 @@ private fun AppLongPressMainActionsSection(
         onDismiss = onDismiss
     )
 
-    if (onRemoveFromRecentSearches != null) {
+    if (onResetUsage != null) {
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = palette.divider)
         Spacer(modifier = Modifier.height(4.dp))
         ActionMenuRow(
-            iconRes = R.drawable.ic_close,
-            label = "Remove from recently used",
+            iconRes = R.drawable.ic_refresh,
+            label = "Reset usage",
             tint = palette.warning
         ) {
             onDismiss()
-            onRemoveFromRecentSearches()
+            onResetUsage()
         }
     }
 }

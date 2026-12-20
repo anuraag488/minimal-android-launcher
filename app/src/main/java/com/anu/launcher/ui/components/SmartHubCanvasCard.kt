@@ -93,7 +93,7 @@ private data class CanvasDragState(
 @Composable
 internal fun SmartHubCanvasCard(
     hubWidget: SmartHubWidget,
-    bridge: NotificationCardQuickHubBridge,
+    bridge: SmartHubBridge,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     cardCornerRadius: Dp,
@@ -109,7 +109,7 @@ internal fun SmartHubCanvasCard(
     onDeleteCanvasIcon: (iconId: String) -> Unit = {},
     onUpdateCanvasGridSize: (gridColumns: Int?, gridRows: Int?) -> Boolean = { _, _ -> false },
     onSetDynamicHeight: (Boolean) -> Unit = {},
-    onLongPressIcon: (iconId: String, tile: QuickHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _ -> },
+    onLongPressIcon: (iconId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _ -> },
     onLongPressWidget: (slotId: String, anchorRect: Rect?) -> Unit = { _, _ -> },
     onWidgetSettingsClick: (appWidgetId: Int) -> Unit = {},
     onToggleSlotRemovePadding: (slotId: String) -> Unit = {},
@@ -396,7 +396,7 @@ internal fun SmartHubCanvasCard(
                     }
                 }
             } else if (selectedIcon != null) {
-                val resolvedLabel = resolveQuickHubTileForToken(selectedIcon.token, bridge)?.label ?: "Icon"
+                val resolvedLabel = resolveSmartHubTileForToken(selectedIcon.token, bridge)?.label ?: "Icon"
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -794,7 +794,7 @@ internal fun SmartHubCanvasCard(
                 // Render mixed icons (apps, shortcuts, contacts, folders)
                 hubWidget.canvasIcons.forEach { iconItem ->
                     androidx.compose.runtime.key("canvas_icon_${iconItem.id}") {
-                        val resolvedTile = resolveQuickHubTileForToken(iconItem.token, bridge)
+                        val resolvedTile = resolveSmartHubTileForToken(iconItem.token, bridge)
                         if (resolvedTile != null) {
                             val isThisSelected = isCanvasEditing && selectedIconId == iconItem.id
                             val dragNow = activeDrag
@@ -952,7 +952,7 @@ internal fun SmartHubCanvasCard(
                                                     if (hubWidget.autoCollapse && hubWidget.showHeader) {
                                                         expanded = false
                                                     }
-                                                    triggerQuickHubTileClick(resolvedTile, iconPosHolder.bounds, bridge)
+                                                    triggerSmartHubTileClick(resolvedTile, iconPosHolder.bounds, bridge)
                                                 },
                                                 onLongClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -968,7 +968,7 @@ internal fun SmartHubCanvasCard(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    QuickHubTileIcon(
+                                    SmartHubTileIcon(
                                         tile = resolvedTile,
                                         size = iconSizeDp,
                                         bridge = bridge,

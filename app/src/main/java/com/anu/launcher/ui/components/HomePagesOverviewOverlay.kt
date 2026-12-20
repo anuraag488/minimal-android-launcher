@@ -389,7 +389,7 @@ private fun PageOverviewCard(
                                     )
                                 }
                             }
-                            is HomeItem.NotificationCard -> {
+                            is HomeItem.SmartHub -> {
                                 MiniWidgetBlock(
                                     label = "Smart Hub",
                                     accent = palette.primary,

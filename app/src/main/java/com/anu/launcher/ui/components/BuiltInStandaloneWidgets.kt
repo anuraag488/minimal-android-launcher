@@ -107,7 +107,7 @@ fun BuiltInWeatherCalendarWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val behavior = LocalNotificationCardBehavior.current
+    val behavior = LocalSmartHubBehavior.current
     val effectiveShowWeather = item.showWeatherOverride ?: showWeather
     val effectiveShowCalendar = item.showCalendarOverride ?: showCalendar
     val safeRadiusDp = cornerRadiusDp.coerceIn(
@@ -263,19 +263,19 @@ fun BuiltInNotificationsWidgetCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val behavior = LocalNotificationCardBehavior.current
-    val quickHub = LocalNotificationCardQuickHubBridge.current
+    val behavior = LocalSmartHubBehavior.current
+    val smartHub = LocalSmartHubBridge.current
     val cardContext = LocalContext.current
 
-    val effectiveShowCardHeader = item.showCardHeaderOverride ?: behavior.showCardHeader
-    val effectiveHideOuterBackground = item.hideCardBackgroundOverride ?: behavior.hideCardBackground
+    val effectiveShowHeader = item.showHeaderOverride ?: behavior.showNotificationsHeader
+    val effectiveHideOuterBackground = item.hideBackgroundOverride ?: behavior.hideBackground
     val effectiveIncludePackages = item.notificationIncludePackagesOverride ?: behavior.includePackages
     val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
     val effectiveGroupByApp = item.groupNotificationsOverride ?: behavior.groupNotificationsByApp
     val effectiveMaxVisibleCount = item.maxVisibleCountOverride ?: behavior.maxVisibleCount
     val effectiveBehavior = remember(
         behavior,
-        effectiveShowCardHeader,
+        effectiveShowHeader,
         effectiveHideOuterBackground,
         effectiveIncludePackages,
         effectiveExcludePackages,
@@ -284,8 +284,8 @@ fun BuiltInNotificationsWidgetCard(
     ) {
         behavior.copy(
             showNotifications = true,
-            showCardHeader = effectiveShowCardHeader,
-            hideCardBackground = effectiveHideOuterBackground,
+            showNotificationsHeader = effectiveShowHeader,
+            hideBackground = effectiveHideOuterBackground,
             includePackages = effectiveIncludePackages,
             excludePackages = effectiveExcludePackages,
             groupNotificationsByApp = effectiveGroupByApp,
@@ -368,7 +368,7 @@ fun BuiltInNotificationsWidgetCard(
         )
     }
 
-    val autoCollapseNotifications = behavior.autoCollapseWhenEmpty && effectiveShowCardHeader
+    val autoCollapseNotifications = behavior.autoCollapseWhenEmpty && effectiveShowHeader
     val isLauncherStarted = LocalIsLauncherStarted.current
     var autoCollapseNotifExpanded by remember(item.id, autoCollapseNotifications) {
         mutableStateOf(false)
@@ -486,7 +486,7 @@ fun BuiltInNotificationsWidgetCard(
             LocalNotificationTextDensityApplied provides true,
             LocalParentHasWallpaperBlur provides notifCardProvidesBlur,
             LocalLauncherPalette provides contentPalette,
-            LocalNotificationCardBehavior provides effectiveBehavior
+            LocalSmartHubBehavior provides effectiveBehavior
         ) {
             Column(
                 modifier = Modifier.fillMaxSize()
@@ -510,7 +510,7 @@ fun BuiltInNotificationsWidgetCard(
                         vertical = if (effectiveHideOuterBackground && !isResizing) 0.dp else 5.dp
                     )
             ) {
-                if (effectiveShowCardHeader) {
+                if (effectiveShowHeader) {
                     NotificationsSectionHeader(
                         count = containerNotifications.size,
                         unseenCount = unseenContainerCount,
@@ -543,7 +543,7 @@ fun BuiltInNotificationsWidgetCard(
                 }
 
                 if (notificationsExpanded) {
-                    if (effectiveShowCardHeader) {
+                    if (effectiveShowHeader) {
                         Spacer(modifier = Modifier.height(maxOf(itemSpacingDp, 4.dp)))
                     }
                     LazyColumn(
@@ -580,7 +580,7 @@ fun BuiltInNotificationsWidgetCard(
                             groupedSlots = groupedSlots,
                             truncatedCount = truncatedCount,
                             behavior = effectiveBehavior,
-                            quickHub = quickHub,
+                            smartHub = smartHub,
                             showCloseButton = showCloseButton,
                             closeButtonOnLeft = closeButtonOnLeft,
                             innerRadius = innerRadius,
@@ -668,8 +668,8 @@ fun BuiltInNotificationsWidgetCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SmartHubEmbeddedAppDrawerSection(
-    hubCardId: String,
-    quickHub: NotificationCardQuickHubBridge,
+    hubId: String,
+    smartHub: SmartHubBridge,
     heightDp: Int,
     cardCornerRadius: Dp,
     isResizingHub: Boolean,
@@ -678,7 +678,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
 ) {
     val palette = LocalLauncherPalette.current
     val drawerContext = LocalContext.current
-    val drawerCardKey = "hub_drawer_$hubCardId"
+    val drawerCardKey = "hub_drawer_$hubId"
     val expanded = NotificationUiRuntimeStore.isCardExpanded(drawerContext, drawerCardKey)
     val safeHeightDp = heightDp.coerceIn(
         NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
@@ -744,7 +744,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (!quickHub.launcherState.settings.lockLayoutEditing && !isResizingHub) {
+            if (!smartHub.launcherState.settings.lockLayoutEditing && !isResizingHub) {
                 IconButton(
                     onClick = onLongPressSection,
                     modifier = Modifier.size(22.dp)
@@ -775,18 +775,18 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                 CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
                     EmbeddedAppDrawerHost(
                         widgetId = drawerCardKey,
-                        state = quickHub.launcherState,
-                        allApps = quickHub.allApps,
-                        appsByKey = quickHub.appsByKey,
-                        shortcutIcons = quickHub.shortcutIcons,
-                        cachedContactPhotos = quickHub.cachedContactPhotos,
+                        state = smartHub.launcherState,
+                        allApps = smartHub.allApps,
+                        appsByKey = smartHub.appsByKey,
+                        shortcutIcons = smartHub.shortcutIcons,
+                        cachedContactPhotos = smartHub.cachedContactPhotos,
                         notifications = emptyList(),
                         isResizing = isResizingHub,
                         enableBoundarySwipes = false,
-                        onFallbackLaunchApp = quickHub.onLaunchApp,
-                        onFallbackLaunchShortcut = quickHub.onLaunchShortcut,
-                        onFallbackOpenContact = quickHub.onOpenContact,
-                        onFallbackFolderClick = { folder -> quickHub.onOpenFolder(folder, null) },
+                        onFallbackLaunchApp = smartHub.onLaunchApp,
+                        onFallbackLaunchShortcut = smartHub.onLaunchShortcut,
+                        onFallbackOpenContact = smartHub.onOpenContact,
+                        onFallbackFolderClick = { folder -> smartHub.onOpenFolder(folder, null) },
                         onWidgetOptionsClick = onLongPressSection
                     )
                 }

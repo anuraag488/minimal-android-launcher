@@ -81,7 +81,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LauncherPalette
 import kotlinx.coroutines.CoroutineScope
@@ -221,7 +221,7 @@ internal fun BoxScope.SmartHubOuterFrameBox(
 internal fun SmartHubCanvasSectionItem(
     hubWidget: SmartHubWidget,
     cardId: String,
-    quickHub: NotificationCardQuickHubBridge,
+    smartHub: SmartHubBridge,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     cardCornerRadius: Dp,
@@ -230,53 +230,53 @@ internal fun SmartHubCanvasSectionItem(
 ) {
     SmartHubCanvasCard(
         hubWidget = hubWidget,
-        bridge = quickHub,
+        bridge = smartHub,
         appWidgetHost = appWidgetHost,
         appWidgetManager = appWidgetManager,
         cardCornerRadius = cardCornerRadius,
         cardId = cardId,
-        editingSlotToken = quickHub.editingSmartHubWidgetId,
-        onSetEditingSlotToken = { tok -> quickHub.onSetEditingSmartHubWidgetId(tok) },
-        defaultPaddingDp = quickHub.launcherState.settings.widgetPaddingDp,
+        editingSlotToken = smartHub.editingSmartHubWidgetId,
+        onSetEditingSlotToken = { tok -> smartHub.onSetEditingSmartHubWidgetId(tok) },
+        defaultPaddingDp = smartHub.launcherState.settings.widgetPaddingDp,
         onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forWidget(hubWidget.id)) },
         onAddWidgetToContainer = {
-            quickHub.onAddWidgetToSmartHubContainer(hubWidget.id)
+            smartHub.onAddWidgetToSmartHubContainer(hubWidget.id)
         },
         onAddIconsToCanvas = {
-            quickHub.onAddIconsToSmartHubCanvas(hubWidget.id)
+            smartHub.onAddIconsToSmartHubCanvas(hubWidget.id)
         },
         onMoveOrResizeCanvasWidget = { slotId, newRect ->
-            quickHub.onMoveOrResizeSmartHubCanvasWidget(hubWidget.id, slotId, newRect)
+            smartHub.onMoveOrResizeSmartHubCanvasWidget(hubWidget.id, slotId, newRect)
         },
         onMoveCanvasIcon = { iconId, targetCol, targetRow ->
-            quickHub.onMoveSmartHubCanvasIcon(hubWidget.id, iconId, targetCol, targetRow)
+            smartHub.onMoveSmartHubCanvasIcon(hubWidget.id, iconId, targetCol, targetRow)
         },
         onDeleteCanvasIcon = { iconId ->
-            quickHub.onDeleteSmartHubCanvasIcon(hubWidget.id, iconId)
+            smartHub.onDeleteSmartHubCanvasIcon(hubWidget.id, iconId)
         },
         onUpdateCanvasGridSize = { cols, rows ->
-            quickHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows)
+            smartHub.onUpdateSmartHubCanvasGridSize(hubWidget.id, cols, rows)
         },
         onSetDynamicHeight = { dynamic ->
-            quickHub.onSetSmartHubCanvasDynamicHeight(hubWidget.id, dynamic)
+            smartHub.onSetSmartHubCanvasDynamicHeight(hubWidget.id, dynamic)
         },
         onLongPressIcon = { iconId, tile, anchor ->
-            quickHub.onLongPressCanvasIcon(hubWidget.id, iconId, tile, anchor)
+            smartHub.onLongPressCanvasIcon(hubWidget.id, iconId, tile, anchor)
         },
         onLongPressWidget = { slotId, anchor ->
-            quickHub.onLongPressCanvasWidget(hubWidget.id, slotId, anchor)
+            smartHub.onLongPressCanvasWidget(hubWidget.id, slotId, anchor)
         },
         onWidgetSettingsClick = { appWidgetId ->
-            quickHub.onOpenSmartHubWidgetSettings(appWidgetId)
+            smartHub.onOpenSmartHubWidgetSettings(appWidgetId)
         },
         onToggleSlotRemovePadding = { slotId ->
-            quickHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
+            smartHub.onToggleSmartHubWidgetSlotPadding(hubWidget.id, slotId)
         },
         onRebindSlotClick = { slot ->
-            quickHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
+            smartHub.onRebindSmartHubWidgetSlot(hubWidget.id, slot)
         },
         onRemoveSlot = { slotId ->
-            quickHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
+            smartHub.onDeleteSmartHubWidgetSlot(hubWidget.id, slotId)
         },
         stickyScrollPastTopPx = stickyScrollPastTopPx
     )
@@ -284,7 +284,7 @@ internal fun SmartHubCanvasSectionItem(
 
 @Composable
 internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
-    item: HomeItem.NotificationCard,
+    item: HomeItem.SmartHub,
     pinnedTopBlockTokens: List<String>,
     hasLazyListItems: Boolean,
     containerSpacingDp: Dp,
@@ -310,10 +310,10 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
     onRequestCalendarPermission: () -> Unit,
     onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
-    visibleQuickContainersById: Map<String, NotificationCardItemContainer>,
-    resolvedQuickContainerItems: Map<String, List<QuickHubTileItem>>,
+    visibleQuickContainersById: Map<String, SmartHubItemContainer>,
+    resolvedQuickContainerItems: Map<String, List<SmartHubTileItem>>,
     activeHubWidgetsById: Map<String, SmartHubWidget>,
-    quickHub: NotificationCardQuickHubBridge,
+    smartHub: SmartHubBridge,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     showHeaderRow: Boolean,
@@ -326,8 +326,8 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
     hiddenOngoingCount: Int,
     groupedSlots: List<NotificationDisplaySlot>,
     truncatedCount: Int,
-    behavior: NotificationCardBehaviorConfig,
-    effectiveBehavior: NotificationCardBehaviorConfig,
+    behavior: SmartHubBehaviorConfig,
+    effectiveBehavior: SmartHubBehaviorConfig,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     isResizing: Boolean,
@@ -394,9 +394,9 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                                 }
                             }
                     ) {
-                        NotificationCardQuickContainerCard(
+                        SmartHubContainerCard(
                             container = container,
-                            bridge = quickHub,
+                            bridge = smartHub,
                             cardCornerRadius = innerRadius,
                             cardId = item.id,
                             onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
@@ -419,7 +419,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                             SmartHubCanvasSectionItem(
                                 hubWidget = hubWidget,
                                 cardId = item.id,
-                                quickHub = quickHub,
+                                smartHub = smartHub,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
                                 cardCornerRadius = innerRadius,
@@ -551,7 +551,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                                         groupedSlots = groupedSlots,
                                         truncatedCount = truncatedCount,
                                         behavior = effectiveBehavior,
-                                        quickHub = quickHub,
+                                        smartHub = smartHub,
                                         showCloseButton = showCloseButton,
                                         closeButtonOnLeft = closeButtonOnLeft,
                                         innerRadius = innerRadius,
@@ -725,7 +725,7 @@ private fun SmartHubScrolledCollapsedHeadersTray(
 
 @Composable
 private fun SmartHubScrollableNotificationsCard(
-    item: HomeItem.NotificationCard,
+    item: HomeItem.SmartHub,
     notifListState: LazyListState,
     pageStickyIntoNotifListPx: () -> Float,
     notifCardShape: RoundedCornerShape,
@@ -745,9 +745,9 @@ private fun SmartHubScrollableNotificationsCard(
     hiddenOngoingCount: Int,
     groupedSlots: List<NotificationDisplaySlot>,
     truncatedCount: Int,
-    behavior: NotificationCardBehaviorConfig,
-    effectiveBehavior: NotificationCardBehaviorConfig,
-    quickHub: NotificationCardQuickHubBridge,
+    behavior: SmartHubBehaviorConfig,
+    effectiveBehavior: SmartHubBehaviorConfig,
+    smartHub: SmartHubBridge,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     innerRadius: Dp,
@@ -813,7 +813,7 @@ private fun SmartHubScrollableNotificationsCard(
                 groupedSlots = groupedSlots,
                 truncatedCount = truncatedCount,
                 behavior = effectiveBehavior,
-                quickHub = quickHub,
+                smartHub = smartHub,
                 showCloseButton = showCloseButton,
                 closeButtonOnLeft = closeButtonOnLeft,
                 innerRadius = innerRadius,
@@ -871,13 +871,13 @@ private fun SmartHubScrollableNotificationsCard(
 
 @Composable
 internal fun ColumnScope.SmartHubScrollableSectionsColumn(
-    item: HomeItem.NotificationCard,
+    item: HomeItem.SmartHub,
     scrollableSectionTokens: List<String>,
     pinnedTopBlockTokens: List<String>,
-    visibleQuickContainersById: Map<String, NotificationCardItemContainer>,
-    resolvedQuickContainerItems: Map<String, List<QuickHubTileItem>>,
+    visibleQuickContainersById: Map<String, SmartHubItemContainer>,
+    resolvedQuickContainerItems: Map<String, List<SmartHubTileItem>>,
     activeHubWidgetsById: Map<String, SmartHubWidget>,
-    quickHub: NotificationCardQuickHubBridge,
+    smartHub: SmartHubBridge,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     notifListState: LazyListState,
@@ -922,8 +922,8 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
     hiddenOngoingCount: Int,
     groupedSlots: List<NotificationDisplaySlot>,
     truncatedCount: Int,
-    behavior: NotificationCardBehaviorConfig,
-    effectiveBehavior: NotificationCardBehaviorConfig,
+    behavior: SmartHubBehaviorConfig,
+    effectiveBehavior: SmartHubBehaviorConfig,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     isResizing: Boolean,
@@ -1211,8 +1211,8 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                             Dp.Unspecified
                         }
                         SmartHubEmbeddedAppDrawerSection(
-                            hubCardId = item.id,
-                            quickHub = quickHub,
+                            hubId = item.id,
+                            smartHub = smartHub,
                             heightDp = smartHubAppDrawerHeightDp,
                             cardCornerRadius = innerRadius,
                             isResizingHub = isResizing,
@@ -1247,7 +1247,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                             truncatedCount = truncatedCount,
                             behavior = behavior,
                             effectiveBehavior = effectiveBehavior,
-                            quickHub = quickHub,
+                            smartHub = smartHub,
                             showCloseButton = showCloseButton,
                             closeButtonOnLeft = closeButtonOnLeft,
                             innerRadius = innerRadius,
@@ -1271,9 +1271,9 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                     if (container != null) {
                         val quickKey = "quick_container_${container.id}"
                         item(key = quickKey) {
-                            NotificationCardQuickContainerCard(
+                            SmartHubContainerCard(
                                 container = container,
-                                bridge = quickHub,
+                                bridge = smartHub,
                                 cardCornerRadius = innerRadius,
                                 cardId = item.id,
                                 onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
@@ -1312,7 +1312,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                             SmartHubCanvasSectionItem(
                                 hubWidget = hubWidget,
                                 cardId = item.id,
-                                quickHub = quickHub,
+                                smartHub = smartHub,
                                 appWidgetHost = appWidgetHost,
                                 appWidgetManager = appWidgetManager,
                                 cardCornerRadius = innerRadius,

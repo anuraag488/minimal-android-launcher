@@ -14,7 +14,7 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
@@ -34,7 +34,7 @@ import com.anu.launcher.data.addContactToHome
 import com.anu.launcher.data.addPinnedShortcutToDrawer
 import com.anu.launcher.data.addPinnedShortcutToFolder
 import com.anu.launcher.data.addPinnedShortcutToHome
-import com.anu.launcher.data.clearAppLaunchCounts
+import com.anu.launcher.data.clearMostUsedHistory
 import com.anu.launcher.data.createDrawerFolder
 import com.anu.launcher.data.createHomeFolder
 import com.anu.launcher.data.deleteSmartHubCanvasIcon
@@ -54,7 +54,7 @@ import com.anu.launcher.data.removeChildFolderFromParent
 import com.anu.launcher.data.removeContactFromFolder
 import com.anu.launcher.data.removeFromMostUsed
 import com.anu.launcher.data.removeHomeItem
-import com.anu.launcher.data.removeRecentSearchItem
+import com.anu.launcher.data.removeRecentlyUsedItem
 import com.anu.launcher.data.removeShortcutFromFolder
 import com.anu.launcher.data.toggleHideDrawerItem
 import com.anu.launcher.data.togglePinAppInDrawer
@@ -67,6 +67,7 @@ import com.anu.launcher.data.setAppLocked
 import com.anu.launcher.service.AppLockSessionStore
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.data.hydrateShortcutIconAsync
+import com.anu.launcher.data.resetItemUsage
 
 @Composable
 internal fun LauncherInWindowOverlays(
@@ -290,10 +291,23 @@ internal fun LauncherInWindowOverlays(
                     callbacks.onShowToast("Locked '${app.label}'")
                 }
             },
-            onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
-                {
-                    stateHolder.removeRecentSearchItem(recentId)
-                    callbacks.onShowToast("Removed from recently used")
+            onResetUsage = run {
+                val appKey = target.app.key
+                val isInMostUsed = appKey in launcherState.usageStats
+                val recentId = target.recentlyUsedItemId
+                    ?: launcherState.recentlyUsedItems.firstOrNull {
+                        it is RecentlyUsedItem.App && it.appKey == appKey
+                    }?.id
+                if (isInMostUsed || recentId != null) {
+                    {
+                        stateHolder.resetItemUsage(
+                            usageKey = if (isInMostUsed) appKey else null,
+                            recentItemId = recentId
+                        )
+                        callbacks.onShowToast("Reset usage for '${target.app.label}'")
+                    }
+                } else {
+                    null
                 }
             },
             isEditLocked = launcherState.settings.lockLayoutEditing
@@ -395,7 +409,7 @@ internal fun LauncherInWindowOverlays(
                 },
                 onResetMostUsed = if (isMostUsedSmart) {
                     {
-                        stateHolder.clearAppLaunchCounts()
+                        stateHolder.clearMostUsedHistory()
                         callbacks.onShowToast("Most-used history cleared")
                     }
                 } else {
@@ -436,9 +450,9 @@ internal fun LauncherInWindowOverlays(
                 } else {
                     null
                 },
-                onRemoveFromRecentSearches = target.recentSearchItemId?.let { recentId ->
+                onRemoveFromRecentlyUsed = target.recentlyUsedItemId?.let { recentId ->
                     {
-                        stateHolder.removeRecentSearchItem(recentId)
+                        stateHolder.removeRecentlyUsedItem(recentId)
                         callbacks.onShowToast("Removed from recently used")
                     }
                 },
@@ -465,10 +479,10 @@ internal fun LauncherInWindowOverlays(
     (activeMenu as? ContextMenuTarget.Contact)?.target?.let { target ->
         val contact = target.contact
         val usageKey = MostUsedKeys.forContact(contact.lookupKey)
-        val isInMostUsed = usageKey in launcherState.appUsageStats
-        val recentEntryId = target.recentSearchItemId
-            ?: launcherState.recentSearchItems.firstOrNull {
-                it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
+        val isInMostUsed = usageKey in launcherState.usageStats
+        val recentEntryId = target.recentlyUsedItemId
+            ?: launcherState.recentlyUsedItems.firstOrNull {
+                it is RecentlyUsedItem.Contact && it.lookupKey == contact.lookupKey
             }?.id
         val isInRecent = recentEntryId != null
         val photo = ui.cachedContactPhotos[contact.lookupKey]
@@ -608,7 +622,7 @@ internal fun LauncherInWindowOverlays(
                         }
                         isInMostUsed || isInRecent -> {
                             if (isInMostUsed) stateHolder.removeFromMostUsed(usageKey)
-                            if (recentEntryId != null) stateHolder.removeRecentSearchItem(recentEntryId)
+                            if (recentEntryId != null) stateHolder.removeRecentlyUsedItem(recentEntryId)
                             val sourceLabel = when {
                                 isInMostUsed && isInRecent -> "Most Used & Recent"
                                 isInMostUsed -> "Most Used"
@@ -650,14 +664,15 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
-            onRemoveFromRecentSearches = if (isTransientMostUsedOrRecent) {
+            onResetUsage = if (isTransientMostUsedOrRecent || (!isInMostUsed && recentEntryId == null)) {
                 null
             } else {
-                recentEntryId?.let { recentId ->
-                    {
-                        stateHolder.removeRecentSearchItem(recentId)
-                        callbacks.onShowToast("Removed from recently used")
-                    }
+                {
+                    stateHolder.resetItemUsage(
+                        usageKey = if (isInMostUsed) usageKey else null,
+                        recentItemId = recentEntryId
+                    )
+                    callbacks.onShowToast("Reset usage for '${contact.displayName}'")
                 }
             },
             isEditLocked = launcherState.settings.lockLayoutEditing
@@ -799,13 +814,13 @@ private fun LauncherShortcutMenuOverlay(
                     }
                     target.isMostUsedOnly -> {
                         val scUsageKey = MostUsedKeys.forShortcut(sc.id)
-                        val wasInMostUsed = scUsageKey in launcherState.appUsageStats
-                        val scRecentId = target.recentSearchItemId
-                            ?: launcherState.recentSearchItems.firstOrNull {
-                                it is RecentSearchItem.Shortcut && it.shortcutId == sc.id
+                        val wasInMostUsed = scUsageKey in launcherState.usageStats
+                        val scRecentId = target.recentlyUsedItemId
+                            ?: launcherState.recentlyUsedItems.firstOrNull {
+                                it is RecentlyUsedItem.Shortcut && it.shortcutId == sc.id
                             }?.id
                         if (wasInMostUsed) stateHolder.removeFromMostUsed(scUsageKey)
-                        if (scRecentId != null) stateHolder.removeRecentSearchItem(scRecentId)
+                        if (scRecentId != null) stateHolder.removeRecentlyUsedItem(scRecentId)
                         val sourceLabel = when {
                             wasInMostUsed && scRecentId != null -> "Most Used & Recent"
                             wasInMostUsed -> "Most Used"
@@ -856,14 +871,25 @@ private fun LauncherShortcutMenuOverlay(
             } else {
                 null
             },
-            onRemoveFromRecentSearches = if (target.isMostUsedOnly && target.canvasContainerId == null && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
+            onResetUsage = if (target.isMostUsedOnly && target.canvasContainerId == null && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
                 null
             } else {
-                target.recentSearchItemId?.let { recentId ->
+                val scUsageKey = MostUsedKeys.forShortcut(sc.id)
+                val wasInMostUsed = scUsageKey in launcherState.usageStats
+                val scRecentId = target.recentlyUsedItemId
+                    ?: launcherState.recentlyUsedItems.firstOrNull {
+                        it is RecentlyUsedItem.Shortcut && it.shortcutId == sc.id
+                    }?.id
+                if (wasInMostUsed || scRecentId != null) {
                     {
-                        stateHolder.removeRecentSearchItem(recentId)
-                        callbacks.onShowToast("Removed from recently used")
+                        stateHolder.resetItemUsage(
+                            usageKey = if (wasInMostUsed) scUsageKey else null,
+                            recentItemId = scRecentId
+                        )
+                        callbacks.onShowToast("Reset usage for '${sc.label}'")
                     }
+                } else {
+                    null
                 }
             },
             onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) {

@@ -38,10 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
-import com.anu.launcher.model.NotificationCardContainerSource
-import com.anu.launcher.model.NotificationCardContainerSortMode
-import com.anu.launcher.model.NotificationCardContainerStyle
-import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.SmartHubContainerSource
+import com.anu.launcher.model.SmartHubContainerSortMode
+import com.anu.launcher.model.SmartHubContainerStyle
+import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
 import com.anu.launcher.model.SmartHubSectionKeys
@@ -49,8 +49,8 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubWidget
 
 @Composable
-fun NotificationCardContainersSheetDialog(
-    containers: List<NotificationCardItemContainer>,
+fun SmartHubContainersSheetDialog(
+    containers: List<SmartHubItemContainer>,
     hubWidgets: List<SmartHubWidget> = emptyList(),
     sectionOrder: List<String> = emptyList(),
     showWeatherCalendar: Boolean = true,
@@ -65,7 +65,7 @@ fun NotificationCardContainersSheetDialog(
     sheetTitle: String = "Smart Hub Sections & Widgets",
     sheetSubtitle: String = "Add & reorder built-in widgets, containers & 3rd-party canvases",
     perHubMode: Boolean = false,
-    reusableContainers: List<NotificationCardItemContainer> = emptyList(),
+    reusableContainers: List<SmartHubItemContainer> = emptyList(),
     reusableHubWidgets: List<SmartHubWidget> = emptyList(),
     onAttachExistingContainer: (String) -> Unit = {},
     onAttachExistingHubWidget: (String) -> Unit = {},
@@ -88,15 +88,15 @@ fun NotificationCardContainersSheetDialog(
     onDeleteHubWidgetSlot: (containerId: String, slotId: String) -> Unit = { _, _ -> },
     onOpenHubWidgetSettings: (Int) -> Unit = {},
     onDismiss: () -> Unit,
-    onCreatePreset: (NotificationCardItemContainer) -> Unit,
+    onCreatePreset: (SmartHubItemContainer) -> Unit,
     onCreateCustom: () -> Unit,
-    onEditContainer: (NotificationCardItemContainer) -> Unit,
+    onEditContainer: (SmartHubItemContainer) -> Unit,
     onToggleContainer: (String, Boolean) -> Unit,
     onDeleteContainer: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val allFolders = LocalLauncherFolders.current
-    val quickHubBridge = LocalNotificationCardQuickHubBridge.current
+    val smartHubBridge = LocalSmartHubBridge.current
     val sortedUserFolders = remember(allFolders) {
         allFolders.values.sortedBy { it.name.lowercase() }
     }
@@ -180,11 +180,11 @@ fun NotificationCardContainersSheetDialog(
             ) {
                 QuickContainerPresetChip("+ Pinned") {
                     onCreatePreset(
-                        NotificationCardItemContainer(
+                        SmartHubItemContainer(
                             id = UUID.randomUUID().toString(),
                             title = "Pinned",
-                            sources = listOf(NotificationCardContainerSource.PINNED),
-                            style = NotificationCardContainerStyle.GRID,
+                            sources = listOf(SmartHubContainerSource.PINNED),
+                            style = SmartHubContainerStyle.GRID,
                             columns = 5,
                             maxItems = 10
                         )
@@ -192,30 +192,30 @@ fun NotificationCardContainersSheetDialog(
                 }
                 QuickContainerPresetChip("+ Most Used & Recent") {
                     onCreatePreset(
-                        NotificationCardItemContainer(
+                        SmartHubItemContainer(
                             id = UUID.randomUUID().toString(),
                             title = "Most Used & Recent",
                             sources = listOf(
-                                NotificationCardContainerSource.MOST_USED,
-                                NotificationCardContainerSource.RECENT_SEARCHES
+                                SmartHubContainerSource.MOST_USED,
+                                SmartHubContainerSource.RECENTLY_USED
                             ),
-                            style = NotificationCardContainerStyle.CHIPS,
+                            style = SmartHubContainerStyle.CHIPS,
                             columns = 5,
                             maxItems = 10,
                             sourceMaxItems = mapOf(
-                                NotificationCardContainerSource.MOST_USED to 6,
-                                NotificationCardContainerSource.RECENT_SEARCHES to 4
+                                SmartHubContainerSource.MOST_USED to 6,
+                                SmartHubContainerSource.RECENTLY_USED to 4
                             )
                         )
                     )
                 }
                 QuickContainerPresetChip("+ Folders") {
                     onCreatePreset(
-                        NotificationCardItemContainer(
+                        SmartHubItemContainer(
                             id = UUID.randomUUID().toString(),
                             title = "Folders",
-                            sources = listOf(NotificationCardContainerSource.FOLDERS),
-                            style = NotificationCardContainerStyle.HORIZONTAL_ROW,
+                            sources = listOf(SmartHubContainerSource.FOLDERS),
+                            style = SmartHubContainerStyle.HORIZONTAL_ROW,
                             columns = 5,
                             maxItems = 0
                         )
@@ -235,11 +235,11 @@ fun NotificationCardContainersSheetDialog(
                 }
                 QuickContainerPresetChip("+ Pinned Strip") {
                     onCreatePreset(
-                        NotificationCardItemContainer(
+                        SmartHubItemContainer(
                             id = UUID.randomUUID().toString(),
                             title = "Quick Dock",
-                            sources = listOf(NotificationCardContainerSource.PINNED),
-                            style = NotificationCardContainerStyle.HORIZONTAL_ROW,
+                            sources = listOf(SmartHubContainerSource.PINNED),
+                            style = SmartHubContainerStyle.HORIZONTAL_ROW,
                             columns = 5,
                             maxItems = 0,
                             showHeader = false
@@ -248,11 +248,11 @@ fun NotificationCardContainersSheetDialog(
                 }
                 QuickContainerPresetChip("+ Newly Installed") {
                     onCreatePreset(
-                        NotificationCardItemContainer(
+                        SmartHubItemContainer(
                             id = UUID.randomUUID().toString(),
                             title = "Newly Installed",
-                            sources = listOf(NotificationCardContainerSource.NEWLY_INSTALLED),
-                            style = NotificationCardContainerStyle.HORIZONTAL_ROW,
+                            sources = listOf(SmartHubContainerSource.NEWLY_INSTALLED),
+                            style = SmartHubContainerStyle.HORIZONTAL_ROW,
                             columns = 5,
                             maxItems = 0,
                             showHeader = true
@@ -352,11 +352,11 @@ fun NotificationCardContainersSheetDialog(
                                     .clickable {
                                         showQuickFolderPicker = false
                                         onCreatePreset(
-                                            NotificationCardItemContainer(
+                                            SmartHubItemContainer(
                                                 id = UUID.randomUUID().toString(),
                                                 title = folder.name,
-                                                sources = listOf(NotificationCardContainerSource.FOLDER_CONTENTS),
-                                                style = NotificationCardContainerStyle.GRID,
+                                                sources = listOf(SmartHubContainerSource.FOLDER_CONTENTS),
+                                                style = SmartHubContainerStyle.GRID,
                                                 columns = 5,
                                                 maxItems = 0,
                                                 sourceFolderIds = listOf(folder.id)
@@ -368,10 +368,10 @@ fun NotificationCardContainersSheetDialog(
                             ) {
                                 FolderPreviewIcon(
                                     folder = folder,
-                                    appsByKey = quickHubBridge.appsByKey,
+                                    appsByKey = smartHubBridge.appsByKey,
                                     isLinked = false,
                                     size = 18.dp,
-                                    iconShape = quickHubBridge.launcherState.settings.iconShape,
+                                    iconShape = smartHubBridge.launcherState.settings.iconShape,
                                     showNotificationBadge = false
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -760,8 +760,8 @@ fun NotificationCardContainersSheetDialog(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            val sourceLabelOf: (NotificationCardContainerSource) -> String = { src ->
-                                                if (src == NotificationCardContainerSource.FOLDER_CONTENTS && container.sourceFolderIds.isNotEmpty()) {
+                                            val sourceLabelOf: (SmartHubContainerSource) -> String = { src ->
+                                                if (src == SmartHubContainerSource.FOLDER_CONTENTS && container.sourceFolderIds.isNotEmpty()) {
                                                     val names = container.sourceFolderIds.mapNotNull { allFolders[it]?.name }
                                                     when (names.size) {
                                                         0 -> src.label
@@ -787,9 +787,9 @@ fun NotificationCardContainersSheetDialog(
                                                 container.sources.joinToString(" + ", transform = sourceLabelOf)
                                             }
                                             val styleDesc = when (container.style) {
-                                                NotificationCardContainerStyle.GRID -> "${container.columns} cols"
-                                                NotificationCardContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
-                                                NotificationCardContainerStyle.CHIPS -> buildString {
+                                                SmartHubContainerStyle.GRID -> "${container.columns} cols"
+                                                SmartHubContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
+                                                SmartHubContainerStyle.CHIPS -> buildString {
                                                     append("Chips")
                                                     val parts = buildList {
                                                         container.chipSizePercent?.let { add("$it%") }
@@ -803,7 +803,7 @@ fun NotificationCardContainersSheetDialog(
                                                 }
                                             }
                                             val maxDesc = if (container.maxItems == 0) "All" else "Max ${container.maxItems}"
-                                            val sortDesc = if (container.sortMode != NotificationCardContainerSortMode.SOURCE_ORDER) {
+                                            val sortDesc = if (container.sortMode != SmartHubContainerSortMode.SOURCE_ORDER) {
                                                 " • ${container.sortMode.label}"
                                             } else {
                                                 ""

@@ -16,7 +16,7 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.FolderOpenOverlay
 import com.anu.launcher.widget.LauncherAppWidgetHost
-import com.anu.launcher.data.clearAppLaunchCounts
+import com.anu.launcher.data.clearMostUsedHistory
 import com.anu.launcher.data.linkFolderToDrawer
 import com.anu.launcher.data.linkFolderToHome
 import com.anu.launcher.data.moveFolderWidgetToHome
@@ -66,7 +66,7 @@ internal fun LauncherFolderOverlayHost(
             val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
             val smartEntries = remember(
                 isSmart,
-                launcherState.appUsageStats,
+                launcherState.usageStats,
                 launcherState.pinnedShortcuts,
                 launcherState.cachedContacts,
                 launcherState.settings.mostUsedIncludeApps,
@@ -235,7 +235,7 @@ internal fun LauncherFolderOverlayHost(
                 },
                 onResetMostUsedClick = if (isMostUsedSmart) {
                     {
-                        stateHolder.clearAppLaunchCounts()
+                        stateHolder.clearMostUsedHistory()
                         callbacks.onShowToast("Most-used history cleared")
                     }
                 } else {

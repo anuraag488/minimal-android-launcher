@@ -24,11 +24,11 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.RecentSearchConfig
-import com.anu.launcher.model.RecentSearchStyleOption
+import com.anu.launcher.model.RecentlyUsedConfig
+import com.anu.launcher.model.RecentlyUsedStyleOption
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -184,8 +184,8 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         resetDrawerSortOnBack = settingsObj?.optBoolean("resetDrawerSortOnBack", true) ?: true,
         subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
         lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
-        showNotificationsInNotificationCard = settingsObj?.optBoolean("showNotificationsInNotificationCard", true) ?: true,
-        showWeatherCalendarCard = settingsObj?.optBoolean("showWeatherCalendarCard", true) ?: true,
+        showNotificationsInSmartHub = settingsObj?.optBoolean("showNotificationsInSmartHub", true) ?: true,
+        showWeatherCalendarInSmartHub = settingsObj?.optBoolean("showWeatherCalendarInSmartHub", true) ?: true,
         showAppDrawerInSmartHub = settingsObj?.optBoolean("showAppDrawerInSmartHub", false) ?: false,
         smartHubAppDrawerHeightDp = (
             settingsObj?.optInt("smartHubAppDrawerHeightDp", NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP)
@@ -194,7 +194,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
             NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
         ),
-        pinWeatherCalendarInNotificationCard = settingsObj?.optBoolean("pinWeatherCalendarInNotificationCard", false) ?: false,
+        pinWeatherCalendarInSmartHub = settingsObj?.optBoolean("pinWeatherCalendarInSmartHub", false) ?: false,
         showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
         openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
         hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
@@ -227,8 +227,8 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
                 NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
             ),
-        notificationCornerRadiusDp = (
-            settingsObj?.optInt("notificationCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
+        cardCornerRadiusDp = (
+            settingsObj?.optInt("cardCornerRadiusDp", NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP
             ).coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
         notificationTextScalePercent = (
@@ -275,12 +275,12 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("smartHubContainerSpacingDp", NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP
             ).coerceIn(NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP, NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP),
-        notificationCardPaddingDp = (
-            settingsObj?.optInt("notificationCardPaddingDp", NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP)
+        smartHubPaddingDp = (
+            settingsObj?.optInt("smartHubPaddingDp", NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP)
                 ?: NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP
             ).coerceIn(NotificationWidgetConfig.MIN_CARD_PADDING_DP, NotificationWidgetConfig.MAX_CARD_PADDING_DP),
-        hideNotificationCardBackground = settingsObj?.optBoolean("hideNotificationCardBackground", false) ?: false,
-        showNotificationCardHeader = settingsObj?.optBoolean("showNotificationCardHeader", true) ?: true,
+        hideSmartHubBackground = settingsObj?.optBoolean("hideSmartHubBackground", false) ?: false,
+        showNotificationsHeader = settingsObj?.optBoolean("showNotificationsHeader", true) ?: true,
         notificationMaxVisibleCount = (
             settingsObj?.optInt("notificationMaxVisibleCount", NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT)
                 ?: NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT
@@ -292,8 +292,8 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("notificationHistoryLimit", NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT)
                 ?: NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
             ).coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
-        notificationCardSearchPosition = NotificationCardSearchPosition.fromStorageKey(
-            settingsObj?.optString("notificationCardSearchPosition")
+        smartHubSearchPosition = SmartHubSearchPosition.fromStorageKey(
+            settingsObj?.optString("smartHubSearchPosition")
         ),
         floatingSearchTapAction = FloatingSearchGestureAction.fromStorageKey(
             settingsObj?.optString("floatingSearchTapAction"),
@@ -367,15 +367,15 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("mostUsedFolderLimit", SmartFolders.SMART_FOLDER_APP_LIMIT)
                 ?: SmartFolders.SMART_FOLDER_APP_LIMIT
             ).coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
-        recentSearchIncludeApps = settingsObj?.optBoolean("recentSearchIncludeApps", true) ?: true,
-        recentSearchIncludeShortcuts = settingsObj?.optBoolean("recentSearchIncludeShortcuts", true) ?: true,
-        recentSearchIncludeContacts = settingsObj?.optBoolean("recentSearchIncludeContacts", true) ?: true,
-        recentSearchIncludeFolders = settingsObj?.optBoolean("recentSearchIncludeFolders", true) ?: true,
-        recentSearchLimit = (
-            settingsObj?.optInt("recentSearchLimit", RecentSearchConfig.DEFAULT_LIMIT)
-                ?: RecentSearchConfig.DEFAULT_LIMIT
-            ).coerceIn(RecentSearchConfig.MIN_LIMIT, RecentSearchConfig.MAX_LIMIT),
-        recentSearchStyle = RecentSearchStyleOption.fromStorageKey(settingsObj?.optString("recentSearchStyle")),
+        recentlyUsedIncludeApps = settingsObj?.optBoolean("recentlyUsedIncludeApps", true) ?: true,
+        recentlyUsedIncludeShortcuts = settingsObj?.optBoolean("recentlyUsedIncludeShortcuts", true) ?: true,
+        recentlyUsedIncludeContacts = settingsObj?.optBoolean("recentlyUsedIncludeContacts", true) ?: true,
+        recentlyUsedIncludeFolders = settingsObj?.optBoolean("recentlyUsedIncludeFolders", true) ?: true,
+        recentlyUsedLimit = (
+            settingsObj?.optInt("recentlyUsedLimit", RecentlyUsedConfig.DEFAULT_LIMIT)
+                ?: RecentlyUsedConfig.DEFAULT_LIMIT
+            ).coerceIn(RecentlyUsedConfig.MIN_LIMIT, RecentlyUsedConfig.MAX_LIMIT),
+        recentlyUsedStyle = RecentlyUsedStyleOption.fromStorageKey(settingsObj?.optString("recentlyUsedStyle")),
         iconSizePercent = (
             settingsObj?.optInt("iconSizePercent", IconAppearanceConfig.DEFAULT_SIZE_PERCENT)
                 ?: IconAppearanceConfig.DEFAULT_SIZE_PERCENT
@@ -422,10 +422,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         transparentNavigationBar = settingsObj?.optBoolean("transparentNavigationBar", true) ?: true,
         themeMode = ThemeModeOption.fromStorageKey(settingsObj?.optString("themeMode")),
         transparentSurfaces = settingsObj?.optBoolean("transparentSurfaces", false) ?: false,
-        useAmoledInDarkMode = settingsObj?.optBoolean(
-            "useAmoledInDarkMode",
-            settingsObj.optBoolean("useAmoledInSystemDark", false)
-        ) ?: false,
+        useAmoledInDarkMode = settingsObj?.optBoolean("useAmoledInDarkMode", false) ?: false,
         themeAccent = ThemeAccentOption.fromStorageKey(settingsObj?.optString("themeAccent")),
         themeSchemeStyle = ThemeSchemeStyleOption.fromStorageKey(settingsObj?.optString("themeSchemeStyle")),
         customAccentColorArgb = (
@@ -472,7 +469,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             ),
         widgetBlurGrainEnabled = settingsObj?.optBoolean("widgetBlurGrainEnabled", true) ?: true,
         showWidgetBorders = settingsObj?.optBoolean("showWidgetBorders", true) ?: true,
-        showWeatherInNotificationCard = settingsObj?.optBoolean("showWeatherInNotificationCard", true) ?: true,
+        showWeatherInSmartHub = settingsObj?.optBoolean("showWeatherInSmartHub", true) ?: true,
         weatherProvider = WeatherProviderOption.fromStorageKey(settingsObj?.optString("weatherProvider")),
         weatherApiKey = settingsObj?.optString("weatherApiKey", "") ?: "",
         openWeatherApiKey = settingsObj?.optString("openWeatherApiKey", "") ?: "",
@@ -489,7 +486,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         weatherShowWind = settingsObj?.optBoolean("weatherShowWind", false) ?: false,
         weatherShowSunrise = settingsObj?.optBoolean("weatherShowSunrise", false) ?: false,
         weatherShowSunset = settingsObj?.optBoolean("weatherShowSunset", false) ?: false,
-        showCalendarInNotificationCard = settingsObj?.optBoolean("showCalendarInNotificationCard", true) ?: true,
+        showCalendarInSmartHub = settingsObj?.optBoolean("showCalendarInSmartHub", true) ?: true,
         calendarEventCount = (
             settingsObj?.optInt("calendarEventCount", CalendarWidgetConfig.DEFAULT_EVENT_COUNT)
                 ?: CalendarWidgetConfig.DEFAULT_EVENT_COUNT
@@ -567,11 +564,11 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("resetDrawerSortOnBack", settings.resetDrawerSortOnBack)
         put("subGridPositioning", settings.subGridPositioning)
         put("lockLayoutEditing", settings.lockLayoutEditing)
-        put("showNotificationsInNotificationCard", settings.showNotificationsInNotificationCard)
-        put("showWeatherCalendarCard", settings.showWeatherCalendarCard)
+        put("showNotificationsInSmartHub", settings.showNotificationsInSmartHub)
+        put("showWeatherCalendarInSmartHub", settings.showWeatherCalendarInSmartHub)
         put("showAppDrawerInSmartHub", settings.showAppDrawerInSmartHub)
         put("smartHubAppDrawerHeightDp", settings.smartHubAppDrawerHeightDp)
-        put("pinWeatherCalendarInNotificationCard", settings.pinWeatherCalendarInNotificationCard)
+        put("pinWeatherCalendarInSmartHub", settings.pinWeatherCalendarInSmartHub)
         put("showNotificationBadges", settings.showNotificationBadges)
         put("openNotificationDialogOnAppTap", settings.openNotificationDialogOnAppTap)
         put("hideOngoingNotifications", settings.hideOngoingNotifications)
@@ -583,7 +580,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationCloseButtonOnLeft", settings.notificationCloseButtonOnLeft)
         put("notificationControlButtonScalePercent", settings.notificationControlButtonScalePercent)
         put("notificationActionButtonScalePercent", settings.notificationActionButtonScalePercent)
-        put("notificationCornerRadiusDp", settings.notificationCornerRadiusDp)
+        put("cardCornerRadiusDp", settings.cardCornerRadiusDp)
         put("notificationTextScalePercent", settings.notificationTextScalePercent)
         put("notificationHeaderTextScalePercent", settings.notificationHeaderTextScalePercent)
         put("notificationTitleTextScalePercent", settings.notificationTitleTextScalePercent)
@@ -595,15 +592,15 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("notificationChatPhotoScalePercent", settings.notificationChatPhotoScalePercent)
         put("notificationItemSpacingDp", settings.notificationItemSpacingDp)
         put("smartHubContainerSpacingDp", settings.smartHubContainerSpacingDp)
-        put("notificationCardPaddingDp", settings.notificationCardPaddingDp)
-        put("hideNotificationCardBackground", settings.hideNotificationCardBackground)
-        put("showNotificationCardHeader", settings.showNotificationCardHeader)
+        put("smartHubPaddingDp", settings.smartHubPaddingDp)
+        put("hideSmartHubBackground", settings.hideSmartHubBackground)
+        put("showNotificationsHeader", settings.showNotificationsHeader)
         put("notificationMaxVisibleCount", settings.notificationMaxVisibleCount)
         put("autoCollapseEmptyNotifications", settings.autoCollapseEmptyNotifications)
         put("groupNotificationsByApp", settings.groupNotificationsByApp)
         put("notificationHistoryEnabled", settings.notificationHistoryEnabled)
         put("notificationHistoryLimit", settings.notificationHistoryLimit)
-        put("notificationCardSearchPosition", settings.notificationCardSearchPosition.storageKey)
+        put("smartHubSearchPosition", settings.smartHubSearchPosition.storageKey)
         put("floatingSearchTapAction", settings.floatingSearchTapAction.storageKey)
         put("floatingSearchLongPressAction", settings.floatingSearchLongPressAction.storageKey)
         put("floatingSearchSwipeUpAction", settings.floatingSearchSwipeUpAction.storageKey)
@@ -660,12 +657,12 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("mostUsedIncludeContacts", settings.mostUsedIncludeContacts)
         put("mostUsedDrawerLimit", settings.mostUsedDrawerLimit)
         put("mostUsedFolderLimit", settings.mostUsedFolderLimit)
-        put("recentSearchIncludeApps", settings.recentSearchIncludeApps)
-        put("recentSearchIncludeShortcuts", settings.recentSearchIncludeShortcuts)
-        put("recentSearchIncludeContacts", settings.recentSearchIncludeContacts)
-        put("recentSearchIncludeFolders", settings.recentSearchIncludeFolders)
-        put("recentSearchLimit", settings.recentSearchLimit)
-        put("recentSearchStyle", settings.recentSearchStyle.storageKey)
+        put("recentlyUsedIncludeApps", settings.recentlyUsedIncludeApps)
+        put("recentlyUsedIncludeShortcuts", settings.recentlyUsedIncludeShortcuts)
+        put("recentlyUsedIncludeContacts", settings.recentlyUsedIncludeContacts)
+        put("recentlyUsedIncludeFolders", settings.recentlyUsedIncludeFolders)
+        put("recentlyUsedLimit", settings.recentlyUsedLimit)
+        put("recentlyUsedStyle", settings.recentlyUsedStyle.storageKey)
         put("iconSizePercent", settings.iconSizePercent)
         put("iconLabelSizeSp", settings.iconLabelSizeSp)
         put("showIconLabelBackground", settings.showIconLabelBackground)
@@ -706,7 +703,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("widgetBlurVibrancyPercent", settings.widgetBlurVibrancyPercent)
         put("widgetBlurGrainEnabled", settings.widgetBlurGrainEnabled)
         put("showWidgetBorders", settings.showWidgetBorders)
-        put("showWeatherInNotificationCard", settings.showWeatherInNotificationCard)
+        put("showWeatherInSmartHub", settings.showWeatherInSmartHub)
         put("weatherProvider", settings.weatherProvider.storageKey)
         put("weatherApiKey", settings.weatherApiKey)
         put("openWeatherApiKey", settings.openWeatherApiKey)
@@ -720,7 +717,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("weatherShowWind", settings.weatherShowWind)
         put("weatherShowSunrise", settings.weatherShowSunrise)
         put("weatherShowSunset", settings.weatherShowSunset)
-        put("showCalendarInNotificationCard", settings.showCalendarInNotificationCard)
+        put("showCalendarInSmartHub", settings.showCalendarInSmartHub)
         put("calendarEventCount", settings.calendarEventCount)
         put("doubleTapHomeAction", settings.doubleTapHomeAction.storageKey)
         put("doubleTapHomeTarget", settings.doubleTapHomeTarget)

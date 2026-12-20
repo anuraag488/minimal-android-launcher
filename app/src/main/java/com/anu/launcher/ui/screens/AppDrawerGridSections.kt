@@ -72,7 +72,7 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.ContactAvatarIcon
@@ -142,8 +142,8 @@ internal class DrawerGridRenderEnv(
     val onMessageContact: (CachedContact) -> Unit,
     val onLongPressContact: (CachedContact) -> Unit,
     val onFolderClick: (LauncherFolder) -> Unit,
-    val onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
-    val onClearRecentSearches: () -> Unit,
+    val onLongPressRecentlyUsedItem: (RecentlyUsedItem, Rect?) -> Unit,
+    val onClearRecentlyUsed: () -> Unit,
     val onRequestContactsPermission: () -> Unit,
     val onStartDrag: (DragPayload, Offset) -> Unit,
     val onDragDelta: (Offset) -> Unit,
@@ -204,8 +204,8 @@ internal fun AppDrawerGridViewport(
     onMessageContact: (CachedContact) -> Unit,
     onLongPressContact: (CachedContact) -> Unit,
     onFolderClick: (LauncherFolder) -> Unit,
-    onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
-    onClearRecentSearches: () -> Unit,
+    onLongPressRecentlyUsedItem: (RecentlyUsedItem, Rect?) -> Unit,
+    onClearRecentlyUsed: () -> Unit,
     onRequestContactsPermission: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -277,7 +277,7 @@ internal fun AppDrawerGridViewport(
                     )
                 }
                 val sectionHeaderCornerRadius = (
-                    state.settings.notificationCornerRadiusDp.coerceIn(
+                    state.settings.cardCornerRadiusDp.coerceIn(
                         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
                         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
                     ) * 0.54f
@@ -375,8 +375,8 @@ internal fun AppDrawerGridViewport(
                     onMessageContact = onMessageContact,
                     onLongPressContact = onLongPressContact,
                     onFolderClick = onFolderClick,
-                    onLongPressRecentSearchItem = onLongPressRecentSearchItem,
-                    onClearRecentSearches = onClearRecentSearches,
+                    onLongPressRecentlyUsedItem = onLongPressRecentlyUsedItem,
+                    onClearRecentlyUsed = onClearRecentlyUsed,
                     onRequestContactsPermission = onRequestContactsPermission,
                     onStartDrag = onStartDrag,
                     onDragDelta = onDragDelta,
@@ -439,9 +439,6 @@ internal fun AppDrawerGridViewport(
                         filterMode == DrawerFilterMode.ADDED -> {
                             drawerFilteredAddedSection(renderEnv, catalog)
                         }
-                        filterMode == DrawerFilterMode.RECENTLY_UPDATED -> {
-                            drawerFilteredRecentlyUpdatedSection(renderEnv, catalog)
-                        }
                         azFilterResult != null -> {
                             drawerAzFilterSection(renderEnv, azFilterResult)
                         }
@@ -457,7 +454,7 @@ internal fun AppDrawerGridViewport(
                                     DrawerSectionOption.FOLDERS -> drawerFoldersSection(renderEnv, catalog, hasNextSection)
                                     DrawerSectionOption.NOTIFICATIONS -> drawerNotificationsSection(renderEnv, catalog, hasNextSection)
                                     DrawerSectionOption.MOST_USED -> drawerMostUsedSection(renderEnv, catalog, hasNextSection)
-                                    DrawerSectionOption.RECENT_SEARCHES -> drawerRecentSearchesSection(renderEnv, catalog, hasNextSection)
+                                    DrawerSectionOption.RECENTLY_USED -> drawerRecentlyUsedSection(renderEnv, catalog, hasNextSection)
                                     DrawerSectionOption.OTHER_APPS -> drawerOtherAppsSection(renderEnv, catalog, hasNextSection)
                                 }
                             }

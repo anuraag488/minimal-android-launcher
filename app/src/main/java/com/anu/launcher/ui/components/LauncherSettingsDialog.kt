@@ -180,7 +180,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Show sections in folders", "headers widgets folders apps shortcuts contacts"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Hide folder items in App Drawer", "hide drawer folder highlights"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Include in Most Used & limits", "apps shortcuts contacts drawer rows folder count auto reset history"),
-    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Recently used items, types & layout", "recently used recent searches chips grid limit clear"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Recently used items, types, layout & reset usage", "recently used recent searches chips grid limit clear reset usage most used history"),
 
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub sections, built-in widgets, containers & canvases", "smart hub reorder sections weather calendar notifications app drawer third party widgets free grid canvas mix icons resize move auto collapse pinned most used recently used newly installed folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
@@ -293,7 +293,7 @@ private fun buildLauncherSettingsSummaries(
         if (settings.widgetBlurEnabled) {
             append(" • ${settings.widgetBlurRadiusDp}dp blur (${settings.widgetBlurVibrancyPercent}%)")
         }
-        append(" • ${settings.notificationCornerRadiusDp}dp cards")
+        append(" • ${settings.cardCornerRadiusDp}dp cards")
     }
 
     val iconsSummary = buildString {
@@ -352,16 +352,16 @@ private fun buildLauncherSettingsSummaries(
             "${settings.mostUsedDrawerLimit}"
         }
         add("Most Used $drawerMostUsedLabel/${settings.mostUsedFolderLimit}")
-        add("Recent ${settings.recentSearchLimit}")
+        add("Recent ${settings.recentlyUsedLimit}")
     }.joinToString(" • ")
 
     val smartHubSummary = buildList {
-        val activeContainers = launcherState.notificationCardContainers.count { it.enabled }
+        val activeContainers = launcherState.smartHubContainers.count { it.enabled }
         val activeWidgets = launcherState.smartHubWidgets.count { it.enabled }
         if (activeContainers > 0) add("$activeContainers container${if (activeContainers == 1) "" else "s"}")
         if (activeWidgets > 0) add("$activeWidgets canvas${if (activeWidgets == 1) "" else "es"}")
         if (settings.showAppDrawerInSmartHub) add("App Drawer")
-        if (settings.hideNotificationCardBackground) add("No bg")
+        if (settings.hideSmartHubBackground) add("No bg")
     }.joinToString(" • ").ifEmpty { "Built-in widgets, containers & Floating Search" }
 
     val notifSummary = buildList {
@@ -369,10 +369,10 @@ private fun buildLauncherSettingsSummaries(
             add("$notificationRuleCount rule${if (notificationRuleCount == 1) "" else "s"}")
         }
         if (settings.showNotificationBadges) add("Badges")
-        if (settings.showWeatherInNotificationCard) {
+        if (settings.showWeatherInSmartHub) {
             add(if (settings.weatherUseFahrenheit) "Weather (°F)" else "Weather (°C)")
         }
-        if (settings.showCalendarInNotificationCard) {
+        if (settings.showCalendarInSmartHub) {
             add("Calendar (${settings.calendarEventCount})")
         }
     }.joinToString(" • ").ifEmpty { "Filters, rules, badges, Weather & Calendar" }

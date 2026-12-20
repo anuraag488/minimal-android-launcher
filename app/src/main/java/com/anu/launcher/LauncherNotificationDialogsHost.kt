@@ -4,14 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import com.anu.launcher.ui.components.NotificationCardContainersSheetDialog
+import com.anu.launcher.ui.components.SmartHubContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.AppDrawerWidgetConfigDialog
-import com.anu.launcher.ui.components.NotificationCardHubConfigDialog
+import com.anu.launcher.ui.components.SmartHubConfigDialog
 import com.anu.launcher.ui.components.NotificationsWidgetConfigDialog
-import com.anu.launcher.ui.components.NotificationCardContainerEditorDialog
+import com.anu.launcher.ui.components.SmartHubContainerEditorDialog
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
@@ -38,7 +38,7 @@ import com.anu.launcher.ui.components.SmartHubAppDrawerSettingsDialog
 import com.anu.launcher.ui.components.SmartHubNotificationsSettingsDialog
 import com.anu.launcher.ui.components.SmartHubWeatherCalendarSettingsDialog
 import com.anu.launcher.data.addIconsToSmartHubCanvas
-import com.anu.launcher.data.addOrUpdateNotificationCardContainer
+import com.anu.launcher.data.addOrUpdateSmartHubContainer
 import com.anu.launcher.data.addOrUpdateNotificationRule
 import com.anu.launcher.data.createSmartHubCanvas
 import com.anu.launcher.data.deleteNotificationRule
@@ -46,11 +46,11 @@ import com.anu.launcher.data.deleteSmartHubWidgetSlot
 import com.anu.launcher.data.moveSmartHubSection
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.resetSmartHubSectionOrder
-import com.anu.launcher.data.toggleNotificationCardContainerEnabled
+import com.anu.launcher.data.toggleSmartHubContainerEnabled
 import com.anu.launcher.data.toggleNotificationRuleEnabled
 import com.anu.launcher.data.toggleSmartHubWidgetEnabled
 import com.anu.launcher.data.updateAppDrawerWidgetOverrides
-import com.anu.launcher.data.updateNotificationCard
+import com.anu.launcher.data.updateSmartHub
 import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateSmartHubWidget
 import com.anu.launcher.data.removeSmartHubContainerForHub
@@ -118,7 +118,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
             showCloseButton = launcherState.settings.showNotificationCloseButton,
             closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
-            cornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
+            cornerRadiusDp = launcherState.settings.cardCornerRadiusDp,
             onDismiss = {
                 NotificationUiRuntimeStore.markNotificationsSeen(appNotifications)
                 ui.closeDialog<LauncherDialog.AppNotifications>()
@@ -164,7 +164,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
             showCloseButton = launcherState.settings.showNotificationCloseButton,
             closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
-            cornerRadiusDp = launcherState.settings.notificationCornerRadiusDp,
+            cornerRadiusDp = launcherState.settings.cardCornerRadiusDp,
             onDismiss = {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
                 ui.closeDialog<LauncherDialog.AllNotifications>()
@@ -332,25 +332,25 @@ internal fun LauncherSmartHubContainersManagerHost(
     callbacks: LauncherActivityCallbacks
 ) {
     val containersDialogState by remember(ui) {
-        derivedStateOf { ui.findDialog<LauncherDialog.NotificationContainers>() }
+        derivedStateOf { ui.findDialog<LauncherDialog.SmartHubContainers>() }
     }
     val containersDialog = containersDialogState ?: return
     val launcherState = stateHolder.state
     val allHubCards = remember(launcherState.pages) {
-        launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.NotificationCard>() }
+        launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.SmartHub>() }
     }
-    val scopedHubCard = containersDialog.targetCardId
+    val scopedHubCard = containersDialog.targetHubId
         ?.let { targetId -> allHubCards.firstOrNull { it.id == targetId } }
         ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
     val effShowWc = if (scopedHubCard != null) {
-        scopedHubCard.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarCard
+        scopedHubCard.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarInSmartHub
     } else {
-        launcherState.settings.showWeatherCalendarCard
+        launcherState.settings.showWeatherCalendarInSmartHub
     }
     val effShowNotif = if (scopedHubCard != null) {
-        scopedHubCard.showNotificationsOverride ?: launcherState.settings.showNotificationsInNotificationCard
+        scopedHubCard.showNotificationsOverride ?: launcherState.settings.showNotificationsInSmartHub
     } else {
-        launcherState.settings.showNotificationsInNotificationCard
+        launcherState.settings.showNotificationsInSmartHub
     }
     val effShowAppDrawer = if (scopedHubCard != null) {
         scopedHubCard.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub
@@ -358,9 +358,9 @@ internal fun LauncherSmartHubContainersManagerHost(
         launcherState.settings.showAppDrawerInSmartHub
     }
     val effPinWc = if (scopedHubCard != null) {
-        scopedHubCard.pinWeatherCalendarOverride ?: launcherState.settings.pinWeatherCalendarInNotificationCard
+        scopedHubCard.pinWeatherCalendarOverride ?: launcherState.settings.pinWeatherCalendarInSmartHub
     } else {
-        launcherState.settings.pinWeatherCalendarInNotificationCard
+        launcherState.settings.pinWeatherCalendarInSmartHub
     }
     val effPinNotif = if (scopedHubCard != null) {
         scopedHubCard.pinNotificationsOverride ?: launcherState.settings.pinNotificationsInSmartHub
@@ -368,9 +368,9 @@ internal fun LauncherSmartHubContainersManagerHost(
         launcherState.settings.pinNotificationsInSmartHub
     }
     val effShowHeader = if (scopedHubCard != null) {
-        scopedHubCard.showCardHeaderOverride ?: launcherState.settings.showNotificationCardHeader
+        scopedHubCard.showHeaderOverride ?: launcherState.settings.showNotificationsHeader
     } else {
-        launcherState.settings.showNotificationCardHeader
+        launcherState.settings.showNotificationsHeader
     }
     val effIncludeCount = if (scopedHubCard != null) {
         (scopedHubCard.notificationIncludePackagesOverride ?: launcherState.settings.notificationIncludePackages).size
@@ -387,10 +387,10 @@ internal fun LauncherSmartHubContainersManagerHost(
     } else {
         launcherState.settings.smartHubSectionOrder
     }
-    val effEnabledContainerIds = remember(scopedHubCard, launcherState.notificationCardContainers) {
+    val effEnabledContainerIds = remember(scopedHubCard, launcherState.smartHubContainers) {
         if (scopedHubCard != null) {
             (scopedHubCard.enabledContainerIdsOverride
-                ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }).toSet()
+                ?: launcherState.smartHubContainers.filter { it.enabled }.map { it.id }).toSet()
         } else {
             emptySet()
         }
@@ -403,18 +403,18 @@ internal fun LauncherSmartHubContainersManagerHost(
             emptySet()
         }
     }
-    val displayedContainers = remember(scopedHubCard, launcherState.notificationCardContainers, effEnabledContainerIds) {
+    val displayedContainers = remember(scopedHubCard, launcherState.smartHubContainers, effEnabledContainerIds) {
         if (scopedHubCard != null) {
-            launcherState.notificationCardContainers
+            launcherState.smartHubContainers
                 .filter { it.id in effEnabledContainerIds }
                 .map { it.copy(enabled = true) }
         } else {
-            launcherState.notificationCardContainers
+            launcherState.smartHubContainers
         }
     }
-    val reusableContainers = remember(scopedHubCard, launcherState.notificationCardContainers, effEnabledContainerIds) {
+    val reusableContainers = remember(scopedHubCard, launcherState.smartHubContainers, effEnabledContainerIds) {
         if (scopedHubCard != null) {
-            launcherState.notificationCardContainers.filter { c -> c.id !in effEnabledContainerIds }
+            launcherState.smartHubContainers.filter { c -> c.id !in effEnabledContainerIds }
         } else {
             emptyList()
         }
@@ -436,7 +436,7 @@ internal fun LauncherSmartHubContainersManagerHost(
         }
     }
 
-    NotificationCardContainersSheetDialog(
+    SmartHubContainersSheetDialog(
         containers = displayedContainers,
         hubWidgets = displayedHubWidgets,
         sectionOrder = effSectionOrder,
@@ -480,14 +480,14 @@ internal fun LauncherSmartHubContainersManagerHost(
             if (scopedHubCard != null) {
                 stateHolder.applyPerHubOverrides(scopedHubCard, showWc = show)
             } else {
-                stateHolder.updateSettings { copy(showWeatherCalendarCard = show) }
+                stateHolder.updateSettings { copy(showWeatherCalendarInSmartHub = show) }
             }
         },
         onToggleNotifications = { show ->
             if (scopedHubCard != null) {
                 stateHolder.applyPerHubOverrides(scopedHubCard, showNotif = show)
             } else {
-                stateHolder.updateSettings { copy(showNotificationsInNotificationCard = show) }
+                stateHolder.updateSettings { copy(showNotificationsInSmartHub = show) }
             }
         },
         onToggleAppDrawer = { show ->
@@ -505,7 +505,7 @@ internal fun LauncherSmartHubContainersManagerHost(
             if (scopedHubCard != null) {
                 val sanitized = SmartHubSectionKeys.sanitizeOrder(
                     rawOrder = effSectionOrder,
-                    containerIds = launcherState.notificationCardContainers.map { it.id },
+                    containerIds = launcherState.smartHubContainers.map { it.id },
                     widgetIds = launcherState.smartHubWidgets.map { it.id }
                 ).toMutableList()
                 fun isVisibleHere(tok: String): Boolean = when {
@@ -546,7 +546,7 @@ internal fun LauncherSmartHubContainersManagerHost(
         },
         onAddDirectWidgetToSmartHub = {
             ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.SmartHubDirectWidgetTarget(
-                targetHubCardId = scopedHubCard?.id
+                targetHubId = scopedHubCard?.id
             )))
         },
         onCreateSmartHubCanvas = {
@@ -616,10 +616,10 @@ internal fun LauncherSmartHubContainersManagerHost(
         onOpenHubWidgetSettings = { appWidgetId ->
             callbacks.onOpenWidgetSettings(appWidgetId)
         },
-        onDismiss = { ui.closeDialog<LauncherDialog.NotificationContainers>() },
+        onDismiss = { ui.closeDialog<LauncherDialog.SmartHubContainers>() },
         onCreatePreset = { preset ->
             if (scopedHubCard != null) {
-                stateHolder.addOrUpdateNotificationCardContainer(preset.copy(enabled = false))
+                stateHolder.addOrUpdateSmartHubContainer(preset.copy(enabled = false))
                 val nextIds = (effEnabledContainerIds + preset.id).toList()
                 val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
                     (ord + SmartHubSectionKeys.forContainer(preset.id)).distinct()
@@ -627,29 +627,29 @@ internal fun LauncherSmartHubContainersManagerHost(
                 stateHolder.applyPerHubOverrides(scopedHubCard, containerIds = nextIds, sectionOrder = nextOrder)
                 callbacks.onShowToast("Added '${preset.title}' to this Smart Hub")
             } else {
-                stateHolder.addOrUpdateNotificationCardContainer(preset)
+                stateHolder.addOrUpdateSmartHubContainer(preset)
                 callbacks.onShowToast("Added '${preset.title}' container")
             }
         },
         onCreateCustom = {
             ui.openDialog(
-                LauncherDialog.NotificationContainerEditor(
+                LauncherDialog.SmartHubContainerEditor(
                     existing = null,
-                    targetCardId = containersDialog.targetCardId
+                    targetHubId = containersDialog.targetHubId
                 )
             )
         },
         onEditContainer = { container ->
-            val liveGlobal = launcherState.notificationCardContainers.firstOrNull { it.id == container.id } ?: container
+            val liveGlobal = launcherState.smartHubContainers.firstOrNull { it.id == container.id } ?: container
             val editorSeed = if (scopedHubCard != null) {
                 liveGlobal.copy(enabled = container.id in effEnabledContainerIds)
             } else {
                 liveGlobal
             }
             ui.openDialog(
-                LauncherDialog.NotificationContainerEditor(
+                LauncherDialog.SmartHubContainerEditor(
                     existing = editorSeed,
-                    targetCardId = containersDialog.targetCardId
+                    targetHubId = containersDialog.targetHubId
                 )
             )
         },
@@ -662,7 +662,7 @@ internal fun LauncherSmartHubContainersManagerHost(
                 }
                 stateHolder.applyPerHubOverrides(scopedHubCard, containerIds = nextIds)
             } else {
-                stateHolder.toggleNotificationCardContainerEnabled(id, enabled)
+                stateHolder.toggleSmartHubContainerEnabled(id, enabled)
             }
         },
         onDeleteContainer = { id ->
@@ -689,8 +689,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 it is LauncherDialog.WeatherCalendarSectionSettings ||
                     it is LauncherDialog.NotificationsSectionSettings ||
                     it is LauncherDialog.AppDrawerSectionSettings ||
-                    it is LauncherDialog.NotificationContainerEditor ||
-                    it is LauncherDialog.ConfiguringNotificationCard ||
+                    it is LauncherDialog.SmartHubContainerEditor ||
+                    it is LauncherDialog.ConfiguringSmartHub ||
                     it is LauncherDialog.ConfiguringNotificationsWidget ||
                     it is LauncherDialog.ConfiguringAppDrawerWidget ||
                     it is LauncherDialog.PickingCanvasIcons
@@ -701,22 +701,22 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     val wcSectionDialog = ui.findDialog<LauncherDialog.WeatherCalendarSectionSettings>()
     val notifSectionDialog = ui.findDialog<LauncherDialog.NotificationsSectionSettings>()
     val drawerSectionDialog = ui.findDialog<LauncherDialog.AppDrawerSectionSettings>()
-    val containerEditorDialog = ui.findDialog<LauncherDialog.NotificationContainerEditor>()
-    val configHubDialog = ui.findDialog<LauncherDialog.ConfiguringNotificationCard>()
+    val containerEditorDialog = ui.findDialog<LauncherDialog.SmartHubContainerEditor>()
+    val configHubDialog = ui.findDialog<LauncherDialog.ConfiguringSmartHub>()
     val configNotifsWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringNotificationsWidget>()
     val configDrawerWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringAppDrawerWidget>()
     val canvasIconsDialog = ui.findDialog<LauncherDialog.PickingCanvasIcons>()
     val launcherState = stateHolder.state
-    fun findHubCard(cardId: String?): HomeItem.NotificationCard? = cardId?.let { targetId ->
+    fun findHubCard(cardId: String?): HomeItem.SmartHub? = cardId?.let { targetId ->
         launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.NotificationCard>()
+            .filterIsInstance<HomeItem.SmartHub>()
             .firstOrNull { it.id == targetId }
     }
 
     wcSectionDialog?.let { dlg ->
-        val sectionTargetHub = findHubCard(dlg.targetCardId)
+        val sectionTargetHub = findHubCard(dlg.targetHubId)
         SmartHubWeatherCalendarSettingsDialog(
             stateHolder = stateHolder,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherCalendarSectionSettings>() },
@@ -724,7 +724,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             pinAtTopOverride = sectionTargetHub?.pinWeatherCalendarOverride,
             onPinAtTopChange = if (sectionTargetHub != null) {
                 { pinned ->
-                    stateHolder.updateNotificationCard(sectionTargetHub.id) { card ->
+                    stateHolder.updateSmartHub(sectionTargetHub.id) { card ->
                         card.copy(pinWeatherCalendarOverride = pinned)
                     }
                 }
@@ -740,7 +740,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     }
 
     notifSectionDialog?.let { dlg ->
-        val sectionTargetHub = findHubCard(dlg.targetCardId)
+        val sectionTargetHub = findHubCard(dlg.targetHubId)
         SmartHubNotificationsSettingsDialog(
             stateHolder = stateHolder,
             allApps = ui.allApps,
@@ -750,10 +750,10 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             scopedHubCard = sectionTargetHub,
             onUpdateScopedHubNotifications = if (sectionTargetHub != null) {
                 { pinNotif, showHeader, groupByApp, maxVisible, includePkgs, excludePkgs ->
-                    stateHolder.updateNotificationCard(sectionTargetHub.id) { card ->
+                    stateHolder.updateSmartHub(sectionTargetHub.id) { card ->
                         card.copy(
                             pinNotificationsOverride = pinNotif,
-                            showCardHeaderOverride = showHeader,
+                            showHeaderOverride = showHeader,
                             groupNotificationsOverride = groupByApp,
                             maxVisibleCountOverride = maxVisible,
                             notificationIncludePackagesOverride = includePkgs,
@@ -772,14 +772,14 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             stateHolder = stateHolder,
             onDismiss = { ui.closeDialog<LauncherDialog.AppDrawerSectionSettings>() },
             onOpenAllDrawerSettings = {
-                ui.closeDialog<LauncherDialog.NotificationContainers>()
+                ui.closeDialog<LauncherDialog.SmartHubContainers>()
                 ui.openSettings(LauncherSettingsSection.APP_DRAWER)
             }
         )
     }
 
     containerEditorDialog?.let { editorDlg ->
-        NotificationCardContainerEditorDialog(
+        SmartHubContainerEditorDialog(
             existing = editorDlg.existing,
             launcherState = launcherState,
             allApps = ui.allApps,
@@ -787,18 +787,18 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            onDismiss = { ui.closeDialog<LauncherDialog.NotificationContainerEditor>() },
+            onDismiss = { ui.closeDialog<LauncherDialog.SmartHubContainerEditor>() },
             onSave = { saved ->
                 val isNew = editorDlg.existing == null
-                val allHubCards = launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.NotificationCard>() }
-                val scopedTargetHub = editorDlg.targetCardId
+                val allHubCards = launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.SmartHub>() }
+                val scopedTargetHub = editorDlg.targetHubId
                     ?.let { tid -> allHubCards.firstOrNull { it.id == tid } }
                     ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
                 if (scopedTargetHub != null) {
                     val baseIds = scopedTargetHub.enabledContainerIdsOverride
-                        ?: launcherState.notificationCardContainers.filter { it.enabled }.map { it.id }
+                        ?: launcherState.smartHubContainers.filter { it.enabled }.map { it.id }
                     if (isNew) {
-                        stateHolder.addOrUpdateNotificationCardContainer(saved.copy(enabled = false))
+                        stateHolder.addOrUpdateSmartHubContainer(saved.copy(enabled = false))
                         val nextOrder = scopedTargetHub.sectionOrderOverride?.let { ord ->
                             (ord + SmartHubSectionKeys.forContainer(saved.id)).distinct()
                         }
@@ -808,8 +808,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                             sectionOrder = nextOrder
                         )
                     } else {
-                        val liveGlobal = launcherState.notificationCardContainers.firstOrNull { it.id == saved.id }
-                        stateHolder.addOrUpdateNotificationCardContainer(
+                        val liveGlobal = launcherState.smartHubContainers.firstOrNull { it.id == saved.id }
+                        stateHolder.addOrUpdateSmartHubContainer(
                             saved.copy(enabled = liveGlobal?.enabled ?: saved.enabled)
                         )
                         val wasEnabledHere = saved.id in baseIds
@@ -823,9 +823,9 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                         }
                     }
                 } else {
-                    stateHolder.addOrUpdateNotificationCardContainer(saved)
+                    stateHolder.addOrUpdateSmartHubContainer(saved)
                 }
-                ui.closeDialog<LauncherDialog.NotificationContainerEditor>()
+                ui.closeDialog<LauncherDialog.SmartHubContainerEditor>()
                 callbacks.onShowToast("Saved '${saved.title}'")
             }
         )
@@ -834,35 +834,35 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     configHubDialog?.cardId?.let { cardId ->
         val card = findHubCard(cardId)
         if (card == null) {
-            LaunchedEffect(cardId) { ui.closeDialog<LauncherDialog.ConfiguringNotificationCard>() }
+            LaunchedEffect(cardId) { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() }
         } else {
-            NotificationCardHubConfigDialog(
+            SmartHubConfigDialog(
                 card = card,
                 stateHolder = stateHolder,
-                allContainers = launcherState.notificationCardContainers,
+                allContainers = launcherState.smartHubContainers,
                 allHubWidgets = launcherState.smartHubWidgets,
-                globalShowNotifications = launcherState.settings.showNotificationsInNotificationCard,
-                globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarCard,
+                globalShowNotifications = launcherState.settings.showNotificationsInSmartHub,
+                globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarInSmartHub,
                 globalShowAppDrawer = launcherState.settings.showAppDrawerInSmartHub,
-                globalHideCardBackground = launcherState.settings.hideNotificationCardBackground,
+                globalHideBackground = launcherState.settings.hideSmartHubBackground,
                 globalSectionOrder = launcherState.settings.smartHubSectionOrder,
                 onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
-                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringNotificationCard>() },
-                onManageGlobalContainers = { ui.openNotificationContainers(card.id) },
+                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
+                onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
                 onSave = { showNotifOv, showWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
-                    stateHolder.updateNotificationCard(card.id) { currentCard ->
+                    stateHolder.updateSmartHub(card.id) { currentCard ->
                         currentCard.copy(
                             showNotificationsOverride = showNotifOv,
                             showWeatherCalendarOverride = showWcOv,
                             showAppDrawerOverride = showAppDrawerOv,
-                            hideCardBackgroundOverride = hideBgOv,
+                            hideBackgroundOverride = hideBgOv,
                             searchPositionOverride = searchPosOv,
                             enabledContainerIdsOverride = containerIdsOv,
                             enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                             sectionOrderOverride = sectionOrderOv
                         )
                     }
-                    ui.closeDialog<LauncherDialog.ConfiguringNotificationCard>()
+                    ui.closeDialog<LauncherDialog.ConfiguringSmartHub>()
                     callbacks.onShowToast("Updated Smart Hub configuration")
                 }
             )
@@ -883,8 +883,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 stateHolder = stateHolder,
                 allApps = ui.allApps,
                 iconShape = launcherState.settings.iconShape,
-                globalShowCardHeader = launcherState.settings.showNotificationCardHeader,
-                globalHideCardBackground = launcherState.settings.hideNotificationCardBackground,
+                globalShowHeader = launcherState.settings.showNotificationsHeader,
+                globalHideBackground = launcherState.settings.hideSmartHubBackground,
                 globalGroupByApp = launcherState.settings.groupNotificationsByApp,
                 globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
                 globalIncludePackages = launcherState.settings.notificationIncludePackages,
@@ -895,8 +895,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onSave = { showHeaderOv, hideBgOv, groupOv, maxVisOv, includePkgsOv, excludePkgsOv ->
                     stateHolder.updateNotificationsWidgetOverrides(
                         itemId = notifWidget.id,
-                        showCardHeaderOverride = showHeaderOv,
-                        hideCardBackgroundOverride = hideBgOv,
+                        showHeaderOverride = showHeaderOv,
+                        hideBackgroundOverride = hideBgOv,
                         notificationIncludePackagesOverride = includePkgsOv,
                         notificationExcludePackagesOverride = excludePkgsOv,
                         groupNotificationsOverride = groupOv,
@@ -1015,7 +1015,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
 }
 
 private fun LauncherStateHolder.applyPerHubOverrides(
-    hub: HomeItem.NotificationCard,
+    hub: HomeItem.SmartHub,
     showNotif: Boolean? = hub.showNotificationsOverride,
     showWc: Boolean? = hub.showWeatherCalendarOverride,
     showAppDrawer: Boolean? = hub.showAppDrawerOverride,
@@ -1023,7 +1023,7 @@ private fun LauncherStateHolder.applyPerHubOverrides(
     hubWidgetIds: List<String>? = hub.enabledHubWidgetIdsOverride,
     sectionOrder: List<String>? = hub.sectionOrderOverride
 ) {
-    updateNotificationCard(hub.id) { card ->
+    updateSmartHub(hub.id) { card ->
         card.copy(
             showNotificationsOverride = showNotif,
             showWeatherCalendarOverride = showWc,

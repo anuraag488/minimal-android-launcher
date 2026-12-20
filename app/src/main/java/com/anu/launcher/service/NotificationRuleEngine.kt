@@ -113,7 +113,7 @@ object NotificationRuleEngine {
             ) {
                 continue
             }
-            if (rule.actionIncludeInCard) forceInclude = true
+            if (rule.actionIncludeInSmartHub) forceInclude = true
             if (rule.actionPinToTop) pinned = true
             if (rule.actionHighlight && highlightColor == null) {
                 highlightColor = rule.highlightColorArgb

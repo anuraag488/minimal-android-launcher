@@ -464,9 +464,9 @@ fun computeNotifiedAppKeys(
 }
 
 @Stable
-data class NotificationCardBehaviorConfig(
+data class SmartHubBehaviorConfig(
     val showNotifications: Boolean = true,
-    val showWeatherCalendarCard: Boolean = true,
+    val showWeatherCalendarInSmartHub: Boolean = true,
     val pinWeatherCalendarAtTop: Boolean = false,
     val pinNotificationsAtTop: Boolean = false,
     val includePackages: List<String> = emptyList(),
@@ -495,8 +495,8 @@ data class NotificationCardBehaviorConfig(
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val containerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
-    val hideCardBackground: Boolean = false,
-    val showCardHeader: Boolean = true,
+    val hideBackground: Boolean = false,
+    val showNotificationsHeader: Boolean = true,
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
@@ -512,6 +512,6 @@ data class NotificationCardBehaviorConfig(
     val onUnregisterScrollController: ((cardId: String) -> Unit)? = null
 )
 
-val LocalNotificationCardBehavior = compositionLocalOf { NotificationCardBehaviorConfig() }
+val LocalSmartHubBehavior = compositionLocalOf { SmartHubBehaviorConfig() }
 internal val LocalNotificationTextDensityApplied = compositionLocalOf { false }
 val LocalIsLauncherStarted = compositionLocalOf { true }

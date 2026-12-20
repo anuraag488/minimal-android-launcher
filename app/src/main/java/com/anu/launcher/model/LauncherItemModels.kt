@@ -158,7 +158,7 @@ object NewlyInstalledConfig {
         if (installedAt <= 0L) return false
         val ageMs = nowMillis - installedAt
         if (ageMs !in 0L until WINDOW_MS) return false
-        val lastLaunch = state.appUsageStats[app.key]?.lastLaunchMillis ?: 0L
+        val lastLaunch = state.usageStats[app.key]?.lastLaunchMillis ?: 0L
         return lastLaunch < installedAt
     }
 
@@ -555,7 +555,7 @@ sealed interface HomeItem {
     ) : Resizable
 
     @Immutable
-    data class NotificationCard(
+    data class SmartHub(
         override val id: String,
         override val col: Int = 0,
         override val row: Int = 0,
@@ -563,11 +563,11 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val showNotificationsOverride: Boolean? = null,
         val pinNotificationsOverride: Boolean? = null,
-        val showCardHeaderOverride: Boolean? = null,
+        val showHeaderOverride: Boolean? = null,
         val showWeatherCalendarOverride: Boolean? = null,
         val pinWeatherCalendarOverride: Boolean? = null,
-        val hideCardBackgroundOverride: Boolean? = null,
-        val searchPositionOverride: NotificationCardSearchPosition? = null,
+        val hideBackgroundOverride: Boolean? = null,
+        val searchPositionOverride: SmartHubSearchPosition? = null,
         val enabledContainerIdsOverride: List<String>? = null,
         val enabledHubWidgetIdsOverride: List<String>? = null,
         val sectionOrderOverride: List<String>? = null,
@@ -580,10 +580,10 @@ sealed interface HomeItem {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
                 pinNotificationsOverride != null ||
-                showCardHeaderOverride != null ||
+                showHeaderOverride != null ||
                 showWeatherCalendarOverride != null ||
                 pinWeatherCalendarOverride != null ||
-                hideCardBackgroundOverride != null ||
+                hideBackgroundOverride != null ||
                 searchPositionOverride != null ||
                 enabledContainerIdsOverride != null ||
                 enabledHubWidgetIdsOverride != null ||
@@ -613,16 +613,16 @@ sealed interface HomeItem {
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
-        val showCardHeaderOverride: Boolean? = null,
-        val hideCardBackgroundOverride: Boolean? = null,
+        val showHeaderOverride: Boolean? = null,
+        val hideBackgroundOverride: Boolean? = null,
         val notificationIncludePackagesOverride: List<String>? = null,
         val notificationExcludePackagesOverride: List<String>? = null,
         val groupNotificationsOverride: Boolean? = null,
         val maxVisibleCountOverride: Int? = null
     ) : Resizable {
         val hasCustomOverrides: Boolean
-            get() = showCardHeaderOverride != null ||
-                hideCardBackgroundOverride != null ||
+            get() = showHeaderOverride != null ||
+                hideBackgroundOverride != null ||
                 notificationIncludePackagesOverride != null ||
                 notificationExcludePackagesOverride != null ||
                 groupNotificationsOverride != null ||
@@ -711,7 +711,7 @@ sealed interface WidgetDestination {
     @Immutable
     data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
     @Immutable
-    data class SmartHubDirectWidgetTarget(val targetHubCardId: String? = null) : WidgetDestination
+    data class SmartHubDirectWidgetTarget(val targetHubId: String? = null) : WidgetDestination
     @Immutable
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     @Immutable

@@ -46,24 +46,24 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationCardContainerConfig
-import com.anu.launcher.model.NotificationCardContainerSource
-import com.anu.launcher.model.NotificationCardContainerSortMode
-import com.anu.launcher.model.NotificationCardContainerStyle
-import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.SmartHubContainerConfig
+import com.anu.launcher.model.SmartHubContainerSource
+import com.anu.launcher.model.SmartHubContainerSortMode
+import com.anu.launcher.model.SmartHubContainerStyle
+import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.runtime.Stable
 
 @Stable
-internal class ContainerEditorDraft(existing: NotificationCardItemContainer?) {
+internal class ContainerEditorDraft(existing: SmartHubItemContainer?) {
     var title by mutableStateOf(existing?.title ?: "")
     var enabled by mutableStateOf(existing?.enabled ?: true)
     var selectedSources by mutableStateOf(
-        existing?.sources?.takeIf { it.isNotEmpty() } ?: listOf(NotificationCardContainerSource.PINNED)
+        existing?.sources?.takeIf { it.isNotEmpty() } ?: listOf(SmartHubContainerSource.PINNED)
     )
-    var style by mutableStateOf(existing?.style ?: NotificationCardContainerStyle.GRID)
-    var columns by mutableIntStateOf(existing?.columns ?: NotificationCardContainerConfig.DEFAULT_COLUMNS)
-    var maxItems by mutableIntStateOf(existing?.maxItems ?: NotificationCardContainerConfig.DEFAULT_MAX_ITEMS)
+    var style by mutableStateOf(existing?.style ?: SmartHubContainerStyle.GRID)
+    var columns by mutableIntStateOf(existing?.columns ?: SmartHubContainerConfig.DEFAULT_COLUMNS)
+    var maxItems by mutableIntStateOf(existing?.maxItems ?: SmartHubContainerConfig.DEFAULT_MAX_ITEMS)
     var showHeader by mutableStateOf(existing?.showHeader ?: true)
     var autoCollapse by mutableStateOf((existing?.autoCollapse ?: false) && (existing?.showHeader ?: true))
     var pinnedAtTop by mutableStateOf(existing?.pinnedAtTop ?: false)
@@ -72,7 +72,7 @@ internal class ContainerEditorDraft(existing: NotificationCardItemContainer?) {
     var includeContacts by mutableStateOf(existing?.includeContacts ?: true)
     var includeFolders by mutableStateOf(existing?.includeFolders ?: true)
     var manualTokens by mutableStateOf(existing?.manualItemTokens ?: emptyList())
-    var sortMode by mutableStateOf(existing?.sortMode ?: NotificationCardContainerSortMode.SOURCE_ORDER)
+    var sortMode by mutableStateOf(existing?.sortMode ?: SmartHubContainerSortMode.SOURCE_ORDER)
     var customItemOrder by mutableStateOf(existing?.customItemOrder ?: emptyList())
     var excludeShownAbove by mutableStateOf(existing?.excludeShownAbove ?: false)
     var excludedContainerIds by mutableStateOf(existing?.excludedContainerIds ?: emptyList())
@@ -536,7 +536,7 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
 
 @Composable
 internal fun ContainerEditorDraft.CustomSortOrderSection(
-    existing: NotificationCardItemContainer?,
+    existing: SmartHubItemContainer?,
     launcherState: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
@@ -556,7 +556,7 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
         cachedContactPhotos,
         notifiedAppKeys
     ) {
-        NotificationCardQuickHubBridge(
+        SmartHubBridge(
             launcherState = launcherState,
             allApps = allApps,
             appsByKey = appsByKey,
@@ -582,14 +582,14 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
         includeFolders,
         previewBridge
     ) {
-        resolveQuickHubItems(
-            container = NotificationCardItemContainer(
+        resolveSmartHubItems(
+            container = SmartHubItemContainer(
                 id = existing?.id ?: "preview",
                 title = resolvedTitle,
                 sources = selectedSources,
                 maxItems = maxItems,
                 manualItemTokens = manualTokens,
-                sortMode = NotificationCardContainerSortMode.CUSTOM,
+                sortMode = SmartHubContainerSortMode.CUSTOM,
                 customItemOrder = customItemOrder,
                 excludedSources = excludedSources,
                 excludeHomeApps = excludeHomeApps,
@@ -731,7 +731,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    otherContainers: List<NotificationCardItemContainer>
+    otherContainers: List<SmartHubItemContainer>
 ) {
     val palette = LocalLauncherPalette.current
     Text(
@@ -815,9 +815,9 @@ internal fun ContainerEditorDraft.ExclusionsSection(
         }
 
         val excludableSources = remember(selectedSources) {
-            NotificationCardContainerSource.entries.filter {
-                it != NotificationCardContainerSource.MANUAL &&
-                    it != NotificationCardContainerSource.FOLDER_CONTENTS &&
+            SmartHubContainerSource.entries.filter {
+                it != SmartHubContainerSource.MANUAL &&
+                    it != SmartHubContainerSource.FOLDER_CONTENTS &&
                     it !in selectedSources
             }
         }
@@ -1011,7 +1011,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
         checked = splitEnabled,
         onCheckedChange = { enable ->
             sourceMaxItems = if (enable) {
-                NotificationCardContainerConfig.buildBalancedSourceSplit(selectedSources, maxItems)
+                SmartHubContainerConfig.buildBalancedSourceSplit(selectedSources, maxItems)
             } else {
                 emptyMap()
             }
@@ -1024,7 +1024,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
             if (sum == maxItems) {
                 sourceMaxItems
             } else {
-                NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                SmartHubContainerConfig.rescaleSourceSplitToTotal(
                     sources = selectedSources,
                     current = sourceMaxItems,
                     newTotal = maxItems
@@ -1060,7 +1060,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
                 if (maxItems > 0) {
                     TextButton(
                         onClick = {
-                            sourceMaxItems = NotificationCardContainerConfig.buildBalancedSourceSplit(
+                            sourceMaxItems = SmartHubContainerConfig.buildBalancedSourceSplit(
                                 selectedSources,
                                 maxItems
                             )
@@ -1076,7 +1076,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
             }
             selectedSources.forEach { src ->
                 val qVal = effectiveSplit[src] ?: 0
-                val qMax = if (maxItems > 0) maxItems else NotificationCardContainerConfig.MAX_MAX_ITEMS
+                val qMax = if (maxItems > 0) maxItems else SmartHubContainerConfig.MAX_MAX_ITEMS
                 GridStepperRow(
                     title = if (maxItems == 0 && qVal == 0) "${src.label} (All)" else src.label,
                     value = qVal,
@@ -1084,7 +1084,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
                     max = qMax,
                     step = 1,
                     onChange = { nextVal ->
-                        sourceMaxItems = NotificationCardContainerConfig.adjustLinkedSourceQuota(
+                        sourceMaxItems = SmartHubContainerConfig.adjustLinkedSourceQuota(
                             sources = selectedSources,
                             current = effectiveSplit,
                             changedSource = src,

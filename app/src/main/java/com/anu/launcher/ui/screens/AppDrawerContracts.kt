@@ -14,7 +14,7 @@ import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.service.ActiveNotificationItem
 
 @Immutable
@@ -73,8 +73,8 @@ data class AppDrawerActions(
     val onMessageContact: (CachedContact) -> Unit,
     val onLongPressContact: (CachedContact) -> Unit,
     val onFolderClick: (LauncherFolder) -> Unit,
-    val onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
-    val onClearRecentSearches: () -> Unit,
+    val onLongPressRecentlyUsedItem: (RecentlyUsedItem, Rect?) -> Unit,
+    val onClearRecentlyUsed: () -> Unit,
     val onStartDrag: (DragPayload, Offset) -> Unit,
     val onDragDelta: (Offset) -> Unit,
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,

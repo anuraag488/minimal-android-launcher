@@ -51,7 +51,7 @@ import com.anu.launcher.data.addContactToFolder
 import com.anu.launcher.data.addContactToHome
 import com.anu.launcher.data.addExistingFolderToFolder
 import com.anu.launcher.data.addItemsToHomePage
-import com.anu.launcher.data.addNotificationCardToHome
+import com.anu.launcher.data.addSmartHubToHome
 import com.anu.launcher.data.addNotificationsWidgetToHome
 import com.anu.launcher.data.addWeatherCalendarWidgetToHome
 import com.anu.launcher.data.createDrawerFolder
@@ -473,15 +473,15 @@ internal fun LauncherItemPickerDialogsHost(
         val builtInWidgets = if (dest is WidgetDestination.HomePageTarget) {
             listOf(
                 LauncherBuiltinWidgetOption(
-                    id = "launcher_notification_card",
+                    id = "launcher_smart_hub",
                     label = "Smart Hub",
                     subtitle = "4×2 cells • Multi-section hub for built-in widgets, containers & canvases",
                     iconRes = R.drawable.ic_widgets,
                     searchKeywords = "smart hub dashboard notification notifications weather calendar drawer card containers widgets",
                     onSelect = {
                         ui.closeDialog<LauncherDialog.WidgetPicker>()
-                        val hadHub = launcherState.pages.any { p -> p.items.any { it is HomeItem.NotificationCard } }
-                        stateHolder.addNotificationCardToHome(dest.pageIndex)
+                        val hadHub = launcherState.pages.any { p -> p.items.any { it is HomeItem.SmartHub } }
+                        stateHolder.addSmartHubToHome(dest.pageIndex)
                         callbacks.onShowToast(if (hadHub) "Empty Smart Hub added" else "Smart Hub added")
                     }
                 ),

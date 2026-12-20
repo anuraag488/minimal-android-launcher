@@ -85,15 +85,15 @@ private fun drawerShortcutBadgeInfo(
     null
 }
 
-internal fun drawerRecentSearchBadgeInfo(
-    recent: ResolvedRecentSearch,
+internal fun drawerRecentlyUsedBadgeInfo(
+    recent: ResolvedRecentlyUsedItem,
     state: LauncherState,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? = when (recent) {
-    is ResolvedRecentSearch.AppItem -> badgesByPackage[recent.app.notificationBadgeKey]
-    is ResolvedRecentSearch.ShortcutItem -> drawerShortcutBadgeInfo(recent.shortcut, badgesByPackage)
-    is ResolvedRecentSearch.FolderItem -> drawerFolderBadgeInfo(recent.folder, state, badgesByPackage)
-    is ResolvedRecentSearch.ContactItem -> null
+    is ResolvedRecentlyUsedItem.AppItem -> badgesByPackage[recent.app.notificationBadgeKey]
+    is ResolvedRecentlyUsedItem.ShortcutItem -> drawerShortcutBadgeInfo(recent.shortcut, badgesByPackage)
+    is ResolvedRecentlyUsedItem.FolderItem -> drawerFolderBadgeInfo(recent.folder, state, badgesByPackage)
+    is ResolvedRecentlyUsedItem.ContactItem -> null
 }
 
 private fun <T> packDrawerChipsIntoRows(
@@ -716,9 +716,9 @@ internal fun LazyGridScope.drawerMostUsedChipRows(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-internal fun LazyGridScope.drawerRecentSearchChipRows(
+internal fun LazyGridScope.drawerRecentlyUsedChipRows(
     env: DrawerGridRenderEnv,
-    items: List<ResolvedRecentSearch>,
+    items: List<ResolvedRecentlyUsedItem>,
     chipShape: RoundedCornerShape,
     rowKeyPrefix: String
 ) {
@@ -729,9 +729,9 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
         keyOf = { it.itemId },
         labelOf = { it.label },
         extraWidthDpOf = { recent ->
-            val count = drawerRecentSearchBadgeInfo(recent, env.state, env.notificationBadgesByPackage)?.count ?: 0
-            val isLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { env.state.isFolderLinked(it.folder.id) } == true
-            val showOwner = (recent as? ResolvedRecentSearch.ShortcutItem)?.let { !LauncherBuiltinShortcuts.isBuiltin(it.shortcut) } == true
+            val count = drawerRecentlyUsedBadgeInfo(recent, env.state, env.notificationBadgesByPackage)?.count ?: 0
+            val isLinked = (recent as? ResolvedRecentlyUsedItem.FolderItem)?.let { env.state.isFolderLinked(it.folder.id) } == true
+            val showOwner = (recent as? ResolvedRecentlyUsedItem.ShortcutItem)?.let { !LauncherBuiltinShortcuts.isBuiltin(it.shortcut) } == true
             estimateCompactChipTrailingBadgesWidthDp(
                 appearance = env.badgeAppearance,
                 chipScale = env.chipMetrics.sizePercent / 100f,
@@ -743,9 +743,9 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
     ) { recent, maxChipWidth, isFixedCols, cellModifier ->
         with(env) {
             val rectHolder = remember(recent.itemId) { DrawerRectHolder() }
-            val recentBadge = drawerRecentSearchBadgeInfo(recent, state, notificationBadgesByPackage)
-            val recentLinked = (recent as? ResolvedRecentSearch.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
-            val recentSc = (recent as? ResolvedRecentSearch.ShortcutItem)?.shortcut
+            val recentBadge = drawerRecentlyUsedBadgeInfo(recent, state, notificationBadgesByPackage)
+            val recentLinked = (recent as? ResolvedRecentlyUsedItem.FolderItem)?.let { state.isFolderLinked(it.folder.id) } == true
+            val recentSc = (recent as? ResolvedRecentlyUsedItem.ShortcutItem)?.shortcut
             val recentHasOwner = recentSc != null && !LauncherBuiltinShortcuts.isBuiltin(recentSc)
             val recentOwnerIcon = if (recentHasOwner) recentSc?.let { appIconByPackage[it.packageName] } else null
             Row(
@@ -758,16 +758,16 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
                         onClick = {
                             keyboardController?.hide()
                             when (recent) {
-                                is ResolvedRecentSearch.AppItem -> onLaunchApp(recent.app)
-                                is ResolvedRecentSearch.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
-                                is ResolvedRecentSearch.FolderItem -> onFolderClick(recent.folder)
-                                is ResolvedRecentSearch.ContactItem -> onOpenContact(recent.contact)
+                                is ResolvedRecentlyUsedItem.AppItem -> onLaunchApp(recent.app)
+                                is ResolvedRecentlyUsedItem.ShortcutItem -> onLaunchPinnedShortcut(recent.shortcut)
+                                is ResolvedRecentlyUsedItem.FolderItem -> onFolderClick(recent.folder)
+                                is ResolvedRecentlyUsedItem.ContactItem -> onOpenContact(recent.contact)
                             }
                         },
                         onLongClick = {
                             keyboardController?.hide()
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLongPressRecentSearchItem(recent.rawItem, rectHolder.rect)
+                            onLongPressRecentlyUsedItem(recent.rawItem, rectHolder.rect)
                         }
                     )
                     .padding(
@@ -783,7 +783,7 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
                     LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
                 ) {
                     when (recent) {
-                        is ResolvedRecentSearch.AppItem -> {
+                        is ResolvedRecentlyUsedItem.AppItem -> {
                             AppIconImage(
                                 app = recent.app,
                                 size = chipMetrics.iconSizeDp.dp,
@@ -791,7 +791,7 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
                                 showNotificationBadge = false
                             )
                         }
-                        is ResolvedRecentSearch.ShortcutItem -> {
+                        is ResolvedRecentlyUsedItem.ShortcutItem -> {
                             PinnedShortcutIcon(
                                 shortcut = recent.shortcut,
                                 icon = shortcutIcons[recent.shortcut.id],
@@ -800,7 +800,7 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
                                 iconShape = iconShape
                             )
                         }
-                        is ResolvedRecentSearch.FolderItem -> {
+                        is ResolvedRecentlyUsedItem.FolderItem -> {
                             FolderPreviewIcon(
                                 folder = recent.folder,
                                 appsByKey = appsByKey,
@@ -814,7 +814,7 @@ internal fun LazyGridScope.drawerRecentSearchChipRows(
                                 showNotificationBadge = false
                             )
                         }
-                        is ResolvedRecentSearch.ContactItem -> {
+                        is ResolvedRecentlyUsedItem.ContactItem -> {
                             ContactAvatarIcon(
                                 displayName = recent.contact.displayName,
                                 photo = cachedContactPhotos[recent.contact.lookupKey],

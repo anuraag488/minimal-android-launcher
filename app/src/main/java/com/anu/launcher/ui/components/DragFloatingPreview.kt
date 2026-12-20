@@ -89,7 +89,7 @@ fun DragFloatingPreview(
             is DragPayload.HomeApp -> "Drop anywhere on grid, on app to fold, or top to remove"
             is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
             is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
-            is DragPayload.HomeNotificationCard -> "Drop on grid, or top to remove"
+            is DragPayload.HomeSmartHub -> "Drop on grid, or top to remove"
             is DragPayload.HomeWeatherCalendarWidget -> "Drop on grid, or top to remove"
             is DragPayload.HomeNotificationsWidget -> "Drop on grid, or top to remove"
             is DragPayload.HomeAppDrawerWidget -> "Drop on grid, or top to remove"
@@ -192,7 +192,7 @@ fun DragFloatingPreview(
                     Spacer(modifier = Modifier.width(10.dp))
                     DragPreviewLabels("Widget (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
                 }
-                is DragPayload.HomeNotificationCard -> {
+                is DragPayload.HomeSmartHub -> {
                     Box(
                         modifier = Modifier
                             .size(38.dp)

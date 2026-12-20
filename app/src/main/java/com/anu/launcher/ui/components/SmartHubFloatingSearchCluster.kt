@@ -43,7 +43,7 @@ import com.anu.launcher.model.DrawerFilterMode
 import androidx.compose.ui.geometry.Offset
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.ui.screens.AZ_PAD_ALL_SENTINEL
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AzPadHitResult
@@ -80,9 +80,9 @@ private enum class FloatingSearchActiveGestureMode {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun NotificationCardFloatingSearchCluster(
-    bridge: NotificationCardQuickHubBridge,
-    position: NotificationCardSearchPosition,
+internal fun SmartHubFloatingSearchCluster(
+    bridge: SmartHubBridge,
+    position: SmartHubSearchPosition,
     onWidgetOptionsClick: () -> Unit,
     isCurrentPage: Boolean = true,
     modifier: Modifier = Modifier
@@ -658,7 +658,7 @@ internal fun NotificationCardFloatingSearchCluster(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (position == NotificationCardSearchPosition.BOTTOM_RIGHT) {
+        if (position == SmartHubSearchPosition.BOTTOM_RIGHT) {
             AnimatedVisibility(
                 visible = showExtraButtons,
                 enter = clusterEnter,

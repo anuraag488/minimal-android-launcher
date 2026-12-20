@@ -74,7 +74,7 @@ fun PinnedShortcutOptionsOverlay(
     onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    onResetUsage: (() -> Unit)? = null,
     onOpenAccessibilitySettings: (() -> Unit)? = null,
     onOpenNotificationAccessSettings: (() -> Unit)? = null,
     isEditLocked: Boolean = false
@@ -276,14 +276,14 @@ fun PinnedShortcutOptionsOverlay(
                                 onToggleHideInDrawer()
                             }
                         }
-                        if (onRemoveFromRecentSearches != null) {
+                        if (onResetUsage != null) {
                             ActionMenuRow(
-                                iconRes = R.drawable.ic_close,
-                                label = "Remove from recently used",
+                                iconRes = R.drawable.ic_refresh,
+                                label = "Reset usage",
                                 tint = palette.warning
                             ) {
                                 onDismiss()
-                                onRemoveFromRecentSearches()
+                                onResetUsage()
                             }
                         }
                         HorizontalDivider(
@@ -352,7 +352,7 @@ fun ContactOptionsOverlay(
     onDeleteEverywhere: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    onResetUsage: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
@@ -590,7 +590,7 @@ fun ContactOptionsOverlay(
                         }
                     }
 
-                    if (onRemoveFromRecentSearches != null) {
+                    if (onResetUsage != null) {
                         if (onRemove == null && onDeleteEverywhere == null) {
                             HorizontalDivider(
                                 color = palette.divider,
@@ -598,12 +598,12 @@ fun ContactOptionsOverlay(
                             )
                         }
                         ActionMenuRow(
-                            iconRes = R.drawable.ic_close,
-                            label = "Remove from recently used",
+                            iconRes = R.drawable.ic_refresh,
+                            label = "Reset usage",
                             tint = palette.warning
                         ) {
                             onDismiss()
-                            onRemoveFromRecentSearches()
+                            onResetUsage()
                         }
                     }
                 }

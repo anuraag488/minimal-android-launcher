@@ -46,14 +46,14 @@ import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.RecentSearchConfig
-import com.anu.launcher.model.RecentSearchStyleOption
+import com.anu.launcher.model.RecentlyUsedConfig
+import com.anu.launcher.model.RecentlyUsedStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.data.clearAppLaunchCounts
-import com.anu.launcher.data.clearRecentSearchItems
+import com.anu.launcher.data.clearMostUsedHistory
+import com.anu.launcher.data.clearRecentlyUsedItems
 import com.anu.launcher.data.resetDrawerBottomBarButtons
 import com.anu.launcher.data.resetDrawerSectionOrder
 import com.anu.launcher.data.setHomeGridSize
@@ -61,6 +61,7 @@ import com.anu.launcher.data.setPageVerticalScrollEnabled
 import com.anu.launcher.data.toggleDrawerBottomBarButtonVisibility
 import com.anu.launcher.data.toggleDrawerSectionVisibility
 import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.data.clearAllUsageHistory
 
 internal val DefaultLauncherSettings = LauncherSettings()
 
@@ -686,7 +687,7 @@ internal fun AppDrawerSettingsSection(
                 DrawerSectionOption.FOLDERS -> R.drawable.ic_folder
                 DrawerSectionOption.NOTIFICATIONS -> R.drawable.ic_notifications
                 DrawerSectionOption.MOST_USED -> R.drawable.ic_star
-                DrawerSectionOption.RECENT_SEARCHES -> R.drawable.ic_history
+                DrawerSectionOption.RECENTLY_USED -> R.drawable.ic_history
                 DrawerSectionOption.OTHER_APPS -> R.drawable.ic_apps
             }
             Row(
@@ -992,7 +993,7 @@ internal fun FoldersSettingsSection(
             label = "Reset most-used history",
             tint = palette.danger
         ) {
-            stateHolder.clearAppLaunchCounts()
+            stateHolder.clearMostUsedHistory()
             uiCallbacks.onShowToast("Most-used history cleared")
         }
 
@@ -1015,15 +1016,15 @@ internal fun FoldersSettingsSection(
             SettingsFilterChip(
                 label = "Apps",
                 iconRes = R.drawable.ic_apps,
-                selected = settings.recentSearchIncludeApps,
-                onClick = { stateHolder.updateSettings { copy(recentSearchIncludeApps = !recentSearchIncludeApps) } },
+                selected = settings.recentlyUsedIncludeApps,
+                onClick = { stateHolder.updateSettings { copy(recentlyUsedIncludeApps = !recentlyUsedIncludeApps) } },
                 modifier = Modifier.weight(1f)
             )
             SettingsFilterChip(
                 label = "Shortcuts",
                 iconRes = R.drawable.ic_shortcut,
-                selected = settings.recentSearchIncludeShortcuts,
-                onClick = { stateHolder.updateSettings { copy(recentSearchIncludeShortcuts = !recentSearchIncludeShortcuts) } },
+                selected = settings.recentlyUsedIncludeShortcuts,
+                onClick = { stateHolder.updateSettings { copy(recentlyUsedIncludeShortcuts = !recentlyUsedIncludeShortcuts) } },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1035,15 +1036,15 @@ internal fun FoldersSettingsSection(
             SettingsFilterChip(
                 label = "Contacts",
                 iconRes = R.drawable.ic_person,
-                selected = settings.recentSearchIncludeContacts,
-                onClick = { stateHolder.updateSettings { copy(recentSearchIncludeContacts = !recentSearchIncludeContacts) } },
+                selected = settings.recentlyUsedIncludeContacts,
+                onClick = { stateHolder.updateSettings { copy(recentlyUsedIncludeContacts = !recentlyUsedIncludeContacts) } },
                 modifier = Modifier.weight(1f)
             )
             SettingsFilterChip(
                 label = "Folders",
                 iconRes = R.drawable.ic_folder,
-                selected = settings.recentSearchIncludeFolders,
-                onClick = { stateHolder.updateSettings { copy(recentSearchIncludeFolders = !recentSearchIncludeFolders) } },
+                selected = settings.recentlyUsedIncludeFolders,
+                onClick = { stateHolder.updateSettings { copy(recentlyUsedIncludeFolders = !recentlyUsedIncludeFolders) } },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1052,12 +1053,12 @@ internal fun FoldersSettingsSection(
         SettingSliderRow(
             title = "Recently used items",
             subtitle = "Maximum number of recently used items shown in the App Drawer",
-            value = settings.recentSearchLimit,
-            min = RecentSearchConfig.MIN_LIMIT,
-            max = RecentSearchConfig.MAX_LIMIT,
-            step = RecentSearchConfig.LIMIT_STEP,
+            value = settings.recentlyUsedLimit,
+            min = RecentlyUsedConfig.MIN_LIMIT,
+            max = RecentlyUsedConfig.MAX_LIMIT,
+            step = RecentlyUsedConfig.LIMIT_STEP,
             valueSuffix = " items",
-            onValueChange = { stateHolder.setRecentSearchLimit(it) }
+            onValueChange = { stateHolder.setRecentlyUsedLimit(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1073,10 +1074,10 @@ internal fun FoldersSettingsSection(
         )
         Spacer(modifier = Modifier.height(6.dp))
         SettingsSegmentedOptionRow(
-            options = RecentSearchStyleOption.entries,
-            selected = settings.recentSearchStyle,
+            options = RecentlyUsedStyleOption.entries,
+            selected = settings.recentlyUsedStyle,
             labelOf = { it.label },
-            onSelect = { stateHolder.updateSettings { copy(recentSearchStyle = it) } }
+            onSelect = { stateHolder.updateSettings { copy(recentlyUsedStyle = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1085,8 +1086,18 @@ internal fun FoldersSettingsSection(
             label = "Clear recently used",
             tint = palette.textSecondary
         ) {
-            stateHolder.clearRecentSearchItems()
+            stateHolder.clearRecentlyUsedItems()
             uiCallbacks.onShowToast("Recently used cleared")
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+        ActionMenuRow(
+            iconRes = R.drawable.ic_refresh,
+            label = "Reset usage (Most Used & Recently Used)",
+            tint = palette.danger
+        ) {
+            stateHolder.clearAllUsageHistory()
+            uiCallbacks.onShowToast("Cleared Most Used & Recently Used history")
         }
     }
 }

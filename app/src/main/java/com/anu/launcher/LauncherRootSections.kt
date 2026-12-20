@@ -40,7 +40,7 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinDestination
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
@@ -58,12 +58,12 @@ import com.anu.launcher.model.LauncherState
 import kotlinx.coroutines.CoroutineScope
 import com.anu.launcher.data.addHomePage
 import com.anu.launcher.data.addHomePageAtLeft
-import com.anu.launcher.data.clearRecentSearchItems
+import com.anu.launcher.data.clearRecentlyUsedItems
 import com.anu.launcher.data.moveHomePage
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.recordRecentSearchItem
+import com.anu.launcher.data.recordRecentlyUsedItem
 import com.anu.launcher.data.removeHomePage
 import com.anu.launcher.data.setPrimaryHomePage
 import com.anu.launcher.data.updatePopupWidgetShortcutHeight
@@ -82,28 +82,28 @@ private fun openDrawerContactContextMenu(
     contact: CachedContact
 ) {
     val inDrawer = state.isContactInDrawer(contact.lookupKey)
-    val recentId = state.recentSearchItems.firstOrNull {
-        it is RecentSearchItem.Contact && it.lookupKey == contact.lookupKey
+    val recentId = state.recentlyUsedItems.firstOrNull {
+        it is RecentlyUsedItem.Contact && it.lookupKey == contact.lookupKey
     }?.id
     ui.activeContextMenu = ContextMenuTarget.Contact(
         ContactMenuTarget(
             contact = contact,
             isInDrawer = inDrawer,
-            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in state.appUsageStats || recentId != null),
-            recentSearchItemId = recentId
+            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in state.usageStats || recentId != null),
+            recentlyUsedItemId = recentId
         )
     )
 }
 
-private fun openRecentSearchItemContextMenu(
+private fun openRecentlyUsedItemContextMenu(
     ui: LauncherUiState,
     state: LauncherState,
     appsByKey: Map<String, AppInfo>,
-    recentItem: RecentSearchItem,
+    recentItem: RecentlyUsedItem,
     anchorRect: Rect?
 ) {
     when (recentItem) {
-        is RecentSearchItem.App -> {
+        is RecentlyUsedItem.App -> {
             appsByKey[recentItem.appKey]?.let { app ->
                 ui.activeContextMenu = ContextMenuTarget.App(
                     AppMenuTarget(
@@ -111,22 +111,22 @@ private fun openRecentSearchItemContextMenu(
                         homeItemId = null,
                         isInDrawer = true,
                         anchorRect = anchorRect,
-                        recentSearchItemId = recentItem.id
+                        recentlyUsedItemId = recentItem.id
                     )
                 )
             }
         }
-        is RecentSearchItem.Folder -> {
+        is RecentlyUsedItem.Folder -> {
             ui.activeContextMenu = ContextMenuTarget.Folder(
                 FolderContextTarget(
                     folderId = recentItem.folderId,
                     location = FolderLocation.DRAWER,
                     anchorRect = anchorRect,
-                    recentSearchItemId = recentItem.id
+                    recentlyUsedItemId = recentItem.id
                 )
             )
         }
-        is RecentSearchItem.Shortcut -> {
+        is RecentlyUsedItem.Shortcut -> {
             val inDrawer = state.isShortcutInDrawer(recentItem.shortcutId)
             ui.activeContextMenu = ContextMenuTarget.Shortcut(
                 PinnedShortcutMenuTarget(
@@ -136,20 +136,20 @@ private fun openRecentSearchItemContextMenu(
                     isInDrawer = inDrawer,
                     isMostUsedOnly = !inDrawer,
                     anchorRect = anchorRect,
-                    recentSearchItemId = recentItem.id
+                    recentlyUsedItemId = recentItem.id
                 )
             )
         }
-        is RecentSearchItem.Contact -> {
+        is RecentlyUsedItem.Contact -> {
             state.cachedContacts[recentItem.lookupKey]?.let { contact ->
                 val inDrawer = state.isContactInDrawer(contact.lookupKey)
                 ui.activeContextMenu = ContextMenuTarget.Contact(
                     ContactMenuTarget(
                         contact = contact,
                         isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in state.appUsageStats),
+                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in state.usageStats),
                         anchorRect = anchorRect,
-                        recentSearchItemId = recentItem.id
+                        recentlyUsedItemId = recentItem.id
                     )
                 )
             }
@@ -308,7 +308,7 @@ internal fun rememberAppDrawerWidgetBridge(
                 openDrawerContactContextMenu(ui, stateHolder.state, contact)
             },
             onFolderClick = { folder ->
-                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+                stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
                 val anchor = ui.layout.drawerTileBounds["folder:${folder.id}"] ?: ui.layout.drawerTileBounds["recent_folder:${folder.id}"]
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
@@ -317,11 +317,11 @@ internal fun rememberAppDrawerWidgetBridge(
                     touchPosition = ui.layout.lastTouchRootPos
                 )
             },
-            onLongPressRecentSearchItem = { recentItem, anchorRect ->
-                openRecentSearchItemContextMenu(ui, stateHolder.state, latestAppsByKey, recentItem, anchorRect)
+            onLongPressRecentlyUsedItem = { recentItem, anchorRect ->
+                openRecentlyUsedItemContextMenu(ui, stateHolder.state, latestAppsByKey, recentItem, anchorRect)
             },
-            onClearRecentSearches = {
-                stateHolder.clearRecentSearchItems()
+            onClearRecentlyUsed = {
+                stateHolder.clearRecentlyUsedItems()
                 callbacks.onShowToast("Recently used cleared")
             },
             onStartDrag = { payload, startPos ->
@@ -531,7 +531,7 @@ internal fun LauncherAppDrawerOverlayHost(
                 openDrawerContactContextMenu(ui, stateHolder.state, contact)
             },
             onFolderClick = { folder ->
-                stateHolder.recordRecentSearchItem(RecentSearchItem.Folder(folder.id))
+                stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
                 val anchor = ui.layout.drawerTileBounds["folder:${folder.id}"] ?: ui.layout.drawerTileBounds["recent_folder:${folder.id}"]
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
@@ -540,11 +540,11 @@ internal fun LauncherAppDrawerOverlayHost(
                     touchPosition = ui.layout.lastTouchRootPos
                 )
             },
-            onLongPressRecentSearchItem = { recentItem, anchorRect ->
-                openRecentSearchItemContextMenu(ui, stateHolder.state, latestAppsByKey, recentItem, anchorRect)
+            onLongPressRecentlyUsedItem = { recentItem, anchorRect ->
+                openRecentlyUsedItemContextMenu(ui, stateHolder.state, latestAppsByKey, recentItem, anchorRect)
             },
-            onClearRecentSearches = {
-                stateHolder.clearRecentSearchItems()
+            onClearRecentlyUsed = {
+                stateHolder.clearRecentlyUsedItems()
                 callbacks.onShowToast("Recently used cleared")
             },
             onStartDrag = { payload, startPos ->

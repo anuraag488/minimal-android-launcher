@@ -247,7 +247,7 @@ fun FolderOpenOverlay(
         }
     }
 
-    val nowMillis = remember(folder.id, launcherState.appUsageStats) { System.currentTimeMillis() }
+    val nowMillis = remember(folder.id, launcherState.usageStats) { System.currentTimeMillis() }
 
     val sortedUnifiedTiles = remember(
         childFolders,
@@ -256,7 +256,7 @@ fun FolderOpenOverlay(
         folderContacts,
         effectiveSortMode,
         folder.customItemOrder,
-        launcherState.appUsageStats,
+        launcherState.usageStats,
         nowMillis
     ) {
         val raw = buildList<RegularFolderTile> {
@@ -274,7 +274,7 @@ fun FolderOpenOverlay(
         )
     }
 
-    val sortedSubfolders = remember(childFolders, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+    val sortedSubfolders = remember(childFolders, effectiveSortMode, folder.customItemOrder, launcherState.usageStats, nowMillis) {
         sortFolderTiles(
             tiles = childFolders.map { RegularFolderTile.SubfolderTile(it) },
             sortMode = effectiveSortMode,
@@ -283,7 +283,7 @@ fun FolderOpenOverlay(
             nowMillis = nowMillis
         )
     }
-    val sortedApps = remember(folderApps, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+    val sortedApps = remember(folderApps, effectiveSortMode, folder.customItemOrder, launcherState.usageStats, nowMillis) {
         sortFolderTiles(
             tiles = folderApps.map { RegularFolderTile.AppTile(it) },
             sortMode = effectiveSortMode,
@@ -292,7 +292,7 @@ fun FolderOpenOverlay(
             nowMillis = nowMillis
         )
     }
-    val sortedShortcuts = remember(folderShortcuts, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+    val sortedShortcuts = remember(folderShortcuts, effectiveSortMode, folder.customItemOrder, launcherState.usageStats, nowMillis) {
         sortFolderTiles(
             tiles = folderShortcuts.map { RegularFolderTile.ShortcutTile(it) },
             sortMode = effectiveSortMode,
@@ -301,7 +301,7 @@ fun FolderOpenOverlay(
             nowMillis = nowMillis
         )
     }
-    val sortedContacts = remember(folderContacts, effectiveSortMode, folder.customItemOrder, launcherState.appUsageStats, nowMillis) {
+    val sortedContacts = remember(folderContacts, effectiveSortMode, folder.customItemOrder, launcherState.usageStats, nowMillis) {
         sortFolderTiles(
             tiles = folderContacts.map { RegularFolderTile.ContactTile(it) },
             sortMode = effectiveSortMode,

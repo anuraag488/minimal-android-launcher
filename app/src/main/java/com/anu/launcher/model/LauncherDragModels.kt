@@ -32,7 +32,7 @@ sealed interface DragPayload {
         override val sourcePageIndex: Int
     ) : HomeResizable
     @Immutable
-    data class HomeNotificationCard(
+    data class HomeSmartHub(
         override val itemId: String,
         override val colSpan: Int,
         override val rowSpan: Int,

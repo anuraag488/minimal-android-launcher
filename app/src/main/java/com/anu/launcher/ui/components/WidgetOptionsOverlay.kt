@@ -56,7 +56,7 @@ fun WidgetOptionsOverlay(
     isWeatherCalendarVisible: Boolean = true,
     toggleSecondaryLabel: String? = null,
     toggleSecondaryIconRes: Int? = null,
-    onToggleWeatherCalendarCard: (() -> Unit)? = null,
+    onToggleWeatherCalendarInSmartHub: (() -> Unit)? = null,
     onTogglePadding: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onRestoreWidget: (() -> Unit)? = null,
@@ -228,13 +228,13 @@ fun WidgetOptionsOverlay(
                     }
                 }
 
-                if (onToggleWeatherCalendarCard != null) {
+                if (onToggleWeatherCalendarInSmartHub != null) {
                     ActionMenuRow(
                         iconRes = toggleSecondaryIconRes ?: if (isWeatherCalendarVisible) R.drawable.ic_visibility_off else R.drawable.ic_weather,
                         label = toggleSecondaryLabel ?: if (isWeatherCalendarVisible) "Hide Weather & Calendar card" else "Show Weather & Calendar card"
                     ) {
                         onDismiss()
-                        onToggleWeatherCalendarCard()
+                        onToggleWeatherCalendarInSmartHub()
                     }
                 }
 

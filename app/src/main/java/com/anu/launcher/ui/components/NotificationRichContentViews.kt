@@ -298,7 +298,7 @@ internal fun MessagingConversationSection(
     bubbleCornerRadius: Dp = 14.dp
 ) {
     val palette = LocalLauncherPalette.current
-    val behavior = LocalNotificationCardBehavior.current
+    val behavior = LocalSmartHubBehavior.current
     val mainBubbleRadius = bubbleCornerRadius.coerceIn(0.dp, 22.dp)
     val contBubbleRadius = (mainBubbleRadius * 0.5f).coerceAtLeast(0.dp)
     val tailBubbleRadius = (mainBubbleRadius * 0.33f).coerceAtLeast(0.dp)
@@ -620,7 +620,7 @@ private fun MessageBubbleBody(
     attachmentCornerRadius: Dp = 8.dp
 ) {
     val palette = LocalLauncherPalette.current
-    val bubbleBehavior = LocalNotificationCardBehavior.current
+    val bubbleBehavior = LocalSmartHubBehavior.current
     val bubbleHeaderScale = bubbleBehavior.headerTextScalePercent.coerceIn(
         NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
         NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT

@@ -211,7 +211,7 @@ fun NotificationRulesSheetDialog(
                         val actionChips = remember(rule) {
                             buildList {
                                 if (rule.actionSkipHistory) add("Skip history")
-                                if (rule.actionIncludeInCard) add("Show in card")
+                                if (rule.actionIncludeInSmartHub) add("Show in card")
                                 if (rule.actionPinToTop) add("Pin")
                                 if (rule.actionHighlight) add("Highlight")
                                 if (rule.actionAutoCopyOtp) add("Copy OTP")
@@ -402,7 +402,7 @@ fun NotificationRuleEditorSheetDialog(
     var startMinute by remember(seed) { mutableIntStateOf(existing?.startMinuteOfDay ?: (9 * 60)) }
     var endMinute by remember(seed) { mutableIntStateOf(existing?.endMinuteOfDay ?: (18 * 60)) }
 
-    var actionIncludeInCard by remember(seed) { mutableStateOf(existing?.actionIncludeInCard ?: false) }
+    var actionIncludeInSmartHub by remember(seed) { mutableStateOf(existing?.actionIncludeInSmartHub ?: false) }
     var actionPinToTop by remember(seed) { mutableStateOf(existing?.actionPinToTop ?: false) }
     var actionHighlight by remember(seed) { mutableStateOf(existing?.actionHighlight ?: false) }
     var highlightColorArgb by remember(seed) {
@@ -454,7 +454,7 @@ fun NotificationRuleEditorSheetDialog(
         timeWindowEnabled = timeWindowEnabled,
         startMinuteOfDay = startMinute,
         endMinuteOfDay = endMinute,
-        actionIncludeInCard = actionIncludeInCard,
+        actionIncludeInSmartHub = actionIncludeInSmartHub,
         actionPinToTop = actionPinToTop,
         actionHighlight = actionHighlight,
         highlightColorArgb = highlightColorArgb,
@@ -582,8 +582,8 @@ fun NotificationRuleEditorSheetDialog(
                     draftRule = draftRule,
                     actionSkipHistory = actionSkipHistory,
                     onActionSkipHistoryChange = { actionSkipHistory = it },
-                    actionIncludeInCard = actionIncludeInCard,
-                    onActionIncludeInCardChange = { actionIncludeInCard = it },
+                    actionIncludeInSmartHub = actionIncludeInSmartHub,
+                    onActionIncludeInCardChange = { actionIncludeInSmartHub = it },
                     actionPinToTop = actionPinToTop,
                     onActionPinToTopChange = { actionPinToTop = it },
                     actionHighlight = actionHighlight,
@@ -923,7 +923,7 @@ private fun RuleActionsSection(
     draftRule: NotificationRule,
     actionSkipHistory: Boolean,
     onActionSkipHistoryChange: (Boolean) -> Unit,
-    actionIncludeInCard: Boolean,
+    actionIncludeInSmartHub: Boolean,
     onActionIncludeInCardChange: (Boolean) -> Unit,
     actionPinToTop: Boolean,
     onActionPinToTopChange: (Boolean) -> Unit,
@@ -962,7 +962,7 @@ private fun RuleActionsSection(
     SettingToggleRow(
         title = "Force show in card",
         subtitle = "Show even if ongoing/non-clearable notifications are hidden",
-        checked = actionIncludeInCard,
+        checked = actionIncludeInSmartHub,
         onCheckedChange = onActionIncludeInCardChange
     )
     SettingToggleRow(

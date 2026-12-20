@@ -71,7 +71,7 @@ fun LauncherStateHolder.createSmartHubCanvas(
         val nextOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
             SmartHubSectionKeys.sanitizeOrder(
                 rawOrder = current.settings.smartHubSectionOrder,
-                containerIds = current.notificationCardContainers.map { it.id },
+                containerIds = current.smartHubContainers.map { it.id },
                 widgetIds = nextWidgets.map { it.id }
             )
         } else {
@@ -160,11 +160,11 @@ fun LauncherStateHolder.addDirectWidgetToSmartHub(
     appWidgetId: Int,
     heightDp: Int,
     providerComponent: String?,
-    targetHubCardId: String? = null
+    targetHubId: String? = null
 ): SmartHubWidget? {
-    if (targetHubCardId != null) {
+    if (targetHubId != null) {
         val hubExists = state.pages.any { page ->
-            page.items.any { it is HomeItem.NotificationCard && it.id == targetHubCardId }
+            page.items.any { it is HomeItem.SmartHub && it.id == targetHubId }
         }
         if (!hubExists) return null
     }
@@ -194,7 +194,7 @@ fun LauncherStateHolder.addDirectWidgetToSmartHub(
         title = cleanLabel,
         slots = listOf(slot),
         removePadding = true,
-        enabled = targetHubCardId == null,
+        enabled = targetHubId == null,
         showHeader = true,
         dynamicCanvasHeight = true,
         gridColumns = gridCols,
@@ -203,9 +203,9 @@ fun LauncherStateHolder.addDirectWidgetToSmartHub(
     )
     var committed = false
     update { current ->
-        if (targetHubCardId != null) {
+        if (targetHubId != null) {
             val targetExists = current.pages.any { page ->
-                page.items.any { it is HomeItem.NotificationCard && it.id == targetHubCardId }
+                page.items.any { it is HomeItem.SmartHub && it.id == targetHubId }
             }
             if (!targetExists) return@update current
         }
@@ -214,18 +214,18 @@ fun LauncherStateHolder.addDirectWidgetToSmartHub(
         val nextGlobalOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
             SmartHubSectionKeys.sanitizeOrder(
                 rawOrder = current.settings.smartHubSectionOrder,
-                containerIds = current.notificationCardContainers.map { it.id },
+                containerIds = current.smartHubContainers.map { it.id },
                 widgetIds = nextWidgets.map { it.id }
             )
         } else {
             current.settings.smartHubSectionOrder
         }
-        val nextPages = if (targetHubCardId != null) {
+        val nextPages = if (targetHubId != null) {
             val baseGlobalEnabledIds = current.smartHubWidgets.filter { it.enabled }.map { it.id }
             current.pages.map { page ->
                 page.copy(
                     items = page.items.map { item ->
-                        if (item is HomeItem.NotificationCard && item.id == targetHubCardId) {
+                        if (item is HomeItem.SmartHub && item.id == targetHubId) {
                             val baseIds = item.enabledHubWidgetIdsOverride ?: baseGlobalEnabledIds
                             val nextIds = (baseIds + hw.id).distinct()
                             val nextCardOrder = item.sectionOrderOverride?.let { ord ->
@@ -713,24 +713,24 @@ fun LauncherStateHolder.deleteSmartHubWidgetSlot(hubWidgetId: String, slotId: St
 }
 
 fun LauncherStateHolder.removeSmartHubContainerForHub(
-    hubCardId: String?,
+    hubId: String?,
     containerId: String
 ): Boolean {
-    if (hubCardId == null) {
-        deleteNotificationCardContainer(containerId)
+    if (hubId == null) {
+        deleteSmartHubContainer(containerId)
         return false
     }
     val allHubs = state.pages
         .asSequence()
         .flatMap { it.items.asSequence() }
-        .filterIsInstance<HomeItem.NotificationCard>()
+        .filterIsInstance<HomeItem.SmartHub>()
         .toList()
-    val hub = allHubs.firstOrNull { it.id == hubCardId }
+    val hub = allHubs.firstOrNull { it.id == hubId }
     if (hub == null || (hub.enabledContainerIdsOverride == null && allHubs.size <= 1)) {
-        deleteNotificationCardContainer(containerId)
+        deleteSmartHubContainer(containerId)
         return false
     }
-    val liveGlobal = state.notificationCardContainers.firstOrNull { it.id == containerId }
+    val liveGlobal = state.smartHubContainers.firstOrNull { it.id == containerId }
     val usedByOtherHub = allHubs.any { other ->
         other.id != hub.id && (
             other.enabledContainerIdsOverride?.contains(containerId)
@@ -738,30 +738,30 @@ fun LauncherStateHolder.removeSmartHubContainerForHub(
             )
     }
     val baseIds = hub.enabledContainerIdsOverride
-        ?: state.notificationCardContainers.filter { it.enabled }.map { it.id }
-    updateNotificationCard(hub.id) { card ->
+        ?: state.smartHubContainers.filter { it.enabled }.map { it.id }
+    updateSmartHub(hub.id) { card ->
         card.copy(enabledContainerIdsOverride = baseIds.filterNot { it == containerId })
     }
     if (!usedByOtherHub) {
-        deleteNotificationCardContainer(containerId)
+        deleteSmartHubContainer(containerId)
     }
     return true
 }
 
 fun LauncherStateHolder.removeSmartHubWidgetForHub(
-    hubCardId: String?,
+    hubId: String?,
     widgetId: String
 ): Boolean {
-    if (hubCardId == null) {
+    if (hubId == null) {
         deleteSmartHubWidget(widgetId)
         return false
     }
     val allHubs = state.pages
         .asSequence()
         .flatMap { it.items.asSequence() }
-        .filterIsInstance<HomeItem.NotificationCard>()
+        .filterIsInstance<HomeItem.SmartHub>()
         .toList()
-    val hub = allHubs.firstOrNull { it.id == hubCardId }
+    val hub = allHubs.firstOrNull { it.id == hubId }
     if (hub == null || (hub.enabledHubWidgetIdsOverride == null && allHubs.size <= 1)) {
         deleteSmartHubWidget(widgetId)
         return false
@@ -775,7 +775,7 @@ fun LauncherStateHolder.removeSmartHubWidgetForHub(
     }
     val baseIds = hub.enabledHubWidgetIdsOverride
         ?: state.smartHubWidgets.filter { it.enabled }.map { it.id }
-    updateNotificationCard(hub.id) { card ->
+    updateSmartHub(hub.id) { card ->
         card.copy(enabledHubWidgetIdsOverride = baseIds.filterNot { it == widgetId })
     }
     if (!usedByOtherHub) {
@@ -793,7 +793,7 @@ fun LauncherStateHolder.deleteSmartHubWidget(hubWidgetId: String) {
         val nextOrder = current.settings.smartHubSectionOrder.filterNot { it == token }
         val nextPages = current.pages.map { page ->
             val needsCleanup = page.items.any {
-                it is HomeItem.NotificationCard && (
+                it is HomeItem.SmartHub && (
                     it.enabledHubWidgetIdsOverride?.contains(hubWidgetId) == true ||
                         it.sectionOrderOverride?.contains(token) == true
                     )
@@ -803,7 +803,7 @@ fun LauncherStateHolder.deleteSmartHubWidget(hubWidgetId: String) {
             } else {
                 page.copy(
                     items = page.items.map { item ->
-                        if (item is HomeItem.NotificationCard) {
+                        if (item is HomeItem.SmartHub) {
                             item.copy(
                                 enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride?.filterNot { it == hubWidgetId },
                                 sectionOrderOverride = item.sectionOrderOverride?.filterNot { it == token }

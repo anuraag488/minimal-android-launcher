@@ -41,11 +41,11 @@ data class LauncherSettings(
     val resetDrawerSortOnBack: Boolean = true,
     val subGridPositioning: Boolean = true,
     val lockLayoutEditing: Boolean = false,
-    val showNotificationsInNotificationCard: Boolean = true,
-    val showWeatherCalendarCard: Boolean = true,
+    val showNotificationsInSmartHub: Boolean = true,
+    val showWeatherCalendarInSmartHub: Boolean = true,
     val showAppDrawerInSmartHub: Boolean = false,
     val smartHubAppDrawerHeightDp: Int = NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP,
-    val pinWeatherCalendarInNotificationCard: Boolean = false,
+    val pinWeatherCalendarInSmartHub: Boolean = false,
     val showNotificationBadges: Boolean = true,
     val openNotificationDialogOnAppTap: Boolean = false,
     val hideOngoingNotifications: Boolean = false,
@@ -57,7 +57,7 @@ data class LauncherSettings(
     val notificationCloseButtonOnLeft: Boolean = false,
     val notificationControlButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT,
     val notificationActionButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT,
-    val notificationCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val cardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     val notificationTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_TEXT_SCALE_PERCENT,
     val notificationHeaderTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
     val notificationTitleTextScalePercent: Int = NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT,
@@ -69,15 +69,15 @@ data class LauncherSettings(
     val notificationChatPhotoScalePercent: Int = NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT,
     val notificationItemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
     val smartHubContainerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
-    val notificationCardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
-    val hideNotificationCardBackground: Boolean = false,
-    val showNotificationCardHeader: Boolean = true,
+    val smartHubPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
+    val hideSmartHubBackground: Boolean = false,
+    val showNotificationsHeader: Boolean = true,
     val notificationMaxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseEmptyNotifications: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
-    val notificationCardSearchPosition: NotificationCardSearchPosition = NotificationCardSearchPosition.OFF,
+    val smartHubSearchPosition: SmartHubSearchPosition = SmartHubSearchPosition.OFF,
     val floatingSearchTapAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_DRAWER,
     val floatingSearchLongPressAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_SEARCH,
     val floatingSearchSwipeUpAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_AZ_PAD,
@@ -107,12 +107,12 @@ data class LauncherSettings(
     val mostUsedIncludeContacts: Boolean = true,
     val mostUsedDrawerLimit: Int = MostUsedConfig.DEFAULT_DRAWER_LIMIT,
     val mostUsedFolderLimit: Int = SmartFolders.SMART_FOLDER_APP_LIMIT,
-    val recentSearchIncludeApps: Boolean = true,
-    val recentSearchIncludeShortcuts: Boolean = true,
-    val recentSearchIncludeContacts: Boolean = true,
-    val recentSearchIncludeFolders: Boolean = true,
-    val recentSearchLimit: Int = RecentSearchConfig.DEFAULT_LIMIT,
-    val recentSearchStyle: RecentSearchStyleOption = RecentSearchStyleOption.ICON_GRID,
+    val recentlyUsedIncludeApps: Boolean = true,
+    val recentlyUsedIncludeShortcuts: Boolean = true,
+    val recentlyUsedIncludeContacts: Boolean = true,
+    val recentlyUsedIncludeFolders: Boolean = true,
+    val recentlyUsedLimit: Int = RecentlyUsedConfig.DEFAULT_LIMIT,
+    val recentlyUsedStyle: RecentlyUsedStyleOption = RecentlyUsedStyleOption.ICON_GRID,
     val iconSizePercent: Int = IconAppearanceConfig.DEFAULT_SIZE_PERCENT,
     val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
     val showIconLabelBackground: Boolean = false,
@@ -146,7 +146,7 @@ data class LauncherSettings(
     val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
     val widgetBlurGrainEnabled: Boolean = true,
     val showWidgetBorders: Boolean = true,
-    val showWeatherInNotificationCard: Boolean = true,
+    val showWeatherInSmartHub: Boolean = true,
     val weatherProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
     val weatherApiKey: String = "",
     val openWeatherApiKey: String = "",
@@ -160,7 +160,7 @@ data class LauncherSettings(
     val weatherShowWind: Boolean = false,
     val weatherShowSunrise: Boolean = false,
     val weatherShowSunset: Boolean = false,
-    val showCalendarInNotificationCard: Boolean = true,
+    val showCalendarInSmartHub: Boolean = true,
     val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT,
     val doubleTapHomeAction: HomeGestureAction = HomeGestureAction.LOCK_SCREEN,
     val doubleTapHomeTarget: String = "",
@@ -204,14 +204,14 @@ data class LauncherState(
     val pages: List<HomePage> = listOf(HomePage(id = "page_default")),
     val primaryPageIndex: Int = 0,
     val settings: LauncherSettings = LauncherSettings(),
-    val appUsageStats: Map<String, AppUsageStats> = emptyMap(),
+    val usageStats: Map<String, ItemUsageStats> = emptyMap(),
     val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
     val contactDefaultActions: Map<String, ContactDefaultAction> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
-    val recentSearchItems: List<RecentSearchItem> = emptyList(),
+    val recentlyUsedItems: List<RecentlyUsedItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList(),
-    val notificationCardContainers: List<NotificationCardItemContainer> = emptyList(),
+    val smartHubContainers: List<SmartHubItemContainer> = emptyList(),
     val smartHubWidgets: List<SmartHubWidget> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
@@ -239,7 +239,7 @@ data class LauncherState(
         includeContacts: Boolean = settings.mostUsedIncludeContacts
     ): List<MostUsedEntry> {
         if (!includeApps && !includeShortcuts && !includeContacts) return emptyList()
-        return appUsageStats.entries
+        return usageStats.entries
             .asSequence()
             .mapNotNull { (key, stats) ->
                 val decayed = stats.effectiveScore(nowMillis)
@@ -416,15 +416,15 @@ data class LauncherState(
             val cur = queue.removeFirst()
             val f = folders[cur] ?: continue
             f.appKeys.forEach { key ->
-                val s = appUsageStats[key]?.effectiveScore(nowMillis) ?: 0.0
+                val s = usageStats[key]?.effectiveScore(nowMillis) ?: 0.0
                 if (s > best) best = s
             }
             f.shortcutIds.forEach { sid ->
-                val s = appUsageStats[MostUsedKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
+                val s = usageStats[MostUsedKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
                 if (s > best) best = s
             }
             f.contactLookupKeys.forEach { lk ->
-                val s = appUsageStats[MostUsedKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
+                val s = usageStats[MostUsedKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
                 if (s > best) best = s
             }
             for (childId in f.childFolderIds) {

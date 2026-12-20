@@ -167,8 +167,8 @@ fun AppDrawerOverlay(
     val onMessageContact = actions.onMessageContact
     val onLongPressContact = actions.onLongPressContact
     val onFolderClick = actions.onFolderClick
-    val onLongPressRecentSearchItem = actions.onLongPressRecentSearchItem
-    val onClearRecentSearches = actions.onClearRecentSearches
+    val onLongPressRecentlyUsedItem = actions.onLongPressRecentlyUsedItem
+    val onClearRecentlyUsed = actions.onClearRecentlyUsed
     val onStartDrag = actions.onStartDrag
     val onDragDelta = actions.onDragDelta
     val onEndDrag = actions.onEndDrag
@@ -606,7 +606,6 @@ fun AppDrawerOverlay(
     val topResultLabel = when (filterMode) {
         DrawerFilterMode.FOLDERS -> catalog.filteredAllFolders.firstOrNull()?.name
         DrawerFilterMode.ADDED -> catalog.filteredAddedTiles.firstOrNull()?.sortLabel
-        DrawerFilterMode.RECENTLY_UPDATED -> catalog.filteredRecentlyUpdatedTiles.firstOrNull()?.sortLabel
         DrawerFilterMode.HIDDEN -> catalog.filteredHiddenTiles.firstOrNull()?.sortLabel
             ?: catalog.filteredHiddenFolders.firstOrNull()?.name
         DrawerFilterMode.ALL -> when {
@@ -626,7 +625,6 @@ fun AppDrawerOverlay(
         filterMode == DrawerFilterMode.HIDDEN -> "Showing hidden items • Long-press any item to unhide"
         filterMode == DrawerFilterMode.FOLDERS -> "Showing all created folders • Tap Show all to reset"
         filterMode == DrawerFilterMode.ADDED -> "Showing added shortcuts & contacts • Tap Show all to reset"
-        filterMode == DrawerFilterMode.RECENTLY_UPDATED -> "Showing apps updated in the last 7 days • Tap Show all to reset"
         azData.azFilterResult != null -> if (isBottomAzPadMode) "Filter \"${azData.azFilterResult.letter}\" • Swipe outside pad or tap Show all" else "Letter \"${azData.azFilterResult.letter}\" • Tap ★ or Show all for full drawer"
         else -> if (swipeDownToCloseEnabled) "Swipe down to close • Drag apps together for folders • Drag folders to Home to link" else "Drag apps together for folders • Drag folders to Home to link"
     }
@@ -779,7 +777,6 @@ fun AppDrawerOverlay(
                     filterMode = filterMode,
                     foldersCount = catalog.totalCreatedFoldersCount,
                     addedItemsCount = catalog.totalAddedItemsCount,
-                    recentlyUpdatedCount = catalog.totalRecentlyUpdatedCount,
                     totalHiddenItemsCount = catalog.totalHiddenItemsCount,
                     sortMode = state.settings.drawerSortMode,
                     hasReorderablePinnedItems = catalog.hasReorderablePinnedItems,
@@ -978,8 +975,8 @@ fun AppDrawerOverlay(
                                 clearSearchFocus()
                                 onFolderClick(folder)
                             },
-                            onLongPressRecentSearchItem = onLongPressRecentSearchItem,
-                            onClearRecentSearches = onClearRecentSearches,
+                            onLongPressRecentlyUsedItem = onLongPressRecentlyUsedItem,
+                            onClearRecentlyUsed = onClearRecentlyUsed,
                             onRequestContactsPermission = onRequestContactsPermission,
                             onStartDrag = onStartDrag,
                             onDragDelta = onDragDelta,
@@ -1291,10 +1288,6 @@ private fun submitTopDrawerSearchResult(
         }
         DrawerFilterMode.ADDED -> {
             catalog.filteredAddedTiles.firstOrNull()?.let { launchTile(it) }
-            return
-        }
-        DrawerFilterMode.RECENTLY_UPDATED -> {
-            catalog.filteredRecentlyUpdatedTiles.firstOrNull()?.let { launchTile(it) }
             return
         }
         DrawerFilterMode.HIDDEN -> {

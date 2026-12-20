@@ -15,7 +15,7 @@ import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
@@ -31,9 +31,9 @@ internal fun pruneOrphanShortcutStats(
     if (orphanShortcutIds.isEmpty()) return cleaned
     val orphanUsageKeys = orphanShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
     return cleaned.copy(
-        appUsageStats = cleaned.appUsageStats - orphanUsageKeys,
-        recentSearchItems = cleaned.recentSearchItems.filterNot {
-            it is RecentSearchItem.Shortcut && it.shortcutId in orphanShortcutIds
+        usageStats = cleaned.usageStats - orphanUsageKeys,
+        recentlyUsedItems = cleaned.recentlyUsedItems.filterNot {
+            it is RecentlyUsedItem.Shortcut && it.shortcutId in orphanShortcutIds
         }
     )
 }
@@ -92,8 +92,8 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                     cleaned.copy(
                         folders = cleaned.folders - foldersToDelete,
                         hiddenDrawerItemKeys = cleaned.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                        recentSearchItems = cleaned.recentSearchItems.filterNot {
-                            it is RecentSearchItem.Folder && it.folderId in foldersToDelete
+                        recentlyUsedItems = cleaned.recentlyUsedItems.filterNot {
+                            it is RecentlyUsedItem.Folder && it.folderId in foldersToDelete
                         }
                     ),
                     deletedFolderIds = foldersToDelete
@@ -107,7 +107,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                     current.folders[delId]?.shortcutIds?.forEach { add(it) }
                 }
             }.distinct()
-            val removedHubCards = targetPage.items.filterIsInstance<HomeItem.NotificationCard>()
+            val removedHubCards = targetPage.items.filterIsInstance<HomeItem.SmartHub>()
             if (removedHubCards.isNotEmpty()) {
                 val removedHubContainerIds = removedHubCards
                     .flatMap { it.enabledContainerIdsOverride.orEmpty() }
@@ -810,8 +810,8 @@ private fun removeDeletedFoldersFromState(
             pages = pages,
             drawerFolderIds = drawerFolderIds,
             hiddenDrawerItemKeys = state.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-            recentSearchItems = state.recentSearchItems.filterNot {
-                it is RecentSearchItem.Folder && it.folderId in toDelete
+            recentlyUsedItems = state.recentlyUsedItems.filterNot {
+                it is RecentlyUsedItem.Folder && it.folderId in toDelete
             }
         ),
         deletedFolderIds = toDelete

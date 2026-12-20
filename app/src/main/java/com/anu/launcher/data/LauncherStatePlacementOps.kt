@@ -5,7 +5,7 @@ import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerSearchBarPosition
-import com.anu.launcher.model.NotificationCardSearchPosition
+import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
@@ -16,7 +16,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.MostUsedKeys
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
@@ -285,9 +285,9 @@ fun LauncherStateHolder.deleteShortcutEverywhere(shortcutId: String) {
                 drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
                 pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
                 hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
-                appUsageStats = current.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
-                recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Shortcut && it.shortcutId == shortcutId
+                usageStats = current.usageStats - MostUsedKeys.forShortcut(shortcutId),
+                recentlyUsedItems = current.recentlyUsedItems.filterNot {
+                    it is RecentlyUsedItem.Shortcut && it.shortcutId == shortcutId
                 },
                 pinnedShortcuts = current.pinnedShortcuts - shortcutId
             ),
@@ -684,9 +684,9 @@ fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
                 folders = nextFolders,
                 drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey },
                 hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
-                appUsageStats = current.appUsageStats - MostUsedKeys.forContact(lookupKey),
-                recentSearchItems = current.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Contact && it.lookupKey == lookupKey
+                usageStats = current.usageStats - MostUsedKeys.forContact(lookupKey),
+                recentlyUsedItems = current.recentlyUsedItems.filterNot {
+                    it is RecentlyUsedItem.Contact && it.lookupKey == lookupKey
                 },
                 cachedContacts = current.cachedContacts - lookupKey,
                 contactDefaultActions = current.contactDefaultActions - lookupKey
@@ -836,9 +836,9 @@ fun LauncherStateHolder.removeShortcutFromFolder(folderId: String, shortcutId: S
             next
         } else {
             next.copy(
-                appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(shortcutId),
-                recentSearchItems = next.recentSearchItems.filterNot {
-                    it is RecentSearchItem.Shortcut && it.shortcutId == shortcutId
+                usageStats = next.usageStats - MostUsedKeys.forShortcut(shortcutId),
+                recentlyUsedItems = next.recentlyUsedItems.filterNot {
+                    it is RecentlyUsedItem.Shortcut && it.shortcutId == shortcutId
                 }
             )
         }
@@ -859,7 +859,7 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
                 current.copy(pages = nextPages)
             }
         }
-        is HomeItem.NotificationCard -> {
+        is HomeItem.SmartHub -> {
             update(pruneEmptyPages = true) { current ->
                 val nextPages = current.pages.map { page ->
                     page.copy(items = page.items.filterNot { it.id == itemId })
@@ -893,9 +893,9 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
                     next
                 } else {
                     next.copy(
-                        appUsageStats = next.appUsageStats - MostUsedKeys.forShortcut(target.shortcutId),
-                        recentSearchItems = next.recentSearchItems.filterNot {
-                            it is RecentSearchItem.Shortcut && it.shortcutId == target.shortcutId
+                        usageStats = next.usageStats - MostUsedKeys.forShortcut(target.shortcutId),
+                        recentlyUsedItems = next.recentlyUsedItems.filterNot {
+                            it is RecentlyUsedItem.Shortcut && it.shortcutId == target.shortcutId
                         }
                     )
                 }
@@ -970,9 +970,9 @@ fun LauncherStateHolder.updateBoundHomeWidgetId(
     return updated
 }
 
-fun LauncherStateHolder.addNotificationCardToHome(pageIndex: Int) {
+fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
     update { current ->
-        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.NotificationCard } }
+        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.SmartHub } }
         val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
@@ -982,7 +982,7 @@ fun LauncherStateHolder.addNotificationCardToHome(pageIndex: Int) {
             preferred = null
         ) { rect ->
             if (hasExisting) {
-                HomeItem.NotificationCard(
+                HomeItem.SmartHub(
                     id = UUID.randomUUID().toString(),
                     col = rect.col,
                     row = rect.row,
@@ -990,11 +990,11 @@ fun LauncherStateHolder.addNotificationCardToHome(pageIndex: Int) {
                     rowSpan = rect.rowSpan,
                     showNotificationsOverride = false,
                     pinNotificationsOverride = false,
-                    showCardHeaderOverride = true,
+                    showHeaderOverride = true,
                     showWeatherCalendarOverride = false,
                     pinWeatherCalendarOverride = false,
-                    hideCardBackgroundOverride = false,
-                    searchPositionOverride = NotificationCardSearchPosition.OFF,
+                    hideBackgroundOverride = false,
+                    searchPositionOverride = SmartHubSearchPosition.OFF,
                     enabledContainerIdsOverride = emptyList(),
                     enabledHubWidgetIdsOverride = emptyList(),
                     sectionOrderOverride = null,
@@ -1003,7 +1003,7 @@ fun LauncherStateHolder.addNotificationCardToHome(pageIndex: Int) {
                     showAppDrawerOverride = false
                 )
             } else {
-                HomeItem.NotificationCard(
+                HomeItem.SmartHub(
                     id = UUID.randomUUID().toString(),
                     col = rect.col,
                     row = rect.row,
@@ -1054,8 +1054,8 @@ fun LauncherStateHolder.addNotificationsWidgetToHome(pageIndex: Int) {
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
-                    showCardHeaderOverride = true,
-                    hideCardBackgroundOverride = false,
+                    showHeaderOverride = true,
+                    hideBackgroundOverride = false,
                     notificationIncludePackagesOverride = emptyList(),
                     notificationExcludePackagesOverride = emptyList(),
                     groupNotificationsOverride = false,
@@ -1127,7 +1127,7 @@ fun LauncherStateHolder.resizeWidgetRect(
 
     val (minColSpan, minRowSpan) = when (existing) {
         is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
-        is HomeItem.NotificationCard,
+        is HomeItem.SmartHub,
         is HomeItem.WeatherCalendarWidget,
         is HomeItem.NotificationsWidget,
         is HomeItem.AppDrawerWidget -> 3 to 2 // 1.5 x 1.0 cell minimum

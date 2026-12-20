@@ -435,10 +435,10 @@ internal fun NotificationAppearanceLivePreviewCard(
     }
 
     val previewBehavior = remember(settings) {
-        NotificationCardBehaviorConfig(
-            showNotifications = settings.showNotificationsInNotificationCard,
-            showWeatherCalendarCard = settings.showWeatherCalendarCard,
-            pinWeatherCalendarAtTop = settings.pinWeatherCalendarInNotificationCard,
+        SmartHubBehaviorConfig(
+            showNotifications = settings.showNotificationsInSmartHub,
+            showWeatherCalendarInSmartHub = settings.showWeatherCalendarInSmartHub,
+            pinWeatherCalendarAtTop = settings.pinWeatherCalendarInSmartHub,
             swipeLeftAction = settings.notificationSwipeLeftAction,
             swipeRightAction = settings.notificationSwipeRightAction,
             defaultSnoozeMinutes = settings.notificationSnoozeMinutes,
@@ -456,9 +456,9 @@ internal fun NotificationAppearanceLivePreviewCard(
             controlButtonScalePercent = settings.notificationControlButtonScalePercent,
             actionButtonScalePercent = settings.notificationActionButtonScalePercent,
             itemSpacingDp = settings.notificationItemSpacingDp,
-            cardPaddingDp = settings.notificationCardPaddingDp,
-            hideCardBackground = settings.hideNotificationCardBackground,
-            showCardHeader = settings.showNotificationCardHeader,
+            cardPaddingDp = settings.smartHubPaddingDp,
+            hideBackground = settings.hideSmartHubBackground,
+            showNotificationsHeader = settings.showNotificationsHeader,
             maxVisibleCount = settings.notificationMaxVisibleCount,
             autoCollapseWhenEmpty = settings.autoCollapseEmptyNotifications,
             groupNotificationsByApp = settings.groupNotificationsByApp
@@ -473,16 +473,16 @@ internal fun NotificationAppearanceLivePreviewCard(
         Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
     }
 
-    val safeRadiusDp = settings.notificationCornerRadiusDp.coerceIn(
+    val safeRadiusDp = settings.cardCornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
     val outerShape = RoundedCornerShape(safeRadiusDp.dp)
     val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
-    val cardPad = if (settings.hideNotificationCardBackground) {
+    val cardPad = if (settings.hideSmartHubBackground) {
         0.dp
     } else {
-        settings.notificationCardPaddingDp.coerceIn(
+        settings.smartHubPaddingDp.coerceIn(
             NotificationWidgetConfig.MIN_CARD_PADDING_DP,
             NotificationWidgetConfig.MAX_CARD_PADDING_DP
         ).dp
@@ -491,7 +491,7 @@ internal fun NotificationAppearanceLivePreviewCard(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
     ).dp
-    val hideOuterBackground = settings.hideNotificationCardBackground
+    val hideOuterBackground = settings.hideSmartHubBackground
     val showFrostedFrame = !hideOuterBackground && palette.isTransparentTheme && settings.showWidgetBorders
     val showWidgetBorder = !hideOuterBackground &&
         settings.showWidgetBorders &&
@@ -618,9 +618,9 @@ internal fun NotificationAppearanceLivePreviewCard(
                 showWidgetBorders = settings.showWidgetBorders
             )
         }
-        // Exact outer Notification card frame with scaledDensity + LocalNotificationCardBehavior
+        // Exact outer Notification card frame with scaledDensity + LocalSmartHubBehavior
         CompositionLocalProvider(
-            LocalNotificationCardBehavior provides previewBehavior,
+            LocalSmartHubBehavior provides previewBehavior,
             LocalDensity provides scaledDensity,
             LocalNotificationTextDensityApplied provides true,
             LocalLauncherPalette provides previewContentPalette
@@ -653,7 +653,7 @@ internal fun NotificationAppearanceLivePreviewCard(
                     .padding(cardPad),
                 verticalArrangement = Arrangement.spacedBy(itemGap)
             ) {
-                if (settings.showNotificationCardHeader) {
+                if (settings.showNotificationsHeader) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -821,12 +821,12 @@ internal fun NotificationAppearanceControls(
     SettingSliderRow(
         title = "Notification widget corner radius",
         subtitle = "Uniformly adjusts outer frame, cards, actions, badges, and conversation bubbles",
-        value = settings.notificationCornerRadiusDp,
+        value = settings.cardCornerRadiusDp,
         min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
         step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
         valueSuffix = "dp",
-        onValueChange = { stateHolder.setNotificationCornerRadiusDp(it) }
+        onValueChange = { stateHolder.setCardCornerRadiusDp(it) }
     )
 
     SettingSliderRow(
@@ -1057,16 +1057,16 @@ internal fun NotificationAppearanceControls(
         onValueChange = { stateHolder.setNotificationItemSpacingDp(it) }
     )
 
-    if (!settings.hideNotificationCardBackground) {
+    if (!settings.hideSmartHubBackground) {
         SettingSliderRow(
             title = "Smart Hub card padding",
             subtitle = "Inner padding around content inside Smart Hub (0dp = flush edges)",
-            value = settings.notificationCardPaddingDp,
+            value = settings.smartHubPaddingDp,
             min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
             max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
             step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = { stateHolder.setNotificationCardPaddingDp(it) }
+            onValueChange = { stateHolder.setSmartHubPaddingDp(it) }
         )
     }
 
@@ -1075,8 +1075,8 @@ internal fun NotificationAppearanceControls(
     SettingToggleRow(
         title = "Hide Smart Hub background",
         subtitle = "Remove the outer Smart Hub frame & border so Weather, Notifications, Containers & Widgets float separately with the same card styling",
-        checked = settings.hideNotificationCardBackground,
-        onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationCardBackground = it) } }
+        checked = settings.hideSmartHubBackground,
+        onCheckedChange = { stateHolder.updateSettings { copy(hideSmartHubBackground = it) } }
     )
 
     if (includeHeaderToggle) {
@@ -1084,8 +1084,8 @@ internal fun NotificationAppearanceControls(
         SettingToggleRow(
             title = "Show Notifications header bar",
             subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
-            checked = settings.showNotificationCardHeader,
-            onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
+            checked = settings.showNotificationsHeader,
+            onCheckedChange = { stateHolder.setShowNotificationsHeader(it) }
         )
     }
 }

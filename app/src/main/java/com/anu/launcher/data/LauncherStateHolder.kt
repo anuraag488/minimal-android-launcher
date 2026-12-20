@@ -27,7 +27,7 @@ import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchConfig
+import com.anu.launcher.model.RecentlyUsedConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.MostUsedConfig
@@ -216,10 +216,10 @@ class LauncherStateHolder(
                 transformed.hiddenDrawerItemKeys === previousState.hiddenDrawerItemKeys &&
                 transformed.pinnedShortcuts === previousState.pinnedShortcuts &&
                 transformed.cachedContacts === previousState.cachedContacts &&
-                transformed.notificationCardContainers === previousState.notificationCardContainers &&
+                transformed.smartHubContainers === previousState.smartHubContainers &&
                 transformed.smartHubWidgets === previousState.smartHubWidgets &&
-                transformed.recentSearchItems === previousState.recentSearchItems &&
-                transformed.appUsageStats === previousState.appUsageStats &&
+                transformed.recentlyUsedItems === previousState.recentlyUsedItems &&
+                transformed.usageStats === previousState.usageStats &&
                 transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&
                 transformed.settings.doubleTapHomeTarget == previousState.settings.doubleTapHomeTarget &&
                 transformed.settings.swipeUpHomeAction == previousState.settings.swipeUpHomeAction &&
@@ -252,12 +252,12 @@ class LauncherStateHolder(
             return
         }
         val telemetryChanged =
-            next.appUsageStats != previousState.appUsageStats ||
-                next.recentSearchItems != previousState.recentSearchItems
+            next.usageStats != previousState.usageStats ||
+                next.recentlyUsedItems != previousState.recentlyUsedItems
         val layoutChanged = !telemetryChanged ||
             next.copy(
-                appUsageStats = previousState.appUsageStats,
-                recentSearchItems = previousState.recentSearchItems
+                usageStats = previousState.usageStats,
+                recentlyUsedItems = previousState.recentlyUsedItems
             ) != previousState
         state = next
         enqueueSave(
@@ -289,8 +289,8 @@ class LauncherStateHolder(
             state = if (telemetryWriter.hasPendingWork()) {
                 val current = state
                 reloaded.copy(
-                    appUsageStats = current.appUsageStats,
-                    recentSearchItems = current.recentSearchItems
+                    usageStats = current.usageStats,
+                    recentlyUsedItems = current.recentlyUsedItems
                 )
             } else {
                 reloaded
@@ -488,12 +488,12 @@ class LauncherStateHolder(
         updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationActionButtonScalePercent = clamped) }
     }
 
-    fun setNotificationCornerRadiusDp(radiusDp: Int) {
+    fun setCardCornerRadiusDp(radiusDp: Int) {
         val clamped = radiusDp.coerceIn(
             NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationCornerRadiusDp = clamped) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(cardCornerRadiusDp = clamped) }
     }
 
     fun setNotificationTextScalePercent(percent: Int) {
@@ -584,18 +584,18 @@ class LauncherStateHolder(
         updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(smartHubContainerSpacingDp = clamped) }
     }
 
-    fun setNotificationCardPaddingDp(paddingDp: Int) {
+    fun setSmartHubPaddingDp(paddingDp: Int) {
         val clamped = paddingDp.coerceIn(
             NotificationWidgetConfig.MIN_CARD_PADDING_DP,
             NotificationWidgetConfig.MAX_CARD_PADDING_DP
         )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationCardPaddingDp = clamped) }
+        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(smartHubPaddingDp = clamped) }
     }
 
-    fun setShowNotificationCardHeader(show: Boolean) {
+    fun setShowNotificationsHeader(show: Boolean) {
         updateSettings {
             copy(
-                showNotificationCardHeader = show,
+                showNotificationsHeader = show,
                 autoCollapseEmptyNotifications = if (!show) false else autoCollapseEmptyNotifications
             )
         }
@@ -613,7 +613,7 @@ class LauncherStateHolder(
         updateSettings {
             copy(
                 autoCollapseEmptyNotifications = enabled,
-                showNotificationCardHeader = if (enabled) true else showNotificationCardHeader
+                showNotificationsHeader = if (enabled) true else showNotificationsHeader
             )
         }
     }
@@ -641,12 +641,12 @@ class LauncherStateHolder(
         updateSettings { copy(mostUsedFolderLimit = clamped) }
     }
 
-    fun setRecentSearchLimit(limit: Int) {
+    fun setRecentlyUsedLimit(limit: Int) {
         val clamped = limit.coerceIn(
-            RecentSearchConfig.MIN_LIMIT,
-            RecentSearchConfig.MAX_LIMIT
+            RecentlyUsedConfig.MIN_LIMIT,
+            RecentlyUsedConfig.MAX_LIMIT
         )
-        updateSettings { copy(recentSearchLimit = clamped) }
+        updateSettings { copy(recentlyUsedLimit = clamped) }
     }
 
     fun setCompactChipCornerRadiusDp(radiusDp: Int) {

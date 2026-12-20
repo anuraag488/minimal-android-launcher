@@ -38,17 +38,17 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationCardContainerConfig
-import com.anu.launcher.model.NotificationCardContainerSource
-import com.anu.launcher.model.NotificationCardContainerSortMode
-import com.anu.launcher.model.NotificationCardContainerStyle
-import com.anu.launcher.model.NotificationCardItemContainer
+import com.anu.launcher.model.SmartHubContainerConfig
+import com.anu.launcher.model.SmartHubContainerSource
+import com.anu.launcher.model.SmartHubContainerSortMode
+import com.anu.launcher.model.SmartHubContainerStyle
+import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
 
 @Composable
-fun NotificationCardContainerEditorDialog(
-    existing: NotificationCardItemContainer?,
+fun SmartHubContainerEditorDialog(
+    existing: SmartHubItemContainer?,
     launcherState: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
@@ -56,18 +56,18 @@ fun NotificationCardContainerEditorDialog(
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
-    onSave: (NotificationCardItemContainer) -> Unit
+    onSave: (SmartHubItemContainer) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val draft = remember(existing) { ContainerEditorDraft(existing) }
     with(draft) {
         val notifiedAppKeys = LocalNotifiedAppKeys.current
-        val otherContainers = remember(launcherState.notificationCardContainers, existing?.id) {
-            launcherState.notificationCardContainers.filter { it.id != existing?.id }
+        val otherContainers = remember(launcherState.smartHubContainers, existing?.id) {
+            launcherState.smartHubContainers.filter { it.id != existing?.id }
         }
 
         val resolvedTitle = title.trim().ifEmpty {
-            if (selectedSources == listOf(NotificationCardContainerSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
+            if (selectedSources == listOf(SmartHubContainerSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
                 val names = selectedSourceFolderIds.mapNotNull { fid ->
                     launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.name
                 }
@@ -132,7 +132,7 @@ fun NotificationCardContainerEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        NotificationCardContainerSource.entries.forEach { src ->
+                        SmartHubContainerSource.entries.forEach { src ->
                             val isSel = src in selectedSources
                             Box(
                                 modifier = Modifier
@@ -150,13 +150,13 @@ fun NotificationCardContainerEditorDialog(
                                             selectedSources + src
                                         }
                                         selectedSources = nextSources
-                                        if (!isSel && src == NotificationCardContainerSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
+                                        if (!isSel && src == SmartHubContainerSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
                                             launcherState.folders.values
                                                 .minByOrNull { it.name.lowercase() }
                                                 ?.let { firstFolder -> selectedSourceFolderIds = listOf(firstFolder.id) }
                                         }
                                         if (sourceMaxItems.isNotEmpty()) {
-                                            sourceMaxItems = NotificationCardContainerConfig.syncSourceSplitForSources(
+                                            sourceMaxItems = SmartHubContainerConfig.syncSourceSplitForSources(
                                                 nextSources = nextSources,
                                                 current = sourceMaxItems,
                                                 totalMax = maxItems
@@ -175,7 +175,7 @@ fun NotificationCardContainerEditorDialog(
                         }
                     }
 
-                    if (selectedSources.size >= 2 && sortMode == NotificationCardContainerSortMode.SOURCE_ORDER) {
+                    if (selectedSources.size >= 2 && sortMode == SmartHubContainerSortMode.SOURCE_ORDER) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -243,7 +243,7 @@ fun NotificationCardContainerEditorDialog(
                         }
                     }
 
-                    if (NotificationCardContainerSource.FOLDER_CONTENTS in selectedSources) {
+                    if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {
                         FolderContentsSourceSection(
                             launcherState = launcherState,
                             appsByKey = appsByKey,
@@ -251,7 +251,7 @@ fun NotificationCardContainerEditorDialog(
                         )
                     }
 
-                    if (NotificationCardContainerSource.MANUAL in selectedSources) {
+                    if (SmartHubContainerSource.MANUAL in selectedSources) {
                         ManualItemsSourceSection(
                             launcherState = launcherState,
                             allApps = allApps,
@@ -329,7 +329,7 @@ fun NotificationCardContainerEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        NotificationCardContainerSortMode.entries.forEach { mode ->
+                        SmartHubContainerSortMode.entries.forEach { mode ->
                             val isSel = mode == sortMode
                             Box(
                                 modifier = Modifier
@@ -353,7 +353,7 @@ fun NotificationCardContainerEditorDialog(
                         }
                     }
 
-                    if (sortMode == NotificationCardContainerSortMode.CUSTOM) {
+                    if (sortMode == SmartHubContainerSortMode.CUSTOM) {
                         CustomSortOrderSection(
                             existing = existing,
                             launcherState = launcherState,
@@ -387,7 +387,7 @@ fun NotificationCardContainerEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        NotificationCardContainerStyle.entries.forEach { option ->
+                        SmartHubContainerStyle.entries.forEach { option ->
                             val isSel = option == style
                             Box(
                                 modifier = Modifier
@@ -413,17 +413,17 @@ fun NotificationCardContainerEditorDialog(
                         }
                     }
 
-                    if (style == NotificationCardContainerStyle.GRID) {
+                    if (style == SmartHubContainerStyle.GRID) {
                         GridStepperRow(
                             title = "Grid columns",
                             value = columns,
-                            min = NotificationCardContainerConfig.MIN_COLUMNS,
-                            max = NotificationCardContainerConfig.MAX_COLUMNS,
+                            min = SmartHubContainerConfig.MIN_COLUMNS,
+                            max = SmartHubContainerConfig.MAX_COLUMNS,
                             onChange = { columns = it }
                         )
                     }
 
-                    if (style == NotificationCardContainerStyle.CHIPS) {
+                    if (style == SmartHubContainerStyle.CHIPS) {
                         GridStepperRow(
                             title = if (chipColumns == CompactChipConfig.AUTO_COLUMNS) "Chip columns (Auto)" else "Chip columns",
                             value = chipColumns,
@@ -467,14 +467,14 @@ fun NotificationCardContainerEditorDialog(
                     GridStepperRow(
                         title = if (maxItems == 0) "Max items (All)" else "Max items",
                         value = maxItems,
-                        min = NotificationCardContainerConfig.MIN_MAX_ITEMS,
-                        max = NotificationCardContainerConfig.MAX_MAX_ITEMS,
+                        min = SmartHubContainerConfig.MIN_MAX_ITEMS,
+                        max = SmartHubContainerConfig.MAX_MAX_ITEMS,
                         step = 1,
                         onChange = { newMax ->
                             maxItems = newMax
                             if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
                                 if (newMax > 0) {
-                                    sourceMaxItems = NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                                    sourceMaxItems = SmartHubContainerConfig.rescaleSourceSplitToTotal(
                                         sources = selectedSources,
                                         current = sourceMaxItems,
                                         newTotal = newMax
@@ -537,7 +537,7 @@ fun NotificationCardContainerEditorDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                NotificationCardItemContainer(
+                                SmartHubItemContainer(
                                     id = existing?.id ?: UUID.randomUUID().toString(),
                                     title = resolvedTitle,
                                     enabled = enabled,
@@ -546,7 +546,7 @@ fun NotificationCardContainerEditorDialog(
                                     columns = columns,
                                     maxItems = maxItems,
                                     showHeader = showHeader,
-                                    manualItemTokens = if (NotificationCardContainerSource.MANUAL in selectedSources) manualTokens else emptyList(),
+                                    manualItemTokens = if (SmartHubContainerSource.MANUAL in selectedSources) manualTokens else emptyList(),
                                     sortMode = sortMode,
                                     customItemOrder = customItemOrder,
                                     excludeShownAbove = excludeShownAbove,
@@ -555,27 +555,27 @@ fun NotificationCardContainerEditorDialog(
                                     excludeHomeApps = excludeHomeApps,
                                     excludeFolderItems = excludeFolderItems,
                                     excludedItemTokens = excludedItemTokens,
-                                    chipSizePercent = if (style == NotificationCardContainerStyle.CHIPS) chipSizePercent else null,
-                                    chipColumns = if (style == NotificationCardContainerStyle.CHIPS) {
+                                    chipSizePercent = if (style == SmartHubContainerStyle.CHIPS) chipSizePercent else null,
+                                    chipColumns = if (style == SmartHubContainerStyle.CHIPS) {
                                         CompactChipConfig.sanitizeColumns(chipColumns)
                                     } else {
                                         CompactChipConfig.DEFAULT_COLUMNS
                                     },
                                     sourceMaxItems = if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
                                         if (maxItems > 0) {
-                                            NotificationCardContainerConfig.rescaleSourceSplitToTotal(
+                                            SmartHubContainerConfig.rescaleSourceSplitToTotal(
                                                 sources = selectedSources,
                                                 current = sourceMaxItems,
                                                 newTotal = maxItems
                                             )
                                         } else {
-                                            LinkedHashMap<NotificationCardContainerSource, Int>().apply {
+                                            LinkedHashMap<SmartHubContainerSource, Int>().apply {
                                                 selectedSources.forEach { src ->
                                                     put(
                                                         src,
                                                         (sourceMaxItems[src] ?: 0).coerceIn(
                                                             0,
-                                                            NotificationCardContainerConfig.MAX_MAX_ITEMS
+                                                            SmartHubContainerConfig.MAX_MAX_ITEMS
                                                         )
                                                     )
                                                 }
@@ -584,7 +584,7 @@ fun NotificationCardContainerEditorDialog(
                                     } else {
                                         emptyMap()
                                     },
-                                    sourceFolderIds = if (NotificationCardContainerSource.FOLDER_CONTENTS in selectedSources) {
+                                    sourceFolderIds = if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {
                                         selectedSourceFolderIds.distinct()
                                     } else {
                                         emptyList()

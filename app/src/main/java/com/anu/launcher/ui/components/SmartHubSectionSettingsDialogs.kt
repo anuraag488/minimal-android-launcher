@@ -61,9 +61,9 @@ fun SmartHubWeatherCalendarSettingsDialog(
         )
     }
     val effectivePinAtTop = if (onPinAtTopChange != null) {
-        pinAtTopOverride ?: settings.pinWeatherCalendarInNotificationCard
+        pinAtTopOverride ?: settings.pinWeatherCalendarInSmartHub
     } else {
-        settings.pinWeatherCalendarInNotificationCard
+        settings.pinWeatherCalendarInSmartHub
     }
 
     LauncherBottomSheetDialog(
@@ -143,11 +143,11 @@ fun SmartHubWeatherCalendarSettingsDialog(
                     SettingToggleRow(
                         title = "Show weather (${settings.weatherProvider.label})",
                         subtitle = "Display live temperature, feels-like & rain chance",
-                        checked = settings.showWeatherInNotificationCard,
-                        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInNotificationCard = it) } }
+                        checked = settings.showWeatherInSmartHub,
+                        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInSmartHub = it) } }
                     )
 
-                    if (settings.showWeatherInNotificationCard) {
+                    if (settings.showWeatherInSmartHub) {
                         val weatherConfigLabel = buildString {
                             append("${settings.weatherProvider.label} & location (")
                             append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
@@ -172,11 +172,11 @@ fun SmartHubWeatherCalendarSettingsDialog(
                     SettingToggleRow(
                         title = "Show upcoming calendar events",
                         subtitle = "Display your next upcoming calendar events inside the container",
-                        checked = settings.showCalendarInNotificationCard,
-                        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInNotificationCard = it) } }
+                        checked = settings.showCalendarInSmartHub,
+                        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInSmartHub = it) } }
                     )
 
-                    if (settings.showCalendarInNotificationCard) {
+                    if (settings.showCalendarInSmartHub) {
                         GridStepperRow(
                             title = "Upcoming events shown",
                             value = settings.calendarEventCount,
@@ -191,8 +191,8 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         SettingToggleRow(
                             title = "Pin at top (default)",
                             subtitle = "Global default for Smart Hub cards that do not override Pin",
-                            checked = settings.pinWeatherCalendarInNotificationCard,
-                            onCheckedChange = { stateHolder.updateSettings { copy(pinWeatherCalendarInNotificationCard = it) } }
+                            checked = settings.pinWeatherCalendarInSmartHub,
+                            onCheckedChange = { stateHolder.updateSettings { copy(pinWeatherCalendarInSmartHub = it) } }
                         )
                     }
                 }
@@ -216,7 +216,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                             if (onPinAtTopChange != null) {
                                 onPinAtTopChange(pinned)
                             } else {
-                                stateHolder.updateSettings { copy(pinWeatherCalendarInNotificationCard = pinned) }
+                                stateHolder.updateSettings { copy(pinWeatherCalendarInSmartHub = pinned) }
                             }
                         }
                     )
@@ -260,7 +260,7 @@ fun SmartHubNotificationsSettingsDialog(
     onDismiss: () -> Unit,
     onOpenNotificationHistory: () -> Unit,
     onOpenNotificationRules: () -> Unit,
-    scopedHubCard: HomeItem.NotificationCard? = null,
+    scopedHubCard: HomeItem.SmartHub? = null,
     onUpdateScopedHubNotifications: ((
         pinNotifications: Boolean?,
         showHeader: Boolean?,
@@ -297,9 +297,9 @@ fun SmartHubNotificationsSettingsDialog(
         settings.notificationMaxVisibleCount
     }
     val effShowHeader = if (activeScopedHub != null) {
-        activeScopedHub.showCardHeaderOverride ?: settings.showNotificationCardHeader
+        activeScopedHub.showHeaderOverride ?: settings.showNotificationsHeader
     } else {
-        settings.showNotificationCardHeader
+        settings.showNotificationsHeader
     }
     val effGroupByApp = if (activeScopedHub != null) {
         activeScopedHub.groupNotificationsOverride ?: settings.groupNotificationsByApp
@@ -308,7 +308,7 @@ fun SmartHubNotificationsSettingsDialog(
     }
     fun updateScoped(
         pinNotif: Boolean? = scopedHubCard?.pinNotificationsOverride,
-        showHeader: Boolean? = scopedHubCard?.showCardHeaderOverride,
+        showHeader: Boolean? = scopedHubCard?.showHeaderOverride,
         groupByApp: Boolean? = scopedHubCard?.groupNotificationsOverride,
         maxVisible: Int? = scopedHubCard?.maxVisibleCountOverride,
         includePkgs: List<String>? = scopedHubCard?.notificationIncludePackagesOverride,
@@ -435,8 +435,8 @@ fun SmartHubNotificationsSettingsDialog(
                         SettingToggleRow(
                             title = "Show Notifications header bar (default)",
                             subtitle = "Global default when a widget does not override it",
-                            checked = settings.showNotificationCardHeader,
-                            onCheckedChange = { stateHolder.setShowNotificationCardHeader(it) }
+                            checked = settings.showNotificationsHeader,
+                            onCheckedChange = { stateHolder.setShowNotificationsHeader(it) }
                         )
                         SettingToggleRow(
                             title = "Group notifications by app (default)",
@@ -509,7 +509,7 @@ fun SmartHubNotificationsSettingsDialog(
                         checked = effShowHeader,
                         onCheckedChange = { show ->
                             if (isHubScoped) updateScoped(showHeader = show)
-                            else stateHolder.setShowNotificationCardHeader(show)
+                            else stateHolder.setShowNotificationsHeader(show)
                         }
                     )
 

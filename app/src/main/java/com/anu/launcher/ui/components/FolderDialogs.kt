@@ -792,7 +792,7 @@ fun FolderOptionsOverlay(
     onClearAllNotifications: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentSearches: (() -> Unit)? = null,
+    onRemoveFromRecentlyUsed: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
@@ -1024,7 +1024,7 @@ fun FolderOptionsOverlay(
                         onDeleteEverywhere()
                     }
                 }
-                if (onRemoveFromRecentSearches != null) {
+                if (onRemoveFromRecentlyUsed != null) {
                     HorizontalDivider(
                         color = palette.divider,
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -1035,7 +1035,7 @@ fun FolderOptionsOverlay(
                         tint = palette.warning
                     ) {
                         onDismiss()
-                        onRemoveFromRecentSearches()
+                        onRemoveFromRecentlyUsed()
                     }
                 }
             }

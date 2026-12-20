@@ -49,7 +49,7 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
@@ -104,8 +104,8 @@ class AppDrawerWidgetHostBridge(
     val onMessageContact: (contact: CachedContact) -> Unit,
     val onLongPressContact: (CachedContact) -> Unit,
     val onFolderClick: (folder: LauncherFolder) -> Unit,
-    val onLongPressRecentSearchItem: (RecentSearchItem, Rect?) -> Unit,
-    val onClearRecentSearches: () -> Unit,
+    val onLongPressRecentlyUsedItem: (RecentlyUsedItem, Rect?) -> Unit,
+    val onClearRecentlyUsed: () -> Unit,
     val onStartDrag: (DragPayload, Offset) -> Unit,
     val onDragDelta: (Offset) -> Unit,
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
@@ -395,11 +395,11 @@ internal fun EmbeddedAppDrawerHost(
                     onFallbackFolderClick(folder)
                 }
             },
-            onLongPressRecentSearchItem = { recentItem, rect ->
-                bridge?.onLongPressRecentSearchItem?.invoke(recentItem, rect)
+            onLongPressRecentlyUsedItem = { recentItem, rect ->
+                bridge?.onLongPressRecentlyUsedItem?.invoke(recentItem, rect)
             },
-            onClearRecentSearches = {
-                bridge?.onClearRecentSearches?.invoke()
+            onClearRecentlyUsed = {
+                bridge?.onClearRecentlyUsed?.invoke()
             },
             onStartDrag = { payload, startPos ->
                 if (!isResizing) {

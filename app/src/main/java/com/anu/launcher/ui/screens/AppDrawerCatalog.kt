@@ -20,11 +20,11 @@ import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedConfig
-import com.anu.launcher.model.RecentSearchConfig
+import com.anu.launcher.model.RecentlyUsedConfig
 import com.anu.launcher.model.MostUsedEntry
 import com.anu.launcher.model.NewlyInstalledConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentSearchItem
+import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
 
 internal sealed interface DrawerUnifiedTile {
@@ -75,39 +75,39 @@ internal sealed interface ResolvedMostUsedTile {
     }
 }
 
-internal sealed interface ResolvedRecentSearch {
-    val rawItem: RecentSearchItem
+internal sealed interface ResolvedRecentlyUsedItem {
+    val rawItem: RecentlyUsedItem
     val itemId: String
     val label: String
 
     data class AppItem(
-        override val rawItem: RecentSearchItem.App,
+        override val rawItem: RecentlyUsedItem.App,
         val app: AppInfo
-    ) : ResolvedRecentSearch {
+    ) : ResolvedRecentlyUsedItem {
         override val itemId: String get() = rawItem.id
         override val label: String get() = app.label
     }
 
     data class ShortcutItem(
-        override val rawItem: RecentSearchItem.Shortcut,
+        override val rawItem: RecentlyUsedItem.Shortcut,
         val shortcut: PinnedShortcut
-    ) : ResolvedRecentSearch {
+    ) : ResolvedRecentlyUsedItem {
         override val itemId: String get() = rawItem.id
         override val label: String get() = shortcut.label
     }
 
     data class FolderItem(
-        override val rawItem: RecentSearchItem.Folder,
+        override val rawItem: RecentlyUsedItem.Folder,
         val folder: LauncherFolder
-    ) : ResolvedRecentSearch {
+    ) : ResolvedRecentlyUsedItem {
         override val itemId: String get() = rawItem.id
         override val label: String get() = folder.name
     }
 
     data class ContactItem(
-        override val rawItem: RecentSearchItem.Contact,
+        override val rawItem: RecentlyUsedItem.Contact,
         val contact: CachedContact
-    ) : ResolvedRecentSearch {
+    ) : ResolvedRecentlyUsedItem {
         override val itemId: String get() = rawItem.id
         override val label: String get() = contact.displayName
     }
@@ -131,12 +131,9 @@ internal class AppDrawerCatalogData(
     val manuallyHiddenContactKeys: Set<String>,
     val totalCreatedFoldersCount: Int,
     val totalAddedItemsCount: Int,
-    val totalRecentlyUpdatedCount: Int,
     val totalHiddenItemsCount: Int,
     val filteredAllFolders: List<LauncherFolder>,
     val filteredAddedTiles: List<DrawerUnifiedTile>,
-    val allRecentlyUpdatedTiles: List<DrawerUnifiedTile>,
-    val filteredRecentlyUpdatedTiles: List<DrawerUnifiedTile>,
     val filteredHiddenFolders: List<LauncherFolder>,
     val filteredHiddenTiles: List<DrawerUnifiedTile>,
     val sortedFlatTiles: List<DrawerUnifiedTile>,
@@ -149,7 +146,7 @@ internal class AppDrawerCatalogData(
     val drawerFolders: List<LauncherFolder>,
     val unifiedTiles: List<DrawerUnifiedTile>,
     val isSearching: Boolean,
-    val resolvedRecentSearches: List<ResolvedRecentSearch>,
+    val resolvedRecentlyUsed: List<ResolvedRecentlyUsedItem>,
     val restUnifiedTiles: List<DrawerUnifiedTile>,
     val visibleAppShortcuts: List<AvailableAppShortcutItem>,
     val visibleContacts: List<ContactInfo>
@@ -259,27 +256,6 @@ internal fun rememberAppDrawerCatalogData(
         else filterAndRankTiles(allAddedTiles, searchQuery, selectedAzLetter)
     }
 
-    val recentUpdateWindowMs = 7L * 24L * 60L * 60L * 1000L
-    val allRecentlyUpdatedTiles = remember(allApps, manuallyHiddenAppKeys, refreshKey) {
-        val cutoff = System.currentTimeMillis() - recentUpdateWindowMs
-        allApps
-            .asSequence()
-            .filterNot { it.key in manuallyHiddenAppKeys }
-            .filter { maxOf(it.lastUpdateTime, it.firstInstallTime) >= cutoff }
-            .sortedWith(
-                compareByDescending<AppInfo> { maxOf(it.lastUpdateTime, it.firstInstallTime) }
-                    .thenBy { it.label.lowercase() }
-            )
-            .map { DrawerUnifiedTile.AppTile(it) }
-            .toList()
-    }
-    val totalRecentlyUpdatedCount = allRecentlyUpdatedTiles.size
-    val filteredRecentlyUpdatedTiles = remember(allRecentlyUpdatedTiles, searchQuery, selectedAzLetter, filterMode) {
-        if (filterMode != DrawerFilterMode.RECENTLY_UPDATED) emptyList()
-        else if (searchQuery.isBlank() && selectedAzLetter.isNullOrEmpty()) allRecentlyUpdatedTiles
-        else filterAndRankTiles(allRecentlyUpdatedTiles, searchQuery, selectedAzLetter)
-    }
-
     val filteredHiddenFolders = remember(allHiddenDrawerFolders, searchQuery, selectedAzLetter, filterMode) {
         if (filterMode != DrawerFilterMode.HIDDEN) emptyList()
         else filterAndRankFolders(allHiddenDrawerFolders, searchQuery, selectedAzLetter)
@@ -302,7 +278,7 @@ internal fun rememberAppDrawerCatalogData(
     val showFoldersSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.FOLDERS)
     val showNotificationsSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.NOTIFICATIONS)
     val showMostUsedSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.MOST_USED)
-    val showRecentSearchesSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.RECENT_SEARCHES)
+    val showRecentlyUsedSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.RECENTLY_USED)
     val showOtherAppsSection = state.settings.isDrawerSectionVisible(DrawerSectionOption.OTHER_APPS)
 
     val pinnedDrawerTiles = remember(
@@ -432,7 +408,7 @@ internal fun rememberAppDrawerCatalogData(
         }
     }
 
-    val nowMillis = remember(state.appUsageStats, refreshKey, searchQuery) {
+    val nowMillis = remember(state.usageStats, refreshKey, searchQuery) {
         System.currentTimeMillis()
     }
 
@@ -448,7 +424,7 @@ internal fun rememberAppDrawerCatalogData(
     // Newly installed apps (shown until either 3 days elapse or the user opens the app).
     val newlyInstalledDrawerApps = remember(
         allApps,
-        state.appUsageStats,
+        state.usageStats,
         showNewlyInstalledSection,
         manuallyHiddenAppKeys,
         pinnedDrawerAppKeySet,
@@ -492,7 +468,7 @@ internal fun rememberAppDrawerCatalogData(
 
     // Most Used section: up to 2 rows, caching Apps, Shortcuts, and Contacts together
     val mostUsedTiles = remember(
-        state.appUsageStats,
+        state.usageStats,
         state.pinnedShortcuts,
         state.cachedContacts,
         showMostUsedSection,
@@ -548,7 +524,7 @@ internal fun rememberAppDrawerCatalogData(
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
         state.settings.mostUsedFolderLimit,
-        state.appUsageStats,
+        state.usageStats,
         state.pinnedShortcuts,
         state.cachedContacts,
         allNotifiedAppKeys,
@@ -603,14 +579,14 @@ internal fun rememberAppDrawerCatalogData(
     val isSearching = searchQuery.isNotBlank()
 
     // Recently Searched merged right after Folders & Most Used (excluding duplicates already shown above)
-    val resolvedRecentSearches = remember(
-        state.recentSearchItems,
-        showRecentSearchesSection,
-        state.settings.recentSearchIncludeApps,
-        state.settings.recentSearchIncludeShortcuts,
-        state.settings.recentSearchIncludeContacts,
-        state.settings.recentSearchIncludeFolders,
-        state.settings.recentSearchLimit,
+    val resolvedRecentlyUsed = remember(
+        state.recentlyUsedItems,
+        showRecentlyUsedSection,
+        state.settings.recentlyUsedIncludeApps,
+        state.settings.recentlyUsedIncludeShortcuts,
+        state.settings.recentlyUsedIncludeContacts,
+        state.settings.recentlyUsedIncludeFolders,
+        state.settings.recentlyUsedLimit,
         state.folders,
         state.pinnedShortcuts,
         state.cachedContacts,
@@ -628,10 +604,10 @@ internal fun rememberAppDrawerCatalogData(
         isSearching,
         nowMillis
     ) {
-        if (!showRecentSearchesSection || isSearching) {
+        if (!showRecentlyUsedSection || isSearching) {
             emptyList()
         } else {
-            buildDrawerRecentSearches(
+            buildDrawerRecentlyUsed(
                 state = state,
                 appsByKey = appsByKey,
                 allNotifiedAppKeys = allNotifiedAppKeys,
@@ -652,7 +628,7 @@ internal fun rememberAppDrawerCatalogData(
 
     // Exclude items already shown in Most Used or Recently Searched so
     // Folders -> Most Used -> Recently Searched -> Rest of Apps has zero duplicates
-    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, newlyInstalledDrawerAppKeys, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentSearches, isSearching) {
+    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, newlyInstalledDrawerAppKeys, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentlyUsed, isSearching) {
         if (isSearching) {
             unifiedTiles
         } else {
@@ -663,7 +639,7 @@ internal fun rememberAppDrawerCatalogData(
                 newlyInstalledDrawerAppKeys = newlyInstalledDrawerAppKeys,
                 notifiedDrawerAppKeys = notifiedDrawerAppKeys,
                 mostUsedTiles = mostUsedTiles,
-                resolvedRecentSearches = resolvedRecentSearches
+                resolvedRecentlyUsed = resolvedRecentlyUsed
             )
         }
     }
@@ -712,12 +688,9 @@ internal fun rememberAppDrawerCatalogData(
         manuallyHiddenContactKeys = manuallyHiddenContactKeys,
         totalCreatedFoldersCount = totalCreatedFoldersCount,
         totalAddedItemsCount = totalAddedItemsCount,
-        totalRecentlyUpdatedCount = totalRecentlyUpdatedCount,
         totalHiddenItemsCount = totalHiddenItemsCount,
         filteredAllFolders = filteredAllFolders,
         filteredAddedTiles = filteredAddedTiles,
-        allRecentlyUpdatedTiles = allRecentlyUpdatedTiles,
-        filteredRecentlyUpdatedTiles = filteredRecentlyUpdatedTiles,
         filteredHiddenFolders = filteredHiddenFolders,
         filteredHiddenTiles = filteredHiddenTiles,
         sortedFlatTiles = sortedFlatTiles,
@@ -730,7 +703,7 @@ internal fun rememberAppDrawerCatalogData(
         drawerFolders = drawerFolders,
         unifiedTiles = unifiedTiles,
         isSearching = isSearching,
-        resolvedRecentSearches = resolvedRecentSearches,
+        resolvedRecentlyUsed = resolvedRecentlyUsed,
         restUnifiedTiles = restUnifiedTiles,
         visibleAppShortcuts = visibleAppShortcuts,
         visibleContacts = visibleContacts
@@ -946,7 +919,7 @@ private fun buildDrawerUnifiedTiles(
         .map { it.second }
 }
 
-private fun buildDrawerRecentSearches(
+private fun buildDrawerRecentlyUsed(
     state: LauncherState,
     appsByKey: Map<String, AppInfo>,
     allNotifiedAppKeys: List<String>,
@@ -961,39 +934,39 @@ private fun buildDrawerRecentSearches(
     hiddenContactsInHighlights: Set<String>,
     hiddenFoldersInHighlights: Set<String>,
     nowMillis: Long
-): List<ResolvedRecentSearch> {
+): List<ResolvedRecentlyUsedItem> {
     val shownFolderIds = drawerFolders.mapTo(HashSet()) { it.id }
     val muApps = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().mapTo(HashSet()) { it.app.key }
     val muShortcuts = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ShortcutTile>().mapTo(HashSet()) { it.shortcut.id }
     val muContacts = mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().mapTo(HashSet()) { it.contact.lookupKey }
-    val limit = state.settings.recentSearchLimit.coerceIn(
-        RecentSearchConfig.MIN_LIMIT,
-        RecentSearchConfig.MAX_LIMIT
+    val limit = state.settings.recentlyUsedLimit.coerceIn(
+        RecentlyUsedConfig.MIN_LIMIT,
+        RecentlyUsedConfig.MAX_LIMIT
     )
-    return state.recentSearchItems.mapNotNull { item ->
+    return state.recentlyUsedItems.mapNotNull { item ->
         when (item) {
-            is RecentSearchItem.App -> {
-                if (!state.settings.recentSearchIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in newlyInstalledDrawerAppKeys || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
-                else appsByKey[item.appKey]?.let { ResolvedRecentSearch.AppItem(item, it) }
+            is RecentlyUsedItem.App -> {
+                if (!state.settings.recentlyUsedIncludeApps || item.appKey in pinnedDrawerAppKeySet || item.appKey in newlyInstalledDrawerAppKeys || item.appKey in muApps || item.appKey in notifiedDrawerAppKeys || item.appKey in hiddenAppsInHighlights) null
+                else appsByKey[item.appKey]?.let { ResolvedRecentlyUsedItem.AppItem(item, it) }
             }
-            is RecentSearchItem.Shortcut -> {
-                if (!state.settings.recentSearchIncludeShortcuts || item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
-                else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentSearch.ShortcutItem(item, it) }
+            is RecentlyUsedItem.Shortcut -> {
+                if (!state.settings.recentlyUsedIncludeShortcuts || item.shortcutId in pinnedDrawerShortcutIdSet || item.shortcutId in muShortcuts || item.shortcutId in hiddenShortcutsInHighlights) null
+                else state.pinnedShortcuts[item.shortcutId]?.let { ResolvedRecentlyUsedItem.ShortcutItem(item, it) }
             }
-            is RecentSearchItem.Folder -> {
-                if (!state.settings.recentSearchIncludeFolders || item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
+            is RecentlyUsedItem.Folder -> {
+                if (!state.settings.recentlyUsedIncludeFolders || item.folderId in shownFolderIds || item.folderId in hiddenFoldersInHighlights) null
                 else state.resolveFolder(
                     folderId = item.folderId,
                     availableAppKeys = appsByKey.keys,
                     nowMillis = nowMillis,
                     notifiedAppKeys = allNotifiedAppKeys
                 )?.let {
-                    ResolvedRecentSearch.FolderItem(item, it)
+                    ResolvedRecentlyUsedItem.FolderItem(item, it)
                 }
             }
-            is RecentSearchItem.Contact -> {
-                if (!state.settings.recentSearchIncludeContacts || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
-                else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentSearch.ContactItem(item, it) }
+            is RecentlyUsedItem.Contact -> {
+                if (!state.settings.recentlyUsedIncludeContacts || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
+                else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentlyUsedItem.ContactItem(item, it) }
             }
         }
     }.take(limit)
@@ -1006,7 +979,7 @@ private fun excludeShownFromUnifiedTiles(
     newlyInstalledDrawerAppKeys: Set<String>,
     notifiedDrawerAppKeys: Set<String>,
     mostUsedTiles: List<ResolvedMostUsedTile>,
-    resolvedRecentSearches: List<ResolvedRecentSearch>
+    resolvedRecentlyUsed: List<ResolvedRecentlyUsedItem>
 ): List<DrawerUnifiedTile> {
     if (
         pinnedDrawerAppKeySet.isEmpty() &&
@@ -1014,7 +987,7 @@ private fun excludeShownFromUnifiedTiles(
         newlyInstalledDrawerAppKeys.isEmpty() &&
         notifiedDrawerAppKeys.isEmpty() &&
         mostUsedTiles.isEmpty() &&
-        resolvedRecentSearches.isEmpty()
+        resolvedRecentlyUsed.isEmpty()
     ) {
         return unifiedTiles
     }
@@ -1023,16 +996,16 @@ private fun excludeShownFromUnifiedTiles(
         addAll(newlyInstalledDrawerAppKeys)
         addAll(notifiedDrawerAppKeys)
         mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.AppTile>().forEach { add(it.app.key) }
-        resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.AppItem>().forEach { add(it.app.key) }
+        resolvedRecentlyUsed.filterIsInstance<ResolvedRecentlyUsedItem.AppItem>().forEach { add(it.app.key) }
     }
     val shownShortcuts = HashSet<String>().apply {
         addAll(pinnedDrawerShortcutIdSet)
         mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ShortcutTile>().forEach { add(it.shortcut.id) }
-        resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.ShortcutItem>().forEach { add(it.shortcut.id) }
+        resolvedRecentlyUsed.filterIsInstance<ResolvedRecentlyUsedItem.ShortcutItem>().forEach { add(it.shortcut.id) }
     }
     val shownContacts = HashSet<String>().apply {
         mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().forEach { add(it.contact.lookupKey) }
-        resolvedRecentSearches.filterIsInstance<ResolvedRecentSearch.ContactItem>().forEach { add(it.contact.lookupKey) }
+        resolvedRecentlyUsed.filterIsInstance<ResolvedRecentlyUsedItem.ContactItem>().forEach { add(it.contact.lookupKey) }
     }
     return unifiedTiles.filterNot { tile ->
         when (tile) {
@@ -1061,7 +1034,7 @@ internal fun rememberAppDrawerAzData(
     val drawerFolders = catalog.drawerFolders
     val notifiedDrawerApps = catalog.notifiedDrawerApps
     val mostUsedTiles = catalog.mostUsedTiles
-    val resolvedRecentSearches = catalog.resolvedRecentSearches
+    val resolvedRecentlyUsed = catalog.resolvedRecentlyUsed
     val restUnifiedTiles = catalog.restUnifiedTiles
     val manuallyHiddenAppKeys = catalog.manuallyHiddenAppKeys
     val manuallyHiddenFolderIds = remember(state.hiddenDrawerItemKeys) {
@@ -1083,7 +1056,7 @@ internal fun rememberAppDrawerAzData(
         drawerFolders.size,
         notifiedDrawerApps.size,
         mostUsedTiles.size,
-        resolvedRecentSearches.size,
+        resolvedRecentlyUsed.size,
         restUnifiedTiles.size
     ) {
         effectiveSectionOrder.filter { sec ->
@@ -1093,7 +1066,7 @@ internal fun rememberAppDrawerAzData(
                 DrawerSectionOption.FOLDERS -> drawerFolders.isNotEmpty()
                 DrawerSectionOption.NOTIFICATIONS -> notifiedDrawerApps.isNotEmpty()
                 DrawerSectionOption.MOST_USED -> mostUsedTiles.isNotEmpty()
-                DrawerSectionOption.RECENT_SEARCHES -> resolvedRecentSearches.isNotEmpty()
+                DrawerSectionOption.RECENTLY_USED -> resolvedRecentlyUsed.isNotEmpty()
                 DrawerSectionOption.OTHER_APPS -> (isSearching || showOtherAppsSection) && restUnifiedTiles.isNotEmpty()
             }
         }
@@ -1249,7 +1222,6 @@ internal fun rememberAppDrawerAzData(
         manuallyHiddenFolderIds,
         manuallyHiddenShortcutIds,
         manuallyHiddenContactKeys,
-        catalog.allRecentlyUpdatedTiles,
         isBottomAzPadMode,
         isSearching
     ) {
@@ -1264,8 +1236,6 @@ internal fun rememberAppDrawerAzData(
                 DrawerFilterMode.ADDED ->
                     state.collectAddedShortcuts().map { it.label } +
                         state.collectAddedContacts().map { it.displayName }
-                DrawerFilterMode.RECENTLY_UPDATED ->
-                    catalog.allRecentlyUpdatedTiles.map { it.sortLabel }
                 DrawerFilterMode.HIDDEN -> {
                     val fLabels = state.drawerFolderIds
                         .filter { it in manuallyHiddenFolderIds }
