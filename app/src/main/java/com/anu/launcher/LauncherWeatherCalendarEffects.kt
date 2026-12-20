@@ -4,8 +4,6 @@ import android.database.ContentObserver
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Handler
-import android.os.Looper
 import android.provider.CalendarContract
 import java.time.Duration
 import java.time.LocalDate
@@ -30,6 +28,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
+import com.anu.launcher.ui.components.SharedMainHandler
 
 @Composable
 internal fun LauncherWeatherSyncEffects(
@@ -137,7 +136,6 @@ internal fun LauncherWeatherSyncEffects(
         }
         val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
             ?: return@DisposableEffect onDispose {}
-        val mainHandler = Handler(Looper.getMainLooper())
         val retryRunnable = Runnable {
             if (isActivityStarted && isScreenInteractive() && ui.weatherState is WeatherUiState.Error) {
                 weatherErrorRetryCount = 0
@@ -149,8 +147,8 @@ internal fun LauncherWeatherSyncEffects(
                 val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 if (!online) return
-                mainHandler.removeCallbacks(retryRunnable)
-                mainHandler.postDelayed(retryRunnable, 250L)
+                SharedMainHandler.removeCallbacks(retryRunnable)
+                SharedMainHandler.postDelayed(retryRunnable, 250L)
             }
         }
         val registered = runCatching {
@@ -158,7 +156,7 @@ internal fun LauncherWeatherSyncEffects(
             true
         }.getOrDefault(false)
         onDispose {
-            mainHandler.removeCallbacksAndMessages(null)
+            SharedMainHandler.removeCallbacks(retryRunnable)
             if (registered) {
                 runCatching { cm.unregisterNetworkCallback(networkCallback) }
             }
@@ -177,7 +175,11 @@ internal fun LauncherWeatherSyncEffects(
             activeWeatherDeferred?.cancel()
             activeWeatherDeferred = null
             activeWeatherKey = null
+            WeatherRepository.cancelInFlightFetches()
         }
+    }
+    LaunchedEffect(weatherSlice.provider) {
+        WeatherRepository.cancelInFlightFetches(exceptProvider = weatherSlice.provider)
     }
     LaunchedEffect(
         isActivityStarted,
@@ -380,12 +382,11 @@ internal fun LauncherCalendarSyncEffects(
         if (!isActivityStarted || !anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             return@DisposableEffect onDispose {}
         }
-        val mainHandler = Handler(Looper.getMainLooper())
         val bumpRunnable = Runnable { calendarScheduleTick++ }
-        val observer = object : ContentObserver(mainHandler) {
+        val observer = object : ContentObserver(SharedMainHandler) {
             override fun onChange(selfChange: Boolean) {
-                mainHandler.removeCallbacks(bumpRunnable)
-                mainHandler.postDelayed(bumpRunnable, 400L)
+                SharedMainHandler.removeCallbacks(bumpRunnable)
+                SharedMainHandler.postDelayed(bumpRunnable, 400L)
             }
         }
         val registered = runCatching {
@@ -397,7 +398,7 @@ internal fun LauncherCalendarSyncEffects(
             true
         }.getOrDefault(false)
         onDispose {
-            mainHandler.removeCallbacks(bumpRunnable)
+            SharedMainHandler.removeCallbacks(bumpRunnable)
             if (registered) {
                 runCatching { context.contentResolver.unregisterContentObserver(observer) }
             }

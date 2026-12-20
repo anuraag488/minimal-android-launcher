@@ -37,12 +37,10 @@ import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherLogger
-import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
@@ -519,8 +517,8 @@ class MainActivity : ComponentActivity() {
                         systemUi = LauncherSystemUiCallbacks(
                             onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
                             onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
-                            onChangeWallpaper = ::openWallpaperPicker,
-                            onOpenDefaultHomeSettings = ::openDefaultHomeSettings,
+                            onChangeWallpaper = { LauncherSystemIntentHelper.openWallpaperPicker(this@MainActivity, ::showToast) },
+                            onOpenDefaultHomeSettings = { LauncherSystemIntentHelper.openDefaultHomeSettings(this@MainActivity) },
                             onRestartLauncher = ::restartLauncher,
                             onBackupLayout = ::startBackupExport,
                             onRestoreLayout = ::startBackupImport,
@@ -551,8 +549,8 @@ class MainActivity : ComponentActivity() {
                             },
                             onDismissSystemPinRequest = { pendingSystemPinRequest = null },
                             onAcceptSystemPinRequest = ::acceptSystemPinRequest,
-                            onOpenAppInfo = ::openAppInfo,
-                            onUninstallApp = ::uninstallApp
+                            onOpenAppInfo = { LauncherSystemIntentHelper.openAppInfo(this@MainActivity, it) },
+                            onUninstallApp = { LauncherSystemIntentHelper.uninstallApp(this@MainActivity, it, ::showToast) }
                         ),
                         contactsAndFeeds = LauncherContactAndFeedCallbacks(
                             onRequestLocationPermission = {
@@ -568,18 +566,32 @@ class MainActivity : ComponentActivity() {
                                 callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
                             },
                             onRequestCreateContact = ::launchCreateContact,
-                            onOpenContact = ::openContactCard,
-                            onDialContact = ::dialPhoneNumber,
-                            onMessageContact = ::messagePhoneNumber,
-                            onEmailContact = ::emailContactAddress,
+                            onOpenContact = {
+                                LauncherSystemIntentHelper.openContactCard(
+                                    context = this@MainActivity,
+                                    contact = it,
+                                    directCallContacts = stateHolder.state.settings.directCallContacts,
+                                    onShowToast = ::showToast
+                                )
+                            },
+                            onDialContact = {
+                                LauncherSystemIntentHelper.dialPhoneNumber(
+                                    context = this@MainActivity,
+                                    phoneNumber = it,
+                                    directCallContacts = stateHolder.state.settings.directCallContacts,
+                                    onShowToast = ::showToast
+                                )
+                            },
+                            onMessageContact = { LauncherSystemIntentHelper.messagePhoneNumber(this@MainActivity, it, ::showToast) },
+                            onEmailContact = { LauncherSystemIntentHelper.emailContactAddress(this@MainActivity, it, ::showToast) },
                             onLaunchContactDynamicAction = ::launchContactDynamicAction,
-                            onOpenCalendarEvent = ::openCalendarEvent,
-                            onOpenCalendarApp = ::openCalendarApp,
-                            onOpenWeatherDetails = ::openWeatherDetails
+                            onOpenCalendarEvent = { LauncherSystemIntentHelper.openCalendarEvent(this@MainActivity, it, ::showToast) },
+                            onOpenCalendarApp = { LauncherSystemIntentHelper.openCalendarApp(this@MainActivity, ::showToast) },
+                            onOpenWeatherDetails = { LauncherSystemIntentHelper.openWeatherDetails(this@MainActivity, it, ::showToast) }
                         ),
                         notifications = LauncherNotificationCallbacks(
-                            onOpenNotificationAccessSettings = ::openNotificationAccessSettings,
-                            onOpenAccessibilitySettings = ::openAccessibilitySettings,
+                            onOpenNotificationAccessSettings = { LauncherSystemIntentHelper.openNotificationAccessSettings(this@MainActivity, ::showToast) },
+                            onOpenAccessibilitySettings = { LauncherSystemIntentHelper.openAccessibilitySettings(this@MainActivity, ::showToast) },
                             onRequestWallpaperBlurPermission = ::openWallpaperBlurPermissionSettings,
                             onOpenNotification = ::openNotificationContent,
                             onTriggerNotificationAction = ::triggerNotificationAction,
@@ -687,6 +699,10 @@ class MainActivity : ComponentActivity() {
             WeatherRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
         }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            WallpaperBlurRepository.invalidateCache()
+            AppRepository.clearRenderedIconCache()
+        }
     }
 
     override fun onDestroy() {
@@ -695,6 +711,9 @@ class MainActivity : ComponentActivity() {
         if (screenOffReceiverRegistered) {
             screenOffReceiverRegistered = false
             runCatching { unregisterReceiver(screenOffReceiver) }
+        }
+        if (isFinishing) {
+            WeatherRepository.cancelInFlightFetches()
         }
         deviceAuthHelper.cancelAndClear()
         cleanupPendingWidget()
@@ -1218,15 +1237,12 @@ class MainActivity : ComponentActivity() {
                     packageName = app.packageName,
                     timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
                 )
-                launchAppDirect(app)
+                LauncherSystemIntentHelper.launchAppDirect(this, app, ::showToast)
             }
             return
         }
-        launchAppDirect(app)
-    }
-
-    private fun launchAppDirect(app: AppInfo) =
         LauncherSystemIntentHelper.launchAppDirect(this, app, ::showToast)
+    }
 
     private fun toggleProfileQuietMode(serialNumber: Long, enableQuietMode: Boolean) {
         if (!UserProfileRepository.requestQuietMode(this, serialNumber, enableQuietMode)) {
@@ -1275,18 +1291,6 @@ class MainActivity : ComponentActivity() {
         subtitle: String,
         onSuccess: () -> Unit
     ) = deviceAuthHelper.authenticate(title, subtitle, onSuccess)
-
-    private fun openAppInfo(app: AppInfo) =
-        LauncherSystemIntentHelper.openAppInfo(this, app)
-
-    private fun uninstallApp(app: AppInfo) =
-        LauncherSystemIntentHelper.uninstallApp(this, app, ::showToast)
-
-    private fun openWallpaperPicker() =
-        LauncherSystemIntentHelper.openWallpaperPicker(this, ::showToast)
-
-    private fun openDefaultHomeSettings() =
-        LauncherSystemIntentHelper.openDefaultHomeSettings(this)
 
     private fun restartLauncher() {
         LauncherLogger.i(ERROR_TAG, "User triggered launcher restart")
@@ -1356,12 +1360,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openCalendarEvent(event: UpcomingCalendarEvent) =
-        LauncherSystemIntentHelper.openCalendarEvent(this, event, ::showToast)
-
-    private fun openCalendarApp() =
-        LauncherSystemIntentHelper.openCalendarApp(this, ::showToast)
-
     private fun launchCreateContact(destination: PinDestination?) {
         pendingCreateContactDestination = destination
         val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply {
@@ -1375,42 +1373,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openContactCard(contact: CachedContact) =
-        LauncherSystemIntentHelper.openContactCard(
-            context = this,
-            contact = contact,
-            directCallContacts = stateHolder.state.settings.directCallContacts,
-            onShowToast = ::showToast
-        )
-
-    private fun dialPhoneNumber(phoneNumber: String) =
-        LauncherSystemIntentHelper.dialPhoneNumber(
-            context = this,
-            phoneNumber = phoneNumber,
-            directCallContacts = stateHolder.state.settings.directCallContacts,
-            onShowToast = ::showToast
-        )
-
-    private fun messagePhoneNumber(phoneNumber: String) =
-        LauncherSystemIntentHelper.messagePhoneNumber(this, phoneNumber, ::showToast)
-
-    private fun emailContactAddress(emailAddress: String) =
-        LauncherSystemIntentHelper.emailContactAddress(this, emailAddress, ::showToast)
-
     private fun launchContactDynamicAction(action: ContactDynamicAction) {
         if (!ContactsRepository.launchContactDynamicAction(this, action)) {
             showToast("Unable to open ${action.appName}")
         }
     }
-
-    private fun openWeatherDetails(locationName: String?) =
-        LauncherSystemIntentHelper.openWeatherDetails(this, locationName, ::showToast)
-
-    private fun openNotificationAccessSettings() =
-        LauncherSystemIntentHelper.openNotificationAccessSettings(this, ::showToast)
-
-    private fun openAccessibilitySettings() =
-        LauncherSystemIntentHelper.openAccessibilitySettings(this, ::showToast)
 
     private fun openWallpaperBlurPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -1514,7 +1481,7 @@ class MainActivity : ComponentActivity() {
             LockScreenResult.LOCKED -> Unit
             LockScreenResult.NEEDS_PERMISSION -> {
                 showToast("Enable 'Minimal Launcher' in Accessibility settings")
-                openAccessibilitySettings()
+                LauncherSystemIntentHelper.openAccessibilitySettings(this, ::showToast)
             }
             LockScreenResult.UNSUPPORTED_ANDROID_VERSION -> {
                 showToast(unsupportedMsg)

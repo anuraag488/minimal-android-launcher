@@ -32,6 +32,8 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.IconBadgeConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 
 data class RestoreSummary(
     val pageCount: Int,
@@ -136,7 +138,11 @@ class LauncherStateHolder(
 
     suspend fun awaitLoadedSnapshot(): LauncherState {
         if (!isStateLoaded) {
-            initialLoadReady.await()
+            try {
+                initialLoadReady.await()
+            } catch (err: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw err
+            }
         }
         return withContext(Dispatchers.Main.immediate) { state }
     }
@@ -379,6 +385,7 @@ class LauncherStateHolder(
         state = prepared.cleanedState
         LauncherLogger.mirrorDebugToLogcat = prepared.cleanedState.settings.enableDebugLogging
         enqueueSave(prepared.cleanedState)
+        flushPendingSave()
         return prepared.summary
     }
 

@@ -2,18 +2,15 @@ package com.anu.launcher.model
 import androidx.compose.runtime.Immutable
 
 enum class NotificationSwipeAction(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     OFF("off", "Off"),
     DISMISS("dismiss", "Dismiss"),
     SNOOZE("snooze", "Snooze");
 
     companion object {
-        fun fromStorageKey(key: String?, fallback: NotificationSwipeAction): NotificationSwipeAction {
-            if (key.isNullOrBlank()) return fallback
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: fallback
-        }
+        fun fromStorageKey(key: String?, fallback: NotificationSwipeAction): NotificationSwipeAction = enumFromStorageKey(key, fallback)
     }
 }
 
@@ -92,16 +89,14 @@ object NotificationWidgetConfig {
 }
 
 enum class WeatherProviderOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     GOOGLE("google", "Google Weather"),
     OPEN_WEATHER_MAP("openweathermap", "OpenWeatherMap");
 
     companion object {
-        fun fromStorageKey(key: String?): WeatherProviderOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: GOOGLE
-        }
+        fun fromStorageKey(key: String?): WeatherProviderOption = enumFromStorageKey(key, GOOGLE)
     }
 }
 
@@ -119,25 +114,23 @@ object WeatherConfig {
 }
 
 enum class NotificationTextMatchMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     IGNORE("ignore", "Any"),
     CONTAINS("contains", "Contains"),
     STARTS_WITH("starts_with", "Starts with"),
     REGEX("regex", "Regex");
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationTextMatchMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: IGNORE
-        }
+        fun fromStorageKey(key: String?): NotificationTextMatchMode = enumFromStorageKey(key, IGNORE)
     }
 }
 
 enum class NotificationFlagFilter(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     ANY("any", "Any"),
     ONGOING_ONLY("ongoing", "Ongoing"),
     NON_ONGOING_ONLY("non_ongoing", "Non-ongoing"),
@@ -145,17 +138,15 @@ enum class NotificationFlagFilter(
     NON_MEDIA_ONLY("non_media", "Non-media");
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationFlagFilter {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ANY
-        }
+        fun fromStorageKey(key: String?): NotificationFlagFilter = enumFromStorageKey(key, ANY)
     }
 }
 
 enum class NotificationCategoryFilter(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val androidCategory: String?
-) {
+) : StorageKeyEnum {
     ANY("any", "Any", null),
     MESSAGE("msg", "Message", "msg"),
     CALL("call", "Call", "call"),
@@ -183,9 +174,7 @@ enum class NotificationCategoryFilter(
     }
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationCategoryFilter {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ANY
-        }
+        fun fromStorageKey(key: String?): NotificationCategoryFilter = enumFromStorageKey(key, ANY)
 
         fun fromNotificationCategory(category: String?): NotificationCategoryFilter {
             val trimmed = category?.trim().orEmpty()
@@ -198,9 +187,9 @@ enum class NotificationCategoryFilter(
 }
 
 enum class SmartHubContainerSource(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     PINNED("pinned", "Pinned"),
     MOST_USED("most_used", "Most Used"),
     RECENTLY_USED("recently_used", "Recently Used"),
@@ -211,31 +200,27 @@ enum class SmartHubContainerSource(
     MANUAL("manual", "Manual picks");
 
     companion object {
-        fun fromStorageKeyOrNull(key: String?): SmartHubContainerSource? {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKeyOrNull(key: String?): SmartHubContainerSource? = enumFromStorageKeyOrNull(key)
     }
 }
 
 enum class SmartHubContainerStyle(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     GRID("grid", "Grid rows"),
     HORIZONTAL_ROW("horizontal_row", "Horizontal strip"),
     CHIPS("chips", "Compact chips");
 
     companion object {
-        fun fromStorageKey(key: String?): SmartHubContainerStyle {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: GRID
-        }
+        fun fromStorageKey(key: String?): SmartHubContainerStyle = enumFromStorageKey(key, GRID)
     }
 }
 
 enum class SmartHubContainerSortMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SOURCE_ORDER("source", "Default"),
     NAME_ASC("name_asc", "A–Z"),
     NAME_DESC("name_desc", "Z–A"),
@@ -243,33 +228,29 @@ enum class SmartHubContainerSortMode(
     CUSTOM("custom", "Custom");
 
     companion object {
-        fun fromStorageKey(key: String?): SmartHubContainerSortMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SOURCE_ORDER
-        }
+        fun fromStorageKey(key: String?): SmartHubContainerSortMode = enumFromStorageKey(key, SOURCE_ORDER)
     }
 }
 
 enum class SmartHubSearchPosition(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     OFF("off", "Off"),
     BOTTOM_LEFT("bottom_left", "Bottom left"),
     BOTTOM_CENTER("bottom_center", "Bottom center"),
     BOTTOM_RIGHT("bottom_right", "Bottom right");
 
     companion object {
-        fun fromStorageKey(key: String?): SmartHubSearchPosition {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
-        }
+        fun fromStorageKey(key: String?): SmartHubSearchPosition = enumFromStorageKey(key, OFF)
     }
 }
 
 enum class FloatingSearchGestureAction(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val shortLabel: String
-) {
+) : StorageKeyEnum {
     OFF("off", "Off", "Off"),
     OPEN_SEARCH("open_search", "Open Search", "Search"),
     OPEN_DRAWER("open_drawer", "Open App Drawer", "Drawer"),
@@ -278,19 +259,14 @@ enum class FloatingSearchGestureAction(
     LOCK_SCREEN("lock_screen", "Lock Screen", "Lock");
 
     companion object {
-        fun fromStorageKey(
-            key: String?,
-            fallback: FloatingSearchGestureAction
-        ): FloatingSearchGestureAction {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: fallback
-        }
+        fun fromStorageKey(key: String?, fallback: FloatingSearchGestureAction): FloatingSearchGestureAction = enumFromStorageKey(key, fallback)
     }
 }
 
 enum class FloatingSearchExtraButton(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SORT("sort", "Sort"),
     FILTER("filter", "Filter"),
     MENU("menu", "3-Dot Menu");
@@ -298,14 +274,9 @@ enum class FloatingSearchExtraButton(
     companion object {
         val DEFAULT_ORDER: List<FloatingSearchExtraButton> = listOf(SORT, FILTER, MENU)
 
-        fun fromStorageKey(key: String?): FloatingSearchExtraButton? {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKey(key: String?): FloatingSearchExtraButton? = enumFromStorageKeyOrNull(key)
 
-        fun sanitizeOrder(raw: List<FloatingSearchExtraButton>): List<FloatingSearchExtraButton> {
-            val distinct = raw.distinct()
-            return distinct + DEFAULT_ORDER.filterNot { it in distinct }
-        }
+        fun sanitizeOrder(raw: List<FloatingSearchExtraButton>): List<FloatingSearchExtraButton> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
     }
 }
 

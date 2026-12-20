@@ -46,9 +46,11 @@ android {
         }
     }
 
+    val signDebugWithRelease = System.getenv("SIGN_DEBUG_WITH_RELEASE").equals("true", ignoreCase = true)
+
     buildTypes {
         debug {
-            if (hasReleaseSigning) {
+            if (hasReleaseSigning && signDebugWithRelease) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -93,11 +95,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.materialkolor.material3)
-
-    debugImplementation(libs.androidx.compose.ui.tooling)
 }

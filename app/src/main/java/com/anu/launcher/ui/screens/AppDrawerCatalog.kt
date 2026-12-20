@@ -408,7 +408,7 @@ internal fun rememberAppDrawerCatalogData(
         }
     }
 
-    val nowMillis = remember(state.usageStats, refreshKey, searchQuery) {
+    val nowMillis = remember(state.usageStats, refreshKey) {
         System.currentTimeMillis()
     }
 

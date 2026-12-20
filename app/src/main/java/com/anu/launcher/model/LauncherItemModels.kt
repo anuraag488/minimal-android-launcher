@@ -33,10 +33,10 @@ object HomeGridConfig {
 }
 
 enum class HomeGestureAction(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val launcherAction: LauncherActionType? = null
-) {
+) : StorageKeyEnum {
     NONE("none", "Off", null),
     LOCK_SCREEN("lock_screen", "Lock Screen", LauncherActionType.LOCK_SCREEN),
     OPEN_DRAWER("open_drawer", "App Drawer", LauncherActionType.APP_DRAWER),
@@ -57,9 +57,7 @@ enum class HomeGestureAction(
         get() = launcherAction?.needsNotificationAccess == true
 
     companion object {
-        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: default
-        }
+        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction = enumFromStorageKey(key, default)
     }
 }
 
@@ -99,9 +97,9 @@ data class GridRect(
 }
 
 enum class AppProfileType(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     PERSONAL("personal", "Personal"),
     WORK("work", "Work"),
     PRIVATE("private", "Private Space"),
@@ -365,9 +363,9 @@ data class CachedContact(
 )
 
 enum class ContactDefaultActionType(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     CALL("call", "Call"),
     SMS("sms", "SMS"),
     EMAIL("email", "Email"),
@@ -375,8 +373,7 @@ enum class ContactDefaultActionType(
     OPEN_CARD("open_card", "Open in Contacts");
 
     companion object {
-        fun fromStorageKeyOrNull(key: String?): ContactDefaultActionType? =
-            entries.firstOrNull { it.storageKey.equals(key?.trim(), ignoreCase = true) }
+        fun fromStorageKeyOrNull(key: String?): ContactDefaultActionType? = enumFromStorageKeyOrNull(key)
     }
 }
 

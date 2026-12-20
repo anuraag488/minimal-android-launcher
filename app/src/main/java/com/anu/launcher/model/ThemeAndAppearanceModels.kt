@@ -1,26 +1,24 @@
 package com.anu.launcher.model
 
 enum class ThemeModeOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SYSTEM("system", "System"),
     LIGHT("light", "Light"),
     DARK("dark", "Dark");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeModeOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DARK
-        }
+        fun fromStorageKey(key: String?): ThemeModeOption = enumFromStorageKey(key, DARK)
     }
 }
 
 enum class ThemeAccentOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val darkPrimaryArgb: Int?,
     val lightPrimaryArgb: Int?
-) {
+) : StorageKeyEnum {
     MATERIAL_YOU("material_you", "Material You", null, null),
     WALLPAPER("wallpaper", "Wallpaper", null, null),
     CUSTOM("custom", "Custom", null, null),
@@ -39,17 +37,15 @@ enum class ThemeAccentOption(
     MONO("mono", "Mono", 0xFFE6EAF2.toInt(), 0xFF1A202C.toInt());
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeAccentOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: COBALT
-        }
+        fun fromStorageKey(key: String?): ThemeAccentOption = enumFromStorageKey(key, COBALT)
     }
 }
 
 enum class ThemeSchemeStyleOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val description: String
-) {
+) : StorageKeyEnum {
     TONAL_SPOT("tonal_spot", "Tonal Spot", "Balanced Material 3 default with calm surfaces and moderate accents"),
     EXPRESSIVE("expressive", "Expressive", "Material 3 Expressive style with bold, contrasting accent hues"),
     VIBRANT("vibrant", "Vibrant", "High-chroma accents with punchier secondary & tertiary shifts"),
@@ -61,70 +57,60 @@ enum class ThemeSchemeStyleOption(
     CMF("cmf", "CMF", "2026 Color-Material-Finish palette with optional wallpaper tertiary accent");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeSchemeStyleOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: TONAL_SPOT
-        }
+        fun fromStorageKey(key: String?): ThemeSchemeStyleOption = enumFromStorageKey(key, TONAL_SPOT)
     }
 }
 
 enum class ThemeContrastOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     STANDARD("standard", "Standard"),
     MEDIUM("medium", "Medium"),
     HIGH("high", "High");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeContrastOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: STANDARD
-        }
+        fun fromStorageKey(key: String?): ThemeContrastOption = enumFromStorageKey(key, STANDARD)
     }
 }
 
 enum class ThemeSurfaceTintOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     NEUTRAL("neutral", "Neutral"),
     SUBTLE("subtle", "Subtle"),
     TINTED("tinted", "Tinted"),
     RICH("rich", "Rich");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeSurfaceTintOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SUBTLE
-        }
+        fun fromStorageKey(key: String?): ThemeSurfaceTintOption = enumFromStorageKey(key, SUBTLE)
     }
 }
 
 enum class ThemeMotionStyleOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     EXPRESSIVE("expressive", "Expressive"),
     STANDARD("standard", "Standard");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeMotionStyleOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: EXPRESSIVE
-        }
+        fun fromStorageKey(key: String?): ThemeMotionStyleOption = enumFromStorageKey(key, EXPRESSIVE)
     }
 }
 
 enum class ThemeFontStyleOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SYSTEM("system", "System"),
     SANS("sans", "Sans"),
     SERIF("serif", "Serif"),
     MONO("mono", "Mono");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeFontStyleOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
-        }
+        fun fromStorageKey(key: String?): ThemeFontStyleOption = enumFromStorageKey(key, SYSTEM)
     }
 }
 
@@ -154,9 +140,9 @@ object ThemeAppearanceConfig {
 }
 
 enum class IconShapeOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SYSTEM("system", "System"),
     CIRCLE("circle", "Circle"),
     SQUIRCLE("squircle", "Squircle"),
@@ -171,9 +157,7 @@ enum class IconShapeOption(
     PENTAGON("pentagon", "Pentagon");
 
     companion object {
-        fun fromStorageKey(key: String?): IconShapeOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
-        }
+        fun fromStorageKey(key: String?): IconShapeOption = enumFromStorageKey(key, SYSTEM)
     }
 }
 
@@ -190,9 +174,9 @@ object IconAppearanceConfig {
 }
 
 enum class IconBadgeType(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     PIN("pin", "Pin"),
     COUNT("count", "Count"),
     LINK("link", "Link"),
@@ -201,35 +185,24 @@ enum class IconBadgeType(
     companion object {
         val DEFAULT_ORDER: List<IconBadgeType> = listOf(PIN, LINK, SHORTCUT, COUNT)
 
-        fun fromStorageKeyOrNull(key: String?): IconBadgeType? {
-            if (key.isNullOrBlank()) return null
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKeyOrNull(key: String?): IconBadgeType? = enumFromStorageKeyOrNull(key)
 
-        fun sanitizeOrder(raw: List<IconBadgeType>?): List<IconBadgeType> {
-            val result = LinkedHashSet<IconBadgeType>()
-            raw?.forEach { result.add(it) }
-            DEFAULT_ORDER.forEach { result.add(it) }
-            return result.toList()
-        }
+        fun sanitizeOrder(raw: List<IconBadgeType>?): List<IconBadgeType> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
     }
 }
 
 enum class BadgeCornerPosition(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val shortLabel: String
-) {
+) : StorageKeyEnum {
     TOP_LEFT("top_left", "Top left", "TL"),
     TOP_RIGHT("top_right", "Top right", "TR"),
     BOTTOM_LEFT("bottom_left", "Bottom left", "BL"),
     BOTTOM_RIGHT("bottom_right", "Bottom right", "BR");
 
     companion object {
-        fun fromStorageKey(key: String?, fallback: BadgeCornerPosition): BadgeCornerPosition {
-            if (key.isNullOrBlank()) return fallback
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: fallback
-        }
+        fun fromStorageKey(key: String?, fallback: BadgeCornerPosition): BadgeCornerPosition = enumFromStorageKey(key, fallback)
     }
 }
 

@@ -3,7 +3,6 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -346,7 +345,7 @@ internal fun NotificationOptionsSheetBase(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (detectedCode != null) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy code: $detectedCode",
                     tint = palette.primary
@@ -364,7 +363,7 @@ internal fun NotificationOptionsSheetBase(
             }
 
             if (titleText.isNotEmpty()) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy title"
                 ) {
@@ -380,7 +379,7 @@ internal fun NotificationOptionsSheetBase(
             }
 
             if (isMultiMessage && latestMessageText.isNotEmpty()) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy latest message"
                 ) {
@@ -396,7 +395,7 @@ internal fun NotificationOptionsSheetBase(
             }
 
             if (bodyText.isNotEmpty()) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = if (isMultiMessage) "Copy full conversation" else "Copy text"
                 ) {
@@ -412,7 +411,7 @@ internal fun NotificationOptionsSheetBase(
             }
 
             if (titleText.isNotEmpty() && bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_copy,
                     label = "Copy title & text"
                 ) {
@@ -428,7 +427,7 @@ internal fun NotificationOptionsSheetBase(
             }
 
             if (titleText.isNotEmpty() || bodyText.isNotEmpty()) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_share,
                     label = "Share text"
                 ) {
@@ -442,7 +441,7 @@ internal fun NotificationOptionsSheetBase(
                 modifier = Modifier.padding(vertical = 6.dp)
             )
 
-            NotificationMenuRow(
+            ActionMenuRow(
                 iconRes = R.drawable.ic_rule,
                 label = "Create rule from this notification",
                 tint = palette.primary
@@ -450,7 +449,7 @@ internal fun NotificationOptionsSheetBase(
                 onCreateRule()
             }
 
-            NotificationMenuRow(
+            ActionMenuRow(
                 iconRes = R.drawable.ic_notifications,
                 label = primaryOpenLabel
             ) {
@@ -462,7 +461,7 @@ internal fun NotificationOptionsSheetBase(
                     ?.takeIf { it.isNotBlank() }
                     ?.let { "Notification category: $it" }
                     ?: "Notification category"
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_filter_list,
                     label = categoryLabel
                 ) {
@@ -475,7 +474,7 @@ internal fun NotificationOptionsSheetBase(
                 }
             }
 
-            NotificationMenuRow(
+            ActionMenuRow(
                 iconRes = R.drawable.ic_settings,
                 label = "App notification settings"
             ) {
@@ -483,7 +482,7 @@ internal fun NotificationOptionsSheetBase(
                 onDismiss()
             }
 
-            NotificationMenuRow(
+            ActionMenuRow(
                 iconRes = R.drawable.ic_info,
                 label = "App info"
             ) {
@@ -492,7 +491,7 @@ internal fun NotificationOptionsSheetBase(
             }
 
             if (onResizeWidget != null) {
-                NotificationMenuRow(
+                ActionMenuRow(
                     iconRes = R.drawable.ic_resize,
                     label = "Resize / move widget"
                 ) {
@@ -510,7 +509,7 @@ internal fun NotificationOptionsSheetBase(
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
                 if (safeDismissLabel != null && onDismissNotification != null) {
-                    NotificationMenuRow(
+                    ActionMenuRow(
                         iconRes = dismissActionIconRes,
                         label = safeDismissLabel,
                         tint = palette.danger,
@@ -518,7 +517,7 @@ internal fun NotificationOptionsSheetBase(
                     )
                 }
                 if (safeDeleteLabel != null && onDeleteAction != null) {
-                    NotificationMenuRow(
+                    ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
                         label = safeDeleteLabel,
                         tint = palette.danger,
@@ -527,59 +526,5 @@ internal fun NotificationOptionsSheetBase(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun NotificationMenuRow(
-    iconRes: Int,
-    label: String,
-    tint: Color = LocalLauncherPalette.current.textPrimary,
-    onClick: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val launcherIconShape = LocalLauncherIconShape.current
-    val menuIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
-    val iconContainerBg = when (tint) {
-        palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
-        palette.warning -> palette.warningContainer
-        palette.primary -> palette.primaryContainer
-        else -> palette.cardSurfaceElevated
-    }
-    val iconTint = when (tint) {
-        palette.warning -> palette.onWarningContainer
-        palette.primary -> palette.onPrimaryContainer
-        else -> tint
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(menuIconShape)
-                .background(iconContainerBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

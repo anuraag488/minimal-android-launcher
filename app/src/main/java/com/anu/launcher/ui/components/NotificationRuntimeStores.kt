@@ -20,17 +20,21 @@ import com.anu.launcher.data.CoalescingDiskWriter
 import com.anu.launcher.data.SerializedIoQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
+import com.anu.launcher.data.LauncherLogger
 
 /**
  * Local runtime store for Notification card expand/collapse state and expanded messaging threads.
  * Persists across Home page swipes, app switching, theme/config changes, and background restarts,
  * while remaining strictly excluded from LauncherState and Backup/Restore JSON.
  */
+internal val SharedMainHandler: android.os.Handler by lazy {
+    android.os.Handler(android.os.Looper.getMainLooper())
+}
+
 object NotificationUiRuntimeStore {
+    private const val TAG = "NotificationUiRuntimeStore"
     private const val PREFS_NAME = "notification_runtime_ui_state"
     private const val KEY_CARD_PREFIX = "card_expanded_"
-
-    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     @Volatile
     private var loadedFromPrefs = false
@@ -39,6 +43,14 @@ object NotificationUiRuntimeStore {
     private val prefsIoQueue = SerializedIoQueue()
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
+
+    private fun runOnMain(block: () -> Unit) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            block()
+        } else {
+            SharedMainHandler.post(block)
+        }
+    }
 
     private fun readPrefsMap(appCtx: Context): Map<String, Boolean> {
         val result = HashMap<String, Boolean>()
@@ -52,6 +64,8 @@ object NotificationUiRuntimeStore {
                     }
                 }
             }
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to read notification UI prefs", err)
         }
         return result
     }
@@ -60,7 +74,7 @@ object NotificationUiRuntimeStore {
         if (loadedFromPrefs) return
         val appCtx = context.applicationContext
         val loaded = readPrefsMap(appCtx)
-        mainHandler.post {
+        SharedMainHandler.post {
             if (loadedFromPrefs) return@post
             loadedFromPrefs = true
             loaded.forEach { (cardId, expanded) ->
@@ -90,7 +104,9 @@ object NotificationUiRuntimeStore {
     fun setCardExpanded(context: Context, cardId: String, expanded: Boolean) {
         triggerAsyncPreloadIfNeeded(context)
         clearedBeforeLoad.remove(cardId)
-        cardExpandedMap[cardId] = expanded
+        runOnMain {
+            cardExpandedMap[cardId] = expanded
+        }
         val appCtx = context.applicationContext
         prefsIoQueue.execute {
             runCatching {
@@ -99,6 +115,8 @@ object NotificationUiRuntimeStore {
                     .edit()
                     .putBoolean("$KEY_CARD_PREFIX$cardId", expanded)
                     .apply()
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to persist expanded state for $cardId", err)
             }
         }
     }
@@ -110,11 +128,13 @@ object NotificationUiRuntimeStore {
             clearedBeforeLoad.add(cardId)
             clearedBeforeLoad.add(drawerKey)
         }
-        cardExpandedMap.remove(cardId)
-        cardExpandedMap.remove(drawerKey)
-        val groupPrefix = "$cardId|"
-        appGroupExpandedMap.keys.toList().forEach { k ->
-            if (k.startsWith(groupPrefix)) appGroupExpandedMap.remove(k)
+        runOnMain {
+            cardExpandedMap.remove(cardId)
+            cardExpandedMap.remove(drawerKey)
+            val groupPrefix = "$cardId|"
+            appGroupExpandedMap.keys.toList().forEach { k ->
+                if (k.startsWith(groupPrefix)) appGroupExpandedMap.remove(k)
+            }
         }
         val appCtx = context.applicationContext
         prefsIoQueue.execute {
@@ -125,6 +145,39 @@ object NotificationUiRuntimeStore {
                     .remove("$KEY_CARD_PREFIX$cardId")
                     .remove("$KEY_CARD_PREFIX$drawerKey")
                     .apply()
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to clear persisted state for $cardId", err)
+            }
+        }
+    }
+
+    fun pruneOrphanedCardStates(context: Context, activeCardIds: Set<String>) {
+        if (!loadedFromPrefs) return
+        val allowedKeys = HashSet<String>(activeCardIds.size * 2)
+        activeCardIds.forEach { id ->
+            allowedKeys.add(id)
+            allowedKeys.add("hub_drawer_$id")
+        }
+        val orphanKeys = cardExpandedMap.keys.filter { it !in allowedKeys }
+        if (orphanKeys.isNotEmpty()) {
+            runOnMain {
+                orphanKeys.forEach { cardExpandedMap.remove(it) }
+            }
+        }
+        val appCtx = context.applicationContext
+        prefsIoQueue.execute {
+            runCatching {
+                val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val stalePrefKeys = prefs.all.keys.filter { k ->
+                    k.startsWith(KEY_CARD_PREFIX) && k.removePrefix(KEY_CARD_PREFIX) !in allowedKeys
+                }
+                if (stalePrefKeys.isNotEmpty()) {
+                    prefs.edit().apply {
+                        stalePrefKeys.forEach { remove(it) }
+                    }.apply()
+                }
+            }.onFailure { err ->
+                LauncherLogger.w(TAG, "Failed to prune orphaned card prefs", err)
             }
         }
     }
@@ -133,10 +186,12 @@ object NotificationUiRuntimeStore {
         conversationExpandedMap[notificationKey] ?: false
 
     fun setConversationExpanded(notificationKey: String, expanded: Boolean) {
-        if (expanded) {
-            conversationExpandedMap[notificationKey] = true
-        } else {
-            conversationExpandedMap.remove(notificationKey)
+        runOnMain {
+            if (expanded) {
+                conversationExpandedMap[notificationKey] = true
+            } else {
+                conversationExpandedMap.remove(notificationKey)
+            }
         }
     }
 
@@ -149,16 +204,20 @@ object NotificationUiRuntimeStore {
         seenNotificationSignatures.containsKey(notificationSeenSignature(item))
 
     fun markNotificationsSeen(items: List<ActiveNotificationItem>) {
-        items.forEach { item ->
-            seenNotificationSignatures[notificationSeenSignature(item)] = true
+        if (items.isEmpty()) return
+        val sigs = items.map { notificationSeenSignature(it) }
+        runOnMain {
+            sigs.forEach { sig -> seenNotificationSignatures[sig] = true }
         }
     }
 
     fun pruneSeenNotifications(activeItems: List<ActiveNotificationItem>) {
         if (seenNotificationSignatures.isEmpty()) return
         val activeSigs = activeItems.mapTo(HashSet()) { notificationSeenSignature(it) }
-        seenNotificationSignatures.keys.toList().forEach { sig ->
-            if (sig !in activeSigs) seenNotificationSignatures.remove(sig)
+        runOnMain {
+            seenNotificationSignatures.keys.toList().forEach { sig ->
+                if (sig !in activeSigs) seenNotificationSignatures.remove(sig)
+            }
         }
     }
 
@@ -169,22 +228,28 @@ object NotificationUiRuntimeStore {
 
     fun setAppGroupExpanded(cardId: String, packageName: String, expanded: Boolean) {
         val k = "$cardId|$packageName"
-        if (expanded) appGroupExpandedMap[k] = true else appGroupExpandedMap.remove(k)
+        runOnMain {
+            if (expanded) appGroupExpandedMap[k] = true else appGroupExpandedMap.remove(k)
+        }
     }
 
     fun pruneInactiveConversations(activeKeys: Set<String>) {
         if (conversationExpandedMap.isEmpty()) return
-        val stale = conversationExpandedMap.keys.filter { it !in activeKeys }
-        stale.forEach { conversationExpandedMap.remove(it) }
+        runOnMain {
+            val stale = conversationExpandedMap.keys.filter { it !in activeKeys }
+            stale.forEach { conversationExpandedMap.remove(it) }
+        }
     }
 
     fun pruneInactiveAppGroups(cardId: String, activePackages: Set<String>) {
         if (appGroupExpandedMap.isEmpty()) return
         val prefix = "$cardId|"
-        val stale = appGroupExpandedMap.keys.filter { k ->
-            k.startsWith(prefix) && k.removePrefix(prefix) !in activePackages
+        runOnMain {
+            val stale = appGroupExpandedMap.keys.filter { k ->
+                k.startsWith(prefix) && k.removePrefix(prefix) !in activePackages
+            }
+            stale.forEach { appGroupExpandedMap.remove(it) }
         }
-        stale.forEach { appGroupExpandedMap.remove(it) }
     }
 
     private val autoCollapseControllers = ConcurrentHashMap<String, Pair<() -> Boolean, () -> Unit>>()
@@ -233,7 +298,7 @@ object NotificationSnoozeStore {
     private const val PREFS_NAME = "notification_snooze_queue_store"
     private const val KEY_ENTRIES_JSON = "entries_json"
 
-    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private const val TAG = "SnoozedNotificationStore"
 
     @Volatile
     private var loadedFromPrefs = false
@@ -248,7 +313,7 @@ object NotificationSnoozeStore {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             block()
         } else {
-            mainHandler.post(block)
+            SharedMainHandler.post(block)
         }
     }
 
@@ -257,6 +322,8 @@ object NotificationSnoozeStore {
             appCtx
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_ENTRIES_JSON, null)
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to read snoozed notifications prefs", err)
         }.getOrNull() ?: return emptyList<SnoozedNotificationEntry>() to false
         val now = System.currentTimeMillis()
         return runCatching {
@@ -284,6 +351,8 @@ object NotificationSnoozeStore {
                 }
             }
             valid to prunedExpired
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to parse snoozed notifications JSON", err)
         }.getOrDefault(emptyList<SnoozedNotificationEntry>() to false)
     }
 
@@ -360,6 +429,8 @@ object NotificationSnoozeStore {
                 .edit()
                 .putString(KEY_ENTRIES_JSON, arr.toString())
                 .apply()
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to persist snoozed notifications", err)
         }
     }
 

@@ -79,6 +79,13 @@ object AppRepository {
         cachedShortcutIndex = null
     }
 
+    fun clearRenderedIconCache() {
+        synchronized(iconCacheLock) {
+            renderedAppIconCache.clear()
+            cachedIconStyle = null
+        }
+    }
+
     private fun readSystemIconMaskSignature(): String = runCatching {
         val sysRes = android.content.res.Resources.getSystem()
         val resId = sysRes.getIdentifier("config_icon_mask", "string", "android")

@@ -583,7 +583,7 @@ fun NotificationRuleEditorSheetDialog(
                     actionSkipHistory = actionSkipHistory,
                     onActionSkipHistoryChange = { actionSkipHistory = it },
                     actionIncludeInSmartHub = actionIncludeInSmartHub,
-                    onActionIncludeInCardChange = { actionIncludeInSmartHub = it },
+                    onActionIncludeInSmartHubChange = { actionIncludeInSmartHub = it },
                     actionPinToTop = actionPinToTop,
                     onActionPinToTopChange = { actionPinToTop = it },
                     actionHighlight = actionHighlight,
@@ -924,7 +924,7 @@ private fun RuleActionsSection(
     actionSkipHistory: Boolean,
     onActionSkipHistoryChange: (Boolean) -> Unit,
     actionIncludeInSmartHub: Boolean,
-    onActionIncludeInCardChange: (Boolean) -> Unit,
+    onActionIncludeInSmartHubChange: (Boolean) -> Unit,
     actionPinToTop: Boolean,
     onActionPinToTopChange: (Boolean) -> Unit,
     actionHighlight: Boolean,
@@ -963,7 +963,7 @@ private fun RuleActionsSection(
         title = "Force show in card",
         subtitle = "Show even if ongoing/non-clearable notifications are hidden",
         checked = actionIncludeInSmartHub,
-        onCheckedChange = onActionIncludeInCardChange
+        onCheckedChange = onActionIncludeInSmartHubChange
     )
     SettingToggleRow(
         title = "Pin to top",

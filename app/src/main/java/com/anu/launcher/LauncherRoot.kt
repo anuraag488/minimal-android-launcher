@@ -303,6 +303,9 @@ internal fun LauncherRoot(
         ui.layout.smartHubScrollControllers.keys.toList().forEach { id ->
             if (id !in activeSmartHubIds) ui.layout.smartHubScrollControllers.remove(id)
         }
+        if (stateHolder.isStateLoaded) {
+            NotificationUiRuntimeStore.pruneOrphanedCardStates(context, activeSmartHubIds)
+        }
         val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
         ui.layout.pageScrollControllers.keys.toList().forEach { pid ->
             if (pid !in activePageIds) ui.layout.pageScrollControllers.remove(pid)

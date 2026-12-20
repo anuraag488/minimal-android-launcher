@@ -32,8 +32,6 @@ import kotlinx.coroutines.isActive
 import com.anu.launcher.data.reconcileInstalledApps
 import androidx.compose.runtime.derivedStateOf
 import android.content.pm.LauncherApps
-import android.os.Handler
-import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import com.anu.launcher.data.UserProfileRepository
@@ -44,6 +42,7 @@ import androidx.compose.runtime.setValue
 import com.anu.launcher.data.syncRefreshedCachedContacts
 import android.os.UserManager
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.ui.components.SharedMainHandler
 
 private sealed interface PendingPackageEvent {
     data object Added : PendingPackageEvent
@@ -293,7 +292,7 @@ private fun LauncherPackageAndAppSyncEffects(
                     packageNames.forEach { pkg -> enqueueForProfile(pkg, user, ev) }
                 }
             }.also { cb ->
-                runCatching { launcherApps.registerCallback(cb, Handler(Looper.getMainLooper())) }
+                runCatching { launcherApps.registerCallback(cb, SharedMainHandler) }
             }
         } else {
             null
@@ -523,7 +522,7 @@ private fun LauncherPackageAndAppSyncEffects(
         if (!hasContactsPermission) {
             return@DisposableEffect onDispose {}
         }
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        val observer = object : ContentObserver(SharedMainHandler) {
             override fun onChange(selfChange: Boolean) {
                 ContactsRepository.invalidateSearchCache()
                 contactsObserverTick++

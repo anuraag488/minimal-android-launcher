@@ -171,6 +171,24 @@ object WeatherRepository {
     fun clearMemoryCaches() {
         iconCache.evictAll()
         reverseGeocodeCache.evictAll()
+        cachedSunEntry = null
+        cachedOwmForecastEntry = null
+    }
+
+    fun cancelInFlightFetches(exceptProvider: WeatherProviderOption? = null) {
+        val toCancel = synchronized(inFlightLock) {
+            val matching = ArrayList<Deferred<WeatherUiState>>()
+            val it = inFlightFetches.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                if (exceptProvider == null || entry.key.provider != exceptProvider) {
+                    matching.add(entry.value)
+                    it.remove()
+                }
+            }
+            matching
+        }
+        toCancel.forEach { it.cancel() }
     }
     private suspend fun runLegacyGeocodeWithTimeout(
         timeoutMs: Long,

@@ -3,8 +3,6 @@ package com.anu.launcher.ui.theme
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.app.WallpaperManager
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -47,6 +45,7 @@ import com.anu.launcher.model.ThemeModeOption
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.anu.launcher.model.ThemeSchemeStyleOption
+import com.anu.launcher.ui.components.SharedMainHandler
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun buildLauncherShapes(cornerRadiusDp: Int): Shapes {
@@ -263,7 +262,7 @@ fun MinimalLauncherTheme(
             }
             if (wm != null) {
                 runCatching {
-                    wm.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+                    wm.addOnColorsChangedListener(listener, SharedMainHandler)
                 }
             }
             onDispose {

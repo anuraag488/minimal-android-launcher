@@ -83,7 +83,7 @@ class LauncherStorage(context: Context) {
     }
 
     /**
-     * Persists volatile launch-usage stats and recent searches into a dedicated lightweight file
+     * Persists volatile launch-usage stats and recently used items into a dedicated lightweight file
      * without rewriting or backing up the full launcher_state.json layout.
      */
     fun saveTelemetry(state: LauncherState) = synchronized(telemetryLock) {

@@ -466,7 +466,7 @@ internal fun EmbeddedAppDrawerHost(
 /**
  * Resizable built-in Home Screen App Drawer widget.
  * Embeds the exact same [AppDrawerOverlay] layout (top/bottom search bar, 3-dot overflow menu,
- * A–Z fast-scroll rail, Folders, Notifications row, Most Used, Recently Searched, unified apps/shortcuts/contacts,
+ * A–Z fast-scroll rail, Folders, Notifications row, Most Used, Recently Used, unified apps/shortcuts/contacts,
  * drag-and-drop, and live shortcut/contact search) inside a resizable Home card.
  */
 @OptIn(ExperimentalFoundationApi::class)

@@ -91,16 +91,14 @@ object RecentlyUsedConfig {
 }
 
 enum class RecentlyUsedStyleOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     ICON_GRID("icon_grid", "Icon grid"),
     CHIPS("chips", "Compact chips");
 
     companion object {
-        fun fromStorageKey(key: String?): RecentlyUsedStyleOption {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
-        }
+        fun fromStorageKey(key: String?): RecentlyUsedStyleOption = enumFromStorageKey(key, ICON_GRID)
     }
 }
 
@@ -117,38 +115,34 @@ object DrawerLayoutConfig {
 }
 
 enum class DrawerSearchBarPosition(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     TOP("top", "Top"),
     BOTTOM("bottom", "Bottom");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerSearchBarPosition {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: TOP
-        }
+        fun fromStorageKey(key: String?): DrawerSearchBarPosition = enumFromStorageKey(key, TOP)
     }
 }
 
 enum class DrawerKeyboardMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SYSTEM("system", "System"),
     QWERTY("qwerty", "QWERTY"),
     T9("t9", "T9");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerKeyboardMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SYSTEM
-        }
+        fun fromStorageKey(key: String?): DrawerKeyboardMode = enumFromStorageKey(key, SYSTEM)
     }
 }
 
 enum class DrawerControlBarButton(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SEARCH("search", "Search / A–Z Pad"),
     SORT("sort", "Sort"),
     FILTER("filter", "Filter"),
@@ -162,32 +156,22 @@ enum class DrawerControlBarButton(
             MENU
         )
 
-        fun fromStorageKeyOrNull(key: String?): DrawerControlBarButton? {
-            if (key.isNullOrBlank()) return null
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKeyOrNull(key: String?): DrawerControlBarButton? = enumFromStorageKeyOrNull(key)
 
-        fun sanitizeOrder(raw: List<DrawerControlBarButton>?): List<DrawerControlBarButton> {
-            val result = LinkedHashSet<DrawerControlBarButton>()
-            raw?.forEach { result.add(it) }
-            DEFAULT_ORDER.forEach { result.add(it) }
-            return result.toList()
-        }
+        fun sanitizeOrder(raw: List<DrawerControlBarButton>?): List<DrawerControlBarButton> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
     }
 }
 
 enum class HideFolderAppsMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     OFF("off", "Show all"),
     DRAWER_FOLDERS("drawer_folders", "Drawer folders"),
     ALL_FOLDERS("all_folders", "All folders");
 
     companion object {
-        fun fromStorageKey(key: String?): HideFolderAppsMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: DRAWER_FOLDERS
-        }
+        fun fromStorageKey(key: String?): HideFolderAppsMode = enumFromStorageKey(key, DRAWER_FOLDERS)
     }
 }
 
@@ -237,22 +221,17 @@ object FolderGridConfig {
 }
 
 enum class FolderSortMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     USER_DEFINED("user_defined", "User-defined"),
     NAME("name", "Name (A–Z)"),
     USAGE("usage", "Usage");
 
     companion object {
-        fun fromStorageKey(key: String?): FolderSortMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: USER_DEFINED
-        }
+        fun fromStorageKey(key: String?): FolderSortMode = enumFromStorageKey(key, USER_DEFINED)
 
-        fun fromStorageKeyOrNull(key: String?): FolderSortMode? {
-            if (key.isNullOrBlank()) return null
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKeyOrNull(key: String?): FolderSortMode? = enumFromStorageKeyOrNull(key)
     }
 }
 
@@ -275,11 +254,11 @@ enum class FolderIconGroup(val label: String) {
 }
 
 enum class FolderIconCategory(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String,
     val group: FolderIconGroup,
     val keywords: String
-) {
+) : StorageKeyEnum {
     // Work & Study (12)
     WORK("work", "Work", FolderIconGroup.WORK_STUDY, "office briefcase business job career"),
     NOTES("notes", "Notes", FolderIconGroup.WORK_STUDY, "memo notepad writing sticky"),
@@ -389,10 +368,7 @@ enum class FolderIconCategory(
     APPS("apps", "Apps", FolderIconGroup.GAMES_MORE, "grid general misc all");
 
     companion object {
-        fun fromStorageKeyOrNull(key: String?): FolderIconCategory? {
-            if (key.isNullOrBlank()) return null
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKeyOrNull(key: String?): FolderIconCategory? = enumFromStorageKeyOrNull(key)
     }
 }
 
@@ -451,33 +427,29 @@ object DrawerHiddenItemKeys {
 }
 
 enum class DrawerAzRailPosition(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     OFF("off", "Off"),
     LEFT("left", "Left"),
     RIGHT("right", "Right"),
     PAD("pad", "Pad");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerAzRailPosition {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: OFF
-        }
+        fun fromStorageKey(key: String?): DrawerAzRailPosition = enumFromStorageKey(key, OFF)
     }
 }
 
 enum class DrawerAzPadPosition(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     BOTTOM_LEFT("bottom_left", "Left"),
     BOTTOM_CENTER("bottom_center", "Center"),
     BOTTOM_RIGHT("bottom_right", "Right");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerAzPadPosition {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: BOTTOM_CENTER
-        }
+        fun fromStorageKey(key: String?): DrawerAzPadPosition = enumFromStorageKey(key, BOTTOM_CENTER)
     }
 }
 
@@ -491,63 +463,55 @@ enum class DrawerFilterMode(
 }
 
 enum class DrawerSortMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     SMART("smart", "Smart"),
     NAME("name", "Name"),
     RECENTLY_INSTALLED("recently_installed", "Recently Installed"),
     RECENTLY_UPDATED("recently_updated", "Recently Updated");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerSortMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: SMART
-        }
+        fun fromStorageKey(key: String?): DrawerSortMode = enumFromStorageKey(key, SMART)
     }
 }
 
 enum class DrawerScrollTopPosition(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     OFF("off", "Off"),
     LEFT("left", "Left"),
     CENTER("center", "Center"),
     RIGHT("right", "Right");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerScrollTopPosition {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: RIGHT
-        }
+        fun fromStorageKey(key: String?): DrawerScrollTopPosition = enumFromStorageKey(key, RIGHT)
     }
 }
 
 enum class DrawerScrollMode(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     CONTINUOUS("continuous", "Smooth"),
     SNAP_ROW("snap_row", "Snap rows"),
     PAGED("paged", "Paged");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerScrollMode {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: CONTINUOUS
-        }
+        fun fromStorageKey(key: String?): DrawerScrollMode = enumFromStorageKey(key, CONTINUOUS)
     }
 }
 
 enum class DrawerLayoutStyle(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     ICON_GRID("icon_grid", "Icon grid"),
     COMPACT_CHIPS("compact_chips", "Compact chips");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerLayoutStyle {
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: ICON_GRID
-        }
+        fun fromStorageKey(key: String?): DrawerLayoutStyle = enumFromStorageKey(key, ICON_GRID)
     }
 }
 
@@ -616,9 +580,9 @@ object CompactChipConfig {
 }
 
 enum class DrawerSectionOption(
-    val storageKey: String,
+    override val storageKey: String,
     val label: String
-) {
+) : StorageKeyEnum {
     PINNED("pinned", "Pinned"),
     NEWLY_INSTALLED("newly_installed", "Newly Installed"),
     FOLDERS("folders", "Folders"),
@@ -638,17 +602,9 @@ enum class DrawerSectionOption(
             OTHER_APPS
         )
 
-        fun fromStorageKeyOrNull(key: String?): DrawerSectionOption? {
-            if (key.isNullOrBlank()) return null
-            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }
-        }
+        fun fromStorageKeyOrNull(key: String?): DrawerSectionOption? = enumFromStorageKeyOrNull(key)
 
-        fun sanitizeOrder(raw: List<DrawerSectionOption>?): List<DrawerSectionOption> {
-            val result = LinkedHashSet<DrawerSectionOption>()
-            raw?.forEach { result.add(it) }
-            DEFAULT_ORDER.forEach { result.add(it) }
-            return result.toList()
-        }
+        fun sanitizeOrder(raw: List<DrawerSectionOption>?): List<DrawerSectionOption> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
     }
 }
 
