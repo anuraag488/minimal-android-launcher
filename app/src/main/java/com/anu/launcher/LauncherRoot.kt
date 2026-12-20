@@ -462,6 +462,7 @@ internal fun LauncherRoot(
         launcherState.cachedContacts,
         launcherState.drawerShortcutIds,
         launcherState.drawerContactLookupKeys,
+        launcherState.pinnedDrawerItemOrder,
         launcherState.hiddenDrawerItemKeys
     ) {
         if (!anySmartHubHasSearch) {

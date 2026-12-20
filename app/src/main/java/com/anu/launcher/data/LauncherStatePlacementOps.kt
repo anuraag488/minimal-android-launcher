@@ -350,16 +350,9 @@ fun LauncherStateHolder.dropPinnedShortcutIntoFolder(
         } else {
             current.drawerShortcutIds
         }
-        val scToken = DrawerPinnedItemKeys.forShortcut(shortcutId)
-        val nextPinnedOrder = if (removeFromDrawer) {
-            current.pinnedDrawerItemOrder.filterNot { it == scToken }
-        } else {
-            current.pinnedDrawerItemOrder
-        }
         current.copy(
             folders = current.folders + (folderId to folder.copy(shortcutIds = nextIds)),
             drawerShortcutIds = nextDrawer,
-            pinnedDrawerItemOrder = nextPinnedOrder,
             pages = nextPages
         )
     }

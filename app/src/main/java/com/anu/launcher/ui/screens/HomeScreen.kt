@@ -102,6 +102,8 @@ import com.anu.launcher.ui.components.LocalSmartHubBridge
 import com.anu.launcher.ui.components.SmartHubFloatingSearchCluster
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.CompositionLocalProvider
+import com.anu.launcher.ui.components.LocalIsCurrentHomePage
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -351,6 +353,7 @@ fun HomeScreen(
                     }
             ) { pageIndex ->
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
+                CompositionLocalProvider(LocalIsCurrentHomePage provides (pagerState.currentPage == pageIndex)) {
 
                 val homeHorizontalMargin = state.settings.homeHorizontalMarginDp.dp
                 val homeVerticalMargin = state.settings.homeVerticalMarginDp.dp
@@ -1150,6 +1153,7 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
                 }
             }
 

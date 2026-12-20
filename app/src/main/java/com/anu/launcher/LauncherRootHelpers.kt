@@ -297,7 +297,7 @@ internal fun rememberSmartHubBridge(
                 ContactMenuTarget(
                     contact = contact,
                     isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in live.usageStats || recentId != null),
+                    isMostUsedOnly = !inDrawer && (live.hasActiveUsage(MostUsedKeys.forContact(contact.lookupKey)) || recentId != null),
                     anchorRect = anchor,
                     recentlyUsedItemId = recentId
                 )
@@ -475,7 +475,7 @@ internal fun rememberSmartHubBridge(
                         ContactMenuTarget(
                             contact = tile.contact,
                             isInDrawer = inDrawer,
-                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(tile.contact.lookupKey) in live.usageStats),
+                            isMostUsedOnly = !inDrawer && live.hasActiveUsage(MostUsedKeys.forContact(tile.contact.lookupKey)),
                             anchorRect = anchor,
                             canvasContainerId = containerId,
                             canvasIconId = iconId

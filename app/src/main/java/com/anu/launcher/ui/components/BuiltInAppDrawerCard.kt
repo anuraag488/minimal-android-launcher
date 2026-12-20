@@ -121,6 +121,7 @@ class AppDrawerWidgetHostBridge(
 )
 
 val LocalAppDrawerWidgetHostBridge = compositionLocalOf<AppDrawerWidgetHostBridge?> { null }
+val LocalIsCurrentHomePage = compositionLocalOf { true }
 
 /**
  * Shared embedded App Drawer host used by both the standalone Home App Drawer widget
@@ -255,7 +256,21 @@ internal fun EmbeddedAppDrawerHost(
         }
     }
 
-    val canRegisterBounds = bridge != null && !bridge.isFullDrawerOpen && !isResizing
+    val isCurrentHomePage = LocalIsCurrentHomePage.current
+    val canRegisterBounds = isCurrentHomePage && bridge != null && !bridge.isFullDrawerOpen && !isResizing
+    val registeredBoundsKeys = remember(widgetId) { HashSet<String>() }
+    DisposableEffect(widgetId, canRegisterBounds, bridge) {
+        if (!canRegisterBounds && registeredBoundsKeys.isNotEmpty()) {
+            registeredBoundsKeys.forEach { bridge?.onUnregisterDrawerBounds?.invoke(it) }
+            registeredBoundsKeys.clear()
+        }
+        onDispose {
+            if (registeredBoundsKeys.isNotEmpty()) {
+                registeredBoundsKeys.forEach { bridge?.onUnregisterDrawerBounds?.invoke(it) }
+                registeredBoundsKeys.clear()
+            }
+        }
+    }
     CompositionLocalProvider(LocalOnLaunchContactDynamicAction provides embeddedLaunchContactDynamicAction) {
     AppDrawerOverlay(
         state = state,
@@ -287,9 +302,13 @@ internal fun EmbeddedAppDrawerHost(
             onSelectSortMode = { mode -> bridge?.onSelectSortMode?.invoke(mode) },
             onSearchAutoFocusConsumed = {},
             onRegisterDrawerBounds = { key, rect ->
-                if (canRegisterBounds) bridge?.onRegisterDrawerBounds?.invoke(key, rect)
+                if (canRegisterBounds) {
+                    registeredBoundsKeys.add(key)
+                    bridge?.onRegisterDrawerBounds?.invoke(key, rect)
+                }
             },
             onUnregisterDrawerBounds = { key ->
+                registeredBoundsKeys.remove(key)
                 if (canRegisterBounds) bridge?.onUnregisterDrawerBounds?.invoke(key)
             },
             onRegisterDrawerTopY = { topY ->

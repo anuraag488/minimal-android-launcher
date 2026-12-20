@@ -217,6 +217,12 @@ private class DragDropContext(
 ) {
     fun folderName(folderId: String): String = liveState.folders[folderId]?.name ?: "folder"
 
+    fun dropFolderId(): String? = when (val h = finalHover) {
+        is HoverTarget.HomeFolder -> h.folderId
+        is HoverTarget.DrawerFolder -> h.folderId
+        else -> null
+    }
+
     fun preferredGridCell(): GridCell? = (finalHover as? HoverTarget.HomeGridSlot)?.let {
         GridCell(it.rect.col, it.rect.row)
     }
@@ -324,11 +330,7 @@ private fun DragDropContext.handleDrawerPayloadDrop(payload: DragPayload) {
                 closeDrawerAfterDrop()
                 when (finalHover) {
                     is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                        val targetFolderId = when (finalHover) {
-                            is HoverTarget.HomeFolder -> finalHover.folderId
-                            is HoverTarget.DrawerFolder -> finalHover.folderId
-                            else -> ""
-                        }
+                        val targetFolderId = dropFolderId() ?: ""
                         if (stateHolder.dropPinnedShortcutIntoFolder(
                                 folderId = targetFolderId,
                                 shortcutId = payload.shortcutId,
@@ -372,11 +374,7 @@ private fun DragDropContext.handleDrawerPayloadDrop(payload: DragPayload) {
                 closeDrawerAfterDrop()
                 when (finalHover) {
                     is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                        val targetFolderId = when (finalHover) {
-                            is HoverTarget.HomeFolder -> finalHover.folderId
-                            is HoverTarget.DrawerFolder -> finalHover.folderId
-                            else -> ""
-                        }
+                        val targetFolderId = dropFolderId() ?: ""
                         if (stateHolder.dropContactIntoFolder(
                                 folderId = targetFolderId,
                                 lookupKey = payload.lookupKey,
@@ -439,11 +437,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
                 if (created != null) callbacks.onShowToast("Created folder")
             }
             is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                val targetFolderId = when (finalHover) {
-                    is HoverTarget.HomeFolder -> finalHover.folderId
-                    is HoverTarget.DrawerFolder -> finalHover.folderId
-                    else -> ""
-                }
+                val targetFolderId = dropFolderId() ?: ""
                 stateHolder.dropAppIntoFolder(
                     folderId = targetFolderId,
                     appKey = payload.appKey,
@@ -496,11 +490,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
                     callbacks.onShowToast(removedToast)
                 }
                 is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                    val targetFolderId = when (finalHover) {
-                        is HoverTarget.HomeFolder -> finalHover.folderId
-                        is HoverTarget.DrawerFolder -> finalHover.folderId
-                        else -> ""
-                    }
+                    val targetFolderId = dropFolderId() ?: ""
                     if (payload is DragPayload.HomeWidget) {
                         if (ui.resizingWidgetId == itemId) ui.resizingWidgetId = null
                         if (stateHolder.moveHomeWidgetToFolder(itemId, targetFolderId)) {
@@ -530,11 +520,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
                     callbacks.onShowToast("Shortcut removed")
                 }
                 is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                    val targetFolderId = when (finalHover) {
-                        is HoverTarget.HomeFolder -> finalHover.folderId
-                        is HoverTarget.DrawerFolder -> finalHover.folderId
-                        else -> ""
-                    }
+                    val targetFolderId = dropFolderId() ?: ""
                     if (stateHolder.dropPinnedShortcutIntoFolder(
                             folderId = targetFolderId,
                             shortcutId = payload.shortcutId,
@@ -558,11 +544,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
                 callbacks.onShowToast("Contact removed from Home")
             }
             is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                val targetFolderId = when (finalHover) {
-                    is HoverTarget.HomeFolder -> finalHover.folderId
-                    is HoverTarget.DrawerFolder -> finalHover.folderId
-                    else -> ""
-                }
+                val targetFolderId = dropFolderId() ?: ""
                 if (stateHolder.dropContactIntoFolder(
                         folderId = targetFolderId,
                         lookupKey = payload.lookupKey,
@@ -625,11 +607,7 @@ private fun DragDropContext.handleFolderPayloadDrop(payload: DragPayload) {
                         }
                     }
                     is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                        val targetFolderId = when (finalHover) {
-                            is HoverTarget.HomeFolder -> finalHover.folderId
-                            is HoverTarget.DrawerFolder -> finalHover.folderId
-                            else -> ""
-                        }
+                        val targetFolderId = dropFolderId() ?: ""
                         if (stateHolder.moveFolderAppToFolder(
                                 sourceFolderId = payload.folderId,
                                 targetFolderId = targetFolderId,
@@ -721,11 +699,7 @@ private fun DragDropContext.handleFolderPayloadDrop(payload: DragPayload) {
                         syncPinnedShortcutsForPkg(context, stateHolder, pkg)
                     }
                     is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                        val targetFolderId = when (finalHover) {
-                            is HoverTarget.HomeFolder -> finalHover.folderId
-                            is HoverTarget.DrawerFolder -> finalHover.folderId
-                            else -> ""
-                        }
+                        val targetFolderId = dropFolderId() ?: ""
                         if (stateHolder.moveFolderShortcutToFolder(
                                 sourceFolderId = payload.folderId,
                                 targetFolderId = targetFolderId,
@@ -797,11 +771,7 @@ private fun DragDropContext.handleFolderPayloadDrop(payload: DragPayload) {
                         }
                     }
                     is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                        val targetFolderId = when (finalHover) {
-                            is HoverTarget.HomeFolder -> finalHover.folderId
-                            is HoverTarget.DrawerFolder -> finalHover.folderId
-                            else -> ""
-                        }
+                        val targetFolderId = dropFolderId() ?: ""
                         if (stateHolder.dropContactIntoFolder(
                                 folderId = targetFolderId,
                                 lookupKey = payload.lookupKey,
@@ -861,11 +831,7 @@ private fun DragDropContext.handleFolderPayloadDrop(payload: DragPayload) {
                         callbacks.onShowToast("Removed '${child?.name ?: "subfolder"}' from parent folder")
                     }
                     is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
-                        val targetFolderId = when (finalHover) {
-                            is HoverTarget.HomeFolder -> finalHover.folderId
-                            is HoverTarget.DrawerFolder -> finalHover.folderId
-                            else -> ""
-                        }
+                        val targetFolderId = dropFolderId() ?: ""
                         val moved = stateHolder.addExistingFolderToFolder(
                             parentFolderId = targetFolderId,
                             childFolderId = payload.childFolderId,

@@ -61,7 +61,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal sealed interface RegularFolderTile {
@@ -379,11 +378,6 @@ internal fun RegularFolderTilesGrid(
                                 }
                             }
                         }
-                    } catch (err: CancellationException) {
-                        if (handedOffToExternal && !finishedNormally) {
-                            latestCancel()
-                        }
-                        throw err
                     } finally {
                         if (!finishedNormally && handedOffToExternal) {
                             latestCancel()

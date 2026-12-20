@@ -231,7 +231,7 @@ internal fun resolveSmartHubItems(
                     }
                     folder.contactLookupKeys.forEach { lk ->
                         state.cachedContacts[lk]?.let { c ->
-                            folderTiles.add(SmartHubTileItem.ContactTile(c))
+                            folderTiles.add(SmartHubTileItem.ContactTile(c, isPinned = state.isContactPinnedInDrawer(c.lookupKey)))
                         }
                     }
                     val effectiveFolderSort = folder.sortMode ?: state.settings.folderSortMode
@@ -299,7 +299,9 @@ internal fun resolveSmartHubItems(
                         }
                         token.startsWith("contact:") -> {
                             val lk = token.removePrefix("contact:")
-                            state.cachedContacts[lk]?.let { addCandidate(SmartHubTileItem.ContactTile(it)) }
+                            state.cachedContacts[lk]?.let {
+                                addCandidate(SmartHubTileItem.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey)))
+                            }
                         }
                         token.startsWith("folder:") -> {
                             val fid = token.removePrefix("folder:")
@@ -532,10 +534,12 @@ internal fun buildSmartHubAzPadRows(
 ): List<List<DrawerAzPadCell>> {
     val shortcutIds = LinkedHashSet<String>().apply {
         addAll(state.drawerShortcutIds)
+        addAll(state.pinnedDrawerShortcutIds)
         state.folders.values.forEach { addAll(it.shortcutIds) }
     }
     val contactKeys = LinkedHashSet<String>().apply {
         addAll(state.drawerContactLookupKeys)
+        addAll(state.pinnedDrawerContactLookupKeys)
         state.folders.values.forEach { addAll(it.contactLookupKeys) }
     }
     val labels = buildList {
@@ -574,7 +578,9 @@ internal fun resolveSmartHubTileForToken(
         }
         token.startsWith("contact:") -> {
             val lk = token.removePrefix("contact:")
-            state.cachedContacts[lk]?.let { SmartHubTileItem.ContactTile(it) }
+            state.cachedContacts[lk]?.let {
+                SmartHubTileItem.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey))
+            }
         }
         token.startsWith("folder:") -> {
             val fid = token.removePrefix("folder:")

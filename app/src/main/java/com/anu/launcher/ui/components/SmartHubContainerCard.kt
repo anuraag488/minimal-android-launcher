@@ -279,30 +279,16 @@ internal fun SmartHubContainerCard(
                 ) {
                     lazyRowItems(items, key = { "${container.id}_${it.uniqueKey}" }) { tile ->
                         val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                        val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
-                            ?.folder?.id
-                            ?.takeIf { !SmartFolders.isSmartFolder(it) }
-                        val folderBoundsKey = dropFolderId?.let { "$cardId:${container.id}:$it" }
-                        if (folderBoundsKey != null) {
-                            DisposableEffect(folderBoundsKey) {
-                                onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
-                            }
-                        }
-                        val isDropHighlighted = dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
+                        val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+                            tile = tile,
+                            boundsKeyPrefix = "$cardId:${container.id}",
+                            bridge = bridge,
+                            boundsHolder = tileBoundsHolder
+                        )
                         Column(
                             modifier = Modifier
                                 .width(tileWidth)
-                                .onGloballyPositioned { coords ->
-                                    val r = coords.boundsInRoot()
-                                    tileBoundsHolder.rect = r
-                                    if (folderBoundsKey != null && dropFolderId != null) {
-                                        if (r.width > 4f && r.height > 4f) {
-                                            bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
-                                        } else {
-                                            bridge.onUnregisterFolderBounds(folderBoundsKey)
-                                        }
-                                    }
-                                }
+                                .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
                                 .clip(RoundedCornerShape(12.dp))
                                 .then(
                                     if (isDropHighlighted) {
@@ -435,30 +421,16 @@ internal fun SmartHubContainerCard(
                             ) {
                                 rowItems.forEach { tile ->
                                     val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                                    val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
-                                        ?.folder?.id
-                                        ?.takeIf { !SmartFolders.isSmartFolder(it) }
-                                    val folderBoundsKey = dropFolderId?.let { "$cardId:${container.id}:$it" }
-                                    if (folderBoundsKey != null) {
-                                        DisposableEffect(folderBoundsKey) {
-                                            onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
-                                        }
-                                    }
-                                    val isDropHighlighted = dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
+                                    val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+                                        tile = tile,
+                                        boundsKeyPrefix = "$cardId:${container.id}",
+                                        bridge = bridge,
+                                        boundsHolder = tileBoundsHolder
+                                    )
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .onGloballyPositioned { coords ->
-                                                val r = coords.boundsInRoot()
-                                                tileBoundsHolder.rect = r
-                                                if (folderBoundsKey != null && dropFolderId != null) {
-                                                    if (r.width > 4f && r.height > 4f) {
-                                                        bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
-                                                    } else {
-                                                        bridge.onUnregisterFolderBounds(folderBoundsKey)
-                                                    }
-                                                }
-                                            }
+                                            .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
                                             .clip(RoundedCornerShape(12.dp))
                                             .then(
                                                 if (isDropHighlighted) {
@@ -555,16 +527,12 @@ private fun SmartHubCompactChipItem(
     val haptic = LocalHapticFeedback.current
     val badgeAppearance = LocalIconBadgeAppearance.current
     val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-    val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
-        ?.folder?.id
-        ?.takeIf { !SmartFolders.isSmartFolder(it) }
-    val folderBoundsKey = dropFolderId?.let { "$boundsKeyPrefix:$it" }
-    if (folderBoundsKey != null) {
-        DisposableEffect(folderBoundsKey) {
-            onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
-        }
-    }
-    val isDropHighlighted = dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
+    val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+        tile = tile,
+        boundsKeyPrefix = boundsKeyPrefix,
+        bridge = bridge,
+        boundsHolder = tileBoundsHolder
+    )
     val tileBadge = smartHubChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
     val isTilePinned = when (tile) {
         is SmartHubTileItem.AppTile -> tile.isPinned
@@ -582,17 +550,7 @@ private fun SmartHubCompactChipItem(
     }
     Row(
         modifier = modifier
-            .onGloballyPositioned { coords ->
-                val r = coords.boundsInRoot()
-                tileBoundsHolder.rect = r
-                if (folderBoundsKey != null && dropFolderId != null) {
-                    if (r.width > 4f && r.height > 4f) {
-                        bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
-                    } else {
-                        bridge.onUnregisterFolderBounds(folderBoundsKey)
-                    }
-                }
-            }
+            .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
             .clip(chipShape)
             .background(if (isDropHighlighted) palette.primaryContainer.copy(alpha = 0.78f) else chipBg)
             .border(
@@ -700,6 +658,40 @@ internal fun SmartHubTileIcon(
 
 private class SmartHubBoundsHolder {
     var rect: Rect? = null
+}
+
+@Composable
+private fun rememberSmartHubFolderDropTracking(
+    tile: SmartHubTileItem,
+    boundsKeyPrefix: String,
+    bridge: SmartHubBridge,
+    boundsHolder: SmartHubBoundsHolder
+): Pair<Boolean, (Rect) -> Unit> {
+    val isCurrentHomePage = LocalIsCurrentHomePage.current
+    val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
+        ?.folder?.id
+        ?.takeIf { !SmartFolders.isSmartFolder(it) }
+    val folderBoundsKey = dropFolderId?.let { "$boundsKeyPrefix:$it" }
+    if (folderBoundsKey != null) {
+        DisposableEffect(folderBoundsKey, isCurrentHomePage) {
+            if (!isCurrentHomePage) {
+                bridge.onUnregisterFolderBounds(folderBoundsKey)
+            }
+            onDispose { bridge.onUnregisterFolderBounds(folderBoundsKey) }
+        }
+    }
+    val isDropHighlighted = isCurrentHomePage && dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
+    val onPositioned: (Rect) -> Unit = { r ->
+        boundsHolder.rect = r
+        if (folderBoundsKey != null && dropFolderId != null) {
+            if (isCurrentHomePage && r.width > 4f && r.height > 4f) {
+                bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
+            } else {
+                bridge.onUnregisterFolderBounds(folderBoundsKey)
+            }
+        }
+    }
+    return isDropHighlighted to onPositioned
 }
 
 internal fun triggerSmartHubTileClick(

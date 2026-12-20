@@ -89,7 +89,7 @@ private fun openDrawerContactContextMenu(
         ContactMenuTarget(
             contact = contact,
             isInDrawer = inDrawer,
-            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in state.usageStats || recentId != null),
+            isMostUsedOnly = !inDrawer && (state.hasActiveUsage(MostUsedKeys.forContact(contact.lookupKey)) || recentId != null),
             recentlyUsedItemId = recentId
         )
     )
@@ -147,7 +147,7 @@ private fun openRecentlyUsedItemContextMenu(
                     ContactMenuTarget(
                         contact = contact,
                         isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(contact.lookupKey) in state.usageStats),
+                        isMostUsedOnly = !inDrawer && state.hasActiveUsage(MostUsedKeys.forContact(contact.lookupKey)),
                         anchorRect = anchorRect,
                         recentlyUsedItemId = recentItem.id
                     )

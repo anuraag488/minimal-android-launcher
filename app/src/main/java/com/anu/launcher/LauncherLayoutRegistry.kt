@@ -80,6 +80,7 @@ internal class LauncherLayoutRegistry {
             ) ?: touchFallback
             is DragPayload.DrawerContact -> closestDrawerRect(
                 listOf(
+                    drawerTileBounds["pinned_contact:${payload.lookupKey}"],
                     drawerTileBounds["most_used_contact:${payload.lookupKey}"],
                     drawerTileBounds["recent_contact:${payload.lookupKey}"],
                     drawerTileBounds["contact:${payload.lookupKey}"]

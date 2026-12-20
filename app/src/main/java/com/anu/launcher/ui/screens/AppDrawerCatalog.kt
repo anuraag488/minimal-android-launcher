@@ -908,6 +908,7 @@ private fun buildDrawerUnifiedTiles(
 
     val searchableContactKeys = LinkedHashSet<String>().apply {
         addAll(state.drawerContactLookupKeys)
+        addAll(state.pinnedDrawerContactLookupKeys)
         state.folders.values.forEach { addAll(it.contactLookupKeys) }
     }
     val digitsQ = q.filter { it.isDigit() }
@@ -1103,6 +1104,7 @@ internal fun rememberAppDrawerAzData(
         allApps,
         state.folders,
         state.drawerShortcutIds,
+        state.pinnedDrawerItemOrder,
         state.pinnedShortcuts,
         state.drawerContactLookupKeys,
         state.cachedContacts,
@@ -1118,10 +1120,12 @@ internal fun rememberAppDrawerAzData(
         } else {
             val shortcutIds = LinkedHashSet<String>().apply {
                 addAll(state.drawerShortcutIds)
+                addAll(state.pinnedDrawerShortcutIds)
                 state.folders.values.forEach { addAll(it.shortcutIds) }
             }
             val contactKeys = LinkedHashSet<String>().apply {
                 addAll(state.drawerContactLookupKeys)
+                addAll(state.pinnedDrawerContactLookupKeys)
                 state.folders.values.forEach { addAll(it.contactLookupKeys) }
             }
             val shortcuts = shortcutIds

@@ -556,10 +556,10 @@ internal fun LauncherInWindowOverlays(
             onPinOrMoveToHome = if (target.homeItemId == null) {
                 {
                     if (target.folderId != null) {
-                        if (stateHolder.moveFolderContactToHome(target.folderId, contact.lookupKey, currentPageIndex)) {
+                        if (stateHolder.moveFolderContactToHome(target.folderId, contact.lookupKey, currentPageIndex, removeFromSourceFolder = false)) {
                             ui.openFolderTarget = null
                             ui.isDrawerOpen = false
-                            callbacks.onShowToast("Moved '${contact.displayName}' to Page ${currentPageIndex + 1}")
+                            callbacks.onShowToast("Pinned '${contact.displayName}' to Page ${currentPageIndex + 1}")
                         } else {
                             callbacks.onShowToast("'${contact.displayName}' is already on this page")
                         }
@@ -763,10 +763,18 @@ private fun LauncherShortcutMenuOverlay(
             onMoveToHome = when {
                 target.folderId != null -> {
                     {
-                        if (stateHolder.moveFolderShortcutToHome(target.folderId, sc.id, currentPageIndex)) {
+                        val added = stateHolder.moveFolderShortcutToHome(
+                            folderId = target.folderId,
+                            shortcutId = sc.id,
+                            targetPageIndex = currentPageIndex,
+                            removeFromSourceFolder = false
+                        )
+                        if (added) {
                             ui.openFolderTarget = null
                             ui.isDrawerOpen = false
-                            callbacks.onShowToast("Moved '${sc.label}' to Page ${currentPageIndex + 1}")
+                            callbacks.onShowToast("Pinned '${sc.label}' to Page ${currentPageIndex + 1}")
+                        } else {
+                            callbacks.onShowToast("'${sc.label}' is already on this page")
                         }
                     }
                 }

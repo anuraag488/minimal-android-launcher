@@ -229,7 +229,7 @@ fun PinnedShortcutOptionsOverlay(
                         if (!isOnHomeContext && onMoveToHome != null) {
                             ActionMenuRow(
                                 R.drawable.ic_home,
-                                if (isInDrawerContext || isMostUsedOnly) "Pin to Home Screen" else "Move to Home Screen"
+                                "Pin to Home Screen"
                             ) {
                                 onDismiss()
                                 onMoveToHome()
@@ -529,7 +529,7 @@ fun ContactOptionsOverlay(
                     if (!isEditLocked && !isOnHomeContext && onPinOrMoveToHome != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_home,
-                            label = if (isInFolderContext) "Move to Home Screen" else "Pin to Home Screen"
+                            label = "Pin to Home Screen"
                         ) {
                             onDismiss()
                             onPinOrMoveToHome()

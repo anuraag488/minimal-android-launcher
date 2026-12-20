@@ -568,7 +568,7 @@ internal class LauncherUiState {
                         ContactMenuTarget(
                             contact = contact,
                             isInDrawer = inDrawer,
-                            isMostUsedOnly = !inDrawer && (MostUsedKeys.forContact(payload.lookupKey) in live.usageStats || recentId != null),
+                            isMostUsedOnly = !inDrawer && (live.hasActiveUsage(MostUsedKeys.forContact(payload.lookupKey)) || recentId != null),
                             anchorRect = anchor,
                             recentlyUsedItemId = recentId,
                             touchPosition = resolvedTouch

@@ -556,13 +556,8 @@ fun LauncherStateHolder.addItemsToHomePage(
                     it is HomeItem.ContactRef && it.lookupKey == canonicalKey
                 }
                 if (!alreadyOnPage) {
-                    val nextDrawer = if (canonicalKey in next.drawerContactLookupKeys) {
-                        next.drawerContactLookupKeys
-                    } else {
-                        next.drawerContactLookupKeys + canonicalKey
-                    }
                     next = placeItemWithOverflowPage(
-                        current = next.copy(drawerContactLookupKeys = nextDrawer),
+                        current = next,
                         targetPageIndex = pageIndex,
                         colSpan = iconSpan,
                         rowSpan = iconSpan,
