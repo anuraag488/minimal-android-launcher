@@ -182,7 +182,7 @@ object WeatherRepository {
     }
 
     private val SECRET_QUERY_PARAM_REGEX = Regex(
-        "([?&](?:key|appid|api_key)=)[^&\s]+",
+        "([?&](?:key|appid|api_key)=)[^&\\s]+",
         RegexOption.IGNORE_CASE
     )
 
