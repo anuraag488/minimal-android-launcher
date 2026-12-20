@@ -109,9 +109,8 @@ internal fun mergeWallpaperSwatches(
             merged.add(candidate)
         }
     }
-    systemSwatches.firstOrNull()?.let { addIfDistinct(it) }
     quantizedSwatches.forEach { addIfDistinct(it) }
-    systemSwatches.drop(1).forEach { addIfDistinct(it) }
+    systemSwatches.forEach { addIfDistinct(it) }
     return merged
 }
 
@@ -134,7 +133,10 @@ internal suspend fun extractQuantizedWallpaperSwatches(context: Context): List<C
                 val pixels = IntArray(sampleSize * sampleSize)
                 bmp.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
                 val quantized = QuantizerCelebi.quantize(pixels, 32)
-                if (quantized.isEmpty()) {
+                val hasChromaticPixels = quantized.keys.any { argb ->
+                    ColorMath.toOklch(Color(argb or (0xFF shl 24))).c >= 0.025f
+                }
+                if (quantized.isEmpty() || !hasChromaticPixels) {
                     emptyList()
                 } else {
                     Score.score(
