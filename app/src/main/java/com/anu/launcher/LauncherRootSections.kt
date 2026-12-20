@@ -74,6 +74,7 @@ import com.anu.launcher.ui.screens.AppDrawerActions
 import com.anu.launcher.ui.screens.AppDrawerData
 import com.anu.launcher.ui.screens.AppDrawerDragState
 import com.anu.launcher.ui.screens.AppDrawerEmbeddedHost
+import com.anu.launcher.data.hydrateShortcutIconAsync
 
 private fun openDrawerContactContextMenu(
     ui: LauncherUiState,
@@ -267,6 +268,7 @@ internal fun rememberAppDrawerWidgetBridge(
                 val launchBlock = {
                     val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                     stateHolder.recordAppShortcutLaunch(cached)
+                    stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
                     if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
                         callbacks.onShowToast("Unable to open shortcut")
                     }
@@ -482,6 +484,7 @@ internal fun LauncherAppDrawerOverlayHost(
                 val launchBlock = {
                     val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
                     stateHolder.recordAppShortcutLaunch(cached)
+                    stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""

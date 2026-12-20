@@ -27,6 +27,7 @@ import com.anu.launcher.data.unlinkFolderFromDrawer
 import com.anu.launcher.data.unlinkFolderFromHome
 import com.anu.launcher.data.updateFolderCustomOrder
 import com.anu.launcher.model.CachedContact
+import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 internal fun LauncherFolderOverlayHost(
@@ -57,7 +58,7 @@ internal fun LauncherFolderOverlayHost(
             notifiedAppKeys = notifiedAppKeys
         )
         if (folder == null) {
-            ui.openFolderTarget = null
+            LaunchedEffect(target.folderId) { ui.openFolderTarget = null }
         } else {
             val isLinked = launcherState.isFolderLinked(folder.id)
             val isSmart = SmartFolders.isSmartFolder(folder.id)

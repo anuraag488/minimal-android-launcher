@@ -43,6 +43,8 @@ import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.model.DeviceProfileInfo
+import com.anu.launcher.data.AtomicJsonFileStore
+import kotlinx.coroutines.launch
 
 internal data class FolderContextTarget(
     val folderId: String,
@@ -645,10 +647,10 @@ internal fun syncPinnedShortcutsForPkg(
     pkg: String
 ) {
     if (pkg.isNotBlank() && pkg != LauncherBuiltinShortcuts.PACKAGE_NAME) {
-        AppRepository.syncSystemPinnedShortcutsForPackage(
-            context,
-            pkg,
-            stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
-        )
+        val appCtx = context.applicationContext
+        val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
+        AtomicJsonFileStore.ioScope.launch {
+            AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids)
+        }
     }
 }

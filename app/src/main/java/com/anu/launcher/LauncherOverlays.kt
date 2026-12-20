@@ -65,6 +65,8 @@ import com.anu.launcher.data.setContactDefaultAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.data.setAppLocked
 import com.anu.launcher.service.AppLockSessionStore
+import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.data.hydrateShortcutIconAsync
 
 @Composable
 internal fun LauncherInWindowOverlays(
@@ -159,6 +161,7 @@ internal fun LauncherInWindowOverlays(
             onLaunchShortcut = { shortcut ->
                 val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
                 stateHolder.recordAppShortcutLaunch(cachedShortcut)
+                stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
                 callbacks.onLaunchShortcut(shortcut)
@@ -166,12 +169,14 @@ internal fun LauncherInWindowOverlays(
             onPinShortcutToHome = { shortcut ->
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
                 stateHolder.addPinnedShortcutToHome(pinned, currentPageIndex)
+                stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
                 callbacks.onShowToast("Pinned '${pinned.label}' to Page ${currentPageIndex + 1}")
             },
             onPinShortcutToDrawer = { shortcut ->
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
                 val added = stateHolder.addPinnedShortcutToDrawer(pinned)
+                stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
                 callbacks.onShowToast(
                     if (added) "Added '${pinned.label}' to App Drawer"
@@ -181,6 +186,7 @@ internal fun LauncherInWindowOverlays(
             onPinShortcutToFolder = { shortcut, folderId ->
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
                 if (stateHolder.addPinnedShortcutToFolder(pinned, folderId)) {
+                    stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
                     syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
                     val fName = stateHolder.state.folders[folderId]?.name ?: "folder"
                     callbacks.onShowToast("Added '${pinned.label}' to $fName")
@@ -302,7 +308,7 @@ internal fun LauncherInWindowOverlays(
             notifiedAppKeys = notifiedAppKeys
         )
         if (folder == null) {
-            ui.activeContextMenu = null
+            LaunchedEffect(target.folderId) { ui.activeContextMenu = null }
         } else {
             val isSmart = SmartFolders.isSmartFolder(folder.id)
             val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
@@ -688,7 +694,7 @@ private fun LauncherShortcutMenuOverlay(
     val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
     val sc = launcherState.pinnedShortcuts[target.shortcutId]
     if (sc == null) {
-        ui.activeContextMenu = null
+        LaunchedEffect(target.shortcutId) { ui.activeContextMenu = null }
     } else {
         val resolvedPkg = if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
             sc.popupWidgetProvider?.substringBefore('/')?.takeIf { it.isNotBlank() } ?: sc.packageName

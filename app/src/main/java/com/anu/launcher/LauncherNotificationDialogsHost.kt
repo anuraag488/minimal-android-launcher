@@ -834,7 +834,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     configHubDialog?.cardId?.let { cardId ->
         val card = findHubCard(cardId)
         if (card == null) {
-            ui.closeDialog<LauncherDialog.ConfiguringNotificationCard>()
+            LaunchedEffect(cardId) { ui.closeDialog<LauncherDialog.ConfiguringNotificationCard>() }
         } else {
             NotificationCardHubConfigDialog(
                 card = card,
@@ -876,7 +876,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             .filterIsInstance<HomeItem.NotificationsWidget>()
             .firstOrNull { it.id == widgetId }
         if (notifWidget == null) {
-            ui.closeDialog<LauncherDialog.ConfiguringNotificationsWidget>()
+            LaunchedEffect(widgetId) { ui.closeDialog<LauncherDialog.ConfiguringNotificationsWidget>() }
         } else {
             NotificationsWidgetConfigDialog(
                 widget = notifWidget,
@@ -916,7 +916,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             .filterIsInstance<HomeItem.AppDrawerWidget>()
             .firstOrNull { it.id == widgetId }
         if (drawerWidget == null) {
-            ui.closeDialog<LauncherDialog.ConfiguringAppDrawerWidget>()
+            LaunchedEffect(widgetId) { ui.closeDialog<LauncherDialog.ConfiguringAppDrawerWidget>() }
         } else {
             AppDrawerWidgetConfigDialog(
                 widget = drawerWidget,
@@ -953,7 +953,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     canvasIconsDialog?.containerId?.let { canvasId ->
         val canvasWidget = launcherState.smartHubWidgets.firstOrNull { it.id == canvasId }
         if (canvasWidget == null) {
-            ui.closeDialog<LauncherDialog.PickingCanvasIcons>()
+            LaunchedEffect(canvasId) { ui.closeDialog<LauncherDialog.PickingCanvasIcons>() }
         } else {
             val placedApps = remember(canvasWidget.canvasIcons) {
                 canvasWidget.canvasIcons.filter { it.token.startsWith("app:") }

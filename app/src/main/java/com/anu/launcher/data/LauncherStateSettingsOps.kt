@@ -36,6 +36,11 @@ import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.service.AppLockSessionStore
+import android.content.Context
+import android.content.pm.ShortcutInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun prependRecentUsedItem(
     current: List<RecentSearchItem>,
@@ -1133,6 +1138,35 @@ fun LauncherStateHolder.setContactDefaultAction(lookupKey: String, action: Conta
             current.contactDefaultActions + (key to action)
         }
         current.copy(contactDefaultActions = nextMap)
+    }
+}
+
+fun LauncherStateHolder.hydrateShortcutIconAsync(
+    context: Context,
+    shortcutInfo: ShortcutInfo
+) {
+    val pkg = shortcutInfo.`package`
+    val scId = shortcutInfo.id
+    if (pkg.isBlank() || scId.isBlank()) return
+    val alreadyHasIcon = state.pinnedShortcuts.values.any { sc ->
+        sc.packageName == pkg && sc.shortcutId == scId && !sc.iconBase64.isNullOrBlank()
+    }
+    if (alreadyHasIcon) return
+    val appCtx = context.applicationContext
+    AtomicJsonFileStore.ioScope.launch {
+        val encoded = AppRepository.encodeShortcutIconBase64(appCtx, shortcutInfo) ?: return@launch
+        withContext(Dispatchers.Main.immediate) {
+            val match = state.pinnedShortcuts.values.firstOrNull { sc ->
+                sc.packageName == pkg && sc.shortcutId == scId && sc.iconBase64.isNullOrBlank()
+            } ?: return@withContext
+            update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+                val cur = current.pinnedShortcuts[match.id] ?: return@update current
+                if (!cur.iconBase64.isNullOrBlank()) return@update current
+                current.copy(
+                    pinnedShortcuts = current.pinnedShortcuts + (cur.id to cur.copy(iconBase64 = encoded))
+                )
+            }
+        }
     }
 }
 

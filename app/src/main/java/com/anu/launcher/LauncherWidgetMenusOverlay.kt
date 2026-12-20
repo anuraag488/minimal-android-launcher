@@ -25,6 +25,7 @@ import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
+import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(
@@ -47,7 +48,7 @@ internal fun LauncherWidgetMenusOverlay(
         val item = page?.items?.firstOrNull { it.id == targetId }
             ?: launcherState.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == targetId }
         if (item == null) {
-            ui.activeContextMenu = null
+            LaunchedEffect(targetId) { ui.activeContextMenu = null }
         } else {
             val anchor = remember(targetId) {
                 resolveWidgetPopupAnchor(
@@ -426,7 +427,7 @@ internal fun LauncherWidgetMenusOverlay(
                 }
 
                 else -> {
-                    ui.activeContextMenu = null
+                    LaunchedEffect(targetId) { ui.activeContextMenu = null }
                 }
             }
         }
@@ -436,7 +437,7 @@ internal fun LauncherWidgetMenusOverlay(
         val canvas = launcherState.smartHubWidgets.firstOrNull { it.id == target.containerId }
         val slot = canvas?.slots?.firstOrNull { it.id == target.slotId }
         if (canvas == null || slot == null) {
-            ui.activeContextMenu = null
+            LaunchedEffect(target.containerId, target.slotId) { ui.activeContextMenu = null }
         } else {
             val anchor = remember(target.containerId, target.slotId, target.anchorRect) {
                 resolveWidgetPopupAnchor(

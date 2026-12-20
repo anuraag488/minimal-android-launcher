@@ -644,18 +644,23 @@ object AppRepository {
 
     fun buildPinnedShortcutFromShortcutInfo(
         context: Context,
-        shortcutInfo: ShortcutInfo
+        shortcutInfo: ShortcutInfo,
+        includeIconBase64: Boolean = false
     ): PinnedShortcut {
         val label = (shortcutInfo.shortLabel ?: shortcutInfo.longLabel)
             ?.toString()?.trim().orEmpty()
             .ifEmpty { "Shortcut" }
         val pkg = shortcutInfo.`package`
-        val launcherApps = context.getSystemService(LauncherApps::class.java)
-        val densityDpi = context.resources.displayMetrics.densityDpi
-        val drawable = runCatching {
-            launcherApps?.getShortcutIconDrawable(shortcutInfo, densityDpi)
-        }.getOrNull()
-        val iconBase64 = drawable?.let { drawableToBase64Png(it, 144) }
+        val iconBase64 = if (includeIconBase64) {
+            val launcherApps = context.getSystemService(LauncherApps::class.java)
+            val densityDpi = context.resources.displayMetrics.densityDpi
+            val drawable = runCatching {
+                launcherApps?.getShortcutIconDrawable(shortcutInfo, densityDpi)
+            }.getOrNull()
+            drawable?.let { drawableToBase64Png(it, 144) }
+        } else {
+            null
+        }
         return PinnedShortcut(
             id = UUID.randomUUID().toString(),
             label = label,
@@ -664,6 +669,19 @@ object AppRepository {
             intentUri = null,
             iconBase64 = iconBase64
         )
+    }
+
+    suspend fun encodeShortcutIconBase64(
+        context: Context,
+        shortcutInfo: ShortcutInfo
+    ): String? = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        val launcherApps = appCtx.getSystemService(LauncherApps::class.java) ?: return@withContext null
+        val densityDpi = appCtx.resources.displayMetrics.densityDpi
+        val drawable = runCatching {
+            launcherApps.getShortcutIconDrawable(shortcutInfo, densityDpi)
+        }.getOrNull() ?: return@withContext null
+        drawableToBase64Png(drawable, 144)
     }
 
     fun syncSystemPinnedShortcutsForPackage(

@@ -66,6 +66,8 @@ import com.anu.launcher.data.updateFolderSettings
 import com.anu.launcher.ui.components.launcherActionIconRes
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.data.hydrateShortcutIconAsync
 
 @Composable
 internal fun LauncherFolderManagementDialogsHost(
@@ -219,7 +221,7 @@ internal fun LauncherFolderManagementDialogsHost(
     manageAppsDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.closeDialog<LauncherDialog.ManageFolderApps>()
+            LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.ManageFolderApps>() }
         } else {
             DrawerItemPickerDialog(
                 title = "Items in ${folder.name}",
@@ -257,7 +259,7 @@ internal fun LauncherFolderManagementDialogsHost(
     createSubfolderDialog?.parentFolderId?.let { parentId ->
         val parent = launcherState.folders[parentId]
         if (parent == null) {
-            ui.closeDialog<LauncherDialog.CreateSubfolder>()
+            LaunchedEffect(parentId) { ui.closeDialog<LauncherDialog.CreateSubfolder>() }
         } else {
             DrawerItemPickerDialog(
                 title = "New Subfolder in ${parent.name}",
@@ -295,7 +297,7 @@ internal fun LauncherFolderManagementDialogsHost(
     moveFolderDialog?.childFolderId?.let { childId ->
         val child = launcherState.folders[childId]
         if (child == null) {
-            ui.closeDialog<LauncherDialog.MoveFolderToParent>()
+            LaunchedEffect(childId) { ui.closeDialog<LauncherDialog.MoveFolderToParent>() }
         } else {
             val prevParent = launcherState.parentFolderIdOf(childId)
             val eligibleParents = launcherState.folders.values
@@ -340,7 +342,7 @@ internal fun LauncherFolderManagementDialogsHost(
         val installedKeys = remember(ui.allApps) { ui.allApps.mapTo(HashSet()) { it.key } }
         val folder = launcherState.resolveFolder(folderId, installedKeys)
         if (folder == null) {
-            ui.closeDialog<LauncherDialog.FolderSettings>()
+            LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.FolderSettings>() }
         } else {
             val isSmart = SmartFolders.isSmartFolder(folder.id)
             val uninstalledPairs = remember(folder.appKeys, installedKeys, launcherState.rememberedAppLabels) {
@@ -388,7 +390,7 @@ internal fun LauncherFolderManagementDialogsHost(
     folderIconDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.closeDialog<LauncherDialog.FolderIconPicker>()
+            LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.FolderIconPicker>() }
         } else {
             FolderIconPickerDialog(
                 folder = folder,
@@ -415,7 +417,7 @@ internal fun LauncherFolderManagementDialogsHost(
     renameFolderDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.closeDialog<LauncherDialog.RenameFolder>()
+            LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.RenameFolder>() }
         } else {
             RenameFolderDialog(
                 currentName = folder.name,
@@ -612,6 +614,7 @@ internal fun LauncherItemPickerDialogsHost(
                     stateHolder = stateHolder,
                     onShowToast = callbacks.onShowToast
                 )
+                stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
             },
             onSelectCreateActivity = { item ->

@@ -91,6 +91,11 @@ import android.os.PowerManager
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.data.UserProfileRepository
 import androidx.activity.result.ActivityResultLauncher
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import com.anu.launcher.data.hydrateShortcutIconAsync
 
 class MainActivity : ComponentActivity() {
 
@@ -117,6 +122,14 @@ class MainActivity : ComponentActivity() {
     private var lastAppliedWindowBlurPx: Int = -1
     private var lastRequestedWindowBlurPx: Int = 0
     private val activityIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var screenOffReceiverRegistered: Boolean = false
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                AppLockSessionStore.lockAllNow()
+            }
+        }
+    }
 
     private fun runIoTask(task: suspend () -> Unit) {
         activityIoScope.launch {
@@ -424,6 +437,15 @@ class MainActivity : ComponentActivity() {
         )
         val appCtx = applicationContext
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
+        screenOffReceiverRegistered = runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                screenOffReceiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            true
+        }.getOrDefault(false)
 
         handleIncomingPinIntent(intent)
 
@@ -670,6 +692,10 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
+        if (screenOffReceiverRegistered) {
+            screenOffReceiverRegistered = false
+            runCatching { unregisterReceiver(screenOffReceiver) }
+        }
         deviceAuthHelper.cancelAndClear()
         cleanupPendingWidget()
         stateHolder.shutdown()
@@ -715,11 +741,13 @@ class MainActivity : ComponentActivity() {
                 }
                 val pinned = AppRepository.buildPinnedShortcutFromShortcutInfo(this, info)
                 commitPinnedShortcut(pinned, destination)
-                AppRepository.syncSystemPinnedShortcutsForPackage(
-                    this,
-                    pinned.packageName,
-                    stateHolder.referencedLauncherShortcutIdsForPackage(pinned.packageName)
-                )
+                stateHolder.hydrateShortcutIconAsync(this, info)
+                val appCtx = applicationContext
+                val pkg = pinned.packageName
+                val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
+                runIoTask {
+                    AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids)
+                }
             }
 
             LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET -> {

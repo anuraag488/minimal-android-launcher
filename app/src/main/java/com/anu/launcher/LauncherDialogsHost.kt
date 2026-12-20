@@ -89,6 +89,7 @@ import com.anu.launcher.data.setContactDefaultAction
 import com.anu.launcher.data.setAppLocked
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.ui.components.ManageLockedAppsDialog
+import com.anu.launcher.data.hydrateShortcutIconAsync
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -401,7 +402,7 @@ private fun LauncherPinConfirmDialogsHost(
     deleteFolderDialog?.folderId?.let { folderId ->
         val folder = launcherState.folders[folderId]
         if (folder == null) {
-            ui.closeDialog<LauncherDialog.DeleteFolderConfirm>()
+            LaunchedEffect(folderId) { ui.closeDialog<LauncherDialog.DeleteFolderConfirm>() }
         } else {
             val totalItems = folder.appKeys.size +
                 folder.shortcutIds.size +
@@ -444,7 +445,7 @@ private fun LauncherPinConfirmDialogsHost(
     deleteShortcutDialog?.shortcutId?.let { shortcutId ->
         val sc = launcherState.pinnedShortcuts[shortcutId]
         if (sc == null) {
-            ui.closeDialog<LauncherDialog.DeleteShortcutConfirm>()
+            LaunchedEffect(shortcutId) { ui.closeDialog<LauncherDialog.DeleteShortcutConfirm>() }
         } else {
             ConfirmDeleteItemDialog(
                 title = "Delete shortcut?",
@@ -475,7 +476,7 @@ private fun LauncherPinConfirmDialogsHost(
     deleteContactDialog?.lookupKey?.let { lookupKey ->
         val contact = launcherState.cachedContacts[lookupKey]
         if (contact == null) {
-            ui.closeDialog<LauncherDialog.DeleteContactConfirm>()
+            LaunchedEffect(lookupKey) { ui.closeDialog<LauncherDialog.DeleteContactConfirm>() }
         } else {
             ConfirmDeleteItemDialog(
                 title = "Delete contact?",
@@ -522,6 +523,7 @@ private fun LauncherPinConfirmDialogsHost(
                     stateHolder = stateHolder,
                     onShowToast = callbacks.onShowToast
                 )
+                stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
                 syncPinnedShortcutsForPkg(context, stateHolder, pinned.packageName)
             }
         )
@@ -731,7 +733,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
     removePageDialog?.pageIndex?.let { targetPageIdx ->
         val page = launcherState.pages.getOrNull(targetPageIdx)
         if (page == null || launcherState.pages.size <= 1) {
-            ui.closeDialog<LauncherDialog.RemovePageConfirm>()
+            LaunchedEffect(targetPageIdx, launcherState.pages.size) {
+                ui.closeDialog<LauncherDialog.RemovePageConfirm>()
+            }
         } else {
             val palette = LocalLauncherPalette.current
             var removePageContents by remember(targetPageIdx) { mutableStateOf(false) }

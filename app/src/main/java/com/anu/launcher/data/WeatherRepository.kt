@@ -181,6 +181,21 @@ object WeatherRepository {
         }.await()
     }
 
+    private val SECRET_QUERY_PARAM_REGEX = Regex(
+        "([?&](?:key|appid|api_key)=)[^&\s]+",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun sanitizeErrorMessage(raw: String?, apiKey: String): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        var cleaned = SECRET_QUERY_PARAM_REGEX.replace(text, "$1<redacted>")
+        if (apiKey.isNotBlank() && cleaned.contains(apiKey)) {
+            cleaned = cleaned.replace(apiKey, "<redacted>")
+        }
+        return cleaned.takeIf { it.isNotBlank() }
+    }
+
     private data class HttpResponse(
         val code: Int,
         val body: String
@@ -583,9 +598,12 @@ object WeatherRepository {
             val body = response.body
 
             if (code !in 200..299) {
-                val apiMsg = runCatching {
-                    JSONObject(body).optJSONObject("error")?.optString("message")
-                }.getOrNull()?.takeIf { it.isNotBlank() }
+                val apiMsg = sanitizeErrorMessage(
+                    runCatching {
+                        JSONObject(body).optJSONObject("error")?.optString("message")
+                    }.getOrNull(),
+                    trimmedKey
+                )
                 return@withContext WeatherUiState.Error(
                     message = apiMsg ?: "Google Weather API error (HTTP $code)",
                     previous = previous,
@@ -705,7 +723,7 @@ object WeatherRepository {
                 message = if (isTransient) {
                     "No internet connection"
                 } else {
-                    t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather"
+                    sanitizeErrorMessage(t.localizedMessage, trimmedKey) ?: "Unable to fetch weather"
                 },
                 previous = previous,
                 isTransientNetworkError = isTransient
@@ -814,9 +832,12 @@ object WeatherRepository {
             val body = response.body
 
             if (code !in 200..299) {
-                val apiMsg = runCatching {
-                    JSONObject(body).optString("message")
-                }.getOrNull()?.takeIf { it.isNotBlank() }
+                val apiMsg = sanitizeErrorMessage(
+                    runCatching {
+                        JSONObject(body).optString("message")
+                    }.getOrNull(),
+                    apiKey
+                )
                 return WeatherUiState.Error(
                     message = apiMsg ?: "OpenWeatherMap One Call 4.0 error (HTTP $code)",
                     previous = previous,
@@ -927,7 +948,7 @@ object WeatherRepository {
                 message = if (isTransient) {
                     "No internet connection"
                 } else {
-                    t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather"
+                    sanitizeErrorMessage(t.localizedMessage, apiKey) ?: "Unable to fetch OpenWeatherMap One Call 4.0 weather"
                 },
                 previous = previous,
                 isTransientNetworkError = isTransient
