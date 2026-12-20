@@ -543,8 +543,13 @@ internal fun NotificationMenuRow(
     val iconContainerBg = when (tint) {
         palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         palette.warning -> palette.warningContainer
-        palette.primary -> palette.primaryContainer.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+        palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
+    }
+    val iconTint = when (tint) {
+        palette.warning -> palette.onWarningContainer
+        palette.primary -> palette.onPrimaryContainer
+        else -> tint
     }
     Row(
         modifier = Modifier
@@ -564,7 +569,7 @@ internal fun NotificationMenuRow(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = tint,
+                tint = iconTint,
                 modifier = Modifier.size(18.dp)
             )
         }

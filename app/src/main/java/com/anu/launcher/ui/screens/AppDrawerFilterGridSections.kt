@@ -546,7 +546,7 @@ internal fun LazyGridScope.drawerSortedFlatSection(
                     text = "Smart",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.primary,
+                    color = palette.onPrimaryContainer,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.primaryContainer)

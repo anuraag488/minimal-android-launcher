@@ -925,7 +925,7 @@ private fun DrawerPickerEntryRow(
             Text(
                 text = "Hidden",
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.warning,
+                color = palette.onWarningContainer,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(palette.warningContainer)

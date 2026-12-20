@@ -128,7 +128,7 @@ fun ManageLockedAppsDialog(
                     Text(
                         text = "No device screen lock is configured. Set up a PIN, pattern, or biometric lock in Android Settings to enforce App Lock.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.textPrimary
+                        color = palette.onWarningContainer
                     )
                 }
             }

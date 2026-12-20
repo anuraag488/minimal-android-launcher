@@ -384,7 +384,7 @@ internal fun SharedFloatingSearchControls(
                         Icon(
                             painter = painterResource(if (hasLockAccessibility) R.drawable.ic_check else R.drawable.ic_lock),
                             contentDescription = null,
-                            tint = if (hasLockAccessibility) palette.secondary else palette.warning,
+                            tint = if (hasLockAccessibility) palette.secondary else palette.onWarningContainer,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -395,7 +395,7 @@ internal fun SharedFloatingSearchControls(
                                 "Tap to enable Lock Screen Accessibility service"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (hasLockAccessibility) palette.textSecondary else palette.warning,
+                            color = if (hasLockAccessibility) palette.textSecondary else palette.onWarningContainer,
                             modifier = Modifier.weight(1f)
                         )
                     }

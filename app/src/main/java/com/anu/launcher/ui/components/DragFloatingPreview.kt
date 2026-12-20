@@ -179,13 +179,13 @@ fun DragFloatingPreview(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x442563EB)),
+                            .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_widgets),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -197,13 +197,13 @@ fun DragFloatingPreview(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x442563EB)),
+                            .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_notifications),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -215,13 +215,13 @@ fun DragFloatingPreview(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x442563EB)),
+                            .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_weather),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -233,13 +233,13 @@ fun DragFloatingPreview(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x442563EB)),
+                            .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_notifications),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -251,13 +251,13 @@ fun DragFloatingPreview(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x442563EB)),
+                            .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_apps),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }

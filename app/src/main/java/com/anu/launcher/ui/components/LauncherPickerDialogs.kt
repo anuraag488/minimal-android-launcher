@@ -479,7 +479,7 @@ fun ConfirmExternalPinDialog(
                             Icon(
                                 painter = painterResource(if (isWidget) R.drawable.ic_widgets else R.drawable.ic_shortcut),
                                 contentDescription = null,
-                                tint = LocalLauncherPalette.current.primary,
+                                tint = LocalLauncherPalette.current.onPrimaryContainer,
                                 modifier = Modifier.size(22.dp)
                             )
                         }

@@ -52,6 +52,7 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.ColorMath
 
 internal fun folderCategoryDrawableResForKey(storageKey: String?): Int? {
     val category = FolderIconCategory.fromStorageKeyOrNull(storageKey) ?: return null
@@ -362,7 +363,7 @@ fun FolderIconPickerDialog(
                                     Icon(
                                         painter = painterResource(R.drawable.ic_check),
                                         contentDescription = label,
-                                        tint = Color.White,
+                                        tint = ColorMath.bestOnColor(swatchColor),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }

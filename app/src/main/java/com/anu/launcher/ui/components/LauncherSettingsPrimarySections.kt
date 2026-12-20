@@ -426,7 +426,7 @@ internal fun AppDrawerSettingsSection(
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             when {
-                                isDragging -> palette.primaryContainer.copy(alpha = 0.45f)
+                                isDragging -> palette.primaryContainer
                                 isHidden -> palette.cardSurfaceSubtle
                                 else -> palette.cardSurfaceElevated
                             }
@@ -446,7 +446,7 @@ internal fun AppDrawerSettingsSection(
                         Icon(
                             painter = painterResource(R.drawable.ic_drag_handle),
                             contentDescription = "Drag ${btn.label} to reorder",
-                            tint = if (isDragging) palette.primary else palette.textMuted,
+                            tint = if (isDragging) palette.onPrimaryContainer else palette.textMuted,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -454,13 +454,21 @@ internal fun AppDrawerSettingsSection(
                         text = "${idx + 1}.",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isHidden) palette.textHint else palette.primary,
+                        color = when {
+                            isDragging -> palette.onPrimaryContainer
+                            isHidden -> palette.textHint
+                            else -> palette.primary
+                        },
                         modifier = Modifier.width(20.dp)
                     )
                     Icon(
                         painter = painterResource(btnIconRes),
                         contentDescription = null,
-                        tint = if (isHidden) palette.textHint else palette.textSecondary,
+                        tint = when {
+                            isDragging -> palette.onPrimaryContainer
+                            isHidden -> palette.textHint
+                            else -> palette.textSecondary
+                        },
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -468,7 +476,11 @@ internal fun AppDrawerSettingsSection(
                         text = if (isHidden) "${btn.label} (Hidden)" else btn.label,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
-                        color = if (isHidden) palette.textHint else palette.textPrimary,
+                        color = when {
+                            isDragging -> palette.onPrimaryContainer
+                            isHidden -> palette.textHint
+                            else -> palette.textPrimary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -480,7 +492,11 @@ internal fun AppDrawerSettingsSection(
                         Icon(
                             painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                             contentDescription = if (isHidden) "Show ${btn.label}" else "Hide ${btn.label}",
-                            tint = if (isHidden) palette.textHint else palette.primary,
+                            tint = when {
+                                isDragging -> palette.onPrimaryContainer
+                                isHidden -> palette.textHint
+                                else -> palette.primary
+                            },
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -695,7 +711,7 @@ internal fun AppDrawerSettingsSection(
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         when {
-                            isDragging -> palette.primaryContainer.copy(alpha = 0.45f)
+                            isDragging -> palette.primaryContainer
                             isHidden -> palette.cardSurfaceSubtle
                             else -> palette.cardSurfaceElevated
                         }
@@ -715,7 +731,7 @@ internal fun AppDrawerSettingsSection(
                     Icon(
                         painter = painterResource(R.drawable.ic_drag_handle),
                         contentDescription = "Drag ${section.label} to reorder",
-                        tint = if (isDragging) palette.primary else palette.textMuted,
+                        tint = if (isDragging) palette.onPrimaryContainer else palette.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -723,13 +739,21 @@ internal fun AppDrawerSettingsSection(
                     text = "${idx + 1}.",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isHidden) palette.textHint else palette.primary,
+                    color = when {
+                        isDragging -> palette.onPrimaryContainer
+                        isHidden -> palette.textHint
+                        else -> palette.primary
+                    },
                     modifier = Modifier.width(20.dp)
                 )
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = if (isHidden) palette.textHint else palette.textSecondary,
+                    tint = when {
+                        isDragging -> palette.onPrimaryContainer
+                        isHidden -> palette.textHint
+                        else -> palette.textSecondary
+                    },
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -737,7 +761,11 @@ internal fun AppDrawerSettingsSection(
                     text = if (isHidden) "${section.label} (Hidden)" else section.label,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = if (isHidden) palette.textHint else palette.textPrimary,
+                    color = when {
+                        isDragging -> palette.onPrimaryContainer
+                        isHidden -> palette.textHint
+                        else -> palette.textPrimary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -749,7 +777,11 @@ internal fun AppDrawerSettingsSection(
                     Icon(
                         painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                         contentDescription = if (isHidden) "Show ${section.label}" else "Hide ${section.label}",
-                        tint = if (isHidden) palette.textHint else palette.primary,
+                        tint = when {
+                            isDragging -> palette.onPrimaryContainer
+                            isHidden -> palette.textHint
+                            else -> palette.primary
+                        },
                         modifier = Modifier.size(17.dp)
                     )
                 }
