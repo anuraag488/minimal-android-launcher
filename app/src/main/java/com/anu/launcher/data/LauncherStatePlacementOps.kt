@@ -545,14 +545,8 @@ fun LauncherStateHolder.addContactToHome(
     update { current ->
         val resolvedKey = findExistingContactLookupKey(current, contact) ?: contact.lookupKey
         val merged = contact.copy(lookupKey = resolvedKey)
-        val nextDrawer = if (resolvedKey in current.drawerContactLookupKeys) {
-            current.drawerContactLookupKeys
-        } else {
-            current.drawerContactLookupKeys + resolvedKey
-        }
         val withContact = current.copy(
-            cachedContacts = current.cachedContacts + (resolvedKey to merged),
-            drawerContactLookupKeys = nextDrawer
+            cachedContacts = current.cachedContacts + (resolvedKey to merged)
         )
         placeItemWithOverflowPage(
             current = withContact,
@@ -596,14 +590,8 @@ fun LauncherStateHolder.addContactToFolder(
         } else {
             folder.contactLookupKeys + resolvedKey
         }
-        val nextDrawer = if (resolvedKey in current.drawerContactLookupKeys) {
-            current.drawerContactLookupKeys
-        } else {
-            current.drawerContactLookupKeys + resolvedKey
-        }
         current.copy(
             cachedContacts = current.cachedContacts + (resolvedKey to merged),
-            drawerContactLookupKeys = nextDrawer,
             folders = current.folders + (folderId to folder.copy(contactLookupKeys = nextKeys))
         )
     }
@@ -663,6 +651,7 @@ fun LauncherStateHolder.syncRefreshedCachedContacts(updated: Map<String, CachedC
 fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
     if (lookupKey.isBlank()) return
     update(pruneEmptyPages = true) { current ->
+        val pinToken = DrawerPinnedItemKeys.forContact(lookupKey)
         val hiddenToken = DrawerHiddenItemKeys.forContact(lookupKey)
         val orderToken = FolderItemOrderKeys.forContact(lookupKey)
         val nextPages = current.pages.map { page ->
@@ -683,6 +672,7 @@ fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
                 pages = nextPages,
                 folders = nextFolders,
                 drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey },
+                pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
                 hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
                 usageStats = current.usageStats - MostUsedKeys.forContact(lookupKey),
                 recentlyUsedItems = current.recentlyUsedItems.filterNot {

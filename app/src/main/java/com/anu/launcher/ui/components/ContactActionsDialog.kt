@@ -487,7 +487,7 @@ fun ContactActionsDialog(
                                             Icon(
                                                 painter = painterResource(if (isChipDefault) R.drawable.ic_star else chipIconRes),
                                                 contentDescription = null,
-                                                tint = palette.primary,
+                                                tint = if (isChipDefault) palette.onPrimaryContainer else palette.primary,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(5.dp))

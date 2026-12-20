@@ -57,6 +57,10 @@ internal sealed interface ResolvedPinnedDrawerTile {
     data class ShortcutTile(val shortcut: PinnedShortcut) : ResolvedPinnedDrawerTile {
         override val stableKey: String get() = "pinned_sc_${shortcut.id}"
     }
+
+    data class ContactTile(val contact: CachedContact) : ResolvedPinnedDrawerTile {
+        override val stableKey: String get() = "pinned_contact_${contact.lookupKey}"
+    }
 }
 
 internal sealed interface ResolvedMostUsedTile {
@@ -267,7 +271,8 @@ internal fun rememberAppDrawerCatalogData(
 
     val orderedPinnedTokens = remember(
         state.pinnedDrawerItemOrder,
-        state.pinnedShortcuts
+        state.pinnedShortcuts,
+        state.cachedContacts
     ) {
         state.orderedPinnedDrawerItemTokens()
     }
@@ -286,8 +291,10 @@ internal fun rememberAppDrawerCatalogData(
         showPinnedSection,
         appsByKey,
         state.pinnedShortcuts,
+        state.cachedContacts,
         manuallyHiddenAppKeys,
         manuallyHiddenShortcutIds,
+        manuallyHiddenContactKeys,
         searchQuery
     ) {
         if (!showPinnedSection || searchQuery.isNotBlank() || orderedPinnedTokens.isEmpty()) {
@@ -297,11 +304,14 @@ internal fun rememberAppDrawerCatalogData(
                 orderedPinnedTokens.forEach { token ->
                     val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
                     val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                    val contactKey = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
                     when {
                         appKey != null && appKey !in manuallyHiddenAppKeys ->
                             appsByKey[appKey]?.let { add(ResolvedPinnedDrawerTile.AppTile(it)) }
                         scId != null && scId !in manuallyHiddenShortcutIds ->
                             state.pinnedShortcuts[scId]?.let { add(ResolvedPinnedDrawerTile.ShortcutTile(it)) }
+                        contactKey != null && contactKey !in manuallyHiddenContactKeys ->
+                            state.cachedContacts[contactKey]?.let { add(ResolvedPinnedDrawerTile.ContactTile(it)) }
                     }
                 }
             }
@@ -316,6 +326,11 @@ internal fun rememberAppDrawerCatalogData(
         pinnedDrawerTiles
             .filterIsInstance<ResolvedPinnedDrawerTile.ShortcutTile>()
             .mapTo(HashSet()) { it.shortcut.id }
+    }
+    val pinnedDrawerContactKeySet = remember(pinnedDrawerTiles) {
+        pinnedDrawerTiles
+            .filterIsInstance<ResolvedPinnedDrawerTile.ContactTile>()
+            .mapTo(HashSet()) { it.contact.lookupKey }
     }
 
     val hiddenHomeAppsInDrawer = remember(
@@ -481,6 +496,7 @@ internal fun rememberAppDrawerCatalogData(
         hiddenContactsInHighlights,
         pinnedDrawerAppKeySet,
         pinnedDrawerShortcutIdSet,
+        pinnedDrawerContactKeySet,
         newlyInstalledDrawerAppKeys,
         notifiedDrawerAppKeys,
         appsByKey,
@@ -494,7 +510,7 @@ internal fun rememberAppDrawerCatalogData(
             val maxItems = MostUsedConfig.resolveDrawerLimit(state.settings.mostUsedDrawerLimit, drawerCols)
             val eligibleAppKeys = appsByKey.keys - hiddenAppsInHighlights - pinnedDrawerAppKeySet - newlyInstalledDrawerAppKeys - notifiedDrawerAppKeys
             state.topMostUsedEntries(
-                limit = maxItems + hiddenShortcutsInHighlights.size + pinnedDrawerShortcutIdSet.size + hiddenContactsInHighlights.size,
+                limit = maxItems + hiddenShortcutsInHighlights.size + pinnedDrawerShortcutIdSet.size + hiddenContactsInHighlights.size + pinnedDrawerContactKeySet.size,
                 availableAppKeys = eligibleAppKeys,
                 nowMillis = nowMillis
             ).mapNotNull { entry ->
@@ -505,7 +521,7 @@ internal fun rememberAppDrawerCatalogData(
                         else state.pinnedShortcuts[entry.shortcutId]?.let { ResolvedMostUsedTile.ShortcutTile(it) }
                     }
                     is MostUsedEntry.Contact -> {
-                        if (entry.contact.lookupKey in hiddenContactsInHighlights) null
+                        if (entry.contact.lookupKey in hiddenContactsInHighlights || entry.contact.lookupKey in pinnedDrawerContactKeySet) null
                         else ResolvedMostUsedTile.ContactTile(entry.contact)
                     }
                 }
@@ -593,6 +609,7 @@ internal fun rememberAppDrawerCatalogData(
         drawerFolders,
         pinnedDrawerAppKeySet,
         pinnedDrawerShortcutIdSet,
+        pinnedDrawerContactKeySet,
         newlyInstalledDrawerAppKeys,
         mostUsedTiles,
         notifiedDrawerAppKeys,
@@ -614,6 +631,7 @@ internal fun rememberAppDrawerCatalogData(
                 drawerFolders = drawerFolders,
                 pinnedDrawerAppKeySet = pinnedDrawerAppKeySet,
                 pinnedDrawerShortcutIdSet = pinnedDrawerShortcutIdSet,
+                pinnedDrawerContactKeySet = pinnedDrawerContactKeySet,
                 newlyInstalledDrawerAppKeys = newlyInstalledDrawerAppKeys,
                 notifiedDrawerAppKeys = notifiedDrawerAppKeys,
                 mostUsedTiles = mostUsedTiles,
@@ -626,9 +644,9 @@ internal fun rememberAppDrawerCatalogData(
         }
     }
 
-    // Exclude items already shown in Most Used or Recently Searched so
-    // Folders -> Most Used -> Recently Searched -> Rest of Apps has zero duplicates
-    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, newlyInstalledDrawerAppKeys, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentlyUsed, isSearching) {
+    // Exclude items already shown in Pinned, Most Used, or Recently Used so
+    // Pinned -> Folders -> Most Used -> Recently Used -> Rest of Apps has zero duplicates
+    val restUnifiedTiles = remember(unifiedTiles, pinnedDrawerAppKeySet, pinnedDrawerShortcutIdSet, pinnedDrawerContactKeySet, newlyInstalledDrawerAppKeys, notifiedDrawerAppKeys, mostUsedTiles, resolvedRecentlyUsed, isSearching) {
         if (isSearching) {
             unifiedTiles
         } else {
@@ -636,6 +654,7 @@ internal fun rememberAppDrawerCatalogData(
                 unifiedTiles = unifiedTiles,
                 pinnedDrawerAppKeySet = pinnedDrawerAppKeySet,
                 pinnedDrawerShortcutIdSet = pinnedDrawerShortcutIdSet,
+                pinnedDrawerContactKeySet = pinnedDrawerContactKeySet,
                 newlyInstalledDrawerAppKeys = newlyInstalledDrawerAppKeys,
                 notifiedDrawerAppKeys = notifiedDrawerAppKeys,
                 mostUsedTiles = mostUsedTiles,
@@ -926,6 +945,7 @@ private fun buildDrawerRecentlyUsed(
     drawerFolders: List<LauncherFolder>,
     pinnedDrawerAppKeySet: Set<String>,
     pinnedDrawerShortcutIdSet: Set<String>,
+    pinnedDrawerContactKeySet: Set<String>,
     newlyInstalledDrawerAppKeys: Set<String>,
     notifiedDrawerAppKeys: Set<String>,
     mostUsedTiles: List<ResolvedMostUsedTile>,
@@ -965,7 +985,7 @@ private fun buildDrawerRecentlyUsed(
                 }
             }
             is RecentlyUsedItem.Contact -> {
-                if (!state.settings.recentlyUsedIncludeContacts || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
+                if (!state.settings.recentlyUsedIncludeContacts || item.lookupKey in pinnedDrawerContactKeySet || item.lookupKey in muContacts || item.lookupKey in hiddenContactsInHighlights) null
                 else state.cachedContacts[item.lookupKey]?.let { ResolvedRecentlyUsedItem.ContactItem(item, it) }
             }
         }
@@ -976,6 +996,7 @@ private fun excludeShownFromUnifiedTiles(
     unifiedTiles: List<DrawerUnifiedTile>,
     pinnedDrawerAppKeySet: Set<String>,
     pinnedDrawerShortcutIdSet: Set<String>,
+    pinnedDrawerContactKeySet: Set<String>,
     newlyInstalledDrawerAppKeys: Set<String>,
     notifiedDrawerAppKeys: Set<String>,
     mostUsedTiles: List<ResolvedMostUsedTile>,
@@ -984,6 +1005,7 @@ private fun excludeShownFromUnifiedTiles(
     if (
         pinnedDrawerAppKeySet.isEmpty() &&
         pinnedDrawerShortcutIdSet.isEmpty() &&
+        pinnedDrawerContactKeySet.isEmpty() &&
         newlyInstalledDrawerAppKeys.isEmpty() &&
         notifiedDrawerAppKeys.isEmpty() &&
         mostUsedTiles.isEmpty() &&
@@ -1004,6 +1026,7 @@ private fun excludeShownFromUnifiedTiles(
         resolvedRecentlyUsed.filterIsInstance<ResolvedRecentlyUsedItem.ShortcutItem>().forEach { add(it.shortcut.id) }
     }
     val shownContacts = HashSet<String>().apply {
+        addAll(pinnedDrawerContactKeySet)
         mostUsedTiles.filterIsInstance<ResolvedMostUsedTile.ContactTile>().forEach { add(it.contact.lookupKey) }
         resolvedRecentlyUsed.filterIsInstance<ResolvedRecentlyUsedItem.ContactItem>().forEach { add(it.contact.lookupKey) }
     }

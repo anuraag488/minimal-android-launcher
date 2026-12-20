@@ -910,6 +910,51 @@ fun LauncherStateHolder.togglePinShortcutInDrawer(shortcutId: String): Boolean {
     return nowPinned
 }
 
+fun LauncherStateHolder.togglePinContactInDrawer(contact: CachedContact): Boolean {
+    if (contact.lookupKey.isBlank()) return false
+    var nowPinned = false
+    update { current ->
+        val resolvedKey = if (contact.lookupKey in current.cachedContacts) {
+            contact.lookupKey
+        } else {
+            current.cachedContacts.values.firstOrNull {
+                contact.contactId > 0L && it.contactId == contact.contactId
+            }?.lookupKey ?: contact.lookupKey
+        }
+        val token = DrawerPinnedItemKeys.forContact(resolvedKey)
+        val currentOrder = current.orderedPinnedDrawerItemTokens()
+        if (token in currentOrder) {
+            nowPinned = false
+            current.copy(
+                pinnedDrawerItemOrder = currentOrder.filterNot { it == token }
+            )
+        } else {
+            nowPinned = true
+            val hiddenToken = DrawerHiddenItemKeys.forContact(resolvedKey)
+            val merged = contact.copy(lookupKey = resolvedKey)
+            current.copy(
+                cachedContacts = current.cachedContacts + (resolvedKey to merged),
+                pinnedDrawerItemOrder = (currentOrder + token).distinct(),
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
+            )
+        }
+    }
+    return nowPinned
+}
+
+fun LauncherStateHolder.togglePinContactInDrawer(lookupKey: String): Boolean {
+    if (lookupKey.isBlank()) return false
+    val cached = state.cachedContacts[lookupKey]
+    if (cached != null) return togglePinContactInDrawer(cached)
+    val token = DrawerPinnedItemKeys.forContact(lookupKey)
+    update { current ->
+        val currentOrder = current.orderedPinnedDrawerItemTokens()
+        if (token !in currentOrder) return@update current
+        current.copy(pinnedDrawerItemOrder = currentOrder.filterNot { it == token })
+    }
+    return false
+}
+
 fun LauncherStateHolder.setPinnedDrawerItemOrder(orderedTokens: List<String>) {
     val clean = orderedTokens.distinct()
     update { current ->

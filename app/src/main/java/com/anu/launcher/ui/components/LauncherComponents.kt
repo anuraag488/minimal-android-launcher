@@ -588,6 +588,7 @@ fun ContactAvatarIcon(
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     showBadge: Boolean = true,
     contactLookupKey: String? = null,
+    isPinnedBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
@@ -677,6 +678,10 @@ fun ContactAvatarIcon(
                     modifier = Modifier.fillMaxSize(0.85f)
                 )
             }
+        }
+
+        if (isPinnedBadge) {
+            IconTileCornerBadges(isPinned = true)
         }
     }
 }

@@ -150,6 +150,7 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
             folder.contactLookupKeys.forEach { add(it) }
         }
         current.drawerContactLookupKeys.forEach { add(it) }
+        current.pinnedDrawerContactLookupKeys.forEach { add(it) }
         current.usageStats.keys.forEach { key ->
             MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
         }

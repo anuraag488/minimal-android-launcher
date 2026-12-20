@@ -83,6 +83,7 @@ import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.CachedContact
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -744,6 +745,8 @@ fun ReorderPinnedDrawerItemsDialog(
     appIconByPackage: Map<String, ImageBitmap?>,
     pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContacts: Map<String, CachedContact> = emptyMap(),
+    cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     iconShape: IconShapeOption,
     onReorderTokens: (List<String>) -> Unit,
     onUnpinToken: (token: String) -> Unit,
@@ -756,13 +759,15 @@ fun ReorderPinnedDrawerItemsDialog(
     val rowGapPx = with(density) { 6.dp.toPx() }
     val handleHitWidthPx = with(density) { 48.dp.toPx() }
     val listState = rememberLazyListState()
-    val resolvedRows = remember(orderedTokens, appsByKey, pinnedShortcuts) {
+    val resolvedRows = remember(orderedTokens, appsByKey, pinnedShortcuts, cachedContacts) {
         orderedTokens.mapNotNull { token ->
             val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
             val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+            val lookupKey = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
             when {
                 appKey != null -> appsByKey[appKey]?.let { Triple(token, it as Any, it.label) }
                 scId != null -> pinnedShortcuts[scId]?.let { Triple(token, it as Any, it.label) }
+                lookupKey != null -> cachedContacts[lookupKey]?.let { Triple(token, it as Any, it.displayName) }
                 else -> null
             }
         }
@@ -985,6 +990,13 @@ fun ReorderPinnedDrawerItemsDialog(
                                     size = 32.dp,
                                     iconShape = iconShape
                                 )
+                                is CachedContact -> ContactAvatarIcon(
+                                    displayName = entity.displayName,
+                                    photo = cachedContactPhotos[entity.lookupKey],
+                                    size = 32.dp,
+                                    iconShape = iconShape,
+                                    showBadge = false
+                                )
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -997,7 +1009,12 @@ fun ReorderPinnedDrawerItemsDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (entity is AppInfo) "App" else "Shortcut",
+                                    text = when (entity) {
+                                        is AppInfo -> "App"
+                                        is PinnedShortcut -> "Shortcut"
+                                        is CachedContact -> "Contact"
+                                        else -> ""
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textMuted
                                 )

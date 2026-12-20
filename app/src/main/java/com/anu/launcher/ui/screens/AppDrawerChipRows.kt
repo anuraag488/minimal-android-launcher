@@ -346,12 +346,14 @@ internal fun LazyGridScope.drawerPinnedChipRows(
             when (tile) {
                 is ResolvedPinnedDrawerTile.AppTile -> tile.app.label
                 is ResolvedPinnedDrawerTile.ShortcutTile -> tile.shortcut.label
+                is ResolvedPinnedDrawerTile.ContactTile -> tile.contact.displayName
             }
         },
         extraWidthDpOf = { tile ->
             val count = when (tile) {
                 is ResolvedPinnedDrawerTile.AppTile -> env.notificationBadgesByPackage[tile.app.notificationBadgeKey]?.count ?: 0
                 is ResolvedPinnedDrawerTile.ShortcutTile -> drawerShortcutBadgeInfo(tile.shortcut, env.notificationBadgesByPackage)?.count ?: 0
+                is ResolvedPinnedDrawerTile.ContactTile -> 0
             }
             val showOwner = tile is ResolvedPinnedDrawerTile.ShortcutTile && !LauncherBuiltinShortcuts.isBuiltin(tile.shortcut)
             estimateCompactChipTrailingBadgesWidthDp(
@@ -438,6 +440,42 @@ internal fun LazyGridScope.drawerPinnedChipRows(
                             size = chipMetrics.iconSizeDp.dp,
                             iconShape = iconShape,
                             isPinnedBadge = false
+                        )
+                    }
+                }
+
+                is ResolvedPinnedDrawerTile.ContactTile -> {
+                    val contact = tile.contact
+                    DraggableDrawerChip(
+                        payload = DragPayload.DrawerContact(contact.lookupKey),
+                        label = contact.displayName,
+                        isBeingDragged = draggedContactLookupKey == contact.lookupKey,
+                        isMergeHighlighted = false,
+                        boundsKey = "pinned_contact:${contact.lookupKey}",
+                        chipMetrics = chipMetrics,
+                        textStyle = chipTextStyle,
+                        maxChipWidth = maxChipWidth,
+                        isTransparentSurface = isTransparentDrawerSurface,
+                        isPinnedBadge = true,
+                        fillLabelWeight = isFixedCols,
+                        modifier = cellModifier,
+                        onBoundsChanged = { rect -> onRegisterDrawerBounds("pinned_contact:${contact.lookupKey}", rect) },
+                        onDisposeBounds = { onUnregisterDrawerBounds("pinned_contact:${contact.lookupKey}") },
+                        onClick = {
+                            keyboardController?.hide()
+                            onOpenContact(contact)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = chipMetrics.iconSizeDp.dp,
+                            iconShape = iconShape,
+                            showBadge = false
                         )
                     }
                 }

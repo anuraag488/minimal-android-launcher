@@ -147,7 +147,7 @@ sealed interface SmartHubTileItem {
         override val label: String get() = shortcut.label
     }
 
-    data class ContactTile(val contact: CachedContact) : SmartHubTileItem {
+    data class ContactTile(val contact: CachedContact, val isPinned: Boolean = false) : SmartHubTileItem {
         override val uniqueKey: String get() = "contact:${contact.lookupKey}"
         override val label: String get() = contact.displayName
     }
@@ -494,6 +494,7 @@ private fun SmartHubCompactChipItem(
     val isTilePinned = when (tile) {
         is SmartHubTileItem.AppTile -> tile.isPinned
         is SmartHubTileItem.ShortcutTile -> tile.isPinned
+        is SmartHubTileItem.ContactTile -> tile.isPinned
         else -> false
     }
     val isTileLinked = (tile as? SmartHubTileItem.FolderTile)?.isLinked == true
@@ -590,7 +591,8 @@ internal fun SmartHubTileIcon(
             size = size,
             iconShape = iconShape,
             showBadge = showBadges,
-            contactLookupKey = tile.contact.lookupKey
+            contactLookupKey = tile.contact.lookupKey,
+            isPinnedBadge = showBadges && tile.isPinned
         )
         is SmartHubTileItem.FolderTile -> FolderPreviewIcon(
             folder = tile.folder,

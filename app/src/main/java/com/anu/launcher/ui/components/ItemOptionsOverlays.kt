@@ -350,6 +350,9 @@ fun ContactOptionsOverlay(
     onMoveToFolder: ((String) -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     onDeleteEverywhere: (() -> Unit)? = null,
+    isPinnedInDrawer: Boolean = false,
+    onTogglePinInDrawer: (() -> Unit)? = null,
+    onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)? = null,
@@ -512,7 +515,8 @@ fun ContactOptionsOverlay(
                     val hasPlacementActions = !isEditLocked && (
                         (!isOnHomeContext && onPinOrMoveToHome != null) ||
                             (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
-                            (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null))
+                            (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null)) ||
+                            onTogglePinInDrawer != null
                         )
 
                     if (hasPlacementActions) {
@@ -546,6 +550,26 @@ fun ContactOptionsOverlay(
                             label = if (isOnHomeContext || isInFolderContext) "Move to folder" else "Add to folder"
                         ) {
                             pickingFolder = true
+                        }
+                    }
+                    if (!isEditLocked && onTogglePinInDrawer != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_pin,
+                            label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                            tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
+                        ) {
+                            onDismiss()
+                            onTogglePinInDrawer()
+                        }
+                    }
+                    if (!isEditLocked && isPinnedInDrawer && onReorderPinnedItems != null) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_drag_handle,
+                            label = "Reorder pinned items",
+                            tint = palette.primary
+                        ) {
+                            onDismiss()
+                            onReorderPinnedItems()
                         }
                     }
                     if (!isEditLocked && onToggleHideInDrawer != null) {

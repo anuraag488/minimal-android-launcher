@@ -82,6 +82,7 @@ internal fun LazyGridScope.drawerPinnedSection(
                 when (tile) {
                     is ResolvedPinnedDrawerTile.AppTile -> "app"
                     is ResolvedPinnedDrawerTile.ShortcutTile -> "shortcut"
+                    is ResolvedPinnedDrawerTile.ContactTile -> "contact"
                 }
             }
         ) { tile ->
@@ -159,6 +160,43 @@ internal fun LazyGridScope.drawerPinnedSection(
                         )
                         Spacer(modifier = Modifier.height(drawerLabelGap))
                         GridTileLabel(sc.label, onWallpaper = isTransparentDrawerSurface)
+                    }
+                }
+
+                is ResolvedPinnedDrawerTile.ContactTile -> {
+                    val contact = tile.contact
+                    DraggableDrawerTile(
+                        payload = DragPayload.DrawerContact(contact.lookupKey),
+                        isBeingDragged = draggedContactLookupKey == contact.lookupKey,
+                        isMergeHighlighted = false,
+                        tilePadding = drawerTilePadding,
+                        tileHeight = drawerTileHeight,
+                        boundsKey = "pinned_contact:${contact.lookupKey}",
+                        onBoundsChanged = { rect ->
+                            onRegisterDrawerBounds("pinned_contact:${contact.lookupKey}", rect)
+                        },
+                        onDisposeBounds = {
+                            onUnregisterDrawerBounds("pinned_contact:${contact.lookupKey}")
+                        },
+                        onClick = {
+                            keyboardController?.hide()
+                            onOpenContact(contact)
+                        },
+                        onStartDrag = onStartDrag,
+                        onDragDelta = onDragDelta,
+                        onEndDrag = onEndDrag,
+                        onCancelDrag = onCancelDrag
+                    ) {
+                        ContactAvatarIcon(
+                            displayName = contact.displayName,
+                            photo = cachedContactPhotos[contact.lookupKey],
+                            size = drawerIconSize,
+                            iconShape = iconShape,
+                            contactLookupKey = contact.lookupKey,
+                            isPinnedBadge = true
+                        )
+                        Spacer(modifier = Modifier.height(drawerLabelGap))
+                        GridTileLabel(contact.displayName, onWallpaper = isTransparentDrawerSurface)
                     }
                 }
             }

@@ -68,6 +68,7 @@ import com.anu.launcher.service.AppLockSessionStore
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.resetItemUsage
+import com.anu.launcher.data.togglePinContactInDrawer
 
 @Composable
 internal fun LauncherInWindowOverlays(
@@ -245,18 +246,14 @@ internal fun LauncherInWindowOverlays(
             onAppInfo = { callbacks.onOpenAppInfo(target.app) },
             onUninstall = { callbacks.onUninstallApp(target.app) },
             isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
-            onTogglePinInDrawer = if (target.isInDrawer) {
-                {
-                    val pinned = stateHolder.togglePinAppInDrawer(target.app.key)
-                    callbacks.onShowToast(
-                        if (pinned) "Pinned '${target.app.label}' in App Drawer"
-                        else "Unpinned '${target.app.label}' from App Drawer"
-                    )
-                }
-            } else {
-                null
+            onTogglePinInDrawer = {
+                val pinned = stateHolder.togglePinAppInDrawer(target.app.key)
+                callbacks.onShowToast(
+                    if (pinned) "Pinned '${target.app.label}' in App Drawer"
+                    else "Unpinned '${target.app.label}' from App Drawer"
+                )
             },
-            onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+            onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
                 { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
             } else {
                 null
@@ -577,7 +574,7 @@ internal fun LauncherInWindowOverlays(
             } else {
                 null
             },
-            onAddToDrawer = if (!target.isInDrawer && !launcherState.isContactInDrawer(contact.lookupKey)) {
+            onAddToDrawer = if (!launcherState.isContactInDrawer(contact.lookupKey)) {
                 {
                     stateHolder.addContactToDrawer(contact)
                     callbacks.onShowToast("Added '${contact.displayName}' to App Drawer")
@@ -645,6 +642,19 @@ internal fun LauncherInWindowOverlays(
                 {
                     ui.openDialog(LauncherDialog.DeleteContactConfirm(contact.lookupKey))
                 }
+            } else {
+                null
+            },
+            isPinnedInDrawer = launcherState.isContactPinnedInDrawer(contact.lookupKey),
+            onTogglePinInDrawer = {
+                val pinned = stateHolder.togglePinContactInDrawer(contact)
+                callbacks.onShowToast(
+                    if (pinned) "Pinned '${contact.displayName}' in App Drawer"
+                    else "Unpinned '${contact.displayName}' from App Drawer"
+                )
+            },
+            onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+                { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
             } else {
                 null
             },
@@ -840,18 +850,14 @@ private fun LauncherShortcutMenuOverlay(
                 ui.openDialog(LauncherDialog.DeleteShortcutConfirm(sc.id))
             },
             isPinnedInDrawer = launcherState.isShortcutPinnedInDrawer(sc.id),
-            onTogglePinInDrawer = if (target.isInDrawer) {
-                {
-                    val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
-                    callbacks.onShowToast(
-                        if (pinned) "Pinned '${sc.label}' in App Drawer"
-                        else "Unpinned '${sc.label}' from App Drawer"
-                    )
-                }
-            } else {
-                null
+            onTogglePinInDrawer = {
+                val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
+                callbacks.onShowToast(
+                    if (pinned) "Pinned '${sc.label}' in App Drawer"
+                    else "Unpinned '${sc.label}' from App Drawer"
+                )
             },
-            onReorderPinnedItems = if (target.isInDrawer && launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
+            onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
                 { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) }
             } else {
                 null

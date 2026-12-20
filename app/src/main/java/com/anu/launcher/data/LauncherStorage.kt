@@ -369,7 +369,8 @@ class LauncherStorage(context: Context) {
                 val token = arr.optString(i)
                 val ak = DrawerPinnedItemKeys.appKeyFrom(token)
                 val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                if (ak != null || (sid != null && sid in shortcutsMap)) {
+                val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
+                if (ak != null || (sid != null && sid in shortcutsMap) || (lk != null && lk in contactsMap)) {
                     add(token)
                 }
             }

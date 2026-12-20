@@ -90,6 +90,7 @@ import com.anu.launcher.data.setAppLocked
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.ui.components.ManageLockedAppsDialog
 import com.anu.launcher.data.hydrateShortcutIconAsync
+import com.anu.launcher.data.togglePinContactInDrawer
 
 @Composable
 internal fun LauncherDialogsHost(
@@ -858,14 +859,18 @@ private fun LauncherHomeAndSettingsDialogsHost(
             appIconByPackage = appIconByPackage,
             pinnedShortcuts = launcherState.pinnedShortcuts,
             shortcutIcons = ui.shortcutIcons,
+            cachedContacts = launcherState.cachedContacts,
+            cachedContactPhotos = ui.cachedContactPhotos,
             iconShape = launcherState.settings.iconShape,
             onReorderTokens = { tokens -> stateHolder.setPinnedDrawerItemOrder(tokens) },
             onUnpinToken = { token ->
                 val appKey = DrawerPinnedItemKeys.appKeyFrom(token)
                 val scId = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                val lookupKey = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
                 when {
                     appKey != null -> stateHolder.togglePinAppInDrawer(appKey)
                     scId != null -> stateHolder.togglePinShortcutInDrawer(scId)
+                    lookupKey != null -> stateHolder.togglePinContactInDrawer(lookupKey)
                 }
             },
             onDismiss = { ui.closeDialog<LauncherDialog.ReorderPinnedDrawer>() }

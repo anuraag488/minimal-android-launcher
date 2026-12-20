@@ -337,6 +337,13 @@ data class LauncherState(
 
     fun isContactInDrawer(lookupKey: String): Boolean = lookupKey in drawerContactLookupKeys
 
+    val pinnedDrawerContactLookupKeys: List<String>
+        get() = pinnedDrawerItemOrder.mapNotNull { DrawerPinnedItemKeys.contactLookupKeyFrom(it) }
+
+    fun isContactPinnedInDrawer(lookupKey: String): Boolean =
+        lookupKey in cachedContacts &&
+            DrawerPinnedItemKeys.forContact(lookupKey) in pinnedDrawerItemOrder
+
     val pinnedDrawerShortcutIds: List<String>
         get() = pinnedDrawerItemOrder.mapNotNull { DrawerPinnedItemKeys.shortcutIdFrom(it) }
             .filter { it in pinnedShortcuts }
@@ -351,7 +358,8 @@ data class LauncherState(
     fun orderedPinnedDrawerItemTokens(): List<String> =
         pinnedDrawerItemOrder.filter { token ->
             DrawerPinnedItemKeys.appKeyFrom(token) != null ||
-                DrawerPinnedItemKeys.shortcutIdFrom(token)?.let { it in pinnedShortcuts } == true
+                DrawerPinnedItemKeys.shortcutIdFrom(token)?.let { it in pinnedShortcuts } == true ||
+                DrawerPinnedItemKeys.contactLookupKeyFrom(token)?.let { it in cachedContacts } == true
         }
 
     fun isAppHiddenInDrawer(appKey: String): Boolean =
@@ -459,6 +467,7 @@ data class LauncherState(
     fun collectAddedContacts(): List<CachedContact> {
         val explicitContactKeys = LinkedHashSet<String>().apply {
             addAll(drawerContactLookupKeys)
+            addAll(pinnedDrawerContactLookupKeys)
             folders.values.forEach { addAll(it.contactLookupKeys) }
             pages.forEach { page ->
                 page.items.filterIsInstance<HomeItem.ContactRef>().forEach { add(it.lookupKey) }

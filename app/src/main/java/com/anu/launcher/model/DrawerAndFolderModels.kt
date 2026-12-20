@@ -403,15 +403,20 @@ object FolderIconDefaults {
 object DrawerPinnedItemKeys {
     const val APP_PREFIX = "app:"
     const val SHORTCUT_PREFIX = "shortcut:"
+    const val CONTACT_PREFIX = "contact:"
 
     fun forApp(appKey: String): String = "$APP_PREFIX$appKey"
     fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
+    fun forContact(lookupKey: String): String = "$CONTACT_PREFIX$lookupKey"
 
     fun appKeyFrom(token: String): String? =
         if (token.startsWith(APP_PREFIX)) token.removePrefix(APP_PREFIX).takeIf { it.isNotBlank() } else null
 
     fun shortcutIdFrom(token: String): String? =
         if (token.startsWith(SHORTCUT_PREFIX)) token.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun contactLookupKeyFrom(token: String): String? =
+        if (token.startsWith(CONTACT_PREFIX)) token.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
 }
 
 object DrawerHiddenItemKeys {

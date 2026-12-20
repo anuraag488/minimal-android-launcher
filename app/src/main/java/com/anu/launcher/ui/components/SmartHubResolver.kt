@@ -91,9 +91,11 @@ internal fun resolveSmartHubItems(
                 for (token in state.orderedPinnedDrawerItemTokens()) {
                     val ak = DrawerPinnedItemKeys.appKeyFrom(token)
                     val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                    val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
                     when {
                         ak != null -> appsByKey[ak]?.let { addCandidate(SmartHubTileItem.AppTile(it, isPinned = true)) }
                         sid != null -> state.pinnedShortcuts[sid]?.let { addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = true)) }
+                        lk != null -> state.cachedContacts[lk]?.let { addCandidate(SmartHubTileItem.ContactTile(it, isPinned = true)) }
                     }
                 }
             }
@@ -135,7 +137,7 @@ internal fun resolveSmartHubItems(
                         is MostUsedEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let {
                             addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
                         }
-                        is MostUsedEntry.Contact -> addCandidate(SmartHubTileItem.ContactTile(entry.contact))
+                        is MostUsedEntry.Contact -> addCandidate(SmartHubTileItem.ContactTile(entry.contact, isPinned = state.isContactPinnedInDrawer(entry.contact.lookupKey)))
                     }
                 }
             }
@@ -150,7 +152,7 @@ internal fun resolveSmartHubItems(
                             addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
                         }
                         is RecentlyUsedItem.Contact -> state.cachedContacts[recent.lookupKey]?.let {
-                            addCandidate(SmartHubTileItem.ContactTile(it))
+                            addCandidate(SmartHubTileItem.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey)))
                         }
                         is RecentlyUsedItem.Folder -> state.resolveFolder(
                             folderId = recent.folderId,
