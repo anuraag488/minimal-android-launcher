@@ -1002,7 +1002,7 @@ internal fun rememberLauncherNotificationUiState(
                 val targetNotif = NotificationHub.notifications.value.firstOrNull { it.key == key }
                 val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
                 if (ok) {
-                    if (targetNotif != null) {
+                    if (targetNotif != null && targetNotif.profileType != AppProfileType.PRIVATE) {
                         NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
                     }
                     callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")

@@ -249,7 +249,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             emptyList()
         }
 
-        var skipHistory = false
+        var skipHistory = profileType == AppProfileType.PRIVATE
         var ruleMatchSummary: Pair<String, String>? = null
         if (matchedRules.isNotEmpty()) {
             val nowRuleMs = System.currentTimeMillis()
@@ -260,7 +260,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                 title = resolvedTitle,
                 text = text
             )
-            skipHistory = matchedRules.any { it.actionSkipHistory }
+            skipHistory = skipHistory || matchedRules.any { it.actionSkipHistory }
             ruleMatchSummary = summarizeRuleMatches(matchedRules)
 
             // 1. Auto-copy OTP (runs before snooze/dismiss so code is copied first!)
@@ -330,16 +330,18 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                         val appCtx = applicationContext
                         val keyCopy = sbn.key
                         val pkgCopy = sbn.packageName
-                        mainHandler.post {
-                            NotificationSnoozeStore.recordSnooze(
-                                key = keyCopy,
-                                packageName = pkgCopy,
-                                appName = appName,
-                                title = effectiveTitle,
-                                text = text,
-                                durationMinutes = durationMinutes,
-                                context = appCtx
-                            )
+                        if (profileType != AppProfileType.PRIVATE) {
+                            mainHandler.post {
+                                NotificationSnoozeStore.recordSnooze(
+                                    key = keyCopy,
+                                    packageName = pkgCopy,
+                                    appName = appName,
+                                    title = effectiveTitle,
+                                    text = text,
+                                    durationMinutes = durationMinutes,
+                                    context = appCtx
+                                )
+                            }
                         }
                         val historyItem = if (!skipHistory) {
                             val (chId, chName) = resolveChannelInfo(sbn)

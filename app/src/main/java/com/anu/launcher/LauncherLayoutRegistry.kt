@@ -8,6 +8,7 @@ import com.anu.launcher.model.LauncherState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 
 /**
  * Non-snapshot layout measurement & scroll controller registry separated from [LauncherUiState]
@@ -26,7 +27,13 @@ internal class LauncherLayoutRegistry {
     val drawerTileBounds = HashMap<String, Rect>()
     val smartHubFolderBounds = HashMap<String, Pair<String, Rect>>()
     var hoveredFolderDropId by mutableStateOf<String?>(null)
+    var dragLayoutVersion by mutableIntStateOf(0)
+        private set
     val topPagePillBounds = HashMap<String, Rect>()
+
+    fun bumpDragLayoutVersion() {
+        dragLayoutVersion++
+    }
     var topActionRowBottomY: Float = 0f
     var fullDrawerTopY: Float = 0f
     var embeddedDrawerTopY: Float = 0f

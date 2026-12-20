@@ -258,13 +258,26 @@ class LauncherStateHolder(
             return
         }
         val telemetryChanged =
-            next.usageStats != previousState.usageStats ||
-                next.recentlyUsedItems != previousState.recentlyUsedItems
+            (next.usageStats !== previousState.usageStats && next.usageStats != previousState.usageStats) ||
+                (next.recentlyUsedItems !== previousState.recentlyUsedItems && next.recentlyUsedItems != previousState.recentlyUsedItems)
         val layoutChanged = !telemetryChanged ||
-            next.copy(
-                usageStats = previousState.usageStats,
-                recentlyUsedItems = previousState.recentlyUsedItems
-            ) != previousState
+            next.folders !== previousState.folders ||
+            next.drawerFolderIds !== previousState.drawerFolderIds ||
+            next.drawerShortcutIds !== previousState.drawerShortcutIds ||
+            next.drawerContactLookupKeys !== previousState.drawerContactLookupKeys ||
+            next.pinnedDrawerItemOrder !== previousState.pinnedDrawerItemOrder ||
+            next.hiddenDrawerItemKeys !== previousState.hiddenDrawerItemKeys ||
+            next.lockedAppKeys !== previousState.lockedAppKeys ||
+            next.pages !== previousState.pages ||
+            next.primaryPageIndex != previousState.primaryPageIndex ||
+            next.settings !== previousState.settings ||
+            next.pinnedShortcuts !== previousState.pinnedShortcuts ||
+            next.cachedContacts !== previousState.cachedContacts ||
+            next.contactDefaultActions !== previousState.contactDefaultActions ||
+            next.rememberedAppLabels !== previousState.rememberedAppLabels ||
+            next.notificationRules !== previousState.notificationRules ||
+            next.smartHubContainers !== previousState.smartHubContainers ||
+            next.smartHubWidgets !== previousState.smartHubWidgets
         state = next
         enqueueSave(
             nextState = next,

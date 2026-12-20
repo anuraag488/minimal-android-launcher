@@ -61,12 +61,12 @@ internal fun rememberLauncherDragSession(
     val haptic = LocalHapticFeedback.current
 
     val topZoneHeightPx = with(density) { 96.dp.toPx() }
-    val effectiveTopRemoveBottomY = if (ui.layout.topActionRowBottomY > 0f) {
-        ui.layout.topActionRowBottomY + with(density) { 6.dp.toPx() }
-    } else {
-        topZoneHeightPx
+    val topRemoveExtraPx = with(density) { 6.dp.toPx() }
+    val minTopChromeBlockPx = with(density) { 148.dp.toPx() }
+    val resolveTopRemoveBottomY: () -> Float = {
+        val measured = ui.layout.topActionRowBottomY
+        if (measured > 0f) measured + topRemoveExtraPx else topZoneHeightPx
     }
-    val topChromeBlockY = maxOf(effectiveTopRemoveBottomY, with(density) { 148.dp.toPx() })
 
     val isDragSessionActive by remember(ui) {
         derivedStateOf { ui.activeDrag != null }
@@ -84,10 +84,13 @@ internal fun rememberLauncherDragSession(
     val edgeMarginPx = with(density) { 42.dp.toPx() }
     val deepBezelPx = with(density) { 22.dp.toPx() }
     val edgePushDeltaPx = with(density) { 6.dp.toPx() }
-    val dragEdgeDirection by remember(ui, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topChromeBlockY) {
+    val dragEdgeDirection by remember(ui, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topZoneHeightPx, topRemoveExtraPx, minTopChromeBlockPx) {
         derivedStateOf {
+            @Suppress("UNUSED_VARIABLE")
+            val layoutTick = ui.layout.dragLayoutVersion
             val drag = ui.activeDrag
             val width = ui.rootSize.width.toFloat()
+            val topChromeBlockY = maxOf(resolveTopRemoveBottomY(), minTopChromeBlockPx)
             if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
                 0
             } else if (drag.currentPosition.x < edgeMarginPx) {
@@ -158,10 +161,11 @@ internal fun rememberLauncherDragSession(
 
     val drawerDropExtraPx = with(density) { 88.dp.toPx() }
     val getDrawerHomeDropY: () -> Float = {
+        val topRemoveY = resolveTopRemoveBottomY()
         if (ui.isDrawerOpen) {
-            maxOf(effectiveTopRemoveBottomY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
+            maxOf(topRemoveY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
         } else {
-            maxOf(effectiveTopRemoveBottomY, ui.layout.embeddedDrawerTopY)
+            maxOf(topRemoveY, ui.layout.embeddedDrawerTopY)
         }
     }
 
@@ -170,18 +174,22 @@ internal fun rememberLauncherDragSession(
         launcherState,
         stateHolder,
         currentPageIndex,
-        effectiveTopRemoveBottomY,
+        topZoneHeightPx,
+        topRemoveExtraPx,
         drawerDropExtraPx
     ) {
         derivedStateOf {
+            @Suppress("UNUSED_VARIABLE")
+            val layoutTick = ui.layout.dragLayoutVersion
             val drag = ui.activeDrag
             if (drag == null || !drag.hasEnteredDragMode) {
                 null
             } else {
+                val topRemoveY = resolveTopRemoveBottomY()
                 val dropY = if (ui.isDrawerOpen) {
-                    maxOf(effectiveTopRemoveBottomY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
+                    maxOf(topRemoveY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
                 } else {
-                    maxOf(effectiveTopRemoveBottomY, ui.layout.embeddedDrawerTopY)
+                    maxOf(topRemoveY, ui.layout.embeddedDrawerTopY)
                 }
                 computeHoverTarget(
                     drag = drag,
@@ -189,7 +197,7 @@ internal fun rememberLauncherDragSession(
                     stateHolder = stateHolder,
                     currentPageIndex = currentPageIndex,
                     rootSize = ui.rootSize,
-                    topZoneHeightPx = effectiveTopRemoveBottomY,
+                    topZoneHeightPx = topRemoveY,
                     drawerHomeDropY = dropY,
                     gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
                     pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
@@ -269,7 +277,7 @@ internal fun rememberLauncherDragSession(
             pagerState = pagerState,
             scope = scope,
             appsByKey = appsByKey,
-            topZoneHeightPx = effectiveTopRemoveBottomY,
+            topZoneHeightPx = resolveTopRemoveBottomY(),
             drawerHomeDropY = getDrawerHomeDropY(),
             callbacks = callbacks
         )

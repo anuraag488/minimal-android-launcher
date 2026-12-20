@@ -87,7 +87,11 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coords ->
-                        ui.layout.topActionRowBottomY = coords.boundsInRoot().bottom
+                        val nextBottom = coords.boundsInRoot().bottom
+                        if (ui.layout.topActionRowBottomY != nextBottom) {
+                            ui.layout.topActionRowBottomY = nextBottom
+                            ui.layout.bumpDragLayoutVersion()
+                        }
                     },
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
             ) {
@@ -172,7 +176,11 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         isCurrent = false,
                         isHovered = isHoveredLeft,
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            ui.layout.topPagePillBounds["new_left"] = coords.boundsInRoot()
+                            val nextRect = coords.boundsInRoot()
+                            if (ui.layout.topPagePillBounds["new_left"] != nextRect) {
+                                ui.layout.topPagePillBounds["new_left"] = nextRect
+                                ui.layout.bumpDragLayoutVersion()
+                            }
                         }
                     )
                 }
@@ -184,7 +192,12 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         isCurrent = idx == currentPageIndex,
                         isHovered = isHoveredPage,
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            ui.layout.topPagePillBounds["page:$idx"] = coords.boundsInRoot()
+                            val nextRect = coords.boundsInRoot()
+                            val key = "page:$idx"
+                            if (ui.layout.topPagePillBounds[key] != nextRect) {
+                                ui.layout.topPagePillBounds[key] = nextRect
+                                ui.layout.bumpDragLayoutVersion()
+                            }
                         }
                     )
                 }
@@ -196,7 +209,11 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                         isCurrent = false,
                         isHovered = isHoveredRight,
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            ui.layout.topPagePillBounds["new_right"] = coords.boundsInRoot()
+                            val nextRect = coords.boundsInRoot()
+                            if (ui.layout.topPagePillBounds["new_right"] != nextRect) {
+                                ui.layout.topPagePillBounds["new_right"] = nextRect
+                                ui.layout.bumpDragLayoutVersion()
+                            }
                         }
                     )
                 }

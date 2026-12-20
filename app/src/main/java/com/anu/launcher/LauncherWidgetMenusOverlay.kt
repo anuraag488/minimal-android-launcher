@@ -26,6 +26,7 @@ import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
 import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.service.AppLockSessionStore
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(
@@ -541,7 +542,10 @@ private fun rememberWidgetParentAppAction(
     callbacks: LauncherActivityCallbacks
 ): Pair<String?, (() -> Unit)?> {
     val parentWidgetApp = remember(widgetPkg, appsByKey) {
-        widgetPkg?.let { pkg -> appsByKey.values.firstOrNull { it.packageName == pkg } }
+        widgetPkg?.let { pkg ->
+            appsByKey.values.firstOrNull { it.packageName == pkg && it.isPersonalProfile }
+                ?: appsByKey.values.firstOrNull { it.packageName == pkg }
+        }
     }
     val fallbackLaunchIntent = remember(widgetPkg, parentWidgetApp) {
         if (parentWidgetApp == null && !widgetPkg.isNullOrBlank()) {
@@ -570,7 +574,22 @@ private fun rememberWidgetParentAppAction(
         }
         fallbackLaunchIntent != null -> {
             {
-                runCatching { context.startActivity(fallbackLaunchIntent) }
+                val pkg = widgetPkg.orEmpty()
+                val live = stateHolder.state
+                val timeoutSec = live.settings.appLockTimeoutSeconds
+                if (
+                    pkg.isNotBlank() &&
+                    live.isPackageLocked(pkg) &&
+                    !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec)
+                ) {
+                    val label = openLabel?.removePrefix("Open ").orEmpty().ifBlank { pkg }
+                    callbacks.onAuthenticateUser("Unlock $label", "Verify identity to open $label") {
+                        AppLockSessionStore.markPackageUnlocked(pkg, stateHolder.state.settings.appLockTimeoutSeconds)
+                        runCatching { context.startActivity(fallbackLaunchIntent) }
+                    }
+                } else {
+                    runCatching { context.startActivity(fallbackLaunchIntent) }
+                }
             }
         }
         else -> null

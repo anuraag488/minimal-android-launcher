@@ -1315,10 +1315,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startBackupImport() {
-        runCatching {
-            restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-        }.onFailure {
-            showToast("Unable to open file picker")
+        val launchPicker = {
+            runCatching {
+                restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }.onFailure {
+                showToast("Unable to open file picker")
+            }
+            Unit
+        }
+        val live = stateHolder.state
+        if (live.lockedAppKeys.isNotEmpty() || live.settings.lockHiddenItemsVault) {
+            authenticateDeviceUser(
+                title = "Verify to Restore Backup",
+                subtitle = "Confirm identity before replacing locked app and vault settings",
+                onSuccess = launchPicker
+            )
+        } else {
+            launchPicker()
         }
     }
 
@@ -1375,8 +1388,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchContactDynamicAction(action: ContactDynamicAction) {
-        if (!ContactsRepository.launchContactDynamicAction(this, action)) {
-            showToast("Unable to open ${action.appName}")
+        runIfPackageUnlocked(action.packageName, action.appName.ifBlank { action.packageName }) {
+            if (!ContactsRepository.launchContactDynamicAction(this, action)) {
+                showToast("Unable to open ${action.appName}")
+            }
         }
     }
 
@@ -1431,13 +1446,15 @@ class MainActivity : ComponentActivity() {
             openNotificationContent(item)
             return
         }
-        runCatching {
-            sendPendingIntentCompat(action.actionIntent)
-        }.onSuccess {
-            window.decorView.postDelayed({ NotificationHub.refresh() }, 350L)
-        }.onFailure { err ->
-            LauncherLogger.w(ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
-            openNotificationContent(item)
+        runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
+            runCatching {
+                sendPendingIntentCompat(action.actionIntent)
+            }.onSuccess {
+                window.decorView.postDelayed({ NotificationHub.refresh() }, 350L)
+            }.onFailure { err ->
+                LauncherLogger.w(ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
+                openNotificationContentDirect(item)
+            }
         }
     }
 
@@ -1453,27 +1470,29 @@ class MainActivity : ComponentActivity() {
             triggerNotificationAction(item, action)
             return
         }
-        val fillInIntent = Intent()
-        val results = Bundle()
-        action.remoteInputs.forEach { remoteInput ->
-            results.putCharSequence(remoteInput.resultKey, trimmed)
-        }
-        RemoteInput.addResultsToIntent(action.remoteInputs.toTypedArray(), fillInIntent, results)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            RemoteInput.setResultsSource(
-                fillInIntent,
-                if (fromChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT
-            )
-        }
-        runCatching {
-            sendPendingIntentCompat(action.actionIntent, fillInIntent)
-        }.onSuccess {
-            showToast("Reply sent")
-            window.decorView.postDelayed({ NotificationHub.refresh() }, 450L)
-        }.onFailure { err ->
-            LauncherLogger.e(ERROR_TAG, "Direct reply failed for ${item.packageName}", err)
-            showToast("Unable to send reply directly; opening app")
-            openNotificationContent(item)
+        runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
+            val fillInIntent = Intent()
+            val results = Bundle()
+            action.remoteInputs.forEach { remoteInput ->
+                results.putCharSequence(remoteInput.resultKey, trimmed)
+            }
+            RemoteInput.addResultsToIntent(action.remoteInputs.toTypedArray(), fillInIntent, results)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                RemoteInput.setResultsSource(
+                    fillInIntent,
+                    if (fromChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT
+                )
+            }
+            runCatching {
+                sendPendingIntentCompat(action.actionIntent, fillInIntent)
+            }.onSuccess {
+                showToast("Reply sent")
+                window.decorView.postDelayed({ NotificationHub.refresh() }, 450L)
+            }.onFailure { err ->
+                LauncherLogger.e(ERROR_TAG, "Direct reply failed for ${item.packageName}", err)
+                showToast("Unable to send reply directly; opening app")
+                openNotificationContentDirect(item)
+            }
         }
     }
 

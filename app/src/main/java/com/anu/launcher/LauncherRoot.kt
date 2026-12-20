@@ -585,7 +585,12 @@ internal fun LauncherRoot(
         val homeBoundsCallbacks = remember(ui) {
             HomeScreenBoundsCallbacks(
                 onRegisterGridBounds = { pageIdx, rect -> ui.layout.pageGridBounds[pageIdx] = rect },
-                onRegisterPageScrollY = { pageIdx, scrollY -> ui.layout.pageScrollOffsetsPx[pageIdx] = scrollY },
+                onRegisterPageScrollY = { pageIdx, scrollY ->
+                    val prev = ui.layout.pageScrollOffsetsPx.put(pageIdx, scrollY)
+                    if (ui.activeDrag != null && prev != scrollY) {
+                        ui.layout.bumpDragLayoutVersion()
+                    }
+                },
                 onRegisterPageScrollController = { pageId, isScrolled, scrollToTop ->
                     ui.layout.pageScrollControllers[pageId] = isScrolled to scrollToTop
                 },
