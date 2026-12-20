@@ -1,0 +1,908 @@
+package com.anu.launcher.ui.theme
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Context
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
+import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeSurfaceTintOption
+import com.materialkolor.Contrast
+import com.materialkolor.PaletteStyle
+import com.materialkolor.material3.dynamicColorScheme
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import com.anu.launcher.model.ThemeSchemeStyleOption
+import com.materialkolor.ktx.from
+import com.materialkolor.ktx.harmonize
+import com.materialkolor.ktx.toneColor
+import com.materialkolor.palettes.TonalPalette
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+internal data class TonalSeeds(
+    val primary: Color,
+    val secondaryOverride: Color? = null,
+    val tertiaryOverride: Color? = null,
+    val neutralTint: Color = primary,
+    val isMonochrome: Boolean = false
+)
+
+internal val DefaultDarkSeeds = TonalSeeds(
+    primary = Color(0xFF5B9BFF),
+    neutralTint = Color(0xFF6B84A8)
+)
+
+private val DefaultLightSeeds = TonalSeeds(
+    primary = Color(0xFF2563EB),
+    neutralTint = Color(0xFF5D708A)
+)
+
+@Volatile
+internal var cachedWallpaperColors: WallpaperColors? = null
+
+internal suspend fun readWallpaperColorsAsync(context: Context): WallpaperColors? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+        }.getOrNull()
+    }?.also { cachedWallpaperColors = it }
+}
+
+internal fun extractWallpaperSwatchList(wallpaperColors: WallpaperColors?): List<Color> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || wallpaperColors == null) {
+        return emptyList()
+    }
+    return buildList {
+        add(Color(wallpaperColors.primaryColor.toArgb()))
+        wallpaperColors.secondaryColor?.let { c ->
+            val col = Color(c.toArgb())
+            if (col !in this) add(col)
+        }
+        wallpaperColors.tertiaryColor?.let { c ->
+            val col = Color(c.toArgb())
+            if (col !in this) add(col)
+        }
+    }
+}
+
+internal fun doesWallpaperSupportDarkText(wallpaperColors: WallpaperColors?): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || wallpaperColors == null) return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val hints = wallpaperColors.colorHints
+        if ((hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0) return true
+        if ((hints and WallpaperColors.HINT_SUPPORTS_DARK_THEME) != 0) return false
+    }
+    val primary = Color(wallpaperColors.primaryColor.toArgb())
+    return ColorMath.wcagLuminance(primary) > 0.56f
+}
+
+private fun areColorsPerceptuallyClose(a: Color, b: Color): Boolean {
+    val aLch = ColorMath.toOklch(a)
+    val bLch = ColorMath.toOklch(b)
+    val rawDiff = abs(aLch.h - bLch.h)
+    val hueDiff = minOf(rawDiff, 360f - rawDiff)
+    val lowChroma = aLch.c < 0.03f && bLch.c < 0.03f
+    return abs(aLch.l - bLch.l) < 0.08f &&
+        abs(aLch.c - bLch.c) < 0.045f &&
+        (lowChroma || hueDiff < 16f)
+}
+
+internal fun mergeWallpaperSwatches(
+    systemSwatches: List<Color>,
+    quantizedSwatches: List<Color>,
+    maxCount: Int = ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT
+): List<Color> {
+    val merged = ArrayList<Color>(maxCount)
+    fun addIfDistinct(candidate: Color) {
+        if (merged.size >= maxCount) return
+        if (merged.none { areColorsPerceptuallyClose(it, candidate) }) {
+            merged.add(candidate)
+        }
+    }
+    systemSwatches.firstOrNull()?.let { addIfDistinct(it) }
+    quantizedSwatches.forEach { addIfDistinct(it) }
+    systemSwatches.drop(1).forEach { addIfDistinct(it) }
+    return merged
+}
+
+@SuppressLint("MissingPermission")
+internal suspend fun extractQuantizedWallpaperSwatches(context: Context): List<Color> =
+    withContext(Dispatchers.IO) {
+        if (!WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
+            return@withContext emptyList()
+        }
+        runCatching {
+            val wm = WallpaperManager.getInstance(context)
+            if (wm.wallpaperInfo != null) return@runCatching emptyList()
+            val drawable = wm.drawable ?: return@runCatching emptyList()
+            val sampleSize = 64
+            val bmp = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(bmp)
+                drawable.setBounds(0, 0, sampleSize, sampleSize)
+                drawable.draw(canvas)
+                val pixels = IntArray(sampleSize * sampleSize)
+                bmp.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
+                val quantized = QuantizerCelebi.quantize(pixels, 32)
+                if (quantized.isEmpty()) {
+                    emptyList()
+                } else {
+                    Score.score(
+                        colorsToPopulation = quantized,
+                        desired = ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT
+                    ).map { argb -> Color(argb or (0xFF shl 24)) }
+                }
+            } finally {
+                bmp.recycle()
+            }
+        }.getOrDefault(emptyList())
+    }
+
+private fun ThemeSchemeStyleOption.toPaletteStyle(tertiarySeed: Color?): PaletteStyle = when (this) {
+    ThemeSchemeStyleOption.TONAL_SPOT -> PaletteStyle.TonalSpot
+    ThemeSchemeStyleOption.EXPRESSIVE -> PaletteStyle.Expressive
+    ThemeSchemeStyleOption.VIBRANT -> PaletteStyle.Vibrant
+    ThemeSchemeStyleOption.FIDELITY -> PaletteStyle.Fidelity
+    ThemeSchemeStyleOption.CONTENT -> PaletteStyle.Content
+    ThemeSchemeStyleOption.NEUTRAL -> PaletteStyle.Neutral
+    ThemeSchemeStyleOption.RAINBOW -> PaletteStyle.Rainbow
+    ThemeSchemeStyleOption.FRUIT_SALAD -> PaletteStyle.FruitSalad
+    ThemeSchemeStyleOption.CMF -> PaletteStyle.Cmf(tertiarySeedColor = tertiarySeed)
+}
+
+private fun resolveWallpaperSeeds(
+    swatches: List<Color>,
+    selectedIndex: Int,
+    isDark: Boolean
+): TonalSeeds {
+    if (swatches.isEmpty()) return if (isDark) DefaultDarkSeeds else DefaultLightSeeds
+    val safeIdx = selectedIndex.coerceIn(0, swatches.lastIndex)
+    val rawPrimary = swatches[safeIdx]
+    val pLch = ColorMath.toOklch(rawPrimary)
+    val isNeutralWallpaper = pLch.c < 0.025f
+
+    val others = swatches.filterIndexed { idx, col ->
+        idx != safeIdx && ColorMath.toOklch(col).c >= 0.025f
+    }
+    val rawSecondary = others.getOrNull(0)
+    val rawTertiary = others.getOrNull(1)
+
+    return TonalSeeds(
+        primary = rawPrimary,
+        secondaryOverride = if (isNeutralWallpaper) null else rawSecondary,
+        tertiaryOverride = if (isNeutralWallpaper) null else rawTertiary,
+        neutralTint = rawPrimary,
+        isMonochrome = isNeutralWallpaper
+    )
+}
+
+internal fun resolveSeedsForConfig(
+    accent: ThemeAccentOption,
+    customAccentColorArgb: Int,
+    wallpaperSwatchIndex: Int,
+    isTransparentMode: Boolean,
+    isDark: Boolean,
+    wallpaperSwatches: List<Color>
+): TonalSeeds {
+    val wallpaperSeeds = resolveWallpaperSeeds(wallpaperSwatches, wallpaperSwatchIndex, isDark)
+    val defaultSeeds = if (isDark) DefaultDarkSeeds else DefaultLightSeeds
+
+    return when (accent) {
+        ThemeAccentOption.MATERIAL_YOU, ThemeAccentOption.WALLPAPER -> wallpaperSeeds
+        ThemeAccentOption.CUSTOM -> {
+            val customSeed = Color(customAccentColorArgb or (0xFF shl 24))
+            val isNeutralCustom = ColorMath.toOklch(customSeed).c < 0.02f
+            val neutralSeed = if (isTransparentMode && wallpaperSwatches.isNotEmpty()) {
+                wallpaperSeeds.neutralTint
+            } else {
+                customSeed
+            }
+            TonalSeeds(
+                primary = customSeed,
+                neutralTint = neutralSeed,
+                isMonochrome = isNeutralCustom
+            )
+        }
+        ThemeAccentOption.MONO -> TonalSeeds(
+            primary = if (isDark) Color(0xFFE6EAF2) else Color(0xFF1A202C),
+            neutralTint = Color(0xFF808896),
+            isMonochrome = true
+        )
+        else -> {
+            val rawArgb = if (isDark) accent.darkPrimaryArgb else accent.lightPrimaryArgb
+            val primarySeed = rawArgb?.let { Color(it) } ?: defaultSeeds.primary
+            val neutralSeed = if (isTransparentMode && wallpaperSwatches.isNotEmpty()) {
+                wallpaperSeeds.neutralTint
+            } else {
+                primarySeed
+            }
+            TonalSeeds(
+                primary = primarySeed,
+                neutralTint = neutralSeed,
+                isMonochrome = false
+            )
+        }
+    }
+}
+
+private fun applySurfaceTintIntensity(
+    scheme: ColorScheme,
+    neutralTint: Color,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    isMonochrome: Boolean,
+    surfaceTint: ThemeSurfaceTintOption
+): ColorScheme {
+    if (isMonochrome || surfaceTint == ThemeSurfaceTintOption.SUBTLE) {
+        return scheme
+    }
+    val neutralChroma = if (isAmoled && isDark) {
+        when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.002f
+            ThemeSurfaceTintOption.SUBTLE -> 0.006f
+            ThemeSurfaceTintOption.TINTED -> 0.022f
+            ThemeSurfaceTintOption.RICH -> 0.038f
+        }
+    } else {
+        when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.003f
+            ThemeSurfaceTintOption.SUBTLE -> 0.018f
+            ThemeSurfaceTintOption.TINTED -> 0.038f
+            ThemeSurfaceTintOption.RICH -> 0.062f
+        }
+    }
+    val neutralRamp = TonalRamp(hue = ColorMath.toOklch(neutralTint).h, baseChroma = neutralChroma)
+    return if (isDark) {
+        val amoledTintMix = when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0f
+            ThemeSurfaceTintOption.SUBTLE -> 0f
+            ThemeSurfaceTintOption.TINTED -> 0.42f
+            ThemeSurfaceTintOption.RICH -> 0.78f
+        }
+        fun amoledElevated(baseHex: Color, toneVal: Int): Color =
+            if (amoledTintMix > 0f) ColorMath.mixOklab(baseHex, neutralRamp.tone(toneVal), amoledTintMix) else baseHex
+        scheme.copy(
+            background = if (isAmoled) Color.Black else neutralRamp.tone(11),
+            surface = if (isAmoled) Color.Black else neutralRamp.tone(14),
+            surfaceDim = if (isAmoled) Color.Black else neutralRamp.tone(10),
+            surfaceBright = if (isAmoled) neutralRamp.tone(24) else neutralRamp.tone(28),
+            surfaceContainerLowest = if (isAmoled) Color.Black else neutralRamp.tone(9),
+            surfaceContainerLow = if (isAmoled) amoledElevated(Color(0xFF0A0C10), 10) else neutralRamp.tone(17),
+            surfaceContainer = if (isAmoled) amoledElevated(Color(0xFF101319), 14) else neutralRamp.tone(20),
+            surfaceContainerHigh = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24),
+            surfaceContainerHighest = if (isAmoled) amoledElevated(Color(0xFF1F2430), 24) else neutralRamp.tone(29),
+            surfaceVariant = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24)
+        )
+    } else {
+        scheme.copy(
+            background = neutralRamp.tone(96),
+            surface = neutralRamp.tone(97),
+            surfaceDim = neutralRamp.tone(90),
+            surfaceBright = neutralRamp.tone(99),
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = neutralRamp.tone(95),
+            surfaceContainer = neutralRamp.tone(93),
+            surfaceContainerHigh = neutralRamp.tone(90),
+            surfaceContainerHighest = neutralRamp.tone(86),
+            surfaceVariant = neutralRamp.tone(90)
+        )
+    }
+}
+
+/**
+ * Generates a complete Material 3 [ColorScheme] via MaterialKolor's HCT [PaletteStyle] engine
+ * (or [PaletteStyle.Monochrome] for neutral palettes), with optional [ThemeSurfaceTintOption] tuning.
+ */
+internal fun buildTonalColorScheme(
+    seeds: TonalSeeds,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    contrast: ThemeContrastOption,
+    surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    schemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT
+): ColorScheme {
+    val contrastValue = when (contrast) {
+        ThemeContrastOption.STANDARD -> Contrast.Default.value
+        ThemeContrastOption.MEDIUM -> Contrast.Medium.value
+        ThemeContrastOption.HIGH -> Contrast.High.value
+    }
+    val style = if (seeds.isMonochrome) {
+        PaletteStyle.Monochrome
+    } else {
+        schemeStyle.toPaletteStyle(tertiarySeed = seeds.tertiaryOverride)
+    }
+    val useSecondaryOverride = !seeds.isMonochrome && schemeStyle == ThemeSchemeStyleOption.TONAL_SPOT
+    val useTertiaryOverride = !seeds.isMonochrome &&
+        (schemeStyle == ThemeSchemeStyleOption.TONAL_SPOT || schemeStyle == ThemeSchemeStyleOption.CMF)
+    val base = dynamicColorScheme(
+        seedColor = seeds.primary,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        secondary = if (useSecondaryOverride) seeds.secondaryOverride else null,
+        tertiary = if (useTertiaryOverride) seeds.tertiaryOverride else null,
+        style = style,
+        contrastLevel = contrastValue
+    )
+    return applySurfaceTintIntensity(
+        scheme = base,
+        neutralTint = seeds.neutralTint,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        isMonochrome = seeds.isMonochrome,
+        surfaceTint = surfaceTint
+    )
+}
+
+internal fun tuneDynamicColorScheme(
+    base: ColorScheme,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    contrast: ThemeContrastOption,
+    surfaceTint: ThemeSurfaceTintOption
+): ColorScheme {
+    if (
+        contrast == ThemeContrastOption.STANDARD &&
+        !isAmoled &&
+        surfaceTint == ThemeSurfaceTintOption.SUBTLE
+    ) {
+        return base
+    }
+    val dynamicSeeds = TonalSeeds(
+        primary = base.primary,
+        secondaryOverride = base.secondary,
+        tertiaryOverride = base.tertiary,
+        neutralTint = base.primary,
+        isMonochrome = ColorMath.toOklch(base.primary).c < 0.02f
+    )
+    val tuned = buildTonalColorScheme(
+        seeds = dynamicSeeds,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        contrast = contrast,
+        surfaceTint = surfaceTint
+    )
+    val surfaceAdjusted = when {
+        isAmoled && isDark -> base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceBright = tuned.surfaceBright,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = tuned.surfaceContainerLow,
+            surfaceContainer = tuned.surfaceContainer,
+            surfaceContainerHigh = tuned.surfaceContainerHigh,
+            surfaceContainerHighest = tuned.surfaceContainerHighest,
+            surfaceVariant = tuned.surfaceContainerHigh
+        )
+        surfaceTint != ThemeSurfaceTintOption.SUBTLE -> base.copy(
+            background = tuned.background,
+            surface = tuned.surface,
+            surfaceDim = tuned.surfaceDim,
+            surfaceBright = tuned.surfaceBright,
+            surfaceContainerLowest = tuned.surfaceContainerLowest,
+            surfaceContainerLow = tuned.surfaceContainerLow,
+            surfaceContainer = tuned.surfaceContainer,
+            surfaceContainerHigh = tuned.surfaceContainerHigh,
+            surfaceContainerHighest = tuned.surfaceContainerHighest,
+            surfaceVariant = tuned.surfaceVariant
+        )
+        else -> base
+    }
+    val minRatio = when (contrast) {
+        ThemeContrastOption.STANDARD -> 4.5f
+        ThemeContrastOption.MEDIUM -> 5.6f
+        ThemeContrastOption.HIGH -> 7.0f
+    }
+    val onSurfTarget = if (contrast == ThemeContrastOption.HIGH) 13.0f else 10.5f
+
+    fun tuneAccentGroup(
+        accent: Color,
+        container: Color,
+        onContainer: Color,
+        amoledMix: Float
+    ): HarmonizedSemanticRoles {
+        val adjAccent = ColorMath.ensureContrast(accent, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+        val adjCont = if (isAmoled && isDark) {
+            ColorMath.mixOklab(Color(0xFF0E1117), adjAccent, amoledMix)
+        } else {
+            container
+        }
+        val adjOnCont = ColorMath.ensureContrast(onContainer, adjCont, minRatio, preferLighter = isDark)
+        return HarmonizedSemanticRoles(
+            main = adjAccent,
+            onMain = ColorMath.bestOnColor(adjAccent),
+            container = adjCont,
+            onContainer = adjOnCont
+        )
+    }
+
+    val primaryRoles = tuneAccentGroup(surfaceAdjusted.primary, surfaceAdjusted.primaryContainer, surfaceAdjusted.onPrimaryContainer, 0.28f)
+    val secondaryRoles = tuneAccentGroup(surfaceAdjusted.secondary, surfaceAdjusted.secondaryContainer, surfaceAdjusted.onSecondaryContainer, 0.26f)
+    val tertiaryRoles = tuneAccentGroup(surfaceAdjusted.tertiary, surfaceAdjusted.tertiaryContainer, surfaceAdjusted.onTertiaryContainer, 0.26f)
+    val errorRoles = tuneAccentGroup(surfaceAdjusted.error, surfaceAdjusted.errorContainer, surfaceAdjusted.onErrorContainer, 0.28f)
+    return surfaceAdjusted.copy(
+        primary = primaryRoles.main,
+        onPrimary = primaryRoles.onMain,
+        primaryContainer = primaryRoles.container,
+        onPrimaryContainer = primaryRoles.onContainer,
+        secondary = secondaryRoles.main,
+        onSecondary = secondaryRoles.onMain,
+        secondaryContainer = secondaryRoles.container,
+        onSecondaryContainer = secondaryRoles.onContainer,
+        tertiary = tertiaryRoles.main,
+        onTertiary = tertiaryRoles.onMain,
+        tertiaryContainer = tertiaryRoles.container,
+        onTertiaryContainer = tertiaryRoles.onContainer,
+        error = errorRoles.main,
+        onError = errorRoles.onMain,
+        errorContainer = errorRoles.container,
+        onErrorContainer = errorRoles.onContainer,
+        onSurface = ColorMath.ensureContrast(surfaceAdjusted.onSurface, surfaceAdjusted.surface, onSurfTarget, preferLighter = isDark),
+        onSurfaceVariant = ColorMath.ensureContrast(surfaceAdjusted.onSurfaceVariant, surfaceAdjusted.surfaceContainer, minRatio, preferLighter = isDark)
+    )
+}
+
+private data class HarmonizedSemanticRoles(
+    val main: Color,
+    val onMain: Color,
+    val container: Color,
+    val onContainer: Color
+)
+
+private val SemanticSuccessSeed = Color(0xFF16A34A)
+private val SemanticWarningSeed = Color(0xFFD97706)
+
+private fun buildHarmonizedSemanticRoles(
+    baseSeed: Color,
+    harmonizeWith: Color,
+    isDark: Boolean,
+    isTransparent: Boolean,
+    glassAnchor: Color,
+    containerAlpha: Float,
+    backdrop: Color,
+    minRatio: Float
+): HarmonizedSemanticRoles {
+    val harmonizedSeed = baseSeed.harmonize(harmonizeWith)
+    val tonal = TonalPalette.from(harmonizedSeed)
+    val mainRaw = tonal.toneColor(if (isDark) 78 else 40)
+    val main = ColorMath.ensureContrast(
+        foreground = mainRaw,
+        background = backdrop,
+        minRatio = minRatio,
+        preferLighter = isDark
+    )
+    val onMain = ColorMath.bestOnColor(main)
+    val container = if (isTransparent) {
+        if (isDark) {
+            ColorMath.mixOklab(glassAnchor, main, 0.30f).copy(alpha = containerAlpha)
+        } else {
+            ColorMath.mixOklab(Color.White, main, 0.22f).copy(alpha = containerAlpha)
+        }
+    } else {
+        val tonalCont = tonal.toneColor(if (isDark) 26 else 90)
+        if (isDark) tonalCont.copy(alpha = containerAlpha) else tonalCont
+    }
+    val containerOpaque = ColorMath.compositeOver(container, backdrop)
+    val onContainerRaw = tonal.toneColor(if (isDark) 90 else 18)
+    val onContainer = ColorMath.ensureContrast(
+        foreground = onContainerRaw,
+        background = containerOpaque,
+        minRatio = minRatio,
+        preferLighter = isDark
+    )
+    return HarmonizedSemanticRoles(
+        main = main,
+        onMain = onMain,
+        container = container,
+        onContainer = onContainer
+    )
+}
+
+private fun scaleSurfaceAlpha(
+    baseAlpha: Float,
+    opacityPercent: Int,
+    minAlpha: Float = 0.28f
+): Float {
+    val clamped = opacityPercent.coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    )
+    if (clamped == 0 && minAlpha == 0f) return 0f
+    val factor = clamped / ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT.toFloat()
+    return (baseAlpha * factor).coerceIn(minAlpha, 1f)
+}
+
+internal fun buildPaletteFromColorScheme(
+    scheme: ColorScheme,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    isTransparentTheme: Boolean = false,
+    homeUsesDarkText: Boolean,
+    surfaceOpacityPercent: Int,
+    contrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    preferWallpaperGlassTint: Boolean = true,
+    selectedWallpaperSwatchIndex: Int = 0,
+    extractedWallpaperColors: List<Color>
+): LauncherPalette {
+    val contrastBoost = when (contrast) {
+        ThemeContrastOption.STANDARD -> 0f
+        ThemeContrastOption.MEDIUM -> 0.08f
+        ThemeContrastOption.HIGH -> 0.16f
+    }
+    val minContrastRatio = when (contrast) {
+        ThemeContrastOption.STANDARD -> 4.5f
+        ThemeContrastOption.MEDIUM -> 5.6f
+        ThemeContrastOption.HIGH -> 7.0f
+    }
+    val useDarkHomeInk = !isDark && homeUsesDarkText
+    val homeScrimTop = when {
+        isDark -> Color(0x52000000)
+        homeUsesDarkText -> Color(0x22FFFFFF)
+        else -> Color(0x36000000)
+    }
+    val homeScrimCenter = when {
+        isDark -> Color(0x16000000)
+        homeUsesDarkText -> Color(0x06FFFFFF)
+        else -> Color(0x10000000)
+    }
+    val homeScrimBottom = when {
+        isDark -> Color(0x48000000)
+        homeUsesDarkText -> Color(0x1CFFFFFF)
+        else -> Color(0x2E000000)
+    }
+    val homeTextPrimary = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
+    val homeTextMuted = if (useDarkHomeInk) Color(0xA60B1120) else Color(0xC2FFFFFF)
+    val homeTextShadow = if (useDarkHomeInk) Color(0x66FFFFFF) else Color(0xB8000000)
+    val homeDotActive = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
+    val homeDotInactive = if (useDarkHomeInk) Color(0x520B1120) else Color(0x6EFFFFFF)
+
+    if (isTransparentTheme) {
+        val glassTintColor = if (preferWallpaperGlassTint) {
+            extractedWallpaperColors.getOrNull(
+                selectedWallpaperSwatchIndex.coerceIn(0, (extractedWallpaperColors.size - 1).coerceAtLeast(0))
+            ) ?: scheme.primary
+        } else {
+            scheme.primary
+        }
+        val darkGlassTintWeight = when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> if (isAmoled) 0.01f else 0.03f
+            ThemeSurfaceTintOption.SUBTLE -> if (isAmoled) 0.05f else 0.14f
+            ThemeSurfaceTintOption.TINTED -> if (isAmoled) 0.13f else 0.26f
+            ThemeSurfaceTintOption.RICH -> if (isAmoled) 0.22f else 0.38f
+        }
+        val lightGlassTintWeight = when (surfaceTint) {
+            ThemeSurfaceTintOption.NEUTRAL -> 0.02f
+            ThemeSurfaceTintOption.SUBTLE -> 0.10f
+            ThemeSurfaceTintOption.TINTED -> 0.20f
+            ThemeSurfaceTintOption.RICH -> 0.28f
+        }
+        val glassAnchor = if (isDark) {
+            val darkBase = if (isAmoled) Color.Black else Color(0xFF0A0E17)
+            ColorMath.mixOklab(darkBase, glassTintColor, darkGlassTintWeight)
+        } else {
+            ColorMath.mixOklab(Color(0xFFF6F8FC), glassTintColor, lightGlassTintWeight)
+        }
+
+        val rawFrost = surfaceOpacityPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ) / 100f
+        // Smooth perceptually balanced frost curve so 0% is ultra-clear and 100% stays luminous glass
+        val easedFrost = ColorMath.smoothstep(rawFrost) * 0.78f + rawFrost * 0.22f
+        fun glassAlpha(minA: Float, maxA: Float): Float =
+            (minA + (maxA - minA) * easedFrost + contrastBoost * 0.65f).coerceIn(0f, 0.92f)
+
+        val drawerGlassAlpha = if (isDark) glassAlpha(0.28f, 0.72f) else glassAlpha(0.38f, 0.78f)
+        val dialogGlassAlpha = if (isDark) glassAlpha(0.46f, 0.84f) else glassAlpha(0.56f, 0.88f)
+        val cardElevGlassAlpha = if (isDark) glassAlpha(0.22f, 0.58f) else glassAlpha(0.34f, 0.70f)
+        val cardSubtleGlassAlpha = if (isDark) glassAlpha(0.14f, 0.42f) else glassAlpha(0.24f, 0.54f)
+        val folderGlassAlpha = if (isDark) glassAlpha(0.18f, 0.48f) else glassAlpha(0.28f, 0.58f)
+        val pillGlassAlpha = if (isDark) glassAlpha(0.30f, 0.66f) else glassAlpha(0.42f, 0.76f)
+        val accentGlassAlpha = if (isDark) glassAlpha(0.46f, 0.82f) else glassAlpha(0.60f, 0.88f)
+        val semanticGlassAlpha = if (isDark) glassAlpha(0.42f, 0.76f) else glassAlpha(0.56f, 0.84f)
+
+        val effectiveBackdrop = ColorMath.compositeOver(
+            glassAnchor.copy(alpha = cardElevGlassAlpha.coerceAtLeast(0.42f)),
+            if (isDark) (if (isAmoled) Color(0xFF090B10) else Color(0xFF1A202C)) else Color(0xFFDCE3EE)
+        )
+
+        fun buildGlassAccentRoles(
+            rawAccent: Color,
+            darkMix: Float,
+            lightMix: Float,
+            containerAlpha: Float
+        ): HarmonizedSemanticRoles {
+            val main = ColorMath.ensureContrast(rawAccent, effectiveBackdrop, minContrastRatio, preferLighter = isDark)
+            val container = if (isDark) {
+                ColorMath.mixOklab(glassAnchor, main, darkMix).copy(alpha = containerAlpha)
+            } else {
+                ColorMath.mixOklab(Color.White, main, lightMix).copy(alpha = containerAlpha)
+            }
+            val containerOpaque = ColorMath.compositeOver(container, effectiveBackdrop)
+            val onContainer = ColorMath.ensureContrast(
+                foreground = if (isDark) ColorMath.mixOklab(main, Color.White, 0.76f) else ColorMath.mixOklab(main, Color(0xFF0A0F1A), 0.52f),
+                background = containerOpaque,
+                minRatio = minContrastRatio,
+                preferLighter = isDark
+            )
+            return HarmonizedSemanticRoles(
+                main = main,
+                onMain = ColorMath.bestOnColor(main),
+                container = container,
+                onContainer = onContainer
+            )
+        }
+
+        val primaryRoles = buildGlassAccentRoles(scheme.primary, darkMix = 0.34f, lightMix = 0.20f, containerAlpha = accentGlassAlpha)
+        val secondaryRoles = buildGlassAccentRoles(scheme.secondary, darkMix = 0.32f, lightMix = 0.19f, containerAlpha = accentGlassAlpha)
+        val tertiaryRoles = buildGlassAccentRoles(scheme.tertiary, darkMix = 0.32f, lightMix = 0.19f, containerAlpha = accentGlassAlpha)
+        val dangerRoles = buildGlassAccentRoles(scheme.error, darkMix = 0.32f, lightMix = 0.20f, containerAlpha = semanticGlassAlpha)
+        val warningRoles = buildHarmonizedSemanticRoles(
+            baseSeed = SemanticWarningSeed,
+            harmonizeWith = primaryRoles.main,
+            isDark = isDark,
+            isTransparent = true,
+            glassAnchor = glassAnchor,
+            containerAlpha = semanticGlassAlpha,
+            backdrop = effectiveBackdrop,
+            minRatio = minContrastRatio
+        )
+        val successRoles = buildHarmonizedSemanticRoles(
+            baseSeed = SemanticSuccessSeed,
+            harmonizeWith = primaryRoles.main,
+            isDark = isDark,
+            isTransparent = true,
+            glassAnchor = glassAnchor,
+            containerAlpha = semanticGlassAlpha,
+            backdrop = effectiveBackdrop,
+            minRatio = minContrastRatio
+        )
+
+        val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
+        val textSecondary = if (isDark) {
+            Color(0xFFE5ECF6).copy(alpha = (0.90f + contrastBoost * 0.5f).coerceAtMost(1f))
+        } else {
+            Color(0xFF1E293B).copy(alpha = (0.92f + contrastBoost * 0.4f).coerceAtMost(1f))
+        }
+        val textMuted = if (isDark) {
+            Color(0xFFCBD5E1).copy(alpha = (0.82f + contrastBoost * 0.7f).coerceAtMost(0.96f))
+        } else {
+            Color(0xFF334155).copy(alpha = (0.82f + contrastBoost * 0.7f).coerceAtMost(0.96f))
+        }
+        val textHint = if (isDark) {
+            Color(0xFF94A3B8).copy(alpha = (0.76f + contrastBoost * 0.7f).coerceAtMost(0.92f))
+        } else {
+            Color(0xFF475569).copy(alpha = (0.74f + contrastBoost * 0.7f).coerceAtMost(0.90f))
+        }
+
+        val specularTop = if (isDark) {
+            val baseSheen = if (isAmoled) 0.08f else 0.14f
+            ColorMath.mixOklab(Color.White, primaryRoles.main, 0.14f).copy(alpha = (baseSheen + contrastBoost * 0.25f).coerceAtMost(0.24f))
+        } else {
+            Color.White.copy(alpha = (0.48f + contrastBoost * 0.25f).coerceAtMost(0.64f))
+        }
+        val specularBottom = if (isDark) {
+            ColorMath.mixOklab(glassAnchor, Color.Black, 0.24f).copy(alpha = 0.18f)
+        } else {
+            ColorMath.mixOklab(glassAnchor, primaryRoles.main, 0.08f).copy(alpha = 0.10f)
+        }
+        val rimTop = if (isDark) {
+            Color.White.copy(alpha = (0.34f + contrastBoost * 0.9f).coerceAtMost(0.62f))
+        } else {
+            Color.White.copy(alpha = (0.86f + contrastBoost * 0.4f).coerceAtMost(0.96f))
+        }
+        val rimMid = if (isDark) {
+            Color.White.copy(alpha = (0.15f + contrastBoost * 0.55f).coerceAtMost(0.32f))
+        } else {
+            Color.White.copy(alpha = (0.44f + contrastBoost * 0.4f).coerceAtMost(0.62f))
+        }
+        val rimBottom = if (isDark) {
+            Color.White.copy(alpha = (0.09f + contrastBoost * 0.45f).coerceAtMost(0.24f))
+        } else {
+            Color(0xFF0F172A).copy(alpha = (0.14f + contrastBoost * 0.55f).coerceAtMost(0.30f))
+        }
+
+        return LauncherPalette(
+            isDark = isDark,
+            isTransparentTheme = true,
+            homeUsesDarkText = homeUsesDarkText,
+            extractedWallpaperColors = extractedWallpaperColors,
+            primary = primaryRoles.main,
+            onPrimary = primaryRoles.onMain,
+            primaryContainer = primaryRoles.container,
+            onPrimaryContainer = primaryRoles.onContainer,
+            secondary = secondaryRoles.main,
+            onSecondary = secondaryRoles.onMain,
+            secondaryContainer = secondaryRoles.container,
+            onSecondaryContainer = secondaryRoles.onContainer,
+            tertiary = tertiaryRoles.main,
+            onTertiary = tertiaryRoles.onMain,
+            tertiaryContainer = tertiaryRoles.container,
+            onTertiaryContainer = tertiaryRoles.onContainer,
+            danger = dangerRoles.main,
+            onDanger = dangerRoles.onMain,
+            dangerContainer = Color(0xE0DC2626),
+            errorContainer = dangerRoles.container,
+            onErrorContainer = dangerRoles.onContainer,
+            warning = warningRoles.main,
+            warningContainer = warningRoles.container,
+            onWarningContainer = warningRoles.onContainer,
+            success = successRoles.main,
+            onSuccess = successRoles.onMain,
+            successContainer = successRoles.container,
+            onSuccessContainer = successRoles.onContainer,
+            scrimOverlayLight = if (isDark) Color(0x42000000) else Color(0x280F172A),
+            homeScrimTop = homeScrimTop,
+            homeScrimCenter = homeScrimCenter,
+            homeScrimBottom = homeScrimBottom,
+            drawerBackground = glassAnchor.copy(alpha = drawerGlassAlpha),
+            dialogSurface = glassAnchor.copy(alpha = dialogGlassAlpha),
+            cardSurface = Color.Transparent,
+            cardSurfaceElevated = glassAnchor.copy(alpha = cardElevGlassAlpha),
+            cardSurfaceSubtle = glassAnchor.copy(alpha = cardSubtleGlassAlpha),
+            mediaRowSurface = ColorMath.mixOklab(glassAnchor, primaryRoles.main, if (isDark) 0.16f else 0.11f)
+                .copy(alpha = (cardElevGlassAlpha + 0.10f).coerceAtMost(0.86f)),
+            outgoingBubbleSurface = primaryRoles.container.copy(alpha = (cardElevGlassAlpha + 0.24f).coerceIn(0.66f, 0.92f)),
+            outgoingBubbleBorder = primaryRoles.main.copy(alpha = (0.50f + contrastBoost).coerceAtMost(0.85f)),
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            textMuted = textMuted,
+            textHint = textHint,
+            homeTextPrimary = homeTextPrimary,
+            homeTextMuted = homeTextMuted,
+            homeTextShadow = homeTextShadow,
+            homeDotActive = homeDotActive,
+            homeDotInactive = homeDotInactive,
+            borderSubtle = if (isDark) {
+                Color.White.copy(alpha = (0.24f + contrastBoost * 0.85f).coerceAtMost(0.46f))
+            } else {
+                Color.White.copy(alpha = (0.56f + contrastBoost * 0.65f).coerceAtMost(0.82f))
+            },
+            borderStrong = if (isDark) {
+                Color.White.copy(alpha = (0.44f + contrastBoost * 0.95f).coerceAtMost(0.72f))
+            } else {
+                Color.White.copy(alpha = (0.80f + contrastBoost * 0.55f).coerceAtMost(0.95f))
+            },
+            divider = if (isDark) {
+                Color.White.copy(alpha = (0.17f + contrastBoost * 0.55f).coerceAtMost(0.34f))
+            } else {
+                Color(0xFF0F172A).copy(alpha = (0.15f + contrastBoost * 0.50f).coerceAtMost(0.30f))
+            },
+            folderIconSurface = glassAnchor.copy(alpha = folderGlassAlpha),
+            folderIconBorder = if (isDark) {
+                Color.White.copy(alpha = (0.30f + contrastBoost * 0.8f).coerceAtMost(0.55f))
+            } else {
+                Color.White.copy(alpha = (0.64f + contrastBoost * 0.6f).coerceAtMost(0.86f))
+            },
+            pillBackground = glassAnchor.copy(alpha = pillGlassAlpha),
+            contrastLevel = contrast,
+            glassSpecularTop = specularTop,
+            glassSpecularBottom = specularBottom,
+            glassRimTop = rimTop,
+            glassRimMid = rimMid,
+            glassRimBottom = rimBottom
+        )
+    }
+
+    // Refined tonal non-transparent surfaces derived directly from M3 tonal container roles
+    val surfaceBase = if (isAmoled) Color.Black else scheme.surface
+    val surfaceElev = if (isAmoled) scheme.surfaceContainer else if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest
+    val surfaceSubtle = if (isAmoled) scheme.surfaceContainerLow else scheme.surfaceContainer
+    val onSurf = scheme.onSurface
+
+    val cardAlpha = scaleSurfaceAlpha(if (isAmoled) 0.86f else if (isDark) 0.78f else 0.90f, surfaceOpacityPercent, minAlpha = 0f)
+    val elevAlpha = scaleSurfaceAlpha(if (isAmoled) 0.92f else if (isDark) 0.88f else 0.96f, surfaceOpacityPercent, minAlpha = 0.28f)
+    val subtleAlpha = scaleSurfaceAlpha(if (isAmoled) 0.82f else if (isDark) 0.66f else 0.86f, surfaceOpacityPercent, minAlpha = 0.22f)
+    val drawerAlpha = scaleSurfaceAlpha(if (isAmoled) 0.97f else if (isDark) 0.93f else 0.95f, surfaceOpacityPercent, minAlpha = 0.64f)
+    val dialogAlpha = scaleSurfaceAlpha(if (isAmoled) 0.99f else if (isDark) 0.97f else 0.99f, surfaceOpacityPercent, minAlpha = 0.88f)
+    val folderAlpha = scaleSurfaceAlpha(if (isAmoled) 0.76f else if (isDark) 0.60f else 0.84f, surfaceOpacityPercent, minAlpha = 0.20f)
+
+    val mediaBase = ColorMath.mixOklab(surfaceElev, scheme.primaryContainer, if (isDark) 0.40f else 0.50f)
+
+    val borderSubtleAlpha = (when {
+        isAmoled -> 0.22f
+        isDark -> 0.16f
+        else -> 0.13f
+    } + contrastBoost * 0.9f).coerceAtMost(0.45f)
+    val borderStrongAlpha = (when {
+        isAmoled -> 0.40f
+        isDark -> 0.34f
+        else -> 0.28f
+    } + contrastBoost).coerceAtMost(0.68f)
+    val dividerAlpha = (when {
+        isAmoled -> 0.17f
+        isDark -> 0.13f
+        else -> 0.11f
+    } + contrastBoost * 0.6f).coerceAtMost(0.32f)
+
+    val semanticTonalAlpha = if (isDark) 0.88f else 1f
+    val tonalWarningRoles = buildHarmonizedSemanticRoles(
+        baseSeed = SemanticWarningSeed,
+        harmonizeWith = scheme.primary,
+        isDark = isDark,
+        isTransparent = false,
+        glassAnchor = surfaceElev,
+        containerAlpha = semanticTonalAlpha,
+        backdrop = surfaceElev,
+        minRatio = minContrastRatio
+    )
+    val tonalSuccessRoles = buildHarmonizedSemanticRoles(
+        baseSeed = SemanticSuccessSeed,
+        harmonizeWith = scheme.primary,
+        isDark = isDark,
+        isTransparent = false,
+        glassAnchor = surfaceElev,
+        containerAlpha = semanticTonalAlpha,
+        backdrop = surfaceElev,
+        minRatio = minContrastRatio
+    )
+    return LauncherPalette(
+        isDark = isDark,
+        isTransparentTheme = false,
+        homeUsesDarkText = homeUsesDarkText,
+        extractedWallpaperColors = extractedWallpaperColors,
+        primary = scheme.primary,
+        onPrimary = scheme.onPrimary,
+        primaryContainer = if (isDark) scheme.primaryContainer.copy(alpha = 0.88f) else scheme.primaryContainer,
+        onPrimaryContainer = scheme.onPrimaryContainer,
+        secondary = scheme.secondary,
+        onSecondary = scheme.onSecondary,
+        secondaryContainer = if (isDark) scheme.secondaryContainer.copy(alpha = 0.88f) else scheme.secondaryContainer,
+        onSecondaryContainer = scheme.onSecondaryContainer,
+        tertiary = scheme.tertiary,
+        onTertiary = scheme.onTertiary,
+        tertiaryContainer = if (isDark) scheme.tertiaryContainer.copy(alpha = 0.88f) else scheme.tertiaryContainer,
+        onTertiaryContainer = scheme.onTertiaryContainer,
+        danger = scheme.error,
+        onDanger = scheme.onError,
+        dangerContainer = Color(0xE0DC2626),
+        errorContainer = if (isDark) scheme.errorContainer.copy(alpha = 0.88f) else scheme.errorContainer,
+        onErrorContainer = scheme.onErrorContainer,
+        warning = tonalWarningRoles.main,
+        warningContainer = tonalWarningRoles.container,
+        onWarningContainer = tonalWarningRoles.onContainer,
+        success = tonalSuccessRoles.main,
+        onSuccess = tonalSuccessRoles.onMain,
+        successContainer = tonalSuccessRoles.container,
+        onSuccessContainer = tonalSuccessRoles.onContainer,
+        scrimOverlayLight = if (isDark) Color(0x5A000000) else Color(0x420F172A),
+        homeScrimTop = homeScrimTop,
+        homeScrimCenter = homeScrimCenter,
+        homeScrimBottom = homeScrimBottom,
+        drawerBackground = surfaceBase.copy(alpha = drawerAlpha),
+        dialogSurface = surfaceBase.copy(alpha = dialogAlpha),
+        cardSurface = surfaceBase.copy(alpha = cardAlpha),
+        cardSurfaceElevated = surfaceElev.copy(alpha = elevAlpha),
+        cardSurfaceSubtle = surfaceSubtle.copy(alpha = subtleAlpha),
+        mediaRowSurface = mediaBase.copy(alpha = elevAlpha),
+        outgoingBubbleSurface = scheme.primaryContainer.copy(alpha = if (isDark) 0.84f else 0.95f),
+        outgoingBubbleBorder = scheme.primary.copy(alpha = (0.48f + contrastBoost).coerceAtMost(0.82f)),
+        textPrimary = onSurf,
+        textSecondary = scheme.onSurfaceVariant.copy(alpha = (0.94f + contrastBoost * 0.3f).coerceAtMost(1f)),
+        textMuted = scheme.onSurfaceVariant.copy(alpha = (0.76f + contrastBoost * 0.8f).coerceAtMost(0.95f)),
+        textHint = onSurf.copy(alpha = (0.50f + contrastBoost * 0.85f).coerceAtMost(0.74f)),
+        homeTextPrimary = homeTextPrimary,
+        homeTextMuted = homeTextMuted,
+        homeTextShadow = homeTextShadow,
+        homeDotActive = homeDotActive,
+        homeDotInactive = homeDotInactive,
+        borderSubtle = onSurf.copy(alpha = borderSubtleAlpha),
+        borderStrong = onSurf.copy(alpha = borderStrongAlpha),
+        divider = onSurf.copy(alpha = dividerAlpha),
+        folderIconSurface = surfaceBase.copy(alpha = folderAlpha),
+        folderIconBorder = onSurf.copy(alpha = (borderSubtleAlpha + 0.12f).coerceAtMost(0.54f)),
+        pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
+        contrastLevel = contrast
+    )
+}

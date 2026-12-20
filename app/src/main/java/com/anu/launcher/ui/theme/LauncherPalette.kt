@@ -1,0 +1,194 @@
+package com.anu.launcher.ui.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeContrastOption
+
+@Immutable
+data class LauncherPalette(
+    val isDark: Boolean,
+    val isTransparentTheme: Boolean,
+    val homeUsesDarkText: Boolean,
+    val extractedWallpaperColors: List<Color>,
+    // Brand & semantic accents
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val secondary: Color,
+    val onSecondary: Color = Color.White,
+    val secondaryContainer: Color = Color(0xFF1E3A3A),
+    val onSecondaryContainer: Color = Color(0xFFD6F5EC),
+    val tertiary: Color,
+    val onTertiary: Color = Color.White,
+    val tertiaryContainer: Color = Color(0xFF3A2E1E),
+    val onTertiaryContainer: Color = Color(0xFFFDE68A),
+    val danger: Color,
+    val onDanger: Color = Color.White,
+    val dangerContainer: Color,
+    val errorContainer: Color = Color(0xFF4C1D24),
+    val onErrorContainer: Color = Color(0xFFFFDAD6),
+    val warning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color = Color(0xFFFDE68A),
+    val success: Color = Color(0xFF16A34A),
+    val onSuccess: Color = Color.White,
+    val successContainer: Color = Color(0x3816A34A),
+    val onSuccessContainer: Color = Color(0xFF4ADE80),
+    // Surfaces & overlays
+    val scrimOverlayLight: Color,
+    val homeScrimTop: Color,
+    val homeScrimCenter: Color,
+    val homeScrimBottom: Color,
+    val drawerBackground: Color,
+    val dialogSurface: Color,
+    val cardSurface: Color,
+    val cardSurfaceElevated: Color,
+    val cardSurfaceSubtle: Color,
+    val mediaRowSurface: Color,
+    val outgoingBubbleSurface: Color,
+    val outgoingBubbleBorder: Color,
+    // Text & icons on themed surfaces (Drawer, Dialogs, Notification card, Menus)
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val textHint: Color,
+    // Text & icons directly over Home wallpaper
+    val homeTextPrimary: Color,
+    val homeTextMuted: Color,
+    val homeTextShadow: Color,
+    val homeDotActive: Color,
+    val homeDotInactive: Color,
+    // Borders & dividers
+    val borderSubtle: Color,
+    val borderStrong: Color,
+    val divider: Color,
+    // Folder icon, lock icon & widget chrome
+    val folderIconSurface: Color,
+    val folderIconBorder: Color,
+    val pillBackground: Color,
+    // Refined tonal & glass metadata
+    val contrastLevel: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    val glassSpecularTop: Color = Color.Transparent,
+    val glassSpecularBottom: Color = Color.Transparent,
+    val glassRimTop: Color = Color.Transparent,
+    val glassRimMid: Color = Color.Transparent,
+    val glassRimBottom: Color = Color.Transparent
+)
+
+val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP }
+val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
+
+val LocalLauncherPalette = staticCompositionLocalOf {
+    val defaultScheme = buildTonalColorScheme(
+        seeds = DefaultDarkSeeds,
+        isDark = true,
+        isAmoled = false,
+        contrast = ThemeContrastOption.STANDARD
+    )
+    buildPaletteFromColorScheme(
+        scheme = defaultScheme,
+        isDark = true,
+        isAmoled = false,
+        homeUsesDarkText = false,
+        surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+        contrast = ThemeContrastOption.STANDARD,
+        extractedWallpaperColors = emptyList()
+    )
+}
+
+/**
+ * Applies a layered physical Frosted Glass finish (ambient tinted body + diagonal specular sheen +
+ * top-lit luminous rim border) when [LauncherPalette.isTransparentTheme] is active, and crisp
+ * tonal surface styling otherwise.
+ */
+fun Modifier.frostedGlassSurface(
+    palette: LauncherPalette,
+    shape: Shape,
+    surfaceColor: Color = palette.dialogSurface,
+    borderWidth: Dp = 1.dp,
+    elevatedSheen: Boolean = false
+): Modifier {
+    val effectiveBorderWidth = if (borderWidth > 0.dp && palette.contrastLevel == ThemeContrastOption.HIGH) {
+        maxOf(borderWidth, 1.25.dp)
+    } else {
+        borderWidth
+    }
+
+    if (!palette.isTransparentTheme) {
+        return this
+            .clip(shape)
+            .background(surfaceColor)
+            .then(
+                if (effectiveBorderWidth > 0.dp) {
+                    Modifier.border(effectiveBorderWidth, palette.borderSubtle, shape)
+                } else {
+                    Modifier
+                }
+            )
+    }
+
+    val sheenBoost = if (elevatedSheen) 1.35f else 1.0f
+    val topOverlay = palette.glassSpecularTop.copy(
+        alpha = (palette.glassSpecularTop.alpha * sheenBoost).coerceAtMost(0.72f)
+    )
+    val midBase = surfaceColor
+    val bottomTint = ColorMath.mixOklab(
+        surfaceColor,
+        palette.glassSpecularBottom.copy(alpha = 1f),
+        if (palette.isDark) 0.16f else 0.10f
+    ).copy(alpha = (surfaceColor.alpha - if (palette.isDark) 0.02f else 0.04f).coerceAtLeast(0.12f))
+
+    val baseFillBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to ColorMath.compositeOver(topOverlay, surfaceColor).copy(
+                alpha = (surfaceColor.alpha + if (elevatedSheen) 0.09f else 0.05f).coerceAtMost(0.94f)
+            ),
+            0.42f to midBase,
+            1.0f to bottomTint
+        )
+    )
+    val diagonalGlintBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (palette.isDark) (if (elevatedSheen) 0.09f else 0.05f) else (if (elevatedSheen) 0.24f else 0.14f)),
+            Color.Transparent,
+            palette.primary.copy(alpha = if (palette.isDark) 0.045f else 0.035f)
+        ),
+        start = Offset.Zero,
+        end = Offset(900f, 1100f)
+    )
+    val rimBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to palette.glassRimTop.copy(
+                alpha = (palette.glassRimTop.alpha * if (elevatedSheen) 1.18f else 1f).coerceAtMost(0.98f)
+            ),
+            0.35f to palette.glassRimMid,
+            1.0f to palette.glassRimBottom
+        )
+    )
+
+    return this
+        .clip(shape)
+        .background(baseFillBrush)
+        .background(diagonalGlintBrush)
+        .then(
+            if (effectiveBorderWidth > 0.dp) {
+                Modifier.border(effectiveBorderWidth, rimBrush, shape)
+            } else {
+                Modifier
+            }
+        )
+}
