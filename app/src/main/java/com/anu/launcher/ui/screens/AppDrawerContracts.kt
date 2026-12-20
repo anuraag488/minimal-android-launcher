@@ -84,6 +84,7 @@ data class AppDrawerActions(
 @Immutable
 data class AppDrawerEmbeddedHost(
     val isEmbeddedWidget: Boolean = false,
+    val isClearBackground: Boolean = false,
     val onEmbeddedWidgetOptionsClick: (() -> Unit)? = null,
     val onEmbeddedSwipeDownAtTop: (() -> Unit)? = null,
     val onEmbeddedSwipeUpAtBottom: (() -> Unit)? = null,

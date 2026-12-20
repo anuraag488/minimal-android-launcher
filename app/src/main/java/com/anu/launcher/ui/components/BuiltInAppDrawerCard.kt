@@ -137,6 +137,7 @@ internal fun EmbeddedAppDrawerHost(
     notifications: List<ActiveNotificationItem>,
     isResizing: Boolean,
     enableBoundarySwipes: Boolean,
+    isClearBackground: Boolean = false,
     onFallbackLaunchApp: (AppInfo) -> Unit,
     onFallbackLaunchShortcut: (PinnedShortcut) -> Unit = {},
     onFallbackOpenContact: (CachedContact) -> Unit = {},
@@ -422,6 +423,7 @@ internal fun EmbeddedAppDrawerHost(
         ),
         embedded = AppDrawerEmbeddedHost(
             isEmbeddedWidget = true,
+            isClearBackground = isClearBackground,
             onEmbeddedWidgetOptionsClick = if (!state.settings.lockLayoutEditing && !isResizing) {
                 {
                     keyboardController?.hide()
@@ -517,7 +519,8 @@ fun BuiltInAppDrawerCard(
         }
     }
     val showFrostedFrame = palette.isTransparentTheme && state.settings.showWidgetBorders
-    val isClearWidgetBg = (palette.isTransparentTheme && !showFrostedFrame) || state.settings.surfaceOpacityPercent == 0
+    val isClearWidgetBg = (palette.isTransparentTheme && !showFrostedFrame) ||
+        (!palette.isTransparentTheme && state.settings.surfaceOpacityPercent == 0)
     val showWidgetBorder = state.settings.showWidgetBorders && !palette.isTransparentTheme && state.settings.surfaceOpacityPercent > 0
     val latestItem by rememberUpdatedState(item)
     val latestPage by rememberUpdatedState(pageIndex)
@@ -550,9 +553,7 @@ fun BuiltInAppDrawerCard(
                         showFrostedFrame -> Modifier.frostedGlassSurface(
                             palette = palette,
                             shape = outerShape,
-                            surfaceColor = palette.cardSurfaceSubtle.copy(
-                                alpha = (palette.cardSurfaceSubtle.alpha * 0.58f).coerceIn(0.08f, 0.34f)
-                            ),
+                            surfaceColor = palette.cardSurfaceElevated,
                             borderWidth = 1.dp,
                             elevatedSheen = false
                         )
@@ -590,6 +591,7 @@ fun BuiltInAppDrawerCard(
                     notifications = notifications,
                     isResizing = isResizing,
                     enableBoundarySwipes = true,
+                    isClearBackground = isClearWidgetBg,
                     onFallbackLaunchApp = onLaunchApp,
                     onFallbackFolderClick = { folder -> onFolderClick(folder, null) },
                     onWidgetOptionsClick = onLongPressCard,
