@@ -293,7 +293,7 @@ internal fun LauncherInWindowOverlays(
             },
             onResetUsage = run {
                 val appKey = target.app.key
-                val isInMostUsed = appKey in launcherState.usageStats
+                val isInMostUsed = launcherState.hasActiveUsage(appKey)
                 val recentId = target.recentlyUsedItemId
                     ?: launcherState.recentlyUsedItems.firstOrNull {
                         it is RecentlyUsedItem.App && it.appKey == appKey
@@ -479,7 +479,7 @@ internal fun LauncherInWindowOverlays(
     (activeMenu as? ContextMenuTarget.Contact)?.target?.let { target ->
         val contact = target.contact
         val usageKey = MostUsedKeys.forContact(contact.lookupKey)
-        val isInMostUsed = usageKey in launcherState.usageStats
+        val isInMostUsed = launcherState.hasActiveUsage(usageKey)
         val recentEntryId = target.recentlyUsedItemId
             ?: launcherState.recentlyUsedItems.firstOrNull {
                 it is RecentlyUsedItem.Contact && it.lookupKey == contact.lookupKey
@@ -814,7 +814,7 @@ private fun LauncherShortcutMenuOverlay(
                     }
                     target.isMostUsedOnly -> {
                         val scUsageKey = MostUsedKeys.forShortcut(sc.id)
-                        val wasInMostUsed = scUsageKey in launcherState.usageStats
+                        val wasInMostUsed = launcherState.hasActiveUsage(scUsageKey)
                         val scRecentId = target.recentlyUsedItemId
                             ?: launcherState.recentlyUsedItems.firstOrNull {
                                 it is RecentlyUsedItem.Shortcut && it.shortcutId == sc.id
@@ -875,7 +875,7 @@ private fun LauncherShortcutMenuOverlay(
                 null
             } else {
                 val scUsageKey = MostUsedKeys.forShortcut(sc.id)
-                val wasInMostUsed = scUsageKey in launcherState.usageStats
+                val wasInMostUsed = launcherState.hasActiveUsage(scUsageKey)
                 val scRecentId = target.recentlyUsedItemId
                     ?: launcherState.recentlyUsedItems.firstOrNull {
                         it is RecentlyUsedItem.Shortcut && it.shortcutId == sc.id

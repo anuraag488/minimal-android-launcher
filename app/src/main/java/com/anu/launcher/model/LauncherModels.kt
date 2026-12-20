@@ -230,6 +230,9 @@ data class LauncherState(
         return aligned.coerceIn(subRows, pageMaxSubRows(page))
     }
 
+    fun hasActiveUsage(usageKey: String): Boolean =
+        usageStats[usageKey]?.isActiveMostUsed == true
+
     fun topMostUsedEntries(
         limit: Int,
         availableAppKeys: Set<String>? = null,

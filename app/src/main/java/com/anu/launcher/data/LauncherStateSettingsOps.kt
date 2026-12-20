@@ -748,16 +748,55 @@ fun LauncherStateHolder.recordContactInteraction(
     }
 }
 
+private fun resetUsageMapEntry(
+    current: Map<String, ItemUsageStats>,
+    usageKey: String,
+    nowMillis: Long
+): Map<String, ItemUsageStats> {
+    val existing = current[usageKey] ?: return current
+    return if (existing.isRecentLaunchTombstone(usageKey, nowMillis)) {
+        current + (
+            usageKey to ItemUsageStats(
+                score = 0.0,
+                lastLaunchMillis = existing.lastLaunchMillis,
+                totalLaunches = 0
+            )
+            )
+    } else {
+        current - usageKey
+    }
+}
+
+private fun clearUsageMapPreservingRecentLaunches(
+    current: Map<String, ItemUsageStats>,
+    nowMillis: Long
+): Map<String, ItemUsageStats> {
+    if (current.isEmpty()) return emptyMap()
+    val preserved = LinkedHashMap<String, ItemUsageStats>()
+    current.forEach { (key, stats) ->
+        if (stats.isRecentLaunchTombstone(key, nowMillis)) {
+            preserved[key] = ItemUsageStats(
+                score = 0.0,
+                lastLaunchMillis = stats.lastLaunchMillis,
+                totalLaunches = 0
+            )
+        }
+    }
+    return preserved
+}
+
 fun LauncherStateHolder.removeFromMostUsed(usageKey: String) {
     if (usageKey.isBlank()) return
+    val nowMillis = System.currentTimeMillis()
     update { current ->
-        current.copy(usageStats = current.usageStats - usageKey)
+        current.copy(usageStats = resetUsageMapEntry(current.usageStats, usageKey, nowMillis))
     }
 }
 
 fun LauncherStateHolder.clearMostUsedHistory() {
+    val nowMillis = System.currentTimeMillis()
     update { current ->
-        current.copy(usageStats = emptyMap())
+        current.copy(usageStats = clearUsageMapPreservingRecentLaunches(current.usageStats, nowMillis))
     }
 }
 
@@ -768,9 +807,10 @@ fun LauncherStateHolder.resetItemUsage(
     val cleanUsageKey = usageKey?.takeIf { it.isNotBlank() }
     val cleanRecentId = recentItemId?.takeIf { it.isNotBlank() }
     if (cleanUsageKey == null && cleanRecentId == null) return
+    val nowMillis = System.currentTimeMillis()
     update { current ->
         val nextUsage = if (cleanUsageKey != null && cleanUsageKey in current.usageStats) {
-            current.usageStats - cleanUsageKey
+            resetUsageMapEntry(current.usageStats, cleanUsageKey, nowMillis)
         } else {
             current.usageStats
         }
@@ -787,9 +827,10 @@ fun LauncherStateHolder.resetItemUsage(
 }
 
 fun LauncherStateHolder.clearAllUsageHistory() {
+    val nowMillis = System.currentTimeMillis()
     update { current ->
         current.copy(
-            usageStats = emptyMap(),
+            usageStats = clearUsageMapPreservingRecentLaunches(current.usageStats, nowMillis),
             recentlyUsedItems = emptyList()
         )
     }

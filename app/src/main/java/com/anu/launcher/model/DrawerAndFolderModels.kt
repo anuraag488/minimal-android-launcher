@@ -56,6 +56,18 @@ data class ItemUsageStats(
     val lastLaunchMillis: Long,
     val totalLaunches: Int = 1
 ) {
+    val isActiveMostUsed: Boolean
+        get() = score.isFinite() && score > 0.0
+
+    fun isRecentLaunchTombstone(usageKey: String, nowMillis: Long): Boolean =
+        !MostUsedKeys.isShortcutKey(usageKey) &&
+            !MostUsedKeys.isContactKey(usageKey) &&
+            lastLaunchMillis > 0L &&
+            (nowMillis - lastLaunchMillis) in 0L until NewlyInstalledConfig.WINDOW_MS
+
+    fun shouldPersist(usageKey: String, nowMillis: Long): Boolean =
+        isActiveMostUsed || isRecentLaunchTombstone(usageKey, nowMillis)
+
     fun effectiveScore(nowMillis: Long = System.currentTimeMillis()): Double {
         if (score <= 0.0 || !score.isFinite()) return 0.0
         val elapsedMs = (nowMillis - lastLaunchMillis).coerceAtLeast(0L).toDouble()

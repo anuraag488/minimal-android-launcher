@@ -23,6 +23,8 @@ import java.io.File
 import java.util.UUID
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.ContactDefaultActionType
+import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.NewlyInstalledConfig
 
 class LauncherStorage(context: Context) {
 
@@ -498,10 +500,17 @@ class LauncherStorage(context: Context) {
             val entry = statsObj.optJSONObject(appKey) ?: continue
             val score = entry.optDouble("score", 0.0)
             val lastLaunch = entry.optLong("lastLaunchMillis", nowMillis).coerceAtLeast(0L)
-            val total = entry.optInt("totalLaunches", 1).coerceAtLeast(1)
-            if (appKey.isNotBlank() && score.isFinite() && score > 0.0) {
+            val hasPositiveScore = score.isFinite() && score > 0.0
+            val isValidTombstone = score == 0.0 &&
+                !MostUsedKeys.isShortcutKey(appKey) &&
+                !MostUsedKeys.isContactKey(appKey) &&
+                lastLaunch > 0L &&
+                (nowMillis - lastLaunch) in 0L until NewlyInstalledConfig.WINDOW_MS
+            if (appKey.isNotBlank() && (hasPositiveScore || isValidTombstone)) {
+                val total = entry.optInt("totalLaunches", if (hasPositiveScore) 1 else 0)
+                    .coerceAtLeast(if (hasPositiveScore) 1 else 0)
                 usageStats[appKey] = ItemUsageStats(
-                    score = score,
+                    score = if (hasPositiveScore) score else 0.0,
                     lastLaunchMillis = lastLaunch,
                     totalLaunches = total
                 )
@@ -540,12 +549,13 @@ class LauncherStorage(context: Context) {
 
     private fun usageStatsToJson(usageStats: Map<String, ItemUsageStats>): JSONObject {
         val statsObj = JSONObject()
+        val nowMillis = System.currentTimeMillis()
         usageStats.forEach { (appKey, stats) ->
-            if (appKey.isNotBlank() && stats.score.isFinite() && stats.score > 0.0) {
+            if (appKey.isNotBlank() && stats.shouldPersist(appKey, nowMillis)) {
                 val entry = JSONObject().apply {
-                    put("score", stats.score)
+                    put("score", if (stats.isActiveMostUsed) stats.score else 0.0)
                     put("lastLaunchMillis", stats.lastLaunchMillis)
-                    put("totalLaunches", stats.totalLaunches)
+                    put("totalLaunches", if (stats.isActiveMostUsed) stats.totalLaunches else 0)
                 }
                 statsObj.put(appKey, entry)
             }
