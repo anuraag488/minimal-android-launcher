@@ -18,10 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -55,6 +53,9 @@ import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LauncherPalette
 import kotlinx.coroutines.CoroutineScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
@@ -554,8 +555,93 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
         }
     }
 
-    val headerPinTriggerPx = with(baseDensity) { 36.dp.toPx() }.roundToInt()
-    var collapsedTrayHeightPx by remember(item.id) { mutableIntStateOf(0) }
+    val collapsedRowHeightDp = with(baseDensity) { maxOf(30.dp, 24.sp.toDp()) }
+    val trayMaxHeightDp = (effectiveViewportDp * 0.34f).coerceIn(84.dp, 180.dp)
+    val collapsedRowHeightPx = with(baseDensity) { collapsedRowHeightDp.toPx() }
+    val collapsedDividerPx = with(baseDensity) { 0.75.dp.toPx() }
+    val trayOuterPadPx = with(baseDensity) { 4.dp.toPx() }
+    val trayBottomGapPx = with(baseDensity) { 4.dp.toPx() }.roundToInt()
+    val trayMaxHeightPx = with(baseDensity) { trayMaxHeightDp.toPx() }.roundToInt()
+    val stickyHandoffBandPx = (collapsedRowHeightPx + with(baseDensity) { 4.dp.toPx() }).roundToInt()
+    val triggerSlopPx = with(baseDensity) { 4.dp.toPx() }.roundToInt()
+
+    fun computeTrayHeightPx(count: Int): Int {
+        if (count <= 0) return 0
+        val raw = trayOuterPadPx + count * collapsedRowHeightPx + (count - 1) * collapsedDividerPx
+        return raw.roundToInt().coerceAtMost(trayMaxHeightPx)
+    }
+
+    fun computeTrayWithGapPx(count: Int): Int =
+        if (count <= 0) 0 else computeTrayHeightPx(count) + trayBottomGapPx
+
+    val scrolledCollapsedHeaders by remember(
+        behavior.pinCollapsedScrolledHeaders,
+        behavior.stickyContainerHeaders,
+        scrollableHeaderSpecs,
+        notifListState,
+        isOnScrollableHomePage,
+        isResizing,
+        collapsedRowHeightPx,
+        trayMaxHeightPx,
+        stickyHandoffBandPx,
+        triggerSlopPx
+    ) {
+        derivedStateOf {
+            if (!behavior.pinCollapsedScrolledHeaders || isResizing || scrollableHeaderSpecs.isEmpty()) {
+                emptyList()
+            } else {
+                val firstIdx = notifListState.firstVisibleItemIndex
+                val firstOffset = notifListState.firstVisibleItemScrollOffset
+                val pageStickyPx = if (isOnScrollableHomePage) {
+                    pageStickyIntoNotifListPx().roundToInt()
+                } else {
+                    0
+                }
+                if (firstIdx == 0 && firstOffset <= triggerSlopPx && pageStickyPx <= triggerSlopPx) {
+                    emptyList()
+                } else {
+                    val visibleItems = notifListState.layoutInfo.visibleItemsInfo
+                    var pinnedCount = 0
+                    var result: MutableList<SmartHubScrolledCollapsedHeader>? = null
+                    for (i in scrollableHeaderSpecs.indices) {
+                        val spec = scrollableHeaderSpecs[i]
+                        val handoffY = pageStickyPx + computeTrayWithGapPx(pinnedCount)
+                        val isScrolledPast = if (spec.lazyIndex < firstIdx) {
+                            true
+                        } else {
+                            var visItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+                            for (v in visibleItems.indices) {
+                                val candidate = visibleItems[v]
+                                if (candidate.index == spec.lazyIndex) {
+                                    visItem = candidate
+                                    break
+                                } else if (candidate.index > spec.lazyIndex) {
+                                    break
+                                }
+                            }
+                            if (visItem == null) {
+                                false
+                            } else if (behavior.stickyContainerHeaders) {
+                                visItem.offset <= handoffY - triggerSlopPx &&
+                                    (visItem.offset + visItem.size) <= handoffY + stickyHandoffBandPx
+                            } else {
+                                visItem.offset <= handoffY - triggerSlopPx
+                            }
+                        }
+                        if (isScrolledPast) {
+                            if (result == null) {
+                                result = ArrayList(scrollableHeaderSpecs.size)
+                            }
+                            result.add(spec)
+                            pinnedCount++
+                        }
+                    }
+                    result ?: emptyList()
+                }
+            }
+        }
+    }
+
     val computeCollapsedTrayStickyOffsetPx: () -> Int = {
         if (!isOnScrollableHomePage || isResizing) {
             0
@@ -566,255 +652,241 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
             if (scrolledPast <= 0f) {
                 0
             } else {
-                val maxTravel = (cardInnerHeightPx - collapsedTrayHeightPx).coerceAtLeast(0)
+                val trayH = computeTrayHeightPx(scrolledCollapsedHeaders.size)
+                val maxTravel = (cardInnerHeightPx - trayH).coerceAtLeast(0)
                 scrolledPast.roundToInt().coerceIn(0, maxTravel)
             }
         }
     }
-    val scrolledCollapsedHeaders by remember(
-        behavior.pinCollapsedScrolledHeaders,
-        behavior.stickyContainerHeaders,
-        scrollableHeaderSpecs,
-        notifListState,
-        isOnScrollableHomePage,
-        isResizing,
-        headerPinTriggerPx
-    ) {
-        derivedStateOf {
-            if (!behavior.pinCollapsedScrolledHeaders || isResizing || scrollableHeaderSpecs.isEmpty()) {
-                emptyList()
+
+    fun stickyTopInsetForIndex(targetLazyIndex: Int): Float {
+        val baseSticky = pageStickyIntoNotifListPx()
+        if (!behavior.pinCollapsedScrolledHeaders || isResizing) return baseSticky
+        val headers = scrolledCollapsedHeaders
+        if (headers.isEmpty()) return baseSticky
+        var pinnedAbove = 0
+        for (i in headers.indices) {
+            if (headers[i].lazyIndex < targetLazyIndex) {
+                pinnedAbove++
             } else {
-                val firstIdx = notifListState.firstVisibleItemIndex
-                val firstOffset = notifListState.firstVisibleItemScrollOffset
-                val visibleByIndex = if (isOnScrollableHomePage) {
-                    notifListState.layoutInfo.visibleItemsInfo.associateBy { it.index }
-                } else {
-                    emptyMap()
-                }
-                val pageStickyPx = if (isOnScrollableHomePage) {
-                    pageStickyIntoNotifListPx().roundToInt()
-                } else {
-                    0
-                }
-                scrollableHeaderSpecs.filter { spec ->
-                    val scrolledInLazy = spec.lazyIndex < firstIdx || (
-                        !behavior.stickyContainerHeaders &&
-                            spec.lazyIndex == firstIdx &&
-                            firstOffset > headerPinTriggerPx
-                        )
-                    val scrolledByHomePage = isOnScrollableHomePage &&
-                        pageStickyPx > 0 &&
-                        visibleByIndex[spec.lazyIndex]?.let { vis ->
-                            if (behavior.stickyContainerHeaders) {
-                                (vis.offset + vis.size) <= pageStickyPx
-                            } else {
-                                vis.offset + headerPinTriggerPx < pageStickyPx
-                            }
-                        } == true
-                    scrolledInLazy || scrolledByHomePage
-                }
+                break
             }
         }
+        return baseSticky + computeTrayWithGapPx(pinnedAbove).toFloat()
     }
 
-    if (scrolledCollapsedHeaders.isNotEmpty()) {
-        SmartHubScrolledCollapsedHeadersTray(
-            scrolledCollapsedHeaders = scrolledCollapsedHeaders,
-            innerRadius = innerRadius,
-            effectiveViewportDp = effectiveViewportDp,
-            hubPalette = hubPalette,
-            notificationsExpanded = notificationsExpanded,
-            notifListState = notifListState,
-            notifListScope = notifListScope,
-            computeCollapsedTrayStickyOffsetPx = computeCollapsedTrayStickyOffsetPx,
-            onTrayHeightChange = { h ->
-                if (collapsedTrayHeightPx != h) collapsedTrayHeightPx = h
-            },
-            onToggleNotificationsExpanded = onToggleNotificationsExpanded,
-            onLongPressSection = onLongPressSection
-        )
-    }
-
-    LazyColumn(
-        state = notifListState,
-        userScrollEnabled = !isResizing && !isEditingSmartHubCanvas,
-        modifier = listModifier
-            .graphicsLayer {
-                val clipTop = computeHeaderStickyOffsetPx().toFloat()
-                if (clipTop > 0.5f) {
-                    clip = true
-                    shape = DynamicClippedRoundedRectShape(
-                        topPx = clipTop,
-                        bottomPx = size.height,
-                        cornerRadiusPx = 0f
-                    )
-                } else {
-                    clip = false
+    Box(modifier = listModifier) {
+        LazyColumn(
+            state = notifListState,
+            userScrollEnabled = !isResizing && !isEditingSmartHubCanvas,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val trayCount = scrolledCollapsedHeaders.size
+                    val clipTop = if (trayCount > 0) {
+                        computeCollapsedTrayStickyOffsetPx().toFloat() + computeTrayHeightPx(trayCount).toFloat()
+                    } else {
+                        computeHeaderStickyOffsetPx().toFloat()
+                    }
+                    if (clipTop > 0.5f) {
+                        clip = true
+                        shape = DynamicClippedRoundedRectShape(
+                            topPx = clipTop,
+                            bottomPx = size.height,
+                            cornerRadiusPx = 0f
+                        )
+                    } else {
+                        clip = false
+                    }
                 }
-            }
-            .pointerInput(notifListState, hubGesturesEnabled) {
-                awaitEachGesture {
-                    awaitFirstDown(
-                        requireUnconsumed = false,
-                        pass = PointerEventPass.Initial
-                    )
-                    notifListTracker.onTouchDown(
-                        isRestingAtTop = notifListState.firstVisibleItemIndex == 0 &&
-                            notifListState.firstVisibleItemScrollOffset == 0 &&
-                            !notifListState.isScrollInProgress,
-                        isRestingAtBottom = !notifListState.canScrollForward &&
-                            !notifListState.isScrollInProgress
-                    )
-                }
-            }
-            .nestedScroll(notifListBoundarySwipe),
-        verticalArrangement = Arrangement.spacedBy(containerSpacingDp),
-        contentPadding = PaddingValues(bottom = floatingBottomPad)
-    ) {
-        scrollableSectionTokens.forEach { token ->
-            when {
-                token == SmartHubSectionKeys.WEATHER_CALENDAR -> {
-                    item(key = "weather_calendar_combined") {
-                        WeatherCalendarCombinedCard(
-                            showWeather = showWeather,
-                            weatherState = weatherState,
-                            showCalendar = showCalendar,
-                            hasCalendarPermission = hasCalendarPermission,
-                            upcomingEvents = upcomingEvents,
-                            onRefreshWeather = onRefreshWeather,
-                            onConfigureWeather = onConfigureWeather,
-                            onRequestLocationPermission = onRequestLocationPermission,
-                            onOpenWeatherDetails = onOpenWeatherDetails,
-                            onRequestCalendarPermission = onRequestCalendarPermission,
-                            onOpenCalendarEvent = onOpenCalendarEvent,
-                            onOpenCalendarApp = onOpenCalendarApp,
-                            cardCornerRadius = innerRadius,
-                            onLongPress = { onLongPressSection(SmartHubSectionKeys.WEATHER_CALENDAR) }
+                .pointerInput(notifListState, hubGesturesEnabled) {
+                    awaitEachGesture {
+                        awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial
+                        )
+                        notifListTracker.onTouchDown(
+                            isRestingAtTop = notifListState.firstVisibleItemIndex == 0 &&
+                                notifListState.firstVisibleItemScrollOffset == 0 &&
+                                !notifListState.isScrollInProgress,
+                            isRestingAtBottom = !notifListState.canScrollForward &&
+                                !notifListState.isScrollInProgress
                         )
                     }
                 }
-
-                token == SmartHubSectionKeys.APP_DRAWER -> {
-                    item(key = "smart_hub_builtin_app_drawer") {
-                        val soleDrawerMaxH = if (scrollableSectionTokens.size == 1 && pinnedTopBlockTokens.isEmpty()) {
-                            (availableInViewportDp - floatingBottomPad).coerceAtLeast(132.dp)
-                        } else {
-                            Dp.Unspecified
-                        }
-                        SmartHubEmbeddedAppDrawerSection(
-                            hubId = item.id,
-                            smartHub = smartHub,
-                            heightDp = smartHubAppDrawerHeightDp,
-                            cardCornerRadius = innerRadius,
-                            isResizingHub = isResizing,
-                            onLongPressSection = { onLongPressSection(SmartHubSectionKeys.APP_DRAWER) },
-                            maxAvailableHeightDp = soleDrawerMaxH
-                        )
-                    }
-                }
-
-                token == SmartHubSectionKeys.NOTIFICATIONS -> {
-                    item(key = "notifications_container_card") {
-                        SmartHubScrollableNotificationsCard(
-                            item = item,
-                            notifListState = notifListState,
-                            pageStickyIntoNotifListPx = pageStickyIntoNotifListPx,
-                            notifCardShape = notifCardShape,
-                            highlightCollapsedNotifCard = highlightCollapsedNotifCard,
-                            notifCardProvidesBlur = notifCardProvidesBlur,
-                            notifContainerPadH = notifContainerPadH,
-                            notifContainerPadV = notifContainerPadV,
-                            notifContainerGapDp = notifContainerGapDp,
-                            notifPadVPx = notifPadVPx,
-                            showHeaderRow = showHeaderRow,
-                            effectiveExpanded = effectiveExpanded,
-                            hasNotificationAccess = hasNotificationAccess,
-                            hasTopSections = hasTopSections,
-                            containerNotifications = containerNotifications,
-                            unseenContainerCount = unseenContainerCount,
-                            clearableCount = clearableCount,
-                            hiddenOngoingCount = hiddenOngoingCount,
-                            groupedSlots = groupedSlots,
-                            truncatedCount = truncatedCount,
-                            behavior = behavior,
-                            effectiveBehavior = effectiveBehavior,
-                            smartHub = smartHub,
-                            showCloseButton = showCloseButton,
-                            closeButtonOnLeft = closeButtonOnLeft,
-                            innerRadius = innerRadius,
-                            itemSpacingDp = itemSpacingDp,
-                            onToggleNotificationsExpanded = onToggleNotificationsExpanded,
-                            onClearContainerNotifications = onClearContainerNotifications,
-                            onRequestNotificationAccess = onRequestNotificationAccess,
-                            onOpenNotificationWithAutoCollapse = onOpenNotificationWithAutoCollapse,
-                            onTriggerAction = onTriggerAction,
-                            onSendDirectReply = onSendDirectReply,
-                            onDismissNotification = onDismissNotification,
-                            onSelectMenuNotification = onSelectMenuNotification,
-                            onLongPressSection = onLongPressSection
-                        )
-                    }
-                }
-
-                else -> {
-                    SmartHubSectionKeys.containerIdFrom(token)?.let { cid ->
-                    val container = visibleQuickContainersById[cid]
-                    if (container != null) {
-                        val quickKey = "quick_container_${container.id}"
-                        item(key = quickKey) {
-                            SmartHubContainerCard(
-                                container = container,
-                                bridge = smartHub,
+                .nestedScroll(notifListBoundarySwipe),
+            verticalArrangement = Arrangement.spacedBy(containerSpacingDp),
+            contentPadding = PaddingValues(bottom = floatingBottomPad)
+        ) {
+            var lazyItemIdx = 0
+            scrollableSectionTokens.forEach { token ->
+                when {
+                    token == SmartHubSectionKeys.WEATHER_CALENDAR -> {
+                        lazyItemIdx++
+                        item(key = "weather_calendar_combined") {
+                            WeatherCalendarCombinedCard(
+                                showWeather = showWeather,
+                                weatherState = weatherState,
+                                showCalendar = showCalendar,
+                                hasCalendarPermission = hasCalendarPermission,
+                                upcomingEvents = upcomingEvents,
+                                onRefreshWeather = onRefreshWeather,
+                                onConfigureWeather = onConfigureWeather,
+                                onRequestLocationPermission = onRequestLocationPermission,
+                                onOpenWeatherDetails = onOpenWeatherDetails,
+                                onRequestCalendarPermission = onRequestCalendarPermission,
+                                onOpenCalendarEvent = onOpenCalendarEvent,
+                                onOpenCalendarApp = onOpenCalendarApp,
                                 cardCornerRadius = innerRadius,
-                                cardId = item.id,
-                                onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
-                                preResolvedItems = resolvedQuickContainerItems[container.id],
-                                stickyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
+                                onLongPress = { onLongPressSection(SmartHubSectionKeys.WEATHER_CALENDAR) }
+                            )
+                        }
+                    }
+
+                    token == SmartHubSectionKeys.APP_DRAWER -> {
+                        lazyItemIdx++
+                        item(key = "smart_hub_builtin_app_drawer") {
+                            val soleDrawerMaxH = if (scrollableSectionTokens.size == 1 && pinnedTopBlockTokens.isEmpty()) {
+                                (availableInViewportDp - floatingBottomPad).coerceAtLeast(132.dp)
+                            } else {
+                                Dp.Unspecified
+                            }
+                            SmartHubEmbeddedAppDrawerSection(
+                                hubId = item.id,
+                                smartHub = smartHub,
+                                heightDp = smartHubAppDrawerHeightDp,
+                                cardCornerRadius = innerRadius,
+                                isResizingHub = isResizing,
+                                onLongPressSection = { onLongPressSection(SmartHubSectionKeys.APP_DRAWER) },
+                                maxAvailableHeightDp = soleDrawerMaxH
+                            )
+                        }
+                    }
+
+                    token == SmartHubSectionKeys.NOTIFICATIONS -> {
+                        val notifLazyIndex = lazyItemIdx++
+                        item(key = "notifications_container_card") {
+                            SmartHubScrollableNotificationsCard(
+                                item = item,
+                                notifListState = notifListState,
+                                pageStickyIntoNotifListPx = { stickyTopInsetForIndex(notifLazyIndex) },
+                                notifCardShape = notifCardShape,
+                                highlightCollapsedNotifCard = highlightCollapsedNotifCard,
+                                notifCardProvidesBlur = notifCardProvidesBlur,
+                                notifContainerPadH = notifContainerPadH,
+                                notifContainerPadV = notifContainerPadV,
+                                notifContainerGapDp = notifContainerGapDp,
+                                notifPadVPx = notifPadVPx,
+                                showHeaderRow = showHeaderRow,
+                                effectiveExpanded = effectiveExpanded,
+                                hasNotificationAccess = hasNotificationAccess,
+                                hasTopSections = hasTopSections,
+                                containerNotifications = containerNotifications,
+                                unseenContainerCount = unseenContainerCount,
+                                clearableCount = clearableCount,
+                                hiddenOngoingCount = hiddenOngoingCount,
+                                groupedSlots = groupedSlots,
+                                truncatedCount = truncatedCount,
+                                behavior = behavior,
+                                effectiveBehavior = effectiveBehavior,
+                                smartHub = smartHub,
+                                showCloseButton = showCloseButton,
+                                closeButtonOnLeft = closeButtonOnLeft,
+                                innerRadius = innerRadius,
+                                itemSpacingDp = itemSpacingDp,
+                                onToggleNotificationsExpanded = onToggleNotificationsExpanded,
+                                onClearContainerNotifications = onClearContainerNotifications,
+                                onRequestNotificationAccess = onRequestNotificationAccess,
+                                onOpenNotificationWithAutoCollapse = onOpenNotificationWithAutoCollapse,
+                                onTriggerAction = onTriggerAction,
+                                onSendDirectReply = onSendDirectReply,
+                                onDismissNotification = onDismissNotification,
+                                onSelectMenuNotification = onSelectMenuNotification,
+                                onLongPressSection = onLongPressSection
+                            )
+                        }
+                    }
+
+                    else -> {
+                        SmartHubSectionKeys.containerIdFrom(token)?.let { cid ->
+                        val container = visibleQuickContainersById[cid]
+                        if (container != null) {
+                            val quickKey = "quick_container_${container.id}"
+                            val containerLazyIndex = lazyItemIdx++
+                            item(key = quickKey) {
+                                SmartHubContainerCard(
+                                    container = container,
+                                    bridge = smartHub,
+                                    cardCornerRadius = innerRadius,
+                                    cardId = item.id,
+                                    onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
+                                    preResolvedItems = resolvedQuickContainerItems[container.id],
+                                    stickyScrollPastTopPx = if (behavior.stickyContainerHeaders) {
+                                        {
+                                            lazyItemScrolledPastPx(
+                                                listState = notifListState,
+                                                itemKey = quickKey,
+                                                extraTopInsetPx = { stickyTopInsetForIndex(containerLazyIndex) }
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
+                        }
+                        }
+                        SmartHubSectionKeys.widgetIdFrom(token)?.let { wid ->
+                        val hubWidget = activeHubWidgetsById[wid]
+                        if (hubWidget != null) {
+                            val widgetKey = "hub_widget_${hubWidget.id}"
+                            val widgetLazyIndex = lazyItemIdx++
+                            item(key = widgetKey) {
+                                val widgetStickyScroll: (() -> Float)? = if (behavior.stickyContainerHeaders) {
                                     {
                                         lazyItemScrolledPastPx(
                                             listState = notifListState,
-                                            itemKey = quickKey,
-                                            extraTopInsetPx = pageStickyIntoNotifListPx
+                                            itemKey = widgetKey,
+                                            extraTopInsetPx = { stickyTopInsetForIndex(widgetLazyIndex) }
                                         )
                                     }
                                 } else {
                                     null
                                 }
-                            )
-                        }
-                    }
-                    }
-                    SmartHubSectionKeys.widgetIdFrom(token)?.let { wid ->
-                    val hubWidget = activeHubWidgetsById[wid]
-                    if (hubWidget != null) {
-                        val widgetKey = "hub_widget_${hubWidget.id}"
-                        item(key = widgetKey) {
-                            val widgetStickyScroll: (() -> Float)? = if (behavior.stickyContainerHeaders) {
-                                {
-                                    lazyItemScrolledPastPx(
-                                        listState = notifListState,
-                                        itemKey = widgetKey,
-                                        extraTopInsetPx = pageStickyIntoNotifListPx
-                                    )
-                                }
-                            } else {
-                                null
+                                SmartHubCanvasSectionItem(
+                                    hubWidget = hubWidget,
+                                    cardId = item.id,
+                                    smartHub = smartHub,
+                                    appWidgetHost = appWidgetHost,
+                                    appWidgetManager = appWidgetManager,
+                                    cardCornerRadius = innerRadius,
+                                    onLongPressSection = onLongPressSection,
+                                    stickyScrollPastTopPx = widgetStickyScroll
+                                )
                             }
-                            SmartHubCanvasSectionItem(
-                                hubWidget = hubWidget,
-                                cardId = item.id,
-                                smartHub = smartHub,
-                                appWidgetHost = appWidgetHost,
-                                appWidgetManager = appWidgetManager,
-                                cardCornerRadius = innerRadius,
-                                onLongPressSection = onLongPressSection,
-                                stickyScrollPastTopPx = widgetStickyScroll
-                            )
                         }
-                    }
+                        }
                     }
                 }
             }
+        }
+
+        if (scrolledCollapsedHeaders.isNotEmpty()) {
+            SmartHubScrolledCollapsedHeadersTray(
+                scrolledCollapsedHeaders = scrolledCollapsedHeaders,
+                innerRadius = innerRadius,
+                rowHeightDp = collapsedRowHeightDp,
+                trayMaxHeightDp = trayMaxHeightDp,
+                hubPalette = hubPalette,
+                notificationsExpanded = notificationsExpanded,
+                notifListState = notifListState,
+                notifListScope = notifListScope,
+                computeCollapsedTrayStickyOffsetPx = computeCollapsedTrayStickyOffsetPx,
+                computeJumpTopInsetPx = ::computeTrayWithGapPx,
+                onToggleNotificationsExpanded = onToggleNotificationsExpanded,
+                onLongPressSection = onLongPressSection,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 }

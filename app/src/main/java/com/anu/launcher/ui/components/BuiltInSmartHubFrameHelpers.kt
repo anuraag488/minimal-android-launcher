@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,6 +68,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LauncherPalette
 import kotlinx.coroutines.CoroutineScope
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.HorizontalDivider
 
 @Composable
 internal fun BoxScope.SmartHubOuterFrameBox(
@@ -271,84 +273,101 @@ internal fun SmartHubCanvasSectionItem(
 internal fun SmartHubScrolledCollapsedHeadersTray(
     scrolledCollapsedHeaders: List<SmartHubScrolledCollapsedHeader>,
     innerRadius: Dp,
-    effectiveViewportDp: Dp,
+    rowHeightDp: Dp,
+    trayMaxHeightDp: Dp,
     hubPalette: LauncherPalette,
     notificationsExpanded: Boolean,
     notifListState: LazyListState,
     notifListScope: CoroutineScope,
     computeCollapsedTrayStickyOffsetPx: () -> Int,
-    onTrayHeightChange: (Int) -> Unit,
+    computeJumpTopInsetPx: (headersAboveCount: Int) -> Int,
     onToggleNotificationsExpanded: () -> Unit,
-    onLongPressSection: (String) -> Unit
+    onLongPressSection: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val collapsedTrayShape = RoundedCornerShape(innerRadius)
-    val trayMaxHeightDp = (effectiveViewportDp * 0.34f).coerceIn(84.dp, 180.dp)
+    val anyUnseenNotifications = scrolledCollapsedHeaders.any {
+        it.sectionToken == SmartHubSectionKeys.NOTIFICATIONS && it.unseenCount > 0
+    }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .zIndex(3.5f)
             .offset { IntOffset(0, computeCollapsedTrayStickyOffsetPx()) }
-            .onSizeChanged { sz ->
-                onTrayHeightChange(sz.height)
-            }
             .heightIn(max = trayMaxHeightDp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .wallpaperBlurBackdrop(shape = collapsedTrayShape)
+            .then(
+                if (hubPalette.isTransparentTheme) {
+                    Modifier.frostedGlassSurface(
+                        palette = hubPalette,
+                        shape = collapsedTrayShape,
+                        surfaceColor = hubPalette.cardSurfaceSubtle,
+                        borderWidth = if (anyUnseenNotifications) 1.25.dp else 0.75.dp,
+                        elevatedSheen = false
+                    ).then(
+                        if (anyUnseenNotifications) {
+                            Modifier.border(
+                                1.25.dp,
+                                hubPalette.success.copy(alpha = 0.75f),
+                                collapsedTrayShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                } else {
+                    Modifier
+                        .clip(collapsedTrayShape)
+                        .background(hubPalette.cardSurfaceSubtle)
+                        .border(
+                            width = if (anyUnseenNotifications) 1.25.dp else 0.75.dp,
+                            color = if (anyUnseenNotifications) {
+                                hubPalette.success.copy(alpha = 0.75f)
+                            } else {
+                                hubPalette.borderSubtle
+                            },
+                            shape = collapsedTrayShape
+                        )
+                }
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 2.dp)
     ) {
-        scrolledCollapsedHeaders.forEach { headerSpec ->
+        scrolledCollapsedHeaders.forEachIndexed { specIdx, headerSpec ->
+            if (specIdx > 0) {
+                HorizontalDivider(
+                    color = hubPalette.divider.copy(alpha = 0.65f),
+                    thickness = 0.75.dp,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
             val showUnseen = headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS &&
                 headerSpec.unseenCount > 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .wallpaperBlurBackdrop(shape = collapsedTrayShape)
-                    .then(
-                        if (hubPalette.isTransparentTheme) {
-                            Modifier.frostedGlassSurface(
-                                palette = hubPalette,
-                                shape = collapsedTrayShape,
-                                surfaceColor = hubPalette.cardSurfaceSubtle,
-                                borderWidth = if (showUnseen) 1.25.dp else 0.75.dp,
-                                elevatedSheen = false
-                            ).then(
-                                if (showUnseen) {
-                                    Modifier.border(
-                                        1.25.dp,
-                                        hubPalette.success.copy(alpha = 0.75f),
-                                        collapsedTrayShape
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                        } else {
-                            Modifier
-                                .clip(collapsedTrayShape)
-                                .background(hubPalette.cardSurfaceSubtle)
-                                .border(
-                                    width = if (showUnseen) 1.25.dp else 0.75.dp,
-                                    color = if (showUnseen) {
-                                        hubPalette.success.copy(alpha = 0.75f)
-                                    } else {
-                                        hubPalette.borderSubtle
-                                    },
-                                    shape = collapsedTrayShape
-                                )
-                        }
-                    )
+                    .height(rowHeightDp)
                     .combinedClickable(
                         onClick = {
                             if (headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS && !notificationsExpanded) {
                                 onToggleNotificationsExpanded()
-                            } else {
-                                notifListScope.launch {
-                                    notifListState.animateScrollToItem(headerSpec.lazyIndex)
-                                }
+                            }
+                            val targetTopInsetPx = computeJumpTopInsetPx(specIdx)
+                            notifListScope.launch {
+                                notifListState.animateScrollToItem(
+                                    index = headerSpec.lazyIndex,
+                                    scrollOffset = -targetTopInsetPx
+                                )
                             }
                         },
                         onLongClick = { onLongPressSection(headerSpec.sectionToken) }
                     )
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -400,7 +419,6 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
             }
         }
     }
-    Spacer(modifier = Modifier.height(4.dp))
 }
 
 @Composable
