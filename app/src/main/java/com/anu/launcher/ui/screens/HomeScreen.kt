@@ -780,39 +780,45 @@ fun HomeScreen(
                                                     .zIndex(if (isFolderResizing) 10f else 0f),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                DraggableHomeTile(
-                                                    payload = DragPayload.HomeFolder(
-                                                        itemId = item.id,
-                                                        folderId = folder.id,
-                                                        sourcePageIndex = pageIndex,
-                                                        colSpan = item.colSpan,
-                                                        rowSpan = item.rowSpan
-                                                    ),
-                                                    dragKey = item.id,
-                                                    boundsKey = "$pageIndex:${item.id}",
-                                                    isBeingDragged = draggedHomeItemId == item.id,
-                                                    isMergeHighlighted = isHighlighted,
-                                                    tilePadding = if (isEnlargedCard) 4.dp else tilePadding,
-                                                    fillMaxHeight = isEnlargedCard,
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterTileBounds(pageIndex, item.id, rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterTileBounds(pageIndex, item.id)
-                                                    },
-                                                    onClick = {
-                                                        if (resizingWidgetId != null) {
-                                                            onFinishResizeWidget()
-                                                        } else {
-                                                            onFolderClick(folder)
-                                                        }
-                                                    },
-                                                    onStartDrag = onStartHomeDrag,
-                                                    onDragDelta = onHomeDragDelta,
-                                                    onEndDrag = onEndHomeDrag,
-                                                    onCancelDrag = onCancelHomeDrag
-                                                ) {
-                                                    if (isEnlargedCard) {
+                                                val homeFolderPayload = DragPayload.HomeFolder(
+                                                    itemId = item.id,
+                                                    folderId = folder.id,
+                                                    sourcePageIndex = pageIndex,
+                                                    colSpan = item.colSpan,
+                                                    rowSpan = item.rowSpan
+                                                )
+                                                val homeFolderBoundsKey = "$pageIndex:${item.id}"
+                                                val onHomeFolderTap = {
+                                                    if (resizingWidgetId != null) {
+                                                        onFinishResizeWidget()
+                                                    } else {
+                                                        onFolderClick(folder)
+                                                    }
+                                                }
+                                                if (isEnlargedCard) {
+                                                    DisposableEffect(homeFolderBoundsKey) {
+                                                        onDispose { onUnregisterTileBounds(pageIndex, item.id) }
+                                                    }
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                            .onGloballyPositioned { coords ->
+                                                                onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
+                                                            }
+                                                            .clip(RoundedCornerShape(16.dp))
+                                                            .then(
+                                                                if (isHighlighted) {
+                                                                    Modifier
+                                                                        .background(palette.secondary.copy(alpha = 0.28f))
+                                                                        .border(2.dp, palette.secondary, RoundedCornerShape(16.dp))
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            )
+                                                            .padding(4.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally
+                                                    ) {
                                                         Box(
                                                             modifier = Modifier
                                                                 .weight(1f)
@@ -917,12 +923,57 @@ fun HomeScreen(
                                                                         center
                                                                     )
                                                                     onEndHomeDrag(true)
-                                                                }
+                                                                },
+                                                                folderSurfaceModifier = Modifier.homeTileClickAndDrag(
+                                                                    dragKey = "${item.id}:card",
+                                                                    payload = homeFolderPayload,
+                                                                    onClick = onHomeFolderTap,
+                                                                    onStartDrag = onStartHomeDrag,
+                                                                    onDragDelta = onHomeDragDelta,
+                                                                    onEndDrag = onEndHomeDrag,
+                                                                    onCancelDrag = onCancelHomeDrag
+                                                                )
                                                             )
                                                         }
                                                         Spacer(modifier = Modifier.height(tileLabelGap))
-                                                        GridTileLabel(folder.name, onWallpaper = true)
-                                                    } else {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .homeTileClickAndDrag(
+                                                                    dragKey = "${item.id}:label",
+                                                                    payload = homeFolderPayload,
+                                                                    onClick = onHomeFolderTap,
+                                                                    onStartDrag = onStartHomeDrag,
+                                                                    onDragDelta = onHomeDragDelta,
+                                                                    onEndDrag = onEndHomeDrag,
+                                                                    onCancelDrag = onCancelHomeDrag
+                                                                ),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            GridTileLabel(folder.name, onWallpaper = true)
+                                                        }
+                                                    }
+                                                } else {
+                                                    DraggableHomeTile(
+                                                        payload = homeFolderPayload,
+                                                        dragKey = item.id,
+                                                        boundsKey = homeFolderBoundsKey,
+                                                        isBeingDragged = draggedHomeItemId == item.id,
+                                                        isMergeHighlighted = isHighlighted,
+                                                        tilePadding = tilePadding,
+                                                        onBoundsChanged = { rect ->
+                                                            onRegisterTileBounds(pageIndex, item.id, rect)
+                                                        },
+                                                        onDisposeBounds = {
+                                                            onUnregisterTileBounds(pageIndex, item.id)
+                                                        },
+                                                        onClick = onHomeFolderTap,
+                                                        onStartDrag = onStartHomeDrag,
+                                                        onDragDelta = onHomeDragDelta,
+                                                        onEndDrag = onEndHomeDrag,
+                                                        onCancelDrag = onCancelHomeDrag
+                                                    ) {
                                                         FolderPreviewIcon(
                                                             folder = folder,
                                                             appsByKey = appsByKey,
@@ -1505,6 +1556,70 @@ private fun DraggableHomeTile(
     ) {
         content()
     }
+}
+
+@Composable
+private fun Modifier.homeTileClickAndDrag(
+    dragKey: String,
+    payload: DragPayload,
+    onClick: () -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelDrag: () -> Unit
+): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val posHolder = remember(dragKey) { HomeTilePositionHolder() }
+    val latestPayload by rememberUpdatedState(payload)
+    val latestStart by rememberUpdatedState(onStartDrag)
+    val latestDelta by rememberUpdatedState(onDragDelta)
+    val latestEnd by rememberUpdatedState(onEndDrag)
+    val latestCancel by rememberUpdatedState(onCancelDrag)
+
+    return this
+        .onGloballyPositioned { coords ->
+            posHolder.tileCoords = coords
+            posHolder.rootPosition = coords.positionInRoot()
+        }
+        .clickable(onClick = onClick)
+        .pointerInput(dragKey) {
+            var movedDistance = 0f
+            var lastRootPos = Offset.Zero
+            detectDragGesturesAfterLongPress(
+                onDragStart = { localOffset ->
+                    movedDistance = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val startRoot = posHolder.tileCoords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                    lastRootPos = startRoot
+                    latestStart(latestPayload, startRoot)
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    val curRoot = posHolder.tileCoords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(change.position)
+                    val rootDelta = if (curRoot != null) {
+                        val d = curRoot - lastRootPos
+                        lastRootPos = curRoot
+                        d
+                    } else {
+                        dragAmount
+                    }
+                    movedDistance += rootDelta.getDistance()
+                    latestDelta(rootDelta)
+                },
+                onDragEnd = {
+                    latestEnd(movedDistance < dragSlopPx)
+                },
+                onDragCancel = {
+                    latestCancel()
+                }
+            )
+        }
 }
 
 @Composable

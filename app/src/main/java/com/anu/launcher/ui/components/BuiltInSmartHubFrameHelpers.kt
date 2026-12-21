@@ -68,6 +68,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LauncherPalette
 import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.layout.onSizeChanged
 
 @Composable
 internal fun BoxScope.SmartHubOuterFrameBox(
@@ -288,6 +289,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
     notifListScope: CoroutineScope,
     computeCollapsedTrayStickyOffsetPx: () -> Int,
     computeJumpTopInsetPx: (headersAboveCount: Int) -> Int,
+    onTrayHeightChange: (Int) -> Unit = {},
     onToggleNotificationsExpanded: () -> Unit,
     onLongPressSection: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -298,6 +300,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
             .fillMaxWidth()
             .zIndex(3.5f)
             .offset { IntOffset(0, computeCollapsedTrayStickyOffsetPx()) }
+            .onSizeChanged { sz -> onTrayHeightChange(sz.height) }
             .heightIn(max = trayMaxHeightDp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(cardSpacingDp)

@@ -673,6 +673,7 @@ fun AppLibraryFolderCard(
     onLongPressContact: ((CachedContact, Rect?) -> Unit)? = null,
     onLongPressSubfolder: ((LauncherFolder, Rect?) -> Unit)? = null,
     onLongPressFolder: (() -> Unit)? = null,
+    folderSurfaceModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -813,7 +814,7 @@ fun AppLibraryFolderCard(
         Box(modifier = Modifier.size(width = cardWidth, height = cardHeight)) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .wallpaperBlurBackdrop(shape = cardShape, enabled = true)
                     .then(
                         if (palette.isTransparentTheme && !hasAccentBorder) {
@@ -854,6 +855,11 @@ fun AppLibraryFolderCard(
                                 )
                         }
                     )
+                    .then(folderSurfaceModifier)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .padding(innerPad),
                 contentAlignment = Alignment.Center
             ) {

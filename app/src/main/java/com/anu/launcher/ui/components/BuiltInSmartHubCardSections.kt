@@ -56,6 +56,10 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 
 @Composable
 internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
@@ -559,14 +563,16 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
         }
     }
 
-    val collapsedRowHeightDp = with(baseDensity) { maxOf(32.dp, 26.sp.toDp()) }
+    val activeDensity = LocalDensity.current
+    val collapsedRowHeightDp = with(activeDensity) { maxOf(32.dp, 26.sp.toDp()) }
     val trayMaxHeightDp = (effectiveViewportDp * 0.36f).coerceIn(92.dp, 196.dp)
-    val collapsedRowHeightPx = with(baseDensity) { collapsedRowHeightDp.toPx() }
-    val trayItemGapPx = with(baseDensity) { containerSpacingDp.toPx() }
+    val collapsedRowHeightPx = with(activeDensity) { collapsedRowHeightDp.toPx() }
+    val trayItemGapPx = with(activeDensity) { containerSpacingDp.toPx() }
     val trayBottomGapPx = trayItemGapPx.roundToInt()
-    val trayMaxHeightPx = with(baseDensity) { trayMaxHeightDp.toPx() }.roundToInt()
-    val stickyHandoffBandPx = (collapsedRowHeightPx + with(baseDensity) { 4.dp.toPx() }).roundToInt()
-    val triggerSlopPx = with(baseDensity) { 4.dp.toPx() }.roundToInt()
+    val trayMaxHeightPx = with(activeDensity) { trayMaxHeightDp.toPx() }.roundToInt()
+    val stickyHandoffBandPx = (collapsedRowHeightPx + with(activeDensity) { 4.dp.toPx() }).roundToInt()
+    val triggerSlopPx = with(activeDensity) { 4.dp.toPx() }.roundToInt()
+    var measuredTrayHeightPx by remember(item.id) { mutableIntStateOf(0) }
 
     fun computeTrayHeightPx(count: Int): Int {
         if (count <= 0) return 0
@@ -647,6 +653,24 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
         }
     }
 
+    LaunchedEffect(scrolledCollapsedHeaders.isEmpty()) {
+        if (scrolledCollapsedHeaders.isEmpty() && measuredTrayHeightPx != 0) {
+            measuredTrayHeightPx = 0
+        }
+    }
+
+    fun effectiveTrayHeightPx(count: Int): Int {
+        if (count <= 0) return 0
+        return if (count == scrolledCollapsedHeaders.size && measuredTrayHeightPx > 0) {
+            measuredTrayHeightPx
+        } else {
+            computeTrayHeightPx(count)
+        }
+    }
+
+    fun effectiveTrayWithGapPx(count: Int): Int =
+        if (count <= 0) 0 else effectiveTrayHeightPx(count) + trayBottomGapPx
+
     val computeCollapsedTrayStickyOffsetPx: () -> Int = {
         if (!isOnScrollableHomePage || isResizing) {
             0
@@ -657,7 +681,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
             if (scrolledPast <= 0f) {
                 0
             } else {
-                val trayH = computeTrayHeightPx(scrolledCollapsedHeaders.size)
+                val trayH = effectiveTrayHeightPx(scrolledCollapsedHeaders.size)
                 val maxTravel = (cardInnerHeightPx - trayH).coerceAtLeast(0)
                 scrolledPast.roundToInt().coerceIn(0, maxTravel)
             }
@@ -677,7 +701,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                 break
             }
         }
-        return baseSticky + computeTrayWithGapPx(pinnedAbove).toFloat()
+        return baseSticky + effectiveTrayWithGapPx(pinnedAbove).toFloat()
     }
 
     Box(modifier = listModifier) {
@@ -689,7 +713,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                 .graphicsLayer {
                     val trayCount = scrolledCollapsedHeaders.size
                     val clipTop = if (trayCount > 0) {
-                        computeCollapsedTrayStickyOffsetPx().toFloat() + computeTrayHeightPx(trayCount).toFloat()
+                        computeCollapsedTrayStickyOffsetPx().toFloat() + effectiveTrayWithGapPx(trayCount).toFloat()
                     } else {
                         computeHeaderStickyOffsetPx().toFloat()
                     }
@@ -888,7 +912,10 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                 notifListState = notifListState,
                 notifListScope = notifListScope,
                 computeCollapsedTrayStickyOffsetPx = computeCollapsedTrayStickyOffsetPx,
-                computeJumpTopInsetPx = ::computeTrayWithGapPx,
+                computeJumpTopInsetPx = ::effectiveTrayWithGapPx,
+                onTrayHeightChange = { h ->
+                    if (measuredTrayHeightPx != h) measuredTrayHeightPx = h
+                },
                 onToggleNotificationsExpanded = onToggleNotificationsExpanded,
                 onLongPressSection = onLongPressSection,
                 modifier = Modifier.align(Alignment.TopCenter)

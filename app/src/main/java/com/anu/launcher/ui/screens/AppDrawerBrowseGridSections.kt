@@ -57,6 +57,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Offset
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.SmartFolders
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.DisposableEffect
 
 internal fun LazyGridScope.drawerPinnedSection(
     env: DrawerGridRenderEnv,
@@ -243,31 +245,36 @@ internal fun LazyGridScope.drawerAppLibraryFolderRows(
                     rowFolders.forEach { folder ->
                         val isHighlighted =
                             hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
-                        Box(modifier = Modifier.weight(1f)) {
-                            DraggableDrawerTile(
-                                payload = DragPayload.DrawerFolder(folder.id),
-                                isBeingDragged = false,
-                                isMergeHighlighted = isHighlighted,
-                                tilePadding = 4.dp,
-                                tileHeight = null,
-                                boundsKey = "folder:${folder.id}",
-                                onBoundsChanged = { rect ->
-                                    onRegisterDrawerBounds("folder:${folder.id}", rect)
-                                },
-                                onDisposeBounds = {
-                                    onUnregisterDrawerBounds("folder:${folder.id}")
-                                },
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onFolderClick(folder)
-                                },
-                                onStartDrag = onStartDrag,
-                                onDragDelta = onDragDelta,
-                                onEndDrag = onEndDrag,
-                                onCancelDrag = onCancelDrag
-                            ) {
-                                val isSmartFolder = SmartFolders.isSmartFolder(folder.id)
-                                AppLibraryFolderCard(
+                        val folderBoundsKey = "folder:${folder.id}"
+                        val folderPayload = DragPayload.DrawerFolder(folder.id)
+                        val onOpenThisFolder = {
+                            keyboardController?.hide()
+                            onFolderClick(folder)
+                        }
+                        DisposableEffect(folderBoundsKey) {
+                            onDispose { onUnregisterDrawerBounds(folderBoundsKey) }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { coords ->
+                                    onRegisterDrawerBounds(folderBoundsKey, coords.boundsInRoot())
+                                }
+                                .clip(RoundedCornerShape(16.dp))
+                                .then(
+                                    if (isHighlighted) {
+                                        Modifier
+                                            .background(palette.secondary.copy(alpha = 0.28f))
+                                            .border(2.dp, palette.secondary, RoundedCornerShape(16.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val isSmartFolder = SmartFolders.isSmartFolder(folder.id)
+                            AppLibraryFolderCard(
                                     folder = folder,
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
@@ -353,11 +360,35 @@ internal fun LazyGridScope.drawerAppLibraryFolderRows(
                                             center
                                         )
                                         onEndDrag(true)
-                                    }
+                                    },
+                                    folderSurfaceModifier = Modifier.drawerTileClickAndDrag(
+                                        dragKey = "applib_card:${folder.id}",
+                                        payload = folderPayload,
+                                        onClick = onOpenThisFolder,
+                                        onStartDrag = onStartDrag,
+                                        onDragDelta = onDragDelta,
+                                        onEndDrag = onEndDrag,
+                                        onCancelDrag = onCancelDrag
+                                    )
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
-                            }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .drawerTileClickAndDrag(
+                                            dragKey = "applib_label:${folder.id}",
+                                            payload = folderPayload,
+                                            onClick = onOpenThisFolder,
+                                            onStartDrag = onStartDrag,
+                                            onDragDelta = onDragDelta,
+                                            onEndDrag = onEndDrag,
+                                            onCancelDrag = onCancelDrag
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
+                                }
                         }
                     }
                     repeat(appLibCols - rowFolders.size) {

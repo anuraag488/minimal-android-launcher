@@ -83,6 +83,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import com.anu.launcher.model.DragPayload
+import androidx.compose.foundation.layout.Box
 
 @Stable
 class SmartHubBridge(
@@ -637,14 +638,6 @@ private fun SmartHubAppLibraryFolderTile(
                     Modifier
                 }
             )
-            .smartHubTileClickAndDrag(
-                tileKey = "${boundsKeyPrefix}_applib_${folderTile.uniqueKey}",
-                tile = folderTile,
-                bridge = bridge,
-                boundsHolder = tileBoundsHolder,
-                onClick = onOpenThisFolder,
-                onFallbackLongPress = onLongPressThisFolder
-            )
             .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -709,10 +702,33 @@ private fun SmartHubAppLibraryFolderTile(
                     bridge.onLongPressFolder(child, anchor)
                 }
             },
-            onLongPressFolder = onLongPressThisFolder
+            onLongPressFolder = onLongPressThisFolder,
+            folderSurfaceModifier = Modifier.smartHubTileClickAndDrag(
+                tileKey = "${boundsKeyPrefix}_applib_card_${folderTile.uniqueKey}",
+                tile = folderTile,
+                bridge = bridge,
+                boundsHolder = tileBoundsHolder,
+                onClick = onOpenThisFolder,
+                onFallbackLongPress = onLongPressThisFolder
+            )
         )
         Spacer(modifier = Modifier.height(5.dp))
-        GridTileLabel(folderTile.label)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .smartHubTileClickAndDrag(
+                    tileKey = "${boundsKeyPrefix}_applib_label_${folderTile.uniqueKey}",
+                    tile = folderTile,
+                    bridge = bridge,
+                    boundsHolder = tileBoundsHolder,
+                    onClick = onOpenThisFolder,
+                    onFallbackLongPress = onLongPressThisFolder
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            GridTileLabel(folderTile.label)
+        }
     }
 }
 
@@ -901,8 +917,13 @@ internal fun Modifier.smartHubTileClickAndDrag(
     val latestBridge by rememberUpdatedState(bridge)
     val latestFallback by rememberUpdatedState(onFallbackLongPress)
     val latestOverrideShort by rememberUpdatedState(overrideShortLongPress)
+    val surfaceBounds = remember(tileKey) { SmartHubBoundsHolder() }
 
     return this
+        .onGloballyPositioned { coords ->
+            surfaceBounds.coords = coords
+            surfaceBounds.rootPosition = coords.positionInRoot()
+        }
         .clickable(onClick = onClick)
         .pointerInput(tileKey) {
             var movedDistance = 0f
@@ -913,10 +934,10 @@ internal fun Modifier.smartHubTileClickAndDrag(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val startCb = latestBridge.onStartDrag
                     if (startCb != null) {
-                        val startRoot = boundsHolder.coords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(localOffset)
-                            ?: (boundsHolder.rootPosition + localOffset)
+                        val activeCoords = surfaceBounds.coords?.takeIf { it.isAttached }
+                            ?: boundsHolder.coords?.takeIf { it.isAttached }
+                        val startRoot = activeCoords?.localToRoot(localOffset)
+                            ?: (surfaceBounds.rootPosition + localOffset)
                         lastRootPos = startRoot
                         startCb(smartHubTileToDragPayload(latestTile), startRoot)
                         latestOverrideShort?.invoke()
@@ -927,9 +948,9 @@ internal fun Modifier.smartHubTileClickAndDrag(
                 onDrag = { change, dragAmount ->
                     if (latestBridge.onStartDrag != null) {
                         change.consume()
-                        val curRoot = boundsHolder.coords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(change.position)
+                        val activeCoords = surfaceBounds.coords?.takeIf { it.isAttached }
+                            ?: boundsHolder.coords?.takeIf { it.isAttached }
+                        val curRoot = activeCoords?.localToRoot(change.position)
                         val rootDelta = if (curRoot != null) {
                             val d = curRoot - lastRootPos
                             lastRootPos = curRoot

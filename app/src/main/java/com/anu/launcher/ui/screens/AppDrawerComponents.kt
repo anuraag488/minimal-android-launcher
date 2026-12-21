@@ -1149,6 +1149,70 @@ internal fun ContactSearchResultRow(
 }
 
 @Composable
+internal fun Modifier.drawerTileClickAndDrag(
+    dragKey: String,
+    payload: DragPayload,
+    onClick: () -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onDragDelta: (Offset) -> Unit,
+    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
+    onCancelDrag: () -> Unit
+): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
+    val latestPayload by rememberUpdatedState(payload)
+    val latestStart by rememberUpdatedState(onStartDrag)
+    val latestDelta by rememberUpdatedState(onDragDelta)
+    val latestEnd by rememberUpdatedState(onEndDrag)
+    val latestCancel by rememberUpdatedState(onCancelDrag)
+
+    return this
+        .onGloballyPositioned { coords ->
+            posHolder.coords = coords
+            posHolder.rootPosition = coords.positionInRoot()
+        }
+        .clickable(onClick = onClick)
+        .pointerInput(dragKey) {
+            var movedDistance = 0f
+            var lastRootPos = Offset.Zero
+            detectDragGesturesAfterLongPress(
+                onDragStart = { localOffset ->
+                    movedDistance = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val startRoot = posHolder.coords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                    lastRootPos = startRoot
+                    latestStart(latestPayload, startRoot)
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    val curRoot = posHolder.coords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(change.position)
+                    val rootDelta = if (curRoot != null) {
+                        val d = curRoot - lastRootPos
+                        lastRootPos = curRoot
+                        d
+                    } else {
+                        dragAmount
+                    }
+                    movedDistance += rootDelta.getDistance()
+                    latestDelta(rootDelta)
+                },
+                onDragEnd = {
+                    latestEnd(movedDistance < dragSlopPx)
+                },
+                onDragCancel = {
+                    latestCancel()
+                }
+            )
+        }
+}
+
+@Composable
 internal fun DraggableDrawerTile(
     payload: DragPayload,
     boundsKey: String,
