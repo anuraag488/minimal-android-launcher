@@ -54,6 +54,9 @@ import com.anu.launcher.model.FolderPreviewStyle
 import com.anu.launcher.ui.components.AppLibraryFolderCard
 import com.anu.launcher.model.LauncherFolder
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.geometry.Offset
+import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.SmartFolders
 
 internal fun LazyGridScope.drawerPinnedSection(
     env: DrawerGridRenderEnv,
@@ -261,11 +264,13 @@ internal fun LazyGridScope.drawerAppLibraryFolderRows(
                                 onEndDrag = onEndDrag,
                                 onCancelDrag = onCancelDrag
                             ) {
+                                val isSmartFolder = SmartFolders.isSmartFolder(folder.id)
                                 AppLibraryFolderCard(
                                     folder = folder,
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
                                     iconShape = iconShape,
+                                    targetIconSize = drawerIconSize,
                                     pinnedShortcuts = state.pinnedShortcuts,
                                     shortcutIcons = shortcutIcons,
                                     appIconByPackage = appIconByPackage,
@@ -291,6 +296,61 @@ internal fun LazyGridScope.drawerAppLibraryFolderRows(
                                     onOpenSubfolder = { child ->
                                         keyboardController?.hide()
                                         onFolderClick(child)
+                                    },
+                                    onLongPressApp = { app, rect ->
+                                        keyboardController?.hide()
+                                        val center = rect?.center ?: Offset.Zero
+                                        onStartDrag(
+                                            DragPayload.FolderApp(
+                                                folderId = folder.id,
+                                                appKey = app.key,
+                                                fromLocation = FolderLocation.DRAWER,
+                                                isSmartFolder = isSmartFolder
+                                            ),
+                                            center
+                                        )
+                                        onEndDrag(true)
+                                    },
+                                    onLongPressShortcut = { sc, rect ->
+                                        keyboardController?.hide()
+                                        val center = rect?.center ?: Offset.Zero
+                                        onStartDrag(
+                                            DragPayload.FolderShortcut(
+                                                folderId = folder.id,
+                                                shortcutId = sc.id,
+                                                fromLocation = FolderLocation.DRAWER,
+                                                isSmartFolder = isSmartFolder
+                                            ),
+                                            center
+                                        )
+                                        onEndDrag(true)
+                                    },
+                                    onLongPressContact = { c, rect ->
+                                        keyboardController?.hide()
+                                        val center = rect?.center ?: Offset.Zero
+                                        onStartDrag(
+                                            DragPayload.FolderContact(
+                                                folderId = folder.id,
+                                                lookupKey = c.lookupKey,
+                                                fromLocation = FolderLocation.DRAWER,
+                                                isSmartFolder = isSmartFolder
+                                            ),
+                                            center
+                                        )
+                                        onEndDrag(true)
+                                    },
+                                    onLongPressSubfolder = { child, rect ->
+                                        keyboardController?.hide()
+                                        val center = rect?.center ?: Offset.Zero
+                                        onStartDrag(
+                                            DragPayload.FolderSubfolder(
+                                                parentFolderId = folder.id,
+                                                childFolderId = child.id,
+                                                fromLocation = FolderLocation.DRAWER
+                                            ),
+                                            center
+                                        )
+                                        onEndDrag(true)
                                     }
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))

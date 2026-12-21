@@ -101,6 +101,7 @@ class SmartHubBridge(
     val onLongPressContact: (CachedContact, Rect?) -> Unit = { _, _ -> },
     val onOpenFolder: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
     val onLongPressFolder: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
+    val onLongPressFolderItem: ((folderId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit)? = null,
     val onOpenDrawer: () -> Unit = {},
     val onOpenDrawerSearch: () -> Unit = {},
     val onOpenDrawerWithAzLetter: (String) -> Unit = {},
@@ -279,6 +280,10 @@ internal fun SmartHubContainerCard(
 
     val renderBody: @Composable () -> Unit = {
             if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW && isAppLibraryFoldersContainer) {
+                val appLibIconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, 72.dp)
+                val appLibGap = (appLibIconSize * 0.16f).coerceIn(5.dp, 12.dp)
+                val appLibPad = (appLibIconSize * 0.28f).coerceIn(8.dp, 18.dp)
+                val stripCardWidth = (appLibIconSize * 2 + appLibGap + appLibPad * 2 + 6.dp).coerceIn(88.dp, 196.dp)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -289,8 +294,9 @@ internal fun SmartHubContainerCard(
                             boundsKeyPrefix = "$cardId:${container.id}",
                             bridge = bridge,
                             iconShape = iconShape,
+                            targetIconSize = appLibIconSize,
                             onTileActivated = onTileActivated,
-                            modifier = Modifier.width(136.dp)
+                            modifier = Modifier.width(stripCardWidth)
                         )
                     }
                 }
@@ -425,6 +431,7 @@ internal fun SmartHubContainerCard(
                     }
                 }
             } else if (isAppLibraryFoldersContainer) {
+                val appLibIconSize = (46.dp * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, 80.dp)
                 val appLibRows = remember(items) { items.chunked(2) }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     appLibRows.forEach { rowItems ->
@@ -438,6 +445,7 @@ internal fun SmartHubContainerCard(
                                     boundsKeyPrefix = "$cardId:${container.id}",
                                     bridge = bridge,
                                     iconShape = iconShape,
+                                    targetIconSize = appLibIconSize,
                                     onTileActivated = onTileActivated,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -562,6 +570,7 @@ private fun SmartHubAppLibraryFolderTile(
     boundsKeyPrefix: String,
     bridge: SmartHubBridge,
     iconShape: IconShapeOption,
+    targetIconSize: Dp,
     onTileActivated: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -585,12 +594,12 @@ private fun SmartHubAppLibraryFolderTile(
     Column(
         modifier = modifier
             .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .then(
                 if (isDropHighlighted) {
                     Modifier
                         .background(palette.primaryContainer.copy(alpha = 0.72f))
-                        .border(1.5.dp, palette.primary, RoundedCornerShape(20.dp))
+                        .border(1.5.dp, palette.primary, RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                 }
@@ -607,6 +616,7 @@ private fun SmartHubAppLibraryFolderTile(
             appsByKey = bridge.appsByKey,
             isLinked = folderTile.isLinked,
             iconShape = iconShape,
+            targetIconSize = targetIconSize,
             pinnedShortcuts = bridge.launcherState.pinnedShortcuts,
             shortcutIcons = bridge.shortcutIcons,
             appIconByPackage = bridge.appIconByPackage,
@@ -629,6 +639,38 @@ private fun SmartHubAppLibraryFolderTile(
             onOpenSubfolder = { child ->
                 onTileActivated()
                 bridge.onOpenFolder(child, tileBoundsHolder.rect)
+            },
+            onLongPressApp = { app, anchor ->
+                val handler = bridge.onLongPressFolderItem
+                if (handler != null) {
+                    handler(folderTile.folder.id, SmartHubTileItem.AppTile(app, false), anchor)
+                } else {
+                    bridge.onLongPressApp(app, anchor)
+                }
+            },
+            onLongPressShortcut = { sc, anchor ->
+                val handler = bridge.onLongPressFolderItem
+                if (handler != null) {
+                    handler(folderTile.folder.id, SmartHubTileItem.ShortcutTile(sc, false), anchor)
+                } else {
+                    bridge.onLongPressShortcut(sc, anchor)
+                }
+            },
+            onLongPressContact = { c, anchor ->
+                val handler = bridge.onLongPressFolderItem
+                if (handler != null) {
+                    handler(folderTile.folder.id, SmartHubTileItem.ContactTile(c, false), anchor)
+                } else {
+                    bridge.onLongPressContact(c, anchor)
+                }
+            },
+            onLongPressSubfolder = { child, anchor ->
+                val handler = bridge.onLongPressFolderItem
+                if (handler != null) {
+                    handler(folderTile.folder.id, SmartHubTileItem.FolderTile(child, bridge.launcherState.isFolderLinked(child.id)), anchor)
+                } else {
+                    bridge.onLongPressFolder(child, anchor)
+                }
             },
             onLongPressFolder = onLongPressThisFolder
         )

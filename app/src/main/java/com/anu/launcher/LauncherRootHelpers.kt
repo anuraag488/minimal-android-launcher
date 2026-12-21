@@ -327,6 +327,59 @@ internal fun rememberSmartHubBridge(
                 )
             )
         },
+        onLongPressFolderItem = { folderId, tile, anchor ->
+            val live = stateHolder.state
+            val userFolderId = folderId.takeIf { it in live.folders }
+            val folderLoc = if (live.isFolderInDrawer(folderId)) FolderLocation.DRAWER else FolderLocation.HOME
+            when (tile) {
+                is SmartHubTileItem.AppTile -> {
+                    ui.activeContextMenu = ContextMenuTarget.App(
+                        AppMenuTarget(
+                            app = tile.app,
+                            homeItemId = null,
+                            folderId = userFolderId,
+                            isInDrawer = userFolderId == null,
+                            anchorRect = anchor
+                        )
+                    )
+                }
+                is SmartHubTileItem.ShortcutTile -> {
+                    val inDrawer = live.isShortcutInDrawer(tile.shortcut.id)
+                    ui.activeContextMenu = ContextMenuTarget.Shortcut(
+                        PinnedShortcutMenuTarget(
+                            shortcutId = tile.shortcut.id,
+                            homeItemId = null,
+                            folderId = userFolderId,
+                            isInDrawer = userFolderId == null && inDrawer,
+                            isMostUsedOnly = userFolderId == null && !inDrawer,
+                            anchorRect = anchor
+                        )
+                    )
+                }
+                is SmartHubTileItem.ContactTile -> {
+                    val inDrawer = live.isContactInDrawer(tile.contact.lookupKey)
+                    ui.activeContextMenu = ContextMenuTarget.Contact(
+                        ContactMenuTarget(
+                            contact = tile.contact,
+                            homeItemId = null,
+                            folderId = userFolderId,
+                            isInDrawer = userFolderId == null && inDrawer,
+                            anchorRect = anchor
+                        )
+                    )
+                }
+                is SmartHubTileItem.FolderTile -> {
+                    ui.activeContextMenu = ContextMenuTarget.Folder(
+                        FolderContextTarget(
+                            folderId = tile.folder.id,
+                            location = folderLoc,
+                            parentFolderId = userFolderId,
+                            anchorRect = anchor
+                        )
+                    )
+                }
+            }
+        },
         onOpenDrawer = {
             ui.resizingWidgetId = null
             ui.drawerSearchQuery = ""
