@@ -492,7 +492,9 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                 lazyIndex = idx,
                                 sectionToken = tok,
                                 title = "App Drawer",
-                                iconRes = R.drawable.ic_apps
+                                iconRes = R.drawable.ic_apps,
+                                iconSizeDp = 13,
+                                useSecondarySmallStyle = true
                             )
                         )
                         idx++
@@ -510,6 +512,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                     sectionToken = tok,
                                     title = title,
                                     iconRes = R.drawable.ic_notifications,
+                                    iconSizeDp = 15,
                                     unseenCount = if (hasNotificationAccess) unseenContainerCount else 0
                                 )
                             )
@@ -526,7 +529,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                             lazyIndex = idx,
                                             sectionToken = SmartHubSectionKeys.forContainer(container.id),
                                             title = "${container.title} ($count)",
-                                            iconRes = R.drawable.ic_apps
+                                            iconRes = null
                                         )
                                     )
                                 }
@@ -542,7 +545,8 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                             lazyIndex = idx,
                                             sectionToken = SmartHubSectionKeys.forWidget(hubWidget.id),
                                             title = if (totalCount > 0) "${hubWidget.title} ($totalCount)" else hubWidget.title,
-                                            iconRes = R.drawable.ic_widgets
+                                            iconRes = R.drawable.ic_apps,
+                                            iconSizeDp = 14
                                         )
                                     )
                                 }
@@ -555,19 +559,18 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
         }
     }
 
-    val collapsedRowHeightDp = with(baseDensity) { maxOf(30.dp, 24.sp.toDp()) }
-    val trayMaxHeightDp = (effectiveViewportDp * 0.34f).coerceIn(84.dp, 180.dp)
+    val collapsedRowHeightDp = with(baseDensity) { maxOf(32.dp, 26.sp.toDp()) }
+    val trayMaxHeightDp = (effectiveViewportDp * 0.36f).coerceIn(92.dp, 196.dp)
     val collapsedRowHeightPx = with(baseDensity) { collapsedRowHeightDp.toPx() }
-    val collapsedDividerPx = with(baseDensity) { 0.75.dp.toPx() }
-    val trayOuterPadPx = with(baseDensity) { 4.dp.toPx() }
-    val trayBottomGapPx = with(baseDensity) { 4.dp.toPx() }.roundToInt()
+    val trayItemGapPx = with(baseDensity) { containerSpacingDp.toPx() }
+    val trayBottomGapPx = trayItemGapPx.roundToInt()
     val trayMaxHeightPx = with(baseDensity) { trayMaxHeightDp.toPx() }.roundToInt()
     val stickyHandoffBandPx = (collapsedRowHeightPx + with(baseDensity) { 4.dp.toPx() }).roundToInt()
     val triggerSlopPx = with(baseDensity) { 4.dp.toPx() }.roundToInt()
 
     fun computeTrayHeightPx(count: Int): Int {
         if (count <= 0) return 0
-        val raw = trayOuterPadPx + count * collapsedRowHeightPx + (count - 1) * collapsedDividerPx
+        val raw = count * collapsedRowHeightPx + (count - 1) * trayItemGapPx
         return raw.roundToInt().coerceAtMost(trayMaxHeightPx)
     }
 
@@ -875,6 +878,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
             SmartHubScrolledCollapsedHeadersTray(
                 scrolledCollapsedHeaders = scrolledCollapsedHeaders,
                 innerRadius = innerRadius,
+                cardSpacingDp = containerSpacingDp,
                 rowHeightDp = collapsedRowHeightDp,
                 trayMaxHeightDp = trayMaxHeightDp,
                 hubPalette = hubPalette,

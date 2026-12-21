@@ -75,6 +75,7 @@ data class AppDrawerActions(
     val onFolderClick: (LauncherFolder) -> Unit,
     val onLongPressRecentlyUsedItem: (RecentlyUsedItem, Rect?) -> Unit,
     val onClearRecentlyUsed: () -> Unit,
+    val onClearMostUsed: () -> Unit = {},
     val onStartDrag: (DragPayload, Offset) -> Unit,
     val onDragDelta: (Offset) -> Unit,
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,

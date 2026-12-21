@@ -452,6 +452,9 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
                 ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
                 ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
             ),
+        blurBehindFolder = settingsObj?.optBoolean("blurBehindFolder", true) ?: true,
+        blurBehindAppDrawer = settingsObj?.optBoolean("blurBehindAppDrawer", true) ?: true,
+        blurSmartHubBackground = settingsObj?.optBoolean("blurSmartHubBackground", true) ?: true,
         widgetBlurEnabled = settingsObj?.optBoolean("widgetBlurEnabled", false) ?: false,
         widgetBlurRadiusDp = (
             settingsObj?.optInt("widgetBlurRadiusDp", ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP)
@@ -698,6 +701,9 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("themeFontStyle", settings.themeFontStyle.storageKey)
         put("surfaceOpacityPercent", settings.surfaceOpacityPercent)
         put("glassBlurRadiusDp", settings.glassBlurRadiusDp)
+        put("blurBehindFolder", settings.blurBehindFolder)
+        put("blurBehindAppDrawer", settings.blurBehindAppDrawer)
+        put("blurSmartHubBackground", settings.blurSmartHubBackground)
         put("widgetBlurEnabled", settings.widgetBlurEnabled)
         put("widgetBlurRadiusDp", settings.widgetBlurRadiusDp)
         put("widgetBlurVibrancyPercent", settings.widgetBlurVibrancyPercent)

@@ -444,6 +444,14 @@ internal class LauncherUiState {
             activeDialogs.isNotEmpty()
     }
 
+    fun shouldBlurHomeBackdrop(blurBehindFolder: Boolean, blurBehindAppDrawer: Boolean): Boolean =
+        (blurBehindAppDrawer && isDrawerOpen) ||
+            (blurBehindFolder && openFolderTarget != null) ||
+            activeWidgetAzPadOverlay != null ||
+            isPagesOverviewOpen ||
+            activePopupWidgetShortcutId != null ||
+            activeDialogs.isNotEmpty()
+
     fun hasAnyModalOverlayOpen(): Boolean =
         hasGlassBackdropOverlay ||
             activeDrag != null ||

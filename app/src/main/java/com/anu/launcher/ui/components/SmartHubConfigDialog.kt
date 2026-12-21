@@ -56,6 +56,7 @@ fun SmartHubConfigDialog(
     globalShowWeatherCalendar: Boolean,
     globalShowAppDrawer: Boolean = false,
     globalHideBackground: Boolean = false,
+    globalBlurBackground: Boolean = true,
     globalSectionOrder: List<String> = emptyList(),
     onOpenAllSmartHubSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -65,6 +66,7 @@ fun SmartHubConfigDialog(
         showWeatherCalendarOverride: Boolean?,
         showAppDrawerOverride: Boolean?,
         hideBackgroundOverride: Boolean?,
+        blurBackgroundOverride: Boolean?,
         searchPositionOverride: SmartHubSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
         enabledHubWidgetIdsOverride: List<String>?,
@@ -79,6 +81,7 @@ fun SmartHubConfigDialog(
     var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
     var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideBackgroundOverride) }
+    var blurBgOv by remember(card.id) { mutableStateOf(card.blurBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
     var selectedContainerIds by remember(card.id) {
@@ -292,6 +295,22 @@ fun SmartHubConfigDialog(
                         onCheckedChange = { stateHolder.updateSettings { copy(hideSmartHubBackground = it) } }
                     )
 
+                    SettingToggleRow(
+                        title = "Blur Smart Hub (default)",
+                        subtitle = if (sharedSettings.widgetBlurEnabled) {
+                            "Apply vibrant wallpaper blur behind Smart Hub and its section cards"
+                        } else {
+                            "Apply vibrant wallpaper blur behind Smart Hub (enabling turns on Vibrant wallpaper blur)"
+                        },
+                        checked = sharedSettings.blurSmartHubBackground && sharedSettings.widgetBlurEnabled,
+                        onCheckedChange = { enabled ->
+                            stateHolder.updateSettings {
+                                if (enabled) copy(blurSmartHubBackground = true, widgetBlurEnabled = true)
+                                else copy(blurSmartHubBackground = false)
+                            }
+                        }
+                    )
+
                     HorizontalDivider(color = palette.divider)
 
                     Text(
@@ -372,6 +391,20 @@ fun SmartHubConfigDialog(
                         falseLabel = "Show",
                         value = hideBgOv,
                         onChange = { hideBgOv = it }
+                    )
+
+                    StandaloneTriStateRow(
+                        title = "Smart Hub blur",
+                        globalLabel = if (globalBlurBackground && sharedSettings.widgetBlurEnabled) "Global (On)" else "Global (Off)",
+                        trueLabel = "On",
+                        falseLabel = "Off",
+                        value = blurBgOv,
+                        onChange = { next ->
+                            blurBgOv = next
+                            if (next == true && !sharedSettings.widgetBlurEnabled) {
+                                stateHolder.updateSettings { copy(widgetBlurEnabled = true) }
+                            }
+                        }
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -680,6 +713,7 @@ fun SmartHubConfigDialog(
                             showWcOv = null
                             showAppDrawerOv = null
                             hideBgOv = null
+                            blurBgOv = null
                             searchPosOv = null
                             useCustomContainers = false
                             selectedContainerIds = allContainers.filter { it.enabled }.map { it.id }
@@ -710,6 +744,7 @@ fun SmartHubConfigDialog(
                                 showWcOv,
                                 showAppDrawerOv,
                                 hideBgOv,
+                                blurBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,
                                 if (useCustomWidgets) selectedHubWidgetIds else null,

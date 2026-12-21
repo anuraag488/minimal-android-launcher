@@ -567,6 +567,7 @@ data class SmartHubBehaviorConfig(
     val containerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val hideBackground: Boolean = false,
+    val blurBackground: Boolean = true,
     val showNotificationsHeader: Boolean = true,
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,

@@ -384,6 +384,23 @@ internal fun ThemeAndSystemBarsSettingsSection(
             )
         }
 
+        if (settings.transparentSurfaces || settings.widgetBlurEnabled) {
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingToggleRow(
+                title = "Blur behind Folders",
+                subtitle = "Blur the Home screen and wallpaper behind open folder popups",
+                checked = settings.blurBehindFolder,
+                onCheckedChange = { stateHolder.updateSettings { copy(blurBehindFolder = it) } }
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            SettingToggleRow(
+                title = "Blur behind App Drawer",
+                subtitle = "Blur the Home screen and wallpaper behind the full-screen App Drawer",
+                checked = settings.blurBehindAppDrawer,
+                onCheckedChange = { stateHolder.updateSettings { copy(blurBehindAppDrawer = it) } }
+            )
+        }
+
         SettingsGroupSubheader("System Bars")
         SettingToggleRow(
             title = "Transparent status bar",
@@ -415,6 +432,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.themeFontStyle != themeDefaults.themeFontStyle ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
+            settings.blurBehindFolder != themeDefaults.blurBehindFolder ||
+            settings.blurBehindAppDrawer != themeDefaults.blurBehindAppDrawer ||
             settings.cardCornerRadiusDp != themeDefaults.cardCornerRadiusDp ||
             settings.showWidgetBorders != themeDefaults.showWidgetBorders ||
             settings.widgetBlurEnabled != themeDefaults.widgetBlurEnabled ||

@@ -912,17 +912,19 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarInSmartHub,
                 globalShowAppDrawer = launcherState.settings.showAppDrawerInSmartHub,
                 globalHideBackground = launcherState.settings.hideSmartHubBackground,
+                globalBlurBackground = launcherState.settings.blurSmartHubBackground,
                 globalSectionOrder = launcherState.settings.smartHubSectionOrder,
                 onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
-                onSave = { showNotifOv, showWcOv, showAppDrawerOv, hideBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
+                onSave = { showNotifOv, showWcOv, showAppDrawerOv, hideBgOv, blurBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
                     stateHolder.updateSmartHub(card.id) { currentCard ->
                         currentCard.copy(
                             showNotificationsOverride = showNotifOv,
                             showWeatherCalendarOverride = showWcOv,
                             showAppDrawerOverride = showAppDrawerOv,
                             hideBackgroundOverride = hideBgOv,
+                            blurBackgroundOverride = blurBgOv,
                             searchPositionOverride = searchPosOv,
                             enabledContainerIdsOverride = containerIdsOv,
                             enabledHubWidgetIdsOverride = hubWidgetIdsOv,

@@ -75,6 +75,7 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 
 /**
  * In-window Folder overlay displaying live hosted widgets (if any), nested subfolders, and
@@ -406,11 +407,14 @@ fun FolderOpenOverlay(
             color = Color.Transparent,
             shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
         ) {
-            CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
+            val blurFolder = launcherState.settings.blurBehindFolder
+            val folderHasWallpaperBlur = blurFolder && LocalWallpaperBlurRenderState.current.isEnabled
+            CompositionLocalProvider(LocalParentHasWallpaperBlur provides folderHasWallpaperBlur) {
             Column(
                 modifier = Modifier
                     .wallpaperBlurBackdrop(
                         shape = folderPopupShape,
+                        enabled = blurFolder,
                         ignoreParentBlur = true
                     )
                     .frostedGlassSurface(

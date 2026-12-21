@@ -1053,6 +1053,8 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             themeFontStyle = defaults.themeFontStyle,
             surfaceOpacityPercent = defaults.surfaceOpacityPercent,
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
+            blurBehindFolder = defaults.blurBehindFolder,
+            blurBehindAppDrawer = defaults.blurBehindAppDrawer,
             cardCornerRadiusDp = defaults.cardCornerRadiusDp,
             showWidgetBorders = defaults.showWidgetBorders,
             widgetBlurEnabled = defaults.widgetBlurEnabled,

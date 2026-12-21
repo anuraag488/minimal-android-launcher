@@ -106,6 +106,7 @@ class AppDrawerWidgetHostBridge(
     val onFolderClick: (folder: LauncherFolder) -> Unit,
     val onLongPressRecentlyUsedItem: (RecentlyUsedItem, Rect?) -> Unit,
     val onClearRecentlyUsed: () -> Unit,
+    val onClearMostUsed: () -> Unit = {},
     val onStartDrag: (DragPayload, Offset) -> Unit,
     val onDragDelta: (Offset) -> Unit,
     val onEndDrag: (wasShortLongPress: Boolean) -> Unit,
@@ -420,6 +421,9 @@ internal fun EmbeddedAppDrawerHost(
             },
             onClearRecentlyUsed = {
                 bridge?.onClearRecentlyUsed?.invoke()
+            },
+            onClearMostUsed = {
+                bridge?.onClearMostUsed?.invoke()
             },
             onStartDrag = { payload, startPos ->
                 if (!isResizing) {

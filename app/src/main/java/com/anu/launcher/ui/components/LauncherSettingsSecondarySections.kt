@@ -501,6 +501,24 @@ internal fun SmartHubSettingsSection(
             onCheckedChange = { stateHolder.updateSettings { copy(hideSmartHubBackground = it) } }
         )
 
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Blur Smart Hub",
+            subtitle = if (settings.widgetBlurEnabled) {
+                "Apply vibrant wallpaper blur behind Smart Hub and its section cards"
+            } else {
+                "Apply vibrant wallpaper blur behind Smart Hub (enabling turns on Vibrant wallpaper blur in Theme)"
+            },
+            checked = settings.blurSmartHubBackground && settings.widgetBlurEnabled,
+            onCheckedChange = { enabled ->
+                stateHolder.updateSettings {
+                    if (enabled) copy(blurSmartHubBackground = true, widgetBlurEnabled = true)
+                    else copy(blurSmartHubBackground = false)
+                }
+            }
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "Floating Search button in Smart Hub",

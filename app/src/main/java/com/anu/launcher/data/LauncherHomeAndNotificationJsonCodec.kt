@@ -179,6 +179,7 @@ private fun parseHomeItemsJson(
                 val pinNotifOv = obj.optBooleanOrNull("pinNotificationsOverride")
                 val showHeaderOv = obj.optBooleanOrNull("showHeaderOverride")
                 val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
+                val blurBgOv = obj.optBooleanOrNull("blurBackgroundOverride")
                 val hubWidgetIdsOv = obj.optStringListOrNull("enabledHubWidgetIdsOverride")
                 val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
                 val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
@@ -200,6 +201,7 @@ private fun parseHomeItemsJson(
                         showWeatherCalendarOverride = showWcOv,
                         pinWeatherCalendarOverride = pinWcOv,
                         hideBackgroundOverride = hideBgOv,
+                        blurBackgroundOverride = blurBgOv,
                         searchPositionOverride = searchPosOv,
                         enabledContainerIdsOverride = containerIdsOv,
                         enabledHubWidgetIdsOverride = hubWidgetIdsOv,
@@ -374,6 +376,7 @@ internal fun homePagesToJson(
                     if (item.showWeatherCalendarOverride != null) obj.put("showWeatherCalendarOverride", item.showWeatherCalendarOverride)
                     if (item.pinWeatherCalendarOverride != null) obj.put("pinWeatherCalendarOverride", item.pinWeatherCalendarOverride)
                     if (item.hideBackgroundOverride != null) obj.put("hideBackgroundOverride", item.hideBackgroundOverride)
+                    if (item.blurBackgroundOverride != null) obj.put("blurBackgroundOverride", item.blurBackgroundOverride)
                     if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))

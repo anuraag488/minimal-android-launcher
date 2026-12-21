@@ -169,6 +169,7 @@ fun AppDrawerOverlay(
     val onFolderClick = actions.onFolderClick
     val onLongPressRecentlyUsedItem = actions.onLongPressRecentlyUsedItem
     val onClearRecentlyUsed = actions.onClearRecentlyUsed
+    val onClearMostUsed = actions.onClearMostUsed
     val onStartDrag = actions.onStartDrag
     val onDragDelta = actions.onDragDelta
     val onEndDrag = actions.onEndDrag
@@ -708,6 +709,7 @@ fun AppDrawerOverlay(
                                 }
                                 .wallpaperBlurBackdrop(
                                     shape = sheetShape,
+                                    enabled = state.settings.blurBehindAppDrawer,
                                     ignoreParentBlur = true
                                 )
                                 .frostedGlassSurface(
@@ -721,6 +723,7 @@ fun AppDrawerOverlay(
                                 .fillMaxSize()
                                 .wallpaperBlurBackdrop(
                                     shape = sheetShape,
+                                    enabled = state.settings.blurBehindAppDrawer,
                                     ignoreParentBlur = true
                                 )
                                 .frostedGlassSurface(
@@ -804,7 +807,7 @@ fun AppDrawerOverlay(
                     onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
                 val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
-                    (!isEmbeddedWidget && LocalWallpaperBlurRenderState.current.isEnabled)
+                    (!isEmbeddedWidget && state.settings.blurBehindAppDrawer && LocalWallpaperBlurRenderState.current.isEnabled)
                 val parentLaunchContactDynamicAction = LocalOnLaunchContactDynamicAction.current
                 val latestClearSearchFocus by rememberUpdatedState(clearSearchFocus)
                 val latestParentLaunchDynamic by rememberUpdatedState(parentLaunchContactDynamicAction)
@@ -974,6 +977,7 @@ fun AppDrawerOverlay(
                             },
                             onLongPressRecentlyUsedItem = onLongPressRecentlyUsedItem,
                             onClearRecentlyUsed = onClearRecentlyUsed,
+                            onClearMostUsed = onClearMostUsed,
                             onRequestContactsPermission = onRequestContactsPermission,
                             onStartDrag = onStartDrag,
                             onDragDelta = onDragDelta,

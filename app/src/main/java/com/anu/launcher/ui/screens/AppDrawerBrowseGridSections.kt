@@ -462,10 +462,22 @@ internal fun LazyGridScope.drawerMostUsedSection(
     with(env) {
         if (showSections) {
             item(span = { GridItemSpan(drawerCols) }, key = "header_most_used", contentType = "section_header") {
+                val clearChipShape = RoundedCornerShape(chipMetrics.cornerRadiusDp.dp)
                 DrawerSectionHeader(
                     cornerRadius = sectionHeaderCornerRadius,
                     title = "Most Used",
-                    titleColor = palette.tertiary
+                    titleColor = palette.tertiary,
+                    trailing = {
+                        Text(
+                            text = "Clear",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            modifier = Modifier
+                                .clip(clearChipShape)
+                                .clickable(onClick = onClearMostUsed)
+                                .padding(horizontal = 8.dp, vertical = 1.dp)
+                        )
+                    }
                 )
             }
         }

@@ -1,5 +1,4 @@
 package com.anu.launcher.ui.components
-import androidx.compose.runtime.remember
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -69,9 +68,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LauncherPalette
 import kotlinx.coroutines.CoroutineScope
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.HorizontalDivider
 
 @Composable
 internal fun BoxScope.SmartHubOuterFrameBox(
@@ -149,6 +145,15 @@ internal fun BoxScope.SmartHubOuterFrameBox(
                         .clip(outerShape)
                         .background(palette.cardSurface)
                         .border(1.dp, palette.borderSubtle, outerShape)
+                    palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                        palette = palette,
+                        shape = outerShape,
+                        surfaceColor = palette.cardSurfaceSubtle.copy(
+                            alpha = (palette.cardSurfaceSubtle.alpha * 0.62f).coerceIn(0.08f, 0.36f)
+                        ),
+                        borderWidth = 0.dp,
+                        elevatedSheen = false
+                    )
                     else -> Modifier
                         .clip(outerShape)
                         .background(palette.cardSurface)
@@ -274,6 +279,7 @@ internal fun SmartHubCanvasSectionItem(
 internal fun SmartHubScrolledCollapsedHeadersTray(
     scrolledCollapsedHeaders: List<SmartHubScrolledCollapsedHeader>,
     innerRadius: Dp,
+    cardSpacingDp: Dp,
     rowHeightDp: Dp,
     trayMaxHeightDp: Dp,
     hubPalette: LauncherPalette,
@@ -286,73 +292,58 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
     onLongPressSection: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val collapsedTrayShape = RoundedCornerShape(innerRadius)
-    val anyUnseenNotifications = scrolledCollapsedHeaders.any {
-        it.sectionToken == SmartHubSectionKeys.NOTIFICATIONS && it.unseenCount > 0
-    }
+    val collapsedCardShape = RoundedCornerShape(innerRadius)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .zIndex(3.5f)
             .offset { IntOffset(0, computeCollapsedTrayStickyOffsetPx()) }
             .heightIn(max = trayMaxHeightDp)
-            .wallpaperBlurBackdrop(shape = collapsedTrayShape)
-            .then(
-                if (hubPalette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = hubPalette,
-                        shape = collapsedTrayShape,
-                        surfaceColor = hubPalette.cardSurfaceSubtle,
-                        borderWidth = if (anyUnseenNotifications) 1.25.dp else 0.75.dp,
-                        elevatedSheen = false
-                    ).then(
-                        if (anyUnseenNotifications) {
-                            Modifier.border(
-                                1.25.dp,
-                                hubPalette.success.copy(alpha = 0.75f),
-                                collapsedTrayShape
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                } else {
-                    Modifier
-                        .clip(collapsedTrayShape)
-                        .background(hubPalette.cardSurfaceSubtle)
-                        .border(
-                            width = if (anyUnseenNotifications) 1.25.dp else 0.75.dp,
-                            color = if (anyUnseenNotifications) {
-                                hubPalette.success.copy(alpha = 0.75f)
-                            } else {
-                                hubPalette.borderSubtle
-                            },
-                            shape = collapsedTrayShape
-                        )
-                }
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 2.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(cardSpacingDp)
     ) {
         scrolledCollapsedHeaders.forEachIndexed { specIdx, headerSpec ->
-            if (specIdx > 0) {
-                HorizontalDivider(
-                    color = hubPalette.divider.copy(alpha = 0.65f),
-                    thickness = 0.75.dp,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
-            }
             val showUnseen = headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS &&
                 headerSpec.unseenCount > 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(rowHeightDp)
+                    .wallpaperBlurBackdrop(shape = collapsedCardShape)
+                    .then(
+                        if (hubPalette.isTransparentTheme) {
+                            Modifier.frostedGlassSurface(
+                                palette = hubPalette,
+                                shape = collapsedCardShape,
+                                surfaceColor = hubPalette.cardSurfaceSubtle,
+                                borderWidth = if (showUnseen) 1.25.dp else 0.75.dp,
+                                elevatedSheen = false
+                            ).then(
+                                if (showUnseen) {
+                                    Modifier.border(
+                                        1.25.dp,
+                                        hubPalette.success.copy(alpha = 0.75f),
+                                        collapsedCardShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                        } else {
+                            Modifier
+                                .clip(collapsedCardShape)
+                                .background(hubPalette.cardSurfaceSubtle)
+                                .border(
+                                    width = if (showUnseen) 1.25.dp else 0.75.dp,
+                                    color = if (showUnseen) {
+                                        hubPalette.success.copy(alpha = 0.75f)
+                                    } else {
+                                        hubPalette.borderSubtle
+                                    },
+                                    shape = collapsedCardShape
+                                )
+                        }
+                    )
                     .combinedClickable(
                         onClick = {
                             if (headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS && !notificationsExpanded) {
@@ -368,7 +359,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
                         },
                         onLongClick = { onLongPressSection(headerSpec.sectionToken) }
                     )
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -376,18 +367,28 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        painter = painterResource(headerSpec.iconRes),
-                        contentDescription = null,
-                        tint = hubPalette.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    if (headerSpec.iconRes != null) {
+                        Icon(
+                            painter = painterResource(headerSpec.iconRes),
+                            contentDescription = null,
+                            tint = hubPalette.primary,
+                            modifier = Modifier.size(headerSpec.iconSizeDp.dp)
+                        )
+                        Spacer(modifier = Modifier.width(if (headerSpec.useSecondarySmallStyle) 5.dp else 6.dp))
+                    }
                     Text(
                         text = headerSpec.title,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = if (headerSpec.useSecondarySmallStyle) {
+                            MaterialTheme.typography.labelSmall
+                        } else {
+                            MaterialTheme.typography.labelMedium
+                        },
                         fontWeight = FontWeight.SemiBold,
-                        color = hubPalette.textPrimary,
+                        color = if (headerSpec.useSecondarySmallStyle) {
+                            hubPalette.textSecondary
+                        } else {
+                            hubPalette.textPrimary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -415,7 +416,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
                     painter = painterResource(R.drawable.ic_arrow_down),
                     contentDescription = "Jump to ${headerSpec.title}",
                     tint = hubPalette.textMuted,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -616,7 +617,9 @@ internal data class SmartHubScrolledCollapsedHeader(
     val lazyIndex: Int,
     val sectionToken: String,
     val title: String,
-    val iconRes: Int,
+    val iconRes: Int? = null,
+    val iconSizeDp: Int = 14,
+    val useSecondarySmallStyle: Boolean = false,
     val unseenCount: Int = 0
 )
 

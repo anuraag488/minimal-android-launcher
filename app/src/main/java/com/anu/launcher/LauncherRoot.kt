@@ -562,6 +562,8 @@ internal fun LauncherRoot(
             ui = ui,
             glassBlurEnabled = glassBlurEnabled,
             glassBlurRadiusDp = launcherState.settings.glassBlurRadiusDp,
+            blurBehindFolder = launcherState.settings.blurBehindFolder,
+            blurBehindAppDrawer = launcherState.settings.blurBehindAppDrawer,
             widgetBlurEnabled = launcherState.settings.widgetBlurEnabled,
             hasExternalPinOverlay = hasExternalPinOverlay,
             isDraggingOverHome = isDraggingOverHomeGlobal,
@@ -931,6 +933,8 @@ private fun LauncherGlassBlurContainer(
     ui: LauncherUiState,
     glassBlurEnabled: Boolean,
     glassBlurRadiusDp: Int,
+    blurBehindFolder: Boolean,
+    blurBehindAppDrawer: Boolean,
     widgetBlurEnabled: Boolean,
     hasExternalPinOverlay: Boolean,
     isDraggingOverHome: Boolean,
@@ -941,7 +945,7 @@ private fun LauncherGlassBlurContainer(
     val targetGlassBlurDp = if (
         glassBlurEnabled &&
         !isDraggingOverHome &&
-        (hasExternalPinOverlay || ui.hasGlassBackdropOverlay)
+        (hasExternalPinOverlay || ui.shouldBlurHomeBackdrop(blurBehindFolder, blurBehindAppDrawer))
     ) {
         glassBlurRadiusDp.dp
     } else {

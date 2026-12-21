@@ -75,6 +75,7 @@ import com.anu.launcher.ui.screens.AppDrawerData
 import com.anu.launcher.ui.screens.AppDrawerDragState
 import com.anu.launcher.ui.screens.AppDrawerEmbeddedHost
 import com.anu.launcher.data.hydrateShortcutIconAsync
+import com.anu.launcher.data.clearMostUsedHistory
 
 private fun openDrawerContactContextMenu(
     ui: LauncherUiState,
@@ -324,6 +325,10 @@ internal fun rememberAppDrawerWidgetBridge(
                 stateHolder.clearRecentlyUsedItems()
                 callbacks.onShowToast("Recently used cleared")
             },
+            onClearMostUsed = {
+                stateHolder.clearMostUsedHistory()
+                callbacks.onShowToast("Most-used history cleared")
+            },
             onStartDrag = { payload, startPos ->
                 if (!stateHolder.state.settings.lockLayoutEditing) {
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
@@ -546,6 +551,10 @@ internal fun LauncherAppDrawerOverlayHost(
             onClearRecentlyUsed = {
                 stateHolder.clearRecentlyUsedItems()
                 callbacks.onShowToast("Recently used cleared")
+            },
+            onClearMostUsed = {
+                stateHolder.clearMostUsedHistory()
+                callbacks.onShowToast("Most-used history cleared")
             },
             onStartDrag = { payload, startPos ->
                 if (!latestIsEditLocked) {

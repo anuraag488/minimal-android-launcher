@@ -562,6 +562,7 @@ sealed interface HomeItem {
         val showWeatherCalendarOverride: Boolean? = null,
         val pinWeatherCalendarOverride: Boolean? = null,
         val hideBackgroundOverride: Boolean? = null,
+        val blurBackgroundOverride: Boolean? = null,
         val searchPositionOverride: SmartHubSearchPosition? = null,
         val enabledContainerIdsOverride: List<String>? = null,
         val enabledHubWidgetIdsOverride: List<String>? = null,
@@ -579,6 +580,7 @@ sealed interface HomeItem {
                 showWeatherCalendarOverride != null ||
                 pinWeatherCalendarOverride != null ||
                 hideBackgroundOverride != null ||
+                blurBackgroundOverride != null ||
                 searchPositionOverride != null ||
                 enabledContainerIdsOverride != null ||
                 enabledHubWidgetIdsOverride != null ||

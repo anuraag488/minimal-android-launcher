@@ -559,6 +559,8 @@ private fun LauncherContactMenuOverlay(
 
     val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
     val savedDefaultAction = launcherState.contactDefaultActions[contact.lookupKey]
+    val isInAnyFolder = target.folderId != null ||
+        launcherState.folders.values.any { contact.lookupKey in it.contactLookupKeys }
     ContactOptionsOverlay(
         contact = contact,
         photo = photo,
@@ -574,7 +576,7 @@ private fun LauncherContactMenuOverlay(
         isOnHomeContext = target.homeItemId != null,
         isInDrawerContext = target.isInDrawer && !isFromCanvas,
         isInFolderContext = target.folderId != null,
-        isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey),
+        isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey) || isInAnyFolder,
         isPointerStillDown = isLongPressHeld,
         anchorRect = target.anchorRect,
         touchPosition = menuTouchPos,
@@ -636,7 +638,7 @@ private fun LauncherContactMenuOverlay(
         } else {
             null
         },
-        onAddToDrawer = if (!launcherState.isContactInDrawer(contact.lookupKey)) {
+        onAddToDrawer = if (!launcherState.isContactInDrawer(contact.lookupKey) && !isInAnyFolder) {
             {
                 stateHolder.addContactToDrawer(contact)
                 callbacks.onShowToast("Added '${contact.displayName}' to App Drawer")
@@ -796,7 +798,9 @@ private fun LauncherShortcutMenuOverlay(
             iconShape = launcherState.settings.iconShape,
             isOnHomeContext = target.homeItemId != null,
             isInDrawerContext = target.isInDrawer && target.canvasContainerId == null,
-            isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id),
+            isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id) ||
+                target.folderId != null ||
+                launcherState.folders.values.any { sc.id in it.shortcutIds },
             isMostUsedOnly = target.isMostUsedOnly,
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
@@ -841,7 +845,7 @@ private fun LauncherShortcutMenuOverlay(
                 }
                 else -> null
             },
-            onAddToDrawer = if (!target.isInDrawer) {
+            onAddToDrawer = if (!target.isInDrawer && target.folderId == null && launcherState.folders.values.none { sc.id in it.shortcutIds }) {
                 {
                     if (stateHolder.linkPinnedShortcutToDrawer(sc.id)) {
                         syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)

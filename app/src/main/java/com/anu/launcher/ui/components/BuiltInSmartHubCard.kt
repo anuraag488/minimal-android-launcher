@@ -55,6 +55,7 @@ import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import androidx.compose.ui.graphics.graphicsLayer
+import com.anu.launcher.ui.theme.WallpaperBlurRenderState
 
 /**
  * Built-in Home Screen Smart Hub container component.
@@ -121,6 +122,7 @@ fun BuiltInSmartHubCard(
     val smartHubAppDrawerHeightDp = smartHub.launcherState.settings.smartHubAppDrawerHeightDp
     val effectivePinWeatherCalendar = item.pinWeatherCalendarOverride ?: behavior.pinWeatherCalendarAtTop
     val effectiveHideOuterBackground = item.hideBackgroundOverride ?: behavior.hideBackground
+    val effectiveBlurBackground = item.blurBackgroundOverride ?: behavior.blurBackground
     val effectiveSearchPosition = item.searchPositionOverride ?: smartHub.searchPosition
     val effectiveIncludePackages = item.notificationIncludePackagesOverride ?: behavior.includePackages
     val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
@@ -134,6 +136,7 @@ fun BuiltInSmartHubCard(
         effectiveShowWeatherCalendar,
         effectivePinWeatherCalendar,
         effectiveHideOuterBackground,
+        effectiveBlurBackground,
         effectiveIncludePackages,
         effectiveExcludePackages,
         effectiveGroupByApp,
@@ -146,6 +149,7 @@ fun BuiltInSmartHubCard(
             showWeatherCalendarInSmartHub = effectiveShowWeatherCalendar,
             pinWeatherCalendarAtTop = effectivePinWeatherCalendar,
             hideBackground = effectiveHideOuterBackground,
+            blurBackground = effectiveBlurBackground,
             includePackages = effectiveIncludePackages,
             excludePackages = effectiveExcludePackages,
             groupNotificationsByApp = effectiveGroupByApp,
@@ -333,11 +337,21 @@ fun BuiltInSmartHubCard(
         !isOnScrollableHomePage &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
 
+    val parentBlurRenderState = LocalWallpaperBlurRenderState.current
+    val smartHubBlurRenderState = remember(effectiveBlurBackground, parentBlurRenderState) {
+        if (effectiveBlurBackground) {
+            parentBlurRenderState
+        } else {
+            WallpaperBlurRenderState(progressProvider = { 1f })
+        }
+    }
     val outerCardHasFrame = !isResizing && !hideOuterBackground && (
-        showFrostedFrame || (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
+        showFrostedFrame ||
+            (palette.isTransparentTheme && effectiveBlurBackground && smartHubBlurRenderState.isEnabled) ||
+            (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
     )
     val showOuterFrameBox = isResizing || outerCardHasFrame
-    val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurRenderState.current.current != null
+    val outerCardBlurred = outerCardHasFrame && effectiveBlurBackground && smartHubBlurRenderState.current != null
     var cardInnerHeightPx by remember(item.id) { mutableIntStateOf(0) }
     var pinnedBlockHeightPx by remember(item.id) { mutableIntStateOf(0) }
     val latestPageScrollOffsetFromCardTopPx by rememberUpdatedState(pageScrollOffsetFromCardTopPx)
@@ -351,6 +365,7 @@ fun BuiltInSmartHubCard(
         CompositionLocalProvider(
             LocalDensity provides scaledDensity,
             LocalNotificationTextDensityApplied provides true,
+            LocalWallpaperBlurRenderState provides smartHubBlurRenderState,
             LocalParentHasWallpaperBlur provides outerCardBlurred,
             LocalLauncherPalette provides hubPalette,
             LocalSmartHubBehavior provides effectiveBehavior
