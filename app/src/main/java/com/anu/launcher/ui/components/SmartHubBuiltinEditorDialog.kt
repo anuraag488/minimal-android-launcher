@@ -39,10 +39,8 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
-import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubBuiltinWidget
-import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @Composable
@@ -90,10 +88,7 @@ fun SmartHubBuiltinEditorDialog(
     var customExcludePkgs by remember(widget.id) {
         mutableStateOf(initNotif.excludePackagesOverride ?: settings.notificationExcludePackages)
     }
-    var showIncludePicker by remember(widget.id) { mutableStateOf(false) }
-    var showExcludePicker by remember(widget.id) { mutableStateOf(false) }
-    var includeSearch by remember(widget.id) { mutableStateOf("") }
-    var excludeSearch by remember(widget.id) { mutableStateOf("") }
+    // Filter picker UI state managed inside SharedNotificationInstanceOverridesForm
     var showPreviewStudio by remember(widget.id) { mutableStateOf(false) }
 
     // AppDrawer config state
@@ -176,52 +171,14 @@ fun SmartHubBuiltinEditorDialog(
                 ) {
                     when (widget.type) {
                         BuiltinWidgetType.WEATHER_CALENDAR -> {
-                            Text(
-                                text = "Applies across Smart Hub and standalone Weather & Calendar widgets (saves immediately)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.primary
-                            )
-                            SettingToggleRow(
-                                title = "Show weather (${settings.weatherProvider.label})",
-                                subtitle = "Global default for Weather & Calendar widgets",
-                                checked = settings.showWeatherInSmartHub,
-                                onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInSmartHub = it) } }
-                            )
-                            if (settings.showWeatherInSmartHub) {
-                                val weatherConfigLabel = buildString {
-                                    append("${settings.weatherProvider.label} & location (")
-                                    append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
-                                    if (settings.weatherManualLocation.isNotBlank()) {
-                                        append(" • ${settings.weatherManualLocation}")
-                                    }
-                                    append(" • ${WeatherConfig.formatIntervalLabel(settings.weatherUpdateIntervalMinutes)}")
-                                    append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
-                                }
-                                ActionMenuRow(
-                                    iconRes = R.drawable.ic_weather,
-                                    label = weatherConfigLabel,
-                                    tint = palette.primary
-                                ) {
+                            SharedWeatherCalendarDefaultControls(
+                                settings = settings,
+                                stateHolder = stateHolder,
+                                onConfigureWeatherClick = {
                                     onDismiss()
                                     onConfigureWeatherClick()
                                 }
-                            }
-                            HorizontalDivider(color = palette.divider)
-                            SettingToggleRow(
-                                title = "Show upcoming calendar events",
-                                subtitle = "Global default for upcoming events",
-                                checked = settings.showCalendarInSmartHub,
-                                onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInSmartHub = it) } }
                             )
-                            if (settings.showCalendarInSmartHub) {
-                                GridStepperRow(
-                                    title = "Upcoming events shown",
-                                    value = settings.calendarEventCount,
-                                    min = CalendarWidgetConfig.MIN_EVENT_COUNT,
-                                    max = CalendarWidgetConfig.MAX_EVENT_COUNT,
-                                    onChange = { stateHolder.setCalendarEventCount(it) }
-                                )
-                            }
                         }
 
                         BuiltinWidgetType.NOTIFICATIONS -> {
@@ -345,96 +302,28 @@ fun SmartHubBuiltinEditorDialog(
                         }
 
                         BuiltinWidgetType.NOTIFICATIONS -> {
-                            StandaloneTriStateRow(
-                                title = "Group notifications by app",
-                                globalLabel = if (settings.groupNotificationsByApp) "Global (Group)" else "Global (Flat)",
-                                trueLabel = "Group",
-                                falseLabel = "Flat",
-                                value = groupNotifOv,
-                                onChange = { groupNotifOv = it }
-                            )
-
-                            SettingToggleRow(
-                                title = "Custom max visible count",
-                                subtitle = if (useCustomMaxVisible) {
-                                    if (customMaxVisible == 0) "Unlimited notifications in this widget"
-                                    else "Show up to $customMaxVisible notifications in this widget"
-                                } else {
-                                    "Following global limit (${if (settings.notificationMaxVisibleCount == 0) "All" else settings.notificationMaxVisibleCount.toString()})"
+                            SharedNotificationInstanceOverridesForm(
+                                instanceKey = widget.id,
+                                globalGroupByApp = settings.groupNotificationsByApp,
+                                globalMaxVisibleCount = settings.notificationMaxVisibleCount,
+                                groupOverride = groupNotifOv,
+                                onGroupOverrideChange = { groupNotifOv = it },
+                                useCustomMaxVisible = useCustomMaxVisible,
+                                onUseCustomMaxVisibleChange = { useCustomMaxVisible = it },
+                                customMaxVisible = customMaxVisible,
+                                onCustomMaxVisibleChange = { customMaxVisible = it },
+                                useCustomAppFilters = useCustomAppFilters,
+                                onUseCustomAppFiltersChange = { useCustomAppFilters = it },
+                                customIncludePackages = customIncludePkgs,
+                                customExcludePackages = customExcludePkgs,
+                                onUpdateAppFilters = { inc, exc ->
+                                    customIncludePkgs = inc
+                                    customExcludePkgs = exc
                                 },
-                                checked = useCustomMaxVisible,
-                                onCheckedChange = { useCustomMaxVisible = it }
+                                uniqueApps = uniqueApps,
+                                iconShape = settings.iconShape,
+                                showDividers = false
                             )
-                            if (useCustomMaxVisible) {
-                                SettingSliderRow(
-                                    title = "Max visible notifications",
-                                    subtitle = "0 = show all notifications",
-                                    value = customMaxVisible,
-                                    min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                                    max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-                                    step = 1,
-                                    valueSuffix = "",
-                                    onValueChange = { customMaxVisible = it }
-                                )
-                            }
-
-                            SettingToggleRow(
-                                title = "Custom app filters",
-                                subtitle = if (useCustomAppFilters) {
-                                    buildList {
-                                        if (customIncludePkgs.isNotEmpty()) add("Only ${customIncludePkgs.size} included")
-                                        if (customExcludePkgs.isNotEmpty()) add("${customExcludePkgs.size} excluded")
-                                    }.joinToString(" • ").ifEmpty { "Showing all apps for this widget" }
-                                } else {
-                                    "Following global Notifications app filters"
-                                },
-                                checked = useCustomAppFilters,
-                                onCheckedChange = { useCustomAppFilters = it }
-                            )
-
-                            if (useCustomAppFilters) {
-                                StandaloneAppFilterPickerBlock(
-                                    title = "Include only apps (${customIncludePkgs.size})",
-                                    subtitle = "When non-empty, only selected apps appear in this widget",
-                                    expanded = showIncludePicker,
-                                    onToggleExpanded = { showIncludePicker = !showIncludePicker },
-                                    searchQuery = includeSearch,
-                                    onSearchQueryChange = { includeSearch = it },
-                                    selectedPackages = customIncludePkgs,
-                                    uniqueApps = uniqueApps,
-                                    iconShape = settings.iconShape,
-                                    onTogglePackage = { pkg ->
-                                        customIncludePkgs = if (pkg in customIncludePkgs) {
-                                            customIncludePkgs.filterNot { it == pkg }
-                                        } else {
-                                            customExcludePkgs = customExcludePkgs.filterNot { it == pkg }
-                                            customIncludePkgs + pkg
-                                        }
-                                    },
-                                    onClear = { customIncludePkgs = emptyList() }
-                                )
-
-                                StandaloneAppFilterPickerBlock(
-                                    title = "Exclude apps (${customExcludePkgs.size})",
-                                    subtitle = "Hide notifications from selected apps in this widget",
-                                    expanded = showExcludePicker,
-                                    onToggleExpanded = { showExcludePicker = !showExcludePicker },
-                                    searchQuery = excludeSearch,
-                                    onSearchQueryChange = { excludeSearch = it },
-                                    selectedPackages = customExcludePkgs,
-                                    uniqueApps = uniqueApps,
-                                    iconShape = settings.iconShape,
-                                    onTogglePackage = { pkg ->
-                                        customExcludePkgs = if (pkg in customExcludePkgs) {
-                                            customExcludePkgs.filterNot { it == pkg }
-                                        } else {
-                                            customIncludePkgs = customIncludePkgs.filterNot { it == pkg }
-                                            customExcludePkgs + pkg
-                                        }
-                                    },
-                                    onClear = { customExcludePkgs = emptyList() }
-                                )
-                            }
                         }
 
                         BuiltinWidgetType.APP_DRAWER -> {

@@ -134,57 +134,16 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Applies across Smart Hub and standalone Weather & Calendar widgets (saves immediately)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary
-                    )
-
-                    SettingToggleRow(
-                        title = "Show weather (${settings.weatherProvider.label})",
-                        subtitle = "Display live temperature, feels-like & rain chance",
-                        checked = settings.showWeatherInSmartHub,
-                        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInSmartHub = it) } }
-                    )
-
-                    if (settings.showWeatherInSmartHub) {
-                        val weatherConfigLabel = buildString {
-                            append("${settings.weatherProvider.label} & location (")
-                            append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
-                            if (settings.weatherManualLocation.isNotBlank()) {
-                                append(" • ${settings.weatherManualLocation}")
-                            }
-                            append(" • ${WeatherConfig.formatIntervalLabel(settings.weatherUpdateIntervalMinutes)}")
-                            append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
-                        }
-                        ActionMenuRow(
-                            iconRes = R.drawable.ic_weather,
-                            label = weatherConfigLabel,
-                            tint = palette.primary
-                        ) {
+                    SharedWeatherCalendarDefaultControls(
+                        settings = settings,
+                        stateHolder = stateHolder,
+                        onConfigureWeatherClick = {
                             onDismiss()
                             onConfigureWeatherClick()
-                        }
-                    }
-
-                    HorizontalDivider(color = palette.divider)
-
-                    SettingToggleRow(
-                        title = "Show upcoming calendar events",
-                        subtitle = "Display your next upcoming calendar events inside the container",
-                        checked = settings.showCalendarInSmartHub,
-                        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInSmartHub = it) } }
+                        },
+                        weatherSubtitle = "Display live temperature, feels-like & rain chance",
+                        calendarSubtitle = "Display your next upcoming calendar events inside the container"
                     )
-
-                    if (settings.showCalendarInSmartHub) {
-                        GridStepperRow(
-                            title = "Upcoming events shown",
-                            value = settings.calendarEventCount,
-                            min = CalendarWidgetConfig.MIN_EVENT_COUNT,
-                            max = CalendarWidgetConfig.MAX_EVENT_COUNT,
-                            onChange = { stateHolder.setCalendarEventCount(it) }
-                        )
-                    }
 
                     if (onPinAtTopChange != null) {
                         HorizontalDivider(color = palette.divider)

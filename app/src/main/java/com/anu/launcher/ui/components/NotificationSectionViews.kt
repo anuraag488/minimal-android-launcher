@@ -504,6 +504,122 @@ internal fun Modifier.unifiedNotifContainerSurface(
     )
 
 @Composable
+private fun NotificationDisplaySlotItem(
+    cardId: String,
+    slot: NotificationDisplaySlot,
+    behavior: SmartHubBehaviorConfig,
+    smartHub: SmartHubBridge,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    innerRadius: Dp,
+    itemSpacingDp: Dp,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
+    onLongPressCard: () -> Unit,
+    stickyScrollPastTopPx: (() -> Float)? = null,
+    groupModifier: Modifier = Modifier
+) {
+    when (slot) {
+        is NotificationDisplaySlot.Single -> {
+            val notif = slot.item
+            SwipeableNotificationRow(
+                notification = notif,
+                swipeLeftAction = behavior.swipeLeftAction,
+                swipeRightAction = behavior.swipeRightAction,
+                defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
+                showCloseButton = showCloseButton,
+                closeButtonOnLeft = closeButtonOnLeft,
+                cardCornerRadius = innerRadius,
+                onOpen = {
+                    NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
+                    onOpenNotification(notif)
+                },
+                onTriggerAction = { action -> onTriggerAction(notif, action) },
+                onSendDirectReply = { action, replyText, fromChoice ->
+                    onSendDirectReply(notif, action, replyText, fromChoice)
+                },
+                onDismiss = { onDismissNotification(notif.key) },
+                onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
+                onLongPress = { onSelectMenuNotification(notif) }
+            )
+        }
+        is NotificationDisplaySlot.AppGroup -> {
+            val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
+            GroupedAppNotificationCard(
+                appName = slot.appName,
+                items = slot.items,
+                appIcon = smartHub.appIconByPackage[slot.packageName],
+                expanded = groupExpanded,
+                onToggleExpanded = {
+                    val nextExpanded = !groupExpanded
+                    if (nextExpanded) {
+                        NotificationUiRuntimeStore.markNotificationsSeen(slot.items)
+                    }
+                    NotificationUiRuntimeStore.setAppGroupExpanded(cardId, slot.packageName, nextExpanded)
+                },
+                behavior = behavior,
+                showCloseButton = showCloseButton,
+                closeButtonOnLeft = closeButtonOnLeft,
+                cardCornerRadius = innerRadius,
+                itemSpacingDp = itemSpacingDp,
+                onOpenNotification = onOpenNotification,
+                onTriggerAction = onTriggerAction,
+                onSendDirectReply = onSendDirectReply,
+                onDismissNotification = onDismissNotification,
+                onLongPressNotification = onSelectMenuNotification,
+                onLongPressGroup = onLongPressCard,
+                stickyScrollPastTopPx = stickyScrollPastTopPx,
+                modifier = groupModifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationsTruncatedFooter(
+    truncatedCount: Int,
+    innerRadius: Dp,
+    onOpenAll: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val footerShape = RoundedCornerShape(innerRadius)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = footerShape)
+            .then(
+                if (palette.isTransparentTheme) {
+                    Modifier.frostedGlassSurface(
+                        palette = palette,
+                        shape = footerShape,
+                        surfaceColor = palette.cardSurfaceSubtle,
+                        borderWidth = 0.75.dp,
+                        elevatedSheen = false
+                    )
+                } else {
+                    Modifier
+                        .clip(footerShape)
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.borderSubtle, footerShape)
+                }
+            )
+            .clickable(onClick = onOpenAll)
+            .padding(vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "+$truncatedCount more • View all",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.primary
+        )
+    }
+}
+
+@Composable
 internal fun NotificationSectionColumnContent(
     cardId: String,
     hasNotificationAccess: Boolean,
@@ -555,105 +671,51 @@ internal fun NotificationSectionColumnContent(
             else -> {
                 groupedSlots.forEach { slot ->
                     androidx.compose.runtime.key(slot.slotKey) {
-                        when (slot) {
-                            is NotificationDisplaySlot.Single -> {
-                                val notif = slot.item
-                                SwipeableNotificationRow(
-                                    notification = notif,
-                                    swipeLeftAction = behavior.swipeLeftAction,
-                                    swipeRightAction = behavior.swipeRightAction,
-                                    defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
-                                    showCloseButton = showCloseButton,
-                                    closeButtonOnLeft = closeButtonOnLeft,
-                                    cardCornerRadius = innerRadius,
-                                    onOpen = {
-                                        NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
-                                        onOpenNotification(notif)
-                                    },
-                                    onTriggerAction = { action -> onTriggerAction(notif, action) },
-                                    onSendDirectReply = { action, replyText, fromChoice ->
-                                        onSendDirectReply(notif, action, replyText, fromChoice)
-                                    },
-                                    onDismiss = { onDismissNotification(notif.key) },
-                                    onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
-                                    onLongPress = { onSelectMenuNotification(notif) }
-                                )
-                            }
-                            is NotificationDisplaySlot.AppGroup -> {
-                                val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
-                                val groupCoordsHolder = remember(slot.slotKey) { StickyCoordsHolder() }
-                                GroupedAppNotificationCard(
-                                    appName = slot.appName,
-                                    items = slot.items,
-                                    appIcon = smartHub.appIconByPackage[slot.packageName],
-                                    expanded = groupExpanded,
-                                    onToggleExpanded = {
-                                        val nextExpanded = !groupExpanded
-                                        if (nextExpanded) {
-                                            NotificationUiRuntimeStore.markNotificationsSeen(slot.items)
-                                        }
-                                        NotificationUiRuntimeStore.setAppGroupExpanded(cardId, slot.packageName, nextExpanded)
-                                    },
-                                    behavior = behavior,
-                                    showCloseButton = showCloseButton,
-                                    closeButtonOnLeft = closeButtonOnLeft,
-                                    cardCornerRadius = innerRadius,
-                                    itemSpacingDp = itemSpacingDp,
-                                    onOpenNotification = onOpenNotification,
-                                    onTriggerAction = onTriggerAction,
-                                    onSendDirectReply = onSendDirectReply,
-                                    onDismissNotification = onDismissNotification,
-                                    onLongPressNotification = { onSelectMenuNotification(it) },
-                                    onLongPressGroup = onLongPressCard,
-                                    stickyScrollPastTopPx = bodyScrollPastTopPx?.let { parentScroll ->
-                                        {
-                                            childScrolledPastInParentPx(
-                                                parentCoordsHolder = columnCoordsHolder,
-                                                childCoordsHolder = groupCoordsHolder,
-                                                parentScrollPastTopPx = parentScroll
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.onGloballyPositioned { groupCoordsHolder.coords = it }
-                                )
-                            }
+                        val groupCoordsHolder = if (slot is NotificationDisplaySlot.AppGroup) {
+                            remember(slot.slotKey) { StickyCoordsHolder() }
+                        } else {
+                            null
                         }
+                        NotificationDisplaySlotItem(
+                            cardId = cardId,
+                            slot = slot,
+                            behavior = behavior,
+                            smartHub = smartHub,
+                            showCloseButton = showCloseButton,
+                            closeButtonOnLeft = closeButtonOnLeft,
+                            innerRadius = innerRadius,
+                            itemSpacingDp = itemSpacingDp,
+                            onOpenNotification = onOpenNotification,
+                            onTriggerAction = onTriggerAction,
+                            onSendDirectReply = onSendDirectReply,
+                            onDismissNotification = onDismissNotification,
+                            onSelectMenuNotification = onSelectMenuNotification,
+                            onLongPressCard = onLongPressCard,
+                            stickyScrollPastTopPx = if (groupCoordsHolder != null && bodyScrollPastTopPx != null) {
+                                {
+                                    childScrolledPastInParentPx(
+                                        parentCoordsHolder = columnCoordsHolder,
+                                        childCoordsHolder = groupCoordsHolder,
+                                        parentScrollPastTopPx = bodyScrollPastTopPx
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            groupModifier = if (groupCoordsHolder != null) {
+                                Modifier.onGloballyPositioned { groupCoordsHolder.coords = it }
+                            } else {
+                                Modifier
+                            }
+                        )
                     }
                 }
                 if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
-                    val palette = LocalLauncherPalette.current
-                    val footerShape = RoundedCornerShape(innerRadius)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .wallpaperBlurBackdrop(shape = footerShape)
-                            .then(
-                                if (palette.isTransparentTheme) {
-                                    Modifier.frostedGlassSurface(
-                                        palette = palette,
-                                        shape = footerShape,
-                                        surfaceColor = palette.cardSurfaceSubtle,
-                                        borderWidth = 0.75.dp,
-                                        elevatedSheen = false
-                                    )
-                                } else {
-                                    Modifier
-                                        .clip(footerShape)
-                                        .background(palette.cardSurfaceSubtle)
-                                        .border(0.75.dp, palette.borderSubtle, footerShape)
-                                }
-                            )
-                            .clickable { behavior.onOpenAllNotifications.invoke() }
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+$truncatedCount more • View all",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary
-                        )
-                    }
+                    NotificationsTruncatedFooter(
+                        truncatedCount = truncatedCount,
+                        innerRadius = innerRadius,
+                        onOpenAll = { behavior.onOpenAllNotifications.invoke() }
+                    )
                 }
             }
         }
@@ -710,97 +772,33 @@ internal fun LazyListScope.notificationSectionItems(
                 items = groupedSlots,
                 key = { it.slotKey }
             ) { slot ->
-                when (slot) {
-                    is NotificationDisplaySlot.Single -> {
-                        val notif = slot.item
-                        SwipeableNotificationRow(
-                            notification = notif,
-                            swipeLeftAction = behavior.swipeLeftAction,
-                            swipeRightAction = behavior.swipeRightAction,
-                            defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
-                            showCloseButton = showCloseButton,
-                            closeButtonOnLeft = closeButtonOnLeft,
-                            cardCornerRadius = innerRadius,
-                            onOpen = {
-                                NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
-                                onOpenNotification(notif)
-                            },
-                            onTriggerAction = { action -> onTriggerAction(notif, action) },
-                            onSendDirectReply = { action, replyText, fromChoice ->
-                                onSendDirectReply(notif, action, replyText, fromChoice)
-                            },
-                            onDismiss = { onDismissNotification(notif.key) },
-                            onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
-                            onLongPress = { onSelectMenuNotification(notif) }
-                        )
+                NotificationDisplaySlotItem(
+                    cardId = cardId,
+                    slot = slot,
+                    behavior = behavior,
+                    smartHub = smartHub,
+                    showCloseButton = showCloseButton,
+                    closeButtonOnLeft = closeButtonOnLeft,
+                    innerRadius = innerRadius,
+                    itemSpacingDp = itemSpacingDp,
+                    onOpenNotification = onOpenNotification,
+                    onTriggerAction = onTriggerAction,
+                    onSendDirectReply = onSendDirectReply,
+                    onDismissNotification = onDismissNotification,
+                    onSelectMenuNotification = onSelectMenuNotification,
+                    onLongPressCard = onLongPressCard,
+                    stickyScrollPastTopPx = groupScrollPastTopPx?.let { provider ->
+                        { provider(slot.slotKey) }
                     }
-                    is NotificationDisplaySlot.AppGroup -> {
-                        val groupExpanded = NotificationUiRuntimeStore.isAppGroupExpanded(cardId, slot.packageName)
-                        GroupedAppNotificationCard(
-                            appName = slot.appName,
-                            items = slot.items,
-                            appIcon = smartHub.appIconByPackage[slot.packageName],
-                            expanded = groupExpanded,
-                            onToggleExpanded = {
-                                val nextExpanded = !groupExpanded
-                                if (nextExpanded) {
-                                    NotificationUiRuntimeStore.markNotificationsSeen(slot.items)
-                                }
-                                NotificationUiRuntimeStore.setAppGroupExpanded(cardId, slot.packageName, nextExpanded)
-                            },
-                            behavior = behavior,
-                            showCloseButton = showCloseButton,
-                            closeButtonOnLeft = closeButtonOnLeft,
-                            cardCornerRadius = innerRadius,
-                            itemSpacingDp = itemSpacingDp,
-                            onOpenNotification = onOpenNotification,
-                            onTriggerAction = onTriggerAction,
-                            onSendDirectReply = onSendDirectReply,
-                            onDismissNotification = onDismissNotification,
-                            onLongPressNotification = onSelectMenuNotification,
-                            onLongPressGroup = onLongPressCard,
-                            stickyScrollPastTopPx = groupScrollPastTopPx?.let { provider ->
-                                { provider(slot.slotKey) }
-                            }
-                        )
-                    }
-                }
+                )
             }
             if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
                 item(key = "notif_more_footer") {
-                    val palette = LocalLauncherPalette.current
-                    val footerShape = RoundedCornerShape(innerRadius)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .wallpaperBlurBackdrop(shape = footerShape)
-                            .then(
-                                if (palette.isTransparentTheme) {
-                                    Modifier.frostedGlassSurface(
-                                        palette = palette,
-                                        shape = footerShape,
-                                        surfaceColor = palette.cardSurfaceSubtle,
-                                        borderWidth = 0.75.dp,
-                                        elevatedSheen = false
-                                    )
-                                } else {
-                                    Modifier
-                                        .clip(footerShape)
-                                        .background(palette.cardSurfaceSubtle)
-                                        .border(0.75.dp, palette.borderSubtle, footerShape)
-                                }
-                            )
-                            .clickable { behavior.onOpenAllNotifications.invoke() }
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+$truncatedCount more • View all",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary
-                        )
-                    }
+                    NotificationsTruncatedFooter(
+                        truncatedCount = truncatedCount,
+                        innerRadius = innerRadius,
+                        onOpenAll = { behavior.onOpenAllNotifications.invoke() }
+                    )
                 }
             }
         }

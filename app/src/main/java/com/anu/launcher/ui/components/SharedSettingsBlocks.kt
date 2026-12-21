@@ -37,10 +37,17 @@ import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.WeatherConfig
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.data.moveFloatingSearchButtonOrder
 
@@ -518,5 +525,199 @@ internal fun FloatingSearchGestureRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * Shared global Weather & Calendar toggles, provider summary action, and upcoming event count
+ * stepper used by both Smart Hub built-in editors and standalone Weather & Calendar settings.
+ */
+@Composable
+internal fun SharedWeatherCalendarDefaultControls(
+    settings: LauncherSettings,
+    stateHolder: LauncherStateHolder,
+    onConfigureWeatherClick: () -> Unit,
+    weatherSubtitle: String = "Global default for Weather & Calendar widgets",
+    calendarSubtitle: String = "Global default for upcoming events"
+) {
+    val palette = LocalLauncherPalette.current
+
+    Text(
+        text = "Applies across Smart Hub and standalone Weather & Calendar widgets (saves immediately)",
+        style = MaterialTheme.typography.labelSmall,
+        color = palette.primary
+    )
+
+    SettingToggleRow(
+        title = "Show weather (${settings.weatherProvider.label})",
+        subtitle = weatherSubtitle,
+        checked = settings.showWeatherInSmartHub,
+        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInSmartHub = it) } }
+    )
+
+    if (settings.showWeatherInSmartHub) {
+        val weatherConfigLabel = buildString {
+            append("${settings.weatherProvider.label} & location (")
+            append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
+            if (settings.weatherManualLocation.isNotBlank()) {
+                append(" • ${settings.weatherManualLocation}")
+            }
+            append(" • ${WeatherConfig.formatIntervalLabel(settings.weatherUpdateIntervalMinutes)}")
+            append(if (settings.weatherUseFahrenheit) " • °F)" else " • °C)")
+        }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_weather,
+            label = weatherConfigLabel,
+            tint = palette.primary,
+            onClick = onConfigureWeatherClick
+        )
+    }
+
+    HorizontalDivider(color = palette.divider)
+
+    SettingToggleRow(
+        title = "Show upcoming calendar events",
+        subtitle = calendarSubtitle,
+        checked = settings.showCalendarInSmartHub,
+        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInSmartHub = it) } }
+    )
+
+    if (settings.showCalendarInSmartHub) {
+        GridStepperRow(
+            title = "Upcoming events shown",
+            value = settings.calendarEventCount,
+            min = CalendarWidgetConfig.MIN_EVENT_COUNT,
+            max = CalendarWidgetConfig.MAX_EVENT_COUNT,
+            onChange = { stateHolder.setCalendarEventCount(it) }
+        )
+    }
+}
+
+/**
+ * Shared per-instance Notifications overrides form (group by app, max visible count, and
+ * include/exclude app filter pickers) reused across both Smart Hub built-in Notifications
+ * editors and standalone Notifications widget config dialogs.
+ */
+@Composable
+internal fun SharedNotificationInstanceOverridesForm(
+    instanceKey: String,
+    globalGroupByApp: Boolean,
+    globalMaxVisibleCount: Int,
+    groupOverride: Boolean?,
+    onGroupOverrideChange: (Boolean?) -> Unit,
+    useCustomMaxVisible: Boolean,
+    onUseCustomMaxVisibleChange: (Boolean) -> Unit,
+    customMaxVisible: Int,
+    onCustomMaxVisibleChange: (Int) -> Unit,
+    useCustomAppFilters: Boolean,
+    onUseCustomAppFiltersChange: (Boolean) -> Unit,
+    customIncludePackages: List<String>,
+    customExcludePackages: List<String>,
+    onUpdateAppFilters: (includePackages: List<String>, excludePackages: List<String>) -> Unit,
+    uniqueApps: List<AppInfo>,
+    iconShape: IconShapeOption,
+    showDividers: Boolean = false
+) {
+    val palette = LocalLauncherPalette.current
+    var showIncludePicker by remember(instanceKey) { mutableStateOf(false) }
+    var showExcludePicker by remember(instanceKey) { mutableStateOf(false) }
+    var includeSearch by remember(instanceKey) { mutableStateOf("") }
+    var excludeSearch by remember(instanceKey) { mutableStateOf("") }
+
+    StandaloneTriStateRow(
+        title = "Group notifications by app",
+        globalLabel = if (globalGroupByApp) "Global (Group)" else "Global (Flat)",
+        trueLabel = "Group",
+        falseLabel = "Flat",
+        value = groupOverride,
+        onChange = onGroupOverrideChange
+    )
+
+    if (showDividers) {
+        HorizontalDivider(color = palette.divider)
+    }
+
+    SettingToggleRow(
+        title = "Custom max visible count",
+        subtitle = if (useCustomMaxVisible) {
+            if (customMaxVisible == 0) "Unlimited notifications in this widget"
+            else "Show up to $customMaxVisible notifications in this widget"
+        } else {
+            "Following global limit (${if (globalMaxVisibleCount == 0) "All" else globalMaxVisibleCount.toString()})"
+        },
+        checked = useCustomMaxVisible,
+        onCheckedChange = onUseCustomMaxVisibleChange
+    )
+    if (useCustomMaxVisible) {
+        SettingSliderRow(
+            title = "Max visible notifications",
+            subtitle = "0 = show all notifications",
+            value = customMaxVisible,
+            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
+            step = 1,
+            valueSuffix = "",
+            onValueChange = onCustomMaxVisibleChange
+        )
+    }
+
+    if (showDividers) {
+        HorizontalDivider(color = palette.divider)
+    }
+
+    SettingToggleRow(
+        title = "Custom app filters",
+        subtitle = if (useCustomAppFilters) {
+            buildList {
+                if (customIncludePackages.isNotEmpty()) add("Only ${customIncludePackages.size} included")
+                if (customExcludePackages.isNotEmpty()) add("${customExcludePackages.size} excluded")
+            }.joinToString(" • ").ifEmpty { "Showing all apps for this widget" }
+        } else {
+            "Following global Notifications app filters"
+        },
+        checked = useCustomAppFilters,
+        onCheckedChange = onUseCustomAppFiltersChange
+    )
+
+    if (useCustomAppFilters) {
+        StandaloneAppFilterPickerBlock(
+            title = "Include only apps (${customIncludePackages.size})",
+            subtitle = "When non-empty, only selected apps appear in this widget",
+            expanded = showIncludePicker,
+            onToggleExpanded = { showIncludePicker = !showIncludePicker },
+            searchQuery = includeSearch,
+            onSearchQueryChange = { includeSearch = it },
+            selectedPackages = customIncludePackages,
+            uniqueApps = uniqueApps,
+            iconShape = iconShape,
+            onTogglePackage = { pkg ->
+                if (pkg in customIncludePackages) {
+                    onUpdateAppFilters(customIncludePackages.filterNot { it == pkg }, customExcludePackages)
+                } else {
+                    onUpdateAppFilters(customIncludePackages + pkg, customExcludePackages.filterNot { it == pkg })
+                }
+            },
+            onClear = { onUpdateAppFilters(emptyList(), customExcludePackages) }
+        )
+
+        StandaloneAppFilterPickerBlock(
+            title = "Exclude apps (${customExcludePackages.size})",
+            subtitle = "Hide notifications from selected apps in this widget",
+            expanded = showExcludePicker,
+            onToggleExpanded = { showExcludePicker = !showExcludePicker },
+            searchQuery = excludeSearch,
+            onSearchQueryChange = { excludeSearch = it },
+            selectedPackages = customExcludePackages,
+            uniqueApps = uniqueApps,
+            iconShape = iconShape,
+            onTogglePackage = { pkg ->
+                if (pkg in customExcludePackages) {
+                    onUpdateAppFilters(customIncludePackages, customExcludePackages.filterNot { it == pkg })
+                } else {
+                    onUpdateAppFilters(customIncludePackages.filterNot { it == pkg }, customExcludePackages + pkg)
+                }
+            },
+            onClear = { onUpdateAppFilters(customIncludePackages, emptyList()) }
+        )
     }
 }

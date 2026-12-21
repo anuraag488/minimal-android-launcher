@@ -272,54 +272,40 @@ fun BuiltInNotificationsWidgetCard(
     val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
     val effectiveGroupByApp = item.groupNotificationsOverride ?: behavior.groupNotificationsByApp
     val effectiveMaxVisibleCount = item.maxVisibleCountOverride ?: behavior.maxVisibleCount
-    val effectiveBehavior = remember(
+
+    val resolvedState = remember(
+        notifications,
         behavior,
         effectiveShowHeader,
         effectiveHideOuterBackground,
+        effectiveGroupByApp,
+        effectiveMaxVisibleCount,
         effectiveIncludePackages,
         effectiveExcludePackages,
-        effectiveGroupByApp,
-        effectiveMaxVisibleCount
+        onDismissNotification,
+        onClearAllClearable
     ) {
-        behavior.copy(
-            showNotifications = true,
-            showNotificationsHeader = effectiveShowHeader,
+        resolveNotificationWidgetState(
+            notifications = notifications,
+            baseBehavior = behavior,
+            showHeader = effectiveShowHeader,
             hideBackground = effectiveHideOuterBackground,
+            groupByApp = effectiveGroupByApp,
+            maxVisibleCount = effectiveMaxVisibleCount,
             includePackages = effectiveIncludePackages,
             excludePackages = effectiveExcludePackages,
-            groupNotificationsByApp = effectiveGroupByApp,
-            maxVisibleCount = effectiveMaxVisibleCount
+            onDismissNotification = onDismissNotification,
+            onClearAllClearable = onClearAllClearable
         )
     }
+    val effectiveBehavior = resolvedState.effectiveBehavior
+    val containerNotifications = resolvedState.containerNotifications
+    val clearableCount = resolvedState.clearableCount
+    val onClearWidgetNotifications = resolvedState.onClear
+    val unseenContainerCount = resolvedState.unseenCount
+    val groupedSlots = resolvedState.groupedSlots
+    val truncatedCount = resolvedState.truncatedCount
 
-    val includePkgSet = remember(effectiveIncludePackages) { effectiveIncludePackages.toSet() }
-    val excludePkgSet = remember(effectiveExcludePackages) { effectiveExcludePackages.toSet() }
-    val containerNotifications = remember(notifications, includePkgSet, excludePkgSet) {
-        if (includePkgSet.isEmpty() && excludePkgSet.isEmpty()) {
-            notifications
-        } else {
-            notifications.filter { n ->
-                val included = includePkgSet.isEmpty() || n.packageName in includePkgSet || n.isRuleForceIncluded
-                val excluded = n.packageName in excludePkgSet && !n.isRuleForceIncluded
-                included && !excluded
-            }
-        }
-    }
-    val clearableKeys = remember(containerNotifications) {
-        containerNotifications
-            .filter { it.isClearable && !it.isMedia && !it.isOngoing }
-            .map { it.key }
-    }
-    val clearableCount = clearableKeys.size
-    val hasPackageFilter = includePkgSet.isNotEmpty() || excludePkgSet.isNotEmpty()
-    val onClearWidgetNotifications: () -> Unit = {
-        if (hasPackageFilter) {
-            clearableKeys.forEach(onDismissNotification)
-        } else {
-            onClearAllClearable()
-        }
-    }
-    val unseenContainerCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val safeRadiusDp = cornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
@@ -331,25 +317,6 @@ fun BuiltInNotificationsWidgetCard(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
     ).dp
-    val maxVisibleCap = effectiveMaxVisibleCount.coerceIn(
-        NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-        NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-    )
-    val displayedNotifications = remember(containerNotifications, maxVisibleCap) {
-        if (maxVisibleCap > 0 && containerNotifications.size > maxVisibleCap) {
-            containerNotifications.take(maxVisibleCap)
-        } else {
-            containerNotifications
-        }
-    }
-    val groupedSlots = remember(displayedNotifications, effectiveGroupByApp) {
-        if (!effectiveGroupByApp) {
-            displayedNotifications.map { NotificationDisplaySlot.Single(it) }
-        } else {
-            buildNotificationDisplaySlots(displayedNotifications)
-        }
-    }
-    val truncatedCount = (containerNotifications.size - displayedNotifications.size).coerceAtLeast(0)
 
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, behavior.textScalePercent) {
@@ -372,26 +339,13 @@ fun BuiltInNotificationsWidgetCard(
     var autoCollapseNotifExpanded by remember(item.id, autoCollapseNotifications) {
         mutableStateOf(false)
     }
-    LaunchedEffect(isLauncherStarted, autoCollapseNotifications) {
-        if (!isLauncherStarted && autoCollapseNotifications) {
-            autoCollapseNotifExpanded = false
-        }
-    }
-    DisposableEffect(item.id, autoCollapseNotifications) {
-        val regKey = "${item.id}:notifications"
-        if (autoCollapseNotifications) {
-            NotificationUiRuntimeStore.registerAutoCollapseController(
-                key = regKey,
-                isExpanded = { autoCollapseNotifExpanded },
-                collapse = { autoCollapseNotifExpanded = false }
-            )
-        } else {
-            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
-        }
-        onDispose {
-            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
-        }
-    }
+    NotificationAutoCollapseEffect(
+        controllerKey = "${item.id}:notifications",
+        enabled = autoCollapseNotifications,
+        isLauncherStarted = isLauncherStarted,
+        isExpanded = { autoCollapseNotifExpanded },
+        onCollapse = { autoCollapseNotifExpanded = false }
+    )
     val notificationsExpanded = if (autoCollapseNotifications) {
         autoCollapseNotifExpanded
     } else {
@@ -409,18 +363,7 @@ fun BuiltInNotificationsWidgetCard(
     }
     LaunchedEffect(isLauncherStarted, notificationsExpanded, hasNotificationAccess, groupedSlots) {
         if (isLauncherStarted && notificationsExpanded && hasNotificationAccess) {
-            val visibleExpandedItems = buildList {
-                groupedSlots.forEach { slot ->
-                    when (slot) {
-                        is NotificationDisplaySlot.Single -> add(slot.item)
-                        is NotificationDisplaySlot.AppGroup -> {
-                            if (NotificationUiRuntimeStore.isAppGroupExpanded(item.id, slot.packageName)) {
-                                addAll(slot.items)
-                            }
-                        }
-                    }
-                }
-            }
+            val visibleExpandedItems = collectVisibleNotificationSlotItems(item.id, groupedSlots)
             if (visibleExpandedItems.isNotEmpty()) {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleExpandedItems)
             }
@@ -685,26 +628,13 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     val effectiveAutoCollapse = autoCollapse && showHeader
     val isLauncherStarted = LocalIsLauncherStarted.current
     var autoCollapseExpanded by remember(drawerCardKey, effectiveAutoCollapse) { mutableStateOf(false) }
-    LaunchedEffect(isLauncherStarted, effectiveAutoCollapse) {
-        if (!isLauncherStarted && effectiveAutoCollapse) {
-            autoCollapseExpanded = false
-        }
-    }
-    DisposableEffect(hubId, drawerCardKey, effectiveAutoCollapse) {
-        val regKey = "$hubId:$drawerCardKey"
-        if (effectiveAutoCollapse) {
-            NotificationUiRuntimeStore.registerAutoCollapseController(
-                key = regKey,
-                isExpanded = { autoCollapseExpanded },
-                collapse = { autoCollapseExpanded = false }
-            )
-        } else {
-            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
-        }
-        onDispose {
-            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
-        }
-    }
+    NotificationAutoCollapseEffect(
+        controllerKey = "$hubId:$drawerCardKey",
+        enabled = effectiveAutoCollapse,
+        isLauncherStarted = isLauncherStarted,
+        isExpanded = { autoCollapseExpanded },
+        onCollapse = { autoCollapseExpanded = false }
+    )
     val expanded = when {
         !showHeader -> true
         effectiveAutoCollapse -> autoCollapseExpanded

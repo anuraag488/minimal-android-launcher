@@ -29,7 +29,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.model.BuiltinWidgetConfig
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.service.ActiveNotificationItem
@@ -64,46 +63,17 @@ internal fun resolveSmartHubNotifBuiltin(
     val cfg = widget.config as? BuiltinWidgetConfig.Notifications ?: BuiltinWidgetConfig.Notifications()
     val showHeader = widget.showHeader
     val autoCollapse = widget.autoCollapse && showHeader
-    val effectiveGroup = cfg.groupNotificationsOverride ?: baseBehavior.groupNotificationsByApp
-    val effectiveMaxVis = (cfg.maxVisibleCountOverride ?: baseBehavior.maxVisibleCount).coerceIn(
-        NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-        NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-    )
-    val effectiveInclude = cfg.includePackagesOverride ?: baseBehavior.includePackages
-    val effectiveExclude = cfg.excludePackagesOverride ?: baseBehavior.excludePackages
-    val includeSet = effectiveInclude.toSet()
-    val excludeSet = effectiveExclude.toSet()
-    val containerNotifications = if (includeSet.isEmpty() && excludeSet.isEmpty()) {
-        notifications
-    } else {
-        notifications.filter { n ->
-            val included = includeSet.isEmpty() || n.packageName in includeSet || n.isRuleForceIncluded
-            val excluded = n.packageName in excludeSet && !n.isRuleForceIncluded
-            included && !excluded
-        }
-    }
-    val clearableKeys = containerNotifications
-        .filter { it.isClearable && !it.isMedia && !it.isOngoing }
-        .map { it.key }
-    val hasPackageFilter = includeSet.isNotEmpty() || excludeSet.isNotEmpty()
-    val displayed = if (effectiveMaxVis > 0 && containerNotifications.size > effectiveMaxVis) {
-        containerNotifications.take(effectiveMaxVis)
-    } else {
-        containerNotifications
-    }
-    val groupedSlots = if (!effectiveGroup) {
-        displayed.map { NotificationDisplaySlot.Single(it) }
-    } else {
-        buildNotificationDisplaySlots(displayed)
-    }
-    val effectiveBehavior = baseBehavior.copy(
-        showNotifications = true,
-        pinNotificationsAtTop = widget.pinnedAtTop,
-        showNotificationsHeader = showHeader,
-        includePackages = effectiveInclude,
-        excludePackages = effectiveExclude,
-        groupNotificationsByApp = effectiveGroup,
-        maxVisibleCount = effectiveMaxVis
+    val resolved = resolveNotificationWidgetState(
+        notifications = notifications,
+        baseBehavior = baseBehavior,
+        showHeader = showHeader,
+        pinAtTop = widget.pinnedAtTop,
+        groupByApp = cfg.groupNotificationsOverride ?: baseBehavior.groupNotificationsByApp,
+        maxVisibleCount = cfg.maxVisibleCountOverride ?: baseBehavior.maxVisibleCount,
+        includePackages = cfg.includePackagesOverride ?: baseBehavior.includePackages,
+        excludePackages = cfg.excludePackagesOverride ?: baseBehavior.excludePackages,
+        onDismissNotification = onDismissNotification,
+        onClearAllClearable = onClearAllClearable
     )
     return SmartHubResolvedNotifBuiltin(
         widget = widget,
@@ -111,19 +81,13 @@ internal fun resolveSmartHubNotifBuiltin(
         runtimeKey = "$cardId:${widget.id}",
         showHeader = showHeader,
         autoCollapse = autoCollapse,
-        effectiveBehavior = effectiveBehavior,
-        containerNotifications = containerNotifications,
-        groupedSlots = groupedSlots,
-        truncatedCount = (containerNotifications.size - displayed.size).coerceAtLeast(0),
-        clearableCount = clearableKeys.size,
-        unseenCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) },
-        onClear = {
-            if (hasPackageFilter) {
-                clearableKeys.forEach(onDismissNotification)
-            } else {
-                onClearAllClearable()
-            }
-        }
+        effectiveBehavior = resolved.effectiveBehavior,
+        containerNotifications = resolved.containerNotifications,
+        groupedSlots = resolved.groupedSlots,
+        truncatedCount = resolved.truncatedCount,
+        clearableCount = resolved.clearableCount,
+        unseenCount = resolved.unseenCount,
+        onClear = resolved.onClear
     )
 }
 
@@ -494,16 +458,7 @@ internal fun SmartHubBuiltinNotifRuntimeEffects(
             val visibleExpandedItems = buildList {
                 resolvedNotifs.forEach { resolved ->
                     if (isNotifExpanded(resolved)) {
-                        resolved.groupedSlots.forEach { slot ->
-                            when (slot) {
-                                is NotificationDisplaySlot.Single -> add(slot.item)
-                                is NotificationDisplaySlot.AppGroup -> {
-                                    if (NotificationUiRuntimeStore.isAppGroupExpanded(resolved.runtimeKey, slot.packageName)) {
-                                        addAll(slot.items)
-                                    }
-                                }
-                            }
-                        }
+                        addAll(collectVisibleNotificationSlotItems(resolved.runtimeKey, resolved.groupedSlots))
                     }
                 }
             }

@@ -162,10 +162,7 @@ fun NotificationsWidgetConfigDialog(
     var customExcludePkgs by remember(widget.id) {
         mutableStateOf(widget.notificationExcludePackagesOverride ?: globalExcludePackages)
     }
-    var showIncludePicker by remember(widget.id) { mutableStateOf(false) }
-    var showExcludePicker by remember(widget.id) { mutableStateOf(false) }
-    var includeSearch by remember(widget.id) { mutableStateOf("") }
-    var excludeSearch by remember(widget.id) { mutableStateOf("") }
+    // Filter picker UI state managed inside SharedNotificationInstanceOverridesForm
 
     val uniqueApps = remember(allApps) {
         allApps.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
@@ -328,98 +325,28 @@ fun NotificationsWidgetConfigDialog(
                     onChange = { hideBgOv = it }
                 )
 
-                StandaloneTriStateRow(
-                    title = "Group notifications by app",
-                    globalLabel = if (globalGroupByApp) "Global (On)" else "Global (Off)",
-                    trueLabel = "Group",
-                    falseLabel = "Flat",
-                    value = groupOv,
-                    onChange = { groupOv = it }
-                )
-
-                HorizontalDivider(color = palette.divider)
-                SettingToggleRow(
-                    title = "Custom max visible count",
-                    subtitle = if (useCustomMaxVisible) {
-                        if (customMaxVisible == 0) "Unlimited notifications in this widget"
-                        else "Show up to $customMaxVisible notifications in this widget"
-                    } else {
-                        "Following global limit (${if (globalMaxVisibleCount == 0) "All" else globalMaxVisibleCount.toString()})"
+                SharedNotificationInstanceOverridesForm(
+                    instanceKey = widget.id,
+                    globalGroupByApp = globalGroupByApp,
+                    globalMaxVisibleCount = globalMaxVisibleCount,
+                    groupOverride = groupOv,
+                    onGroupOverrideChange = { groupOv = it },
+                    useCustomMaxVisible = useCustomMaxVisible,
+                    onUseCustomMaxVisibleChange = { useCustomMaxVisible = it },
+                    customMaxVisible = customMaxVisible,
+                    onCustomMaxVisibleChange = { customMaxVisible = it },
+                    useCustomAppFilters = useCustomAppFilters,
+                    onUseCustomAppFiltersChange = { useCustomAppFilters = it },
+                    customIncludePackages = customIncludePkgs,
+                    customExcludePackages = customExcludePkgs,
+                    onUpdateAppFilters = { inc, exc ->
+                        customIncludePkgs = inc
+                        customExcludePkgs = exc
                     },
-                    checked = useCustomMaxVisible,
-                    onCheckedChange = { useCustomMaxVisible = it }
+                    uniqueApps = uniqueApps,
+                    iconShape = iconShape,
+                    showDividers = true
                 )
-                if (useCustomMaxVisible) {
-                    SettingSliderRow(
-                        title = "Max visible notifications",
-                        subtitle = "0 = show all notifications",
-                        value = customMaxVisible,
-                        min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                        max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-                        step = 1,
-                        valueSuffix = "",
-                        onValueChange = { customMaxVisible = it }
-                    )
-                }
-
-                HorizontalDivider(color = palette.divider)
-                SettingToggleRow(
-                    title = "Custom app filters",
-                    subtitle = if (useCustomAppFilters) {
-                        buildList {
-                            if (customIncludePkgs.isNotEmpty()) add("Only ${customIncludePkgs.size} included")
-                            if (customExcludePkgs.isNotEmpty()) add("${customExcludePkgs.size} excluded")
-                        }.joinToString(" • ").ifEmpty { "Showing all apps for this widget" }
-                    } else {
-                        "Following global Notifications include/exclude filters"
-                    },
-                    checked = useCustomAppFilters,
-                    onCheckedChange = { useCustomAppFilters = it }
-                )
-
-                if (useCustomAppFilters) {
-                    StandaloneAppFilterPickerBlock(
-                        title = "Include only apps (${customIncludePkgs.size})",
-                        subtitle = "When non-empty, only selected apps appear in this widget",
-                        expanded = showIncludePicker,
-                        onToggleExpanded = { showIncludePicker = !showIncludePicker },
-                        searchQuery = includeSearch,
-                        onSearchQueryChange = { includeSearch = it },
-                        selectedPackages = customIncludePkgs,
-                        uniqueApps = uniqueApps,
-                        iconShape = iconShape,
-                        onTogglePackage = { pkg ->
-                            customIncludePkgs = if (pkg in customIncludePkgs) {
-                                customIncludePkgs.filterNot { it == pkg }
-                            } else {
-                                customExcludePkgs = customExcludePkgs.filterNot { it == pkg }
-                                customIncludePkgs + pkg
-                            }
-                        },
-                        onClear = { customIncludePkgs = emptyList() }
-                    )
-
-                    StandaloneAppFilterPickerBlock(
-                        title = "Exclude apps (${customExcludePkgs.size})",
-                        subtitle = "Hide notifications from selected apps in this widget",
-                        expanded = showExcludePicker,
-                        onToggleExpanded = { showExcludePicker = !showExcludePicker },
-                        searchQuery = excludeSearch,
-                        onSearchQueryChange = { excludeSearch = it },
-                        selectedPackages = customExcludePkgs,
-                        uniqueApps = uniqueApps,
-                        iconShape = iconShape,
-                        onTogglePackage = { pkg ->
-                            customExcludePkgs = if (pkg in customExcludePkgs) {
-                                customExcludePkgs.filterNot { it == pkg }
-                            } else {
-                                customIncludePkgs = customIncludePkgs.filterNot { it == pkg }
-                                customExcludePkgs + pkg
-                            }
-                        },
-                        onClear = { customExcludePkgs = emptyList() }
-                    )
-                }
             }
             }
 

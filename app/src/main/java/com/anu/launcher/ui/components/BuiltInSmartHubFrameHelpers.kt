@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -36,12 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.NotificationActionItem
-import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.launch
@@ -416,152 +410,6 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
                     contentDescription = "Jump to ${headerSpec.title}",
                     tint = hubPalette.textMuted,
                     modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SmartHubScrollableNotificationsCard(
-    item: HomeItem.SmartHub,
-    notifListState: LazyListState,
-    pageStickyIntoNotifListPx: () -> Float,
-    notifCardShape: RoundedCornerShape,
-    highlightCollapsedNotifCard: Boolean,
-    notifCardProvidesBlur: Boolean,
-    notifContainerPadH: Dp,
-    notifContainerPadV: Dp,
-    notifContainerGapDp: Dp,
-    notifPadVPx: Int,
-    showHeaderRow: Boolean,
-    effectiveExpanded: Boolean,
-    hasNotificationAccess: Boolean,
-    hasTopSections: Boolean,
-    containerNotifications: List<ActiveNotificationItem>,
-    unseenContainerCount: Int,
-    clearableCount: Int,
-    hiddenOngoingCount: Int,
-    groupedSlots: List<NotificationDisplaySlot>,
-    truncatedCount: Int,
-    behavior: SmartHubBehaviorConfig,
-    effectiveBehavior: SmartHubBehaviorConfig,
-    smartHub: SmartHubBridge,
-    showCloseButton: Boolean,
-    closeButtonOnLeft: Boolean,
-    innerRadius: Dp,
-    itemSpacingDp: Dp,
-    onToggleNotificationsExpanded: () -> Unit,
-    onClearContainerNotifications: () -> Unit,
-    onRequestNotificationAccess: () -> Unit,
-    onOpenNotificationWithAutoCollapse: (ActiveNotificationItem) -> Unit,
-    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
-    onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
-    onLongPressSection: (String) -> Unit
-) {
-    val activeNotifPalette = LocalLauncherPalette.current
-    val notifSurfaceMod = Modifier.unifiedNotifContainerSurface(
-        palette = activeNotifPalette,
-        shape = notifCardShape,
-        highlightUnseen = highlightCollapsedNotifCard
-    )
-    val notifScrollPastPx: () -> Float = {
-        lazyItemScrolledPastPx(
-            listState = notifListState,
-            itemKey = "notifications_container_card",
-            extraTopInsetPx = pageStickyIntoNotifListPx
-        )
-    }
-    val renderNotifHeader: @Composable () -> Unit = {
-        CompositionLocalProvider(
-            LocalParentHasWallpaperBlur provides notifCardProvidesBlur
-        ) {
-                NotificationsSectionHeader(
-                    count = containerNotifications.size,
-                    unseenCount = unseenContainerCount,
-                    onMarkAllSeen = { NotificationUiRuntimeStore.markNotificationsSeen(containerNotifications) },
-                    snoozedCount = behavior.snoozedCount,
-                    clearableCount = clearableCount,
-                    hasAccess = hasNotificationAccess,
-                    expanded = effectiveExpanded,
-                    onToggleExpanded = onToggleNotificationsExpanded,
-                    cardCornerRadius = innerRadius,
-                    badgeCornerRadius = (innerRadius * 0.75f).coerceAtLeast(0.dp),
-                    onOpenSnoozedQueue = behavior.onOpenSnoozedQueue,
-                    onOpenHistory = behavior.onOpenNotificationHistory,
-                    onOpenRules = behavior.onOpenNotificationRules,
-                    onOpenSettings = behavior.onOpenSettings,
-                    onClearAll = onClearContainerNotifications,
-                    onLongPress = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
-                    embeddedInContainer = true
-                )
-        }
-    }
-    val renderNotifBody: @Composable ((() -> Float)?) -> Unit = { bodyScroll ->
-        CompositionLocalProvider(
-            LocalParentHasWallpaperBlur provides notifCardProvidesBlur
-        ) {
-            NotificationSectionColumnContent(
-                cardId = item.id,
-                hasNotificationAccess = hasNotificationAccess,
-                hasTopSections = hasTopSections,
-                containerNotifications = containerNotifications,
-                hiddenOngoingCount = hiddenOngoingCount,
-                groupedSlots = groupedSlots,
-                truncatedCount = truncatedCount,
-                behavior = effectiveBehavior,
-                smartHub = smartHub,
-                showCloseButton = showCloseButton,
-                closeButtonOnLeft = closeButtonOnLeft,
-                innerRadius = innerRadius,
-                itemSpacingDp = itemSpacingDp,
-                onRequestNotificationAccess = onRequestNotificationAccess,
-                onOpenNotification = onOpenNotificationWithAutoCollapse,
-                onTriggerAction = onTriggerAction,
-                onSendDirectReply = onSendDirectReply,
-                onDismissNotification = onDismissNotification,
-                onSelectMenuNotification = onSelectMenuNotification,
-                onLongPressCard = { onLongPressSection(SmartHubSectionKeys.NOTIFICATIONS) },
-                embeddedInContainer = true,
-                bodyScrollPastTopPx = bodyScroll
-            )
-        }
-    }
-    if (behavior.stickyContainerHeaders && showHeaderRow && effectiveExpanded) {
-        StickyHeaderCard(
-            stickyEnabled = true,
-            scrollPastTopPx = notifScrollPastPx,
-            surfaceModifier = notifSurfaceMod,
-            horizontalPadding = notifContainerPadH,
-            verticalPadding = notifContainerPadV,
-            headerGap = notifContainerGapDp,
-            topBorderColor = if (highlightCollapsedNotifCard) activeNotifPalette.success.copy(alpha = 0.75f) else activeNotifPalette.borderSubtle,
-            topBorderWidth = if (highlightCollapsedNotifCard) 1.25.dp else 0.75.dp,
-            header = renderNotifHeader,
-            body = { bodyScroll -> renderNotifBody(bodyScroll) }
-        )
-    } else {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(notifSurfaceMod)
-                .padding(horizontal = notifContainerPadH, vertical = notifContainerPadV)
-        ) {
-            if (showHeaderRow) {
-                renderNotifHeader()
-            }
-            if (effectiveExpanded) {
-                if (showHeaderRow) {
-                    Spacer(modifier = Modifier.height(notifContainerGapDp))
-                }
-                renderNotifBody(
-                    if (behavior.stickyContainerHeaders) {
-                        { (notifScrollPastPx() - notifPadVPx.toFloat()).coerceAtLeast(0f) }
-                    } else {
-                        null
-                    }
                 )
             }
         }

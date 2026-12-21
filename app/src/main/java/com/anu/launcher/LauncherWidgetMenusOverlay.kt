@@ -128,7 +128,6 @@ internal fun LauncherWidgetMenusOverlay(
                     val hubCount = remember(launcherState.pages) {
                         launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.SmartHub } }
                     }
-                    val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
                     val pressedToken = widgetMenu.smartHubContainerToken
                     val pressedBuiltin = pressedToken?.let { SmartHubSectionKeys.builtinIdFrom(it) }
                         ?.let { bid -> launcherState.smartHubBuiltins.firstOrNull { it.id == bid } }
