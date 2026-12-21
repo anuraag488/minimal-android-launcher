@@ -221,9 +221,20 @@ data class LauncherState(
     val recentlyUsedItems: List<RecentlyUsedItem> = emptyList(),
     val notificationRules: List<NotificationRule> = emptyList(),
     val smartHubContainers: List<SmartHubItemContainer> = emptyList(),
-    val smartHubWidgets: List<SmartHubWidget> = emptyList()
+    val smartHubWidgets: List<SmartHubWidget> = emptyList(),
+    val smartHubBuiltins: List<SmartHubBuiltinWidget> = SmartHubBuiltinDefaults.defaultSmartHubBuiltins()
 ) {
     val subColumns: Int get() = settings.subColumns
+
+    fun activeBuiltinsForHub(hub: HomeItem.SmartHub): List<SmartHubBuiltinWidget> {
+        val overrideIds = hub.enabledBuiltinIdsOverride
+        return if (overrideIds != null) {
+            val idSet = overrideIds.toSet()
+            smartHubBuiltins.filter { it.id in idSet }
+        } else {
+            smartHubBuiltins.filter { it.enabled }
+        }
+    }
     val subRows: Int get() = settings.subRows
     val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
 

@@ -131,6 +131,10 @@ internal sealed interface LauncherDialog {
         val existing: SmartHubItemContainer? = null,
         val targetHubId: String? = null
     ) : LauncherDialog
+    data class SmartHubBuiltinEditor(
+        val widgetId: String,
+        val targetHubId: String? = null
+    ) : LauncherDialog
     data class ConfiguringSmartHub(val cardId: String) : LauncherDialog
     data class ConfiguringNotificationsWidget(val widgetId: String) : LauncherDialog
     data class ConfiguringAppDrawerWidget(val widgetId: String) : LauncherDialog
@@ -374,6 +378,10 @@ internal class LauncherUiState {
 
     fun openAppDrawerSectionSettings(cardId: String? = null) {
         openDialog(LauncherDialog.AppDrawerSectionSettings(cardId))
+    }
+
+    fun openSmartHubBuiltinEditor(widgetId: String, cardId: String? = null) {
+        openDialog(LauncherDialog.SmartHubBuiltinEditor(widgetId, cardId))
     }
 
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())

@@ -573,7 +573,8 @@ sealed interface HomeItem {
         val notificationExcludePackagesOverride: List<String>? = null,
         val showAppDrawerOverride: Boolean? = null,
         val groupNotificationsOverride: Boolean? = null,
-        val maxVisibleCountOverride: Int? = null
+        val maxVisibleCountOverride: Int? = null,
+        val enabledBuiltinIdsOverride: List<String>? = null
     ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = showNotificationsOverride != null ||
@@ -586,6 +587,7 @@ sealed interface HomeItem {
                 searchPositionOverride != null ||
                 enabledContainerIdsOverride != null ||
                 enabledHubWidgetIdsOverride != null ||
+                enabledBuiltinIdsOverride != null ||
                 sectionOrderOverride != null ||
                 notificationIncludePackagesOverride != null ||
                 notificationExcludePackagesOverride != null ||

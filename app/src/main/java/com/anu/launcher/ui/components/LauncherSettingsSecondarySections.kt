@@ -322,6 +322,7 @@ internal fun SmartHubSettingsSection(
     val settings = launcherState.settings
     val smartHubContainerCount = launcherState.smartHubContainers.count { it.enabled }
     val smartHubWidgetCount = launcherState.smartHubWidgets.count { it.enabled }
+    val smartHubBuiltinCount = launcherState.smartHubBuiltins.count { it.enabled }
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_widgets,
         title = "Smart Hub",
@@ -341,15 +342,12 @@ internal fun SmartHubSettingsSection(
         if (placedHubs.isNotEmpty()) {
             SettingsGroupSubheader("Placed Smart Hub Widgets", addTopDivider = false)
             placedHubs.forEachIndexed { idx, (pageIdx, hubCard) ->
-                val showWc = hubCard.showWeatherCalendarOverride ?: settings.showWeatherCalendarInSmartHub
-                val showNotif = hubCard.showNotificationsOverride ?: settings.showNotificationsInSmartHub
-                val showDrawer = hubCard.showAppDrawerOverride ?: settings.showAppDrawerInSmartHub
+                val activeHubBuiltins = launcherState.activeBuiltinsForHub(hubCard)
                 val cCount = hubCard.enabledContainerIdsOverride?.size ?: smartHubContainerCount
                 val wCount = hubCard.enabledHubWidgetIdsOverride?.size ?: smartHubWidgetCount
                 val activeParts = buildList {
-                    if (showWc) add("Weather")
-                    if (showNotif) add("Notifications")
-                    if (showDrawer) add("App Drawer")
+                    activeHubBuiltins.take(3).forEach { bw -> add(bw.title) }
+                    if (activeHubBuiltins.size > 3) add("+${activeHubBuiltins.size - 3} more")
                     if (cCount > 0) add("$cCount container${if (cCount == 1) "" else "s"}")
                     if (wCount > 0) add("$wCount canvas${if (wCount == 1) "" else "es"}")
                 }
@@ -421,6 +419,7 @@ internal fun SmartHubSettingsSection(
             addTopDivider = placedHubs.isNotEmpty()
         )
         val hubCustomCounts = buildList {
+            if (smartHubBuiltinCount > 0) add("$smartHubBuiltinCount built-in${if (smartHubBuiltinCount == 1) "" else "s"}")
             if (smartHubContainerCount > 0) add("$smartHubContainerCount container${if (smartHubContainerCount == 1) "" else "s"}")
             if (smartHubWidgetCount > 0) add("$smartHubWidgetCount canvas${if (smartHubWidgetCount == 1) "" else "es"}")
         }.joinToString(", ")

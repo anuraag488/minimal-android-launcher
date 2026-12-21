@@ -79,7 +79,8 @@ internal fun NotificationsSectionHeader(
     onOpenSettings: (() -> Unit)? = null,
     onClearAll: () -> Unit,
     onLongPress: () -> Unit,
-    embeddedInContainer: Boolean = false
+    embeddedInContainer: Boolean = false,
+    title: String? = null
 ) {
     val palette = LocalLauncherPalette.current
     var pendingClearConfirm by remember { mutableStateOf(false) }
@@ -155,11 +156,12 @@ internal fun NotificationsSectionHeader(
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
+            val baseNotifTitle = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.notifications_title)
             Text(
                 text = if (hasAccess && count > 0) {
-                    "${stringResource(R.string.notifications_title)} ($count)"
+                    "$baseNotifTitle ($count)"
                 } else {
-                    stringResource(R.string.notifications_title)
+                    baseNotifTitle
                 },
                 style = headerTitleStyle,
                 color = headerTextColor,

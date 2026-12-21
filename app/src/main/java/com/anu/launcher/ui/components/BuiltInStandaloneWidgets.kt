@@ -673,12 +673,43 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     cardCornerRadius: Dp,
     isResizingHub: Boolean,
     onLongPressSection: () -> Unit,
-    maxAvailableHeightDp: Dp = Dp.Unspecified
+    maxAvailableHeightDp: Dp = Dp.Unspecified,
+    sectionKey: String = "hub_drawer_$hubId",
+    title: String = "App Drawer",
+    showHeader: Boolean = true,
+    autoCollapse: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
     val drawerContext = LocalContext.current
-    val drawerCardKey = "hub_drawer_$hubId"
-    val expanded = NotificationUiRuntimeStore.isCardExpanded(drawerContext, drawerCardKey)
+    val drawerCardKey = sectionKey
+    val effectiveAutoCollapse = autoCollapse && showHeader
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    var autoCollapseExpanded by remember(drawerCardKey, effectiveAutoCollapse) { mutableStateOf(false) }
+    LaunchedEffect(isLauncherStarted, effectiveAutoCollapse) {
+        if (!isLauncherStarted && effectiveAutoCollapse) {
+            autoCollapseExpanded = false
+        }
+    }
+    DisposableEffect(hubId, drawerCardKey, effectiveAutoCollapse) {
+        val regKey = "$hubId:$drawerCardKey"
+        if (effectiveAutoCollapse) {
+            NotificationUiRuntimeStore.registerAutoCollapseController(
+                key = regKey,
+                isExpanded = { autoCollapseExpanded },
+                collapse = { autoCollapseExpanded = false }
+            )
+        } else {
+            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
+        }
+        onDispose {
+            NotificationUiRuntimeStore.unregisterAutoCollapseController(regKey)
+        }
+    }
+    val expanded = when {
+        !showHeader -> true
+        effectiveAutoCollapse -> autoCollapseExpanded
+        else -> NotificationUiRuntimeStore.isCardExpanded(drawerContext, drawerCardKey)
+    }
     val safeHeightDp = heightDp.coerceIn(
         NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
         NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
@@ -714,43 +745,49 @@ internal fun SmartHubEmbeddedAppDrawerSection(
             )
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .combinedClickable(
-                    onClick = {
-                        NotificationUiRuntimeStore.setCardExpanded(drawerContext, drawerCardKey, !expanded)
-                    },
-                    onLongClick = onLongPressSection
-                )
-                .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_apps),
-                contentDescription = null,
-                tint = palette.primary,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = "App Drawer",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                contentDescription = if (expanded) "Collapse App Drawer" else "Expand App Drawer",
-                tint = palette.textMuted,
+        if (showHeader) {
+            Row(
                 modifier = Modifier
-                    .padding(horizontal = 2.dp)
-                    .size(16.dp)
-            )
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = {
+                            if (effectiveAutoCollapse) {
+                                autoCollapseExpanded = !autoCollapseExpanded
+                            } else {
+                                NotificationUiRuntimeStore.setCardExpanded(drawerContext, drawerCardKey, !expanded)
+                            }
+                        },
+                        onLongClick = onLongPressSection
+                    )
+                    .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_apps),
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = title.ifBlank { "App Drawer" },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = palette.textMuted,
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .size(16.dp)
+                )
+            }
         }
         if (expanded) {
             Box(

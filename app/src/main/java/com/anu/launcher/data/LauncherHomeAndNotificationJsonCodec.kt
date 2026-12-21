@@ -192,6 +192,7 @@ private fun parseHomeItemsJson(
                 val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
                 val blurBgOv = obj.optBooleanOrNull("blurBackgroundOverride")
                 val hubWidgetIdsOv = obj.optStringListOrNull("enabledHubWidgetIdsOverride")
+                val builtinIdsOv = obj.optStringListOrNull("enabledBuiltinIdsOverride")
                 val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
                 val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
                 val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
@@ -221,7 +222,8 @@ private fun parseHomeItemsJson(
                         notificationExcludePackagesOverride = excludePkgsOv,
                         showAppDrawerOverride = showAppDrawerOv,
                         groupNotificationsOverride = groupNotifOv,
-                        maxVisibleCountOverride = maxVisOv
+                        maxVisibleCountOverride = maxVisOv,
+                        enabledBuiltinIdsOverride = builtinIdsOv
                     )
                 )
             }
@@ -397,6 +399,7 @@ internal fun homePagesToJson(
                     if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
+                    if (item.enabledBuiltinIdsOverride != null) obj.put("enabledBuiltinIdsOverride", JSONArray(item.enabledBuiltinIdsOverride))
                     if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
                     if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
                     if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))

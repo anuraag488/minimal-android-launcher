@@ -361,11 +361,12 @@ private fun buildLauncherSettingsSummaries(
     }.joinToString(" • ")
 
     val smartHubSummary = buildList {
+        val activeBuiltins = launcherState.smartHubBuiltins.count { it.enabled }
         val activeContainers = launcherState.smartHubContainers.count { it.enabled }
         val activeWidgets = launcherState.smartHubWidgets.count { it.enabled }
+        if (activeBuiltins > 0) add("$activeBuiltins built-in${if (activeBuiltins == 1) "" else "s"}")
         if (activeContainers > 0) add("$activeContainers container${if (activeContainers == 1) "" else "s"}")
         if (activeWidgets > 0) add("$activeWidgets canvas${if (activeWidgets == 1) "" else "es"}")
-        if (settings.showAppDrawerInSmartHub) add("App Drawer")
         if (settings.hideSmartHubBackground) add("No bg")
     }.joinToString(" • ").ifEmpty { "Built-in widgets, containers & Floating Search" }
 

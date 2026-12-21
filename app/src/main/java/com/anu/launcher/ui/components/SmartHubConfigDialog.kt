@@ -42,6 +42,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
+import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -54,6 +55,9 @@ fun SmartHubConfigDialog(
     stateHolder: LauncherStateHolder,
     allContainers: List<SmartHubItemContainer>,
     allHubWidgets: List<SmartHubWidget> = emptyList(),
+    allHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
+    useBuiltinEntities: Boolean = false,
+    onSaveBuiltinIdsOverride: ((List<String>?) -> Unit)? = null,
     globalShowNotifications: Boolean,
     globalShowWeatherCalendar: Boolean,
     globalShowAppDrawer: Boolean = false,
@@ -99,19 +103,28 @@ fun SmartHubConfigDialog(
             card.enabledHubWidgetIdsOverride ?: allHubWidgets.filter { it.enabled }.map { it.id }
         )
     }
+    var useCustomBuiltins by remember(card.id) { mutableStateOf(card.enabledBuiltinIdsOverride != null) }
+    var selectedBuiltinIds by remember(card.id) {
+        mutableStateOf(
+            card.enabledBuiltinIdsOverride ?: allHubBuiltins.filter { it.enabled }.map { it.id }
+        )
+    }
     var useCustomOrder by remember(card.id) { mutableStateOf(card.sectionOrderOverride != null) }
     var customSectionOrder by remember(card.id) {
         mutableStateOf(
             SmartHubSectionKeys.sanitizeOrder(
                 rawOrder = card.sectionOrderOverride ?: globalSectionOrder,
                 containerIds = allContainers.map { it.id },
-                widgetIds = allHubWidgets.map { it.id }
+                widgetIds = allHubWidgets.map { it.id },
+                builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
+                includeLegacyBuiltins = !useBuiltinEntities
             )
         )
     }
 
     val containersById = remember(allContainers) { allContainers.associateBy { it.id } }
     val widgetsById = remember(allHubWidgets) { allHubWidgets.associateBy { it.id } }
+    val builtinsById = remember(allHubBuiltins) { allHubBuiltins.associateBy { it.id } }
 
     val activeContainerIds = remember(useCustomContainers, selectedContainerIds, allContainers) {
         if (useCustomContainers) selectedContainerIds.toSet()
@@ -121,6 +134,10 @@ fun SmartHubConfigDialog(
         if (useCustomWidgets) selectedHubWidgetIds.toSet()
         else allHubWidgets.filter { it.enabled }.mapTo(HashSet()) { it.id }
     }
+    val activeBuiltinIds = remember(useCustomBuiltins, selectedBuiltinIds, allHubBuiltins) {
+        if (useCustomBuiltins) selectedBuiltinIds.toSet()
+        else allHubBuiltins.filter { it.enabled }.mapTo(HashSet()) { it.id }
+    }
     val effectiveShowNotif = showNotifOv ?: globalShowNotifications
     val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
     val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
@@ -129,8 +146,11 @@ fun SmartHubConfigDialog(
         customSectionOrder,
         allContainers,
         allHubWidgets,
+        allHubBuiltins,
+        useBuiltinEntities,
         activeContainerIds,
         activeWidgetIds,
+        activeBuiltinIds,
         effectiveShowNotif,
         effectiveShowWc,
         effectiveShowAppDrawer
@@ -138,12 +158,16 @@ fun SmartHubConfigDialog(
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = customSectionOrder,
             containerIds = allContainers.map { it.id },
-            widgetIds = allHubWidgets.map { it.id }
+            widgetIds = allHubWidgets.map { it.id },
+            builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
+            includeLegacyBuiltins = !useBuiltinEntities
         ).filter { tok ->
             when {
-                tok == SmartHubSectionKeys.WEATHER_CALENDAR -> effectiveShowWc
-                tok == SmartHubSectionKeys.NOTIFICATIONS -> effectiveShowNotif
-                tok == SmartHubSectionKeys.APP_DRAWER -> effectiveShowAppDrawer
+                useBuiltinEntities && SmartHubSectionKeys.builtinIdFrom(tok) != null ->
+                    SmartHubSectionKeys.builtinIdFrom(tok) in activeBuiltinIds
+                !useBuiltinEntities && tok == SmartHubSectionKeys.WEATHER_CALENDAR -> effectiveShowWc
+                !useBuiltinEntities && tok == SmartHubSectionKeys.NOTIFICATIONS -> effectiveShowNotif
+                !useBuiltinEntities && tok == SmartHubSectionKeys.APP_DRAWER -> effectiveShowAppDrawer
                 SmartHubSectionKeys.containerIdFrom(tok) != null ->
                     SmartHubSectionKeys.containerIdFrom(tok) in activeContainerIds
                 SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -162,7 +186,9 @@ fun SmartHubConfigDialog(
         val full = SmartHubSectionKeys.sanitizeOrder(
             rawOrder = customSectionOrder,
             containerIds = allContainers.map { it.id },
-            widgetIds = allHubWidgets.map { it.id }
+            widgetIds = allHubWidgets.map { it.id },
+            builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
+            includeLegacyBuiltins = !useBuiltinEntities
         ).toMutableList()
         val idxA = full.indexOf(token)
         val idxB = full.indexOf(neighborToken)
@@ -362,32 +388,111 @@ fun SmartHubConfigDialog(
                         onManageGlobalContainers()
                     }
 
-                    StandaloneTriStateRow(
-                        title = "Weather & Calendar widget",
-                        globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
-                        trueLabel = "Show",
-                        falseLabel = "Hide",
-                        value = showWcOv,
-                        onChange = { showWcOv = it }
-                    )
+                    if (useBuiltinEntities) {
+                        SettingToggleRow(
+                            title = "Custom Built-in Widgets",
+                            subtitle = if (useCustomBuiltins) {
+                                "Choose which built-in widgets appear in this Smart Hub"
+                            } else {
+                                "Showing all globally enabled built-in widgets (${allHubBuiltins.count { it.enabled }})"
+                            },
+                            checked = useCustomBuiltins,
+                            onCheckedChange = { useCustomBuiltins = it }
+                        )
+                        if (useCustomBuiltins) {
+                            if (allHubBuiltins.isEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onManageGlobalContainers()
+                                    }
+                                ) {
+                                    Text("Add Built-in Widgets →", color = palette.primary)
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(palette.cardSurfaceSubtle)
+                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                        .padding(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    allHubBuiltins.forEach { bw ->
+                                        val isSel = bw.id in selectedBuiltinIds
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    selectedBuiltinIds = if (isSel) {
+                                                        selectedBuiltinIds - bw.id
+                                                    } else {
+                                                        selectedBuiltinIds + bw.id
+                                                    }
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = isSel,
+                                                onCheckedChange = { checked ->
+                                                    selectedBuiltinIds = if (checked) {
+                                                        (selectedBuiltinIds + bw.id).distinct()
+                                                    } else {
+                                                        selectedBuiltinIds - bw.id
+                                                    }
+                                                }
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = bw.title,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = palette.textPrimary
+                                                )
+                                                Text(
+                                                    text = SmartHubBuiltinRegistry[bw.type].summary(bw, sharedSettings),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        StandaloneTriStateRow(
+                            title = "Weather & Calendar widget",
+                            globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
+                            trueLabel = "Show",
+                            falseLabel = "Hide",
+                            value = showWcOv,
+                            onChange = { showWcOv = it }
+                        )
 
-                    StandaloneTriStateRow(
-                        title = "Notifications widget",
-                        globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
-                        trueLabel = "Show",
-                        falseLabel = "Hide",
-                        value = showNotifOv,
-                        onChange = { showNotifOv = it }
-                    )
+                        StandaloneTriStateRow(
+                            title = "Notifications widget",
+                            globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
+                            trueLabel = "Show",
+                            falseLabel = "Hide",
+                            value = showNotifOv,
+                            onChange = { showNotifOv = it }
+                        )
 
-                    StandaloneTriStateRow(
-                        title = "App Drawer widget",
-                        globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
-                        trueLabel = "Show",
-                        falseLabel = "Hide",
-                        value = showAppDrawerOv,
-                        onChange = { showAppDrawerOv = it }
-                    )
+                        StandaloneTriStateRow(
+                            title = "App Drawer widget",
+                            globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
+                            trueLabel = "Show",
+                            falseLabel = "Hide",
+                            value = showAppDrawerOv,
+                            onChange = { showAppDrawerOv = it }
+                        )
+                    }
 
                     HorizontalDivider(color = palette.divider)
 
@@ -471,7 +576,9 @@ fun SmartHubConfigDialog(
                                 customSectionOrder = SmartHubSectionKeys.sanitizeOrder(
                                     rawOrder = customSectionOrder,
                                     containerIds = allContainers.map { it.id },
-                                    widgetIds = allHubWidgets.map { it.id }
+                                    widgetIds = allHubWidgets.map { it.id },
+                                    builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(), /* config_order_toggle_builtins_v6 */
+                                    includeLegacyBuiltins = !useBuiltinEntities
                                 )
                             }
                         }
@@ -488,6 +595,8 @@ fun SmartHubConfigDialog(
                         ) {
                             visibleOrderedTokens.forEachIndexed { idx, tok ->
                                 val rowTitle = when {
+                                    SmartHubSectionKeys.builtinIdFrom(tok) != null ->
+                                        builtinsById[SmartHubSectionKeys.builtinIdFrom(tok)]?.title ?: "Built-in"
                                     tok == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
                                     tok == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
                                     tok == SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
@@ -721,11 +830,15 @@ fun SmartHubConfigDialog(
                             selectedContainerIds = allContainers.filter { it.enabled }.map { it.id }
                             useCustomWidgets = false
                             selectedHubWidgetIds = allHubWidgets.filter { it.enabled }.map { it.id }
+                            useCustomBuiltins = false
+                            selectedBuiltinIds = allHubBuiltins.filter { it.enabled }.map { it.id }
                             useCustomOrder = false
                             customSectionOrder = SmartHubSectionKeys.sanitizeOrder(
                                 rawOrder = globalSectionOrder,
                                 containerIds = allContainers.map { it.id },
-                                widgetIds = allHubWidgets.map { it.id }
+                                widgetIds = allHubWidgets.map { it.id },
+                                builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
+                                includeLegacyBuiltins = !useBuiltinEntities
                             )
                         }
                     ) {
@@ -741,6 +854,9 @@ fun SmartHubConfigDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(
                         onClick = {
+                            if (useBuiltinEntities) {
+                                onSaveBuiltinIdsOverride?.invoke(if (useCustomBuiltins) selectedBuiltinIds else null)
+                            }
                             onSave(
                                 showNotifOv,
                                 showWcOv,

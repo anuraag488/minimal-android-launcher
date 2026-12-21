@@ -414,6 +414,19 @@ class LauncherStorage(context: Context) {
         val notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
         val smartHubContainers = parseSmartHubContainersJson(root.optJSONArray("smartHubContainers"))
         val smartHubWidgets = parseSmartHubWidgetsJson(root.optJSONArray("smartHubWidgets"))
+        val hasExplicitBuiltins = root.has("smartHubBuiltins")
+        val builtinMigration = if (hasExplicitBuiltins) {
+            LegacySmartHubBuiltinMigration(
+                builtins = parseSmartHubBuiltinsJson(root.optJSONArray("smartHubBuiltins")),
+                pages = pages,
+                settings = settings
+            )
+        } else {
+            migrateLegacySmartHubBuiltins(pages = pages, settings = settings)
+        }
+        val finalPages = builtinMigration.pages
+        val finalSettings = builtinMigration.settings
+        val smartHubBuiltins = builtinMigration.builtins
 
         val contactDefaultActions = linkedMapOf<String, ContactDefaultAction>()
         val cdaObj = root.optJSONObject("contactDefaultActions")
@@ -470,9 +483,9 @@ class LauncherStorage(context: Context) {
             pinnedDrawerItemOrder = pinnedDrawerItemOrder,
             hiddenDrawerItemKeys = hiddenDrawerItemKeys,
             lockedAppKeys = lockedAppKeys,
-            pages = pages,
-            primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
-            settings = settings,
+            pages = finalPages,
+            primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (finalPages.size - 1).coerceAtLeast(0)),
+            settings = finalSettings,
             usageStats = usageStats,
             pinnedShortcuts = shortcutsMap,
             cachedContacts = contactsMap,
@@ -481,7 +494,8 @@ class LauncherStorage(context: Context) {
             recentlyUsedItems = recentlyUsedItems,
             notificationRules = notificationRules,
             smartHubContainers = smartHubContainers,
-            smartHubWidgets = smartHubWidgets
+            smartHubWidgets = smartHubWidgets,
+            smartHubBuiltins = smartHubBuiltins
         )
     }
 
@@ -738,6 +752,7 @@ class LauncherStorage(context: Context) {
         if (state.smartHubWidgets.isNotEmpty()) {
             root.put("smartHubWidgets", smartHubWidgetsToJson(state.smartHubWidgets, resolveProvider))
         }
+        root.put("smartHubBuiltins", smartHubBuiltinsToJson(state.smartHubBuiltins))
 
         return root
     }
@@ -747,6 +762,6 @@ class LauncherStorage(context: Context) {
         private val ioLock = Any()
         private val telemetryLock = Any()
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 5
+        const val BACKUP_VERSION = 6
     }
 }

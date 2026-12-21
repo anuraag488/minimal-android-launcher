@@ -114,10 +114,14 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                 val removedHubWidgetIds = removedHubCards
                     .flatMap { it.enabledHubWidgetIdsOverride.orEmpty() }
                     .toSet()
+                val removedHubBuiltinIds = removedHubCards
+                    .flatMap { it.enabledBuiltinIdsOverride.orEmpty() }
+                    .toSet()
                 cleaned = pruneOrphanedDisabledHubSections(
                     current = cleaned,
                     candidateContainerIds = removedHubContainerIds,
-                    candidateWidgetIds = removedHubWidgetIds
+                    candidateWidgetIds = removedHubWidgetIds,
+                    candidateBuiltinIds = removedHubBuiltinIds
                 )
             }
             cleaned = pruneOrphanShortcutStats(cleaned, removedShortcutIds)

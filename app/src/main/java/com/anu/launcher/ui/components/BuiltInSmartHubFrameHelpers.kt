@@ -284,13 +284,12 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
     rowHeightDp: Dp,
     trayMaxHeightDp: Dp,
     hubPalette: LauncherPalette,
-    notificationsExpanded: Boolean,
     notifListState: LazyListState,
     notifListScope: CoroutineScope,
     computeCollapsedTrayStickyOffsetPx: () -> Int,
     computeJumpTopInsetPx: (headersAboveCount: Int) -> Int,
     onTrayHeightChange: (Int) -> Unit = {},
-    onToggleNotificationsExpanded: () -> Unit,
+    onExpandSectionIfCollapsed: (String) -> Unit = {},
     onLongPressSection: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -306,8 +305,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
         verticalArrangement = Arrangement.spacedBy(cardSpacingDp)
     ) {
         scrolledCollapsedHeaders.forEachIndexed { specIdx, headerSpec ->
-            val showUnseen = headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS &&
-                headerSpec.unseenCount > 0
+            val showUnseen = headerSpec.unseenCount > 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -349,9 +347,7 @@ internal fun SmartHubScrolledCollapsedHeadersTray(
                     )
                     .combinedClickable(
                         onClick = {
-                            if (headerSpec.sectionToken == SmartHubSectionKeys.NOTIFICATIONS && !notificationsExpanded) {
-                                onToggleNotificationsExpanded()
-                            }
+                            onExpandSectionIfCollapsed(headerSpec.sectionToken)
                             val targetTopInsetPx = computeJumpTopInsetPx(specIdx)
                             notifListScope.launch {
                                 notifListState.animateScrollToItem(

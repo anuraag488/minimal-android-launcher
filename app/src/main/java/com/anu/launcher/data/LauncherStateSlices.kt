@@ -32,7 +32,10 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.BuiltinWidgetConfig
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.RecentlyUsedItem
+import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubWidget
 
 @Immutable
@@ -151,6 +154,7 @@ data class SmartHubBridgeSlice(
     val homeScreenAppKeys: Set<String>,
     val smartHubContainers: List<SmartHubItemContainer>,
     val smartHubWidgets: List<SmartHubWidget>,
+    val smartHubBuiltins: List<SmartHubBuiltinWidget>,
     val searchPosition: SmartHubSearchPosition,
     val showAppDrawerInSmartHub: Boolean,
     val smartHubAppDrawerHeightDp: Int,
@@ -229,9 +233,11 @@ internal fun LauncherState.toWeatherEffectsSlice(): WeatherEffectsSlice {
             when (item) {
                 is HomeItem.WeatherCalendarWidget ->
                     item.showWeatherOverride ?: s.showWeatherInSmartHub
-                is HomeItem.SmartHub ->
-                    (item.showWeatherCalendarOverride ?: s.showWeatherCalendarInSmartHub) &&
-                        s.showWeatherInSmartHub
+                is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
+                    bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
+                        ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showWeatherOverride
+                            ?: s.showWeatherInSmartHub)
+                }
                 else -> false
             }
         }
@@ -255,9 +261,11 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
             when (item) {
                 is HomeItem.WeatherCalendarWidget ->
                     item.showCalendarOverride ?: s.showCalendarInSmartHub
-                is HomeItem.SmartHub ->
-                    (item.showWeatherCalendarOverride ?: s.showWeatherCalendarInSmartHub) &&
-                        s.showCalendarInSmartHub
+                is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
+                    bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
+                        ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride
+                            ?: s.showCalendarInSmartHub) /* cal_builtins_only_v6 */
+                }
                 else -> false
             }
         }
@@ -341,6 +349,7 @@ internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
         homeScreenAppKeys = homeScreenAppKeys(),
         smartHubContainers = smartHubContainers,
         smartHubWidgets = smartHubWidgets,
+        smartHubBuiltins = smartHubBuiltins,
         searchPosition = s.smartHubSearchPosition,
         showAppDrawerInSmartHub = s.showAppDrawerInSmartHub,
         smartHubAppDrawerHeightDp = s.smartHubAppDrawerHeightDp,

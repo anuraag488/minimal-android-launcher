@@ -182,7 +182,9 @@ fun LauncherStateHolder.createSmartHubCanvas(
             SmartHubSectionKeys.sanitizeOrder(
                 rawOrder = current.settings.smartHubSectionOrder,
                 containerIds = current.smartHubContainers.map { it.id },
-                widgetIds = nextWidgets.map { it.id }
+                widgetIds = nextWidgets.map { it.id },
+                builtinIds = current.smartHubBuiltins.map { it.id },
+                includeLegacyBuiltins = false
             )
         } else {
             current.settings.smartHubSectionOrder

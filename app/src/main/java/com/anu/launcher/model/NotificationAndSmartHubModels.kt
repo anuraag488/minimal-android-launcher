@@ -461,11 +461,16 @@ object SmartHubSectionKeys {
     const val WEATHER_CALENDAR = "builtin:weather_calendar"
     const val NOTIFICATIONS = "builtin:notifications"
     const val APP_DRAWER = "builtin:app_drawer"
+    const val BUILTIN_WIDGET_PREFIX = "builtin_widget:"
     const val CONTAINER_PREFIX = "container:"
     const val WIDGET_PREFIX = "widget:"
 
+    fun forBuiltin(id: String): String = "$BUILTIN_WIDGET_PREFIX$id"
     fun forContainer(id: String): String = "$CONTAINER_PREFIX$id"
     fun forWidget(id: String): String = "$WIDGET_PREFIX$id"
+
+    fun builtinIdFrom(token: String): String? =
+        if (token.startsWith(BUILTIN_WIDGET_PREFIX)) token.removePrefix(BUILTIN_WIDGET_PREFIX).takeIf { it.isNotBlank() } else null
 
     fun containerIdFrom(token: String): String? =
         if (token.startsWith(CONTAINER_PREFIX)) token.removePrefix(CONTAINER_PREFIX).takeIf { it.isNotBlank() } else null
@@ -476,23 +481,30 @@ object SmartHubSectionKeys {
     fun sanitizeOrder(
         rawOrder: List<String>,
         containerIds: List<String>,
-        widgetIds: List<String>
+        widgetIds: List<String>,
+        builtinIds: List<String> = emptyList(),
+        includeLegacyBuiltins: Boolean = true
     ): List<String> {
+        val validBuiltins = builtinIds.toSet()
         val validContainers = containerIds.toSet()
         val validWidgets = widgetIds.toSet()
         val result = LinkedHashSet<String>()
         rawOrder.forEach { token ->
             when {
-                token == WEATHER_CALENDAR -> result.add(token)
-                token == NOTIFICATIONS -> result.add(token)
-                token == APP_DRAWER -> result.add(token)
+                includeLegacyBuiltins && token == WEATHER_CALENDAR -> result.add(token)
+                includeLegacyBuiltins && token == NOTIFICATIONS -> result.add(token)
+                includeLegacyBuiltins && token == APP_DRAWER -> result.add(token)
+                builtinIdFrom(token)?.let { it in validBuiltins } == true -> result.add(token)
                 containerIdFrom(token)?.let { it in validContainers } == true -> result.add(token)
                 widgetIdFrom(token)?.let { it in validWidgets } == true -> result.add(token)
             }
         }
-        result.add(WEATHER_CALENDAR)
-        result.add(NOTIFICATIONS)
-        result.add(APP_DRAWER)
+        if (includeLegacyBuiltins) {
+            result.add(WEATHER_CALENDAR)
+            result.add(NOTIFICATIONS)
+            result.add(APP_DRAWER)
+        }
+        builtinIds.forEach { result.add(forBuiltin(it)) }
         containerIds.forEach { result.add(forContainer(it)) }
         widgetIds.forEach { result.add(forWidget(it)) }
         return result.toList()

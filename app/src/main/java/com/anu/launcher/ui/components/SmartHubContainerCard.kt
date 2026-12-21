@@ -69,6 +69,7 @@ import com.anu.launcher.model.CompactChipMetrics
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.model.GridRect
+import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubWidget
 import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
@@ -97,6 +98,7 @@ class SmartHubBridge(
     val searchPosition: SmartHubSearchPosition = SmartHubSearchPosition.OFF,
     val containers: List<SmartHubItemContainer> = emptyList(),
     val smartHubWidgets: List<SmartHubWidget> = emptyList(),
+    val smartHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
     val editingSmartHubWidgetId: String? = null,
     val azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
     val foldersCount: Int = 0,
@@ -142,6 +144,7 @@ class SmartHubBridge(
     val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
     val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },
     val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> },
+    val onEditSmartHubBuiltin: (cardId: String, builtinId: String) -> Unit = { _, _ -> },
     val getHoveredFolderId: () -> String? = { null },
     val onRegisterFolderBounds: (key: String, folderId: String, rect: Rect) -> Unit = { _, _, _ -> },
     val onUnregisterFolderBounds: (key: String) -> Unit = {},

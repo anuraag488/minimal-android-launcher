@@ -277,7 +277,8 @@ class LauncherStateHolder(
             next.rememberedAppLabels !== previousState.rememberedAppLabels ||
             next.notificationRules !== previousState.notificationRules ||
             next.smartHubContainers !== previousState.smartHubContainers ||
-            next.smartHubWidgets !== previousState.smartHubWidgets
+            next.smartHubWidgets !== previousState.smartHubWidgets ||
+            next.smartHubBuiltins !== previousState.smartHubBuiltins
         state = next
         enqueueSave(
             nextState = next,

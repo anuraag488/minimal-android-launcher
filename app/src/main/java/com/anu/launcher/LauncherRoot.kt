@@ -40,6 +40,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.RecentlyUsedItem
@@ -268,16 +269,16 @@ internal fun LauncherRoot(
         }
     }
 
-    LaunchedEffect(launcherState.pages, launcherState.settings.showAppDrawerInSmartHub) {
+    LaunchedEffect(launcherState.pages, launcherState.smartHubBuiltins) {
         val activeWidgetIds = buildSet {
             launcherState.pages.forEach { page ->
                 page.items.forEach { item ->
                     when (item) {
                         is HomeItem.AppDrawerWidget -> add(item.id)
                         is HomeItem.SmartHub -> {
-                            if (item.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub) {
-                                add("hub_drawer_${item.id}")
-                            }
+                            launcherState.activeBuiltinsForHub(item)
+                                .filter { it.type == BuiltinWidgetType.APP_DRAWER }
+                                .forEach { bw -> add("hub_drawer_${item.id}_${bw.id}") }
                         }
                         else -> Unit
                     }

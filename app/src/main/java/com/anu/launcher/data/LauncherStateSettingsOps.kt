@@ -166,6 +166,7 @@ fun LauncherStateHolder.updateSmartHub(
                         next.copy(
                             enabledContainerIdsOverride = next.enabledContainerIdsOverride?.distinct(),
                             enabledHubWidgetIdsOverride = next.enabledHubWidgetIdsOverride?.distinct(),
+                            enabledBuiltinIdsOverride = next.enabledBuiltinIdsOverride?.distinct(),
                             sectionOrderOverride = next.sectionOrderOverride?.distinct(),
                             notificationIncludePackagesOverride = next.notificationIncludePackagesOverride?.distinct(),
                             notificationExcludePackagesOverride = next.notificationExcludePackagesOverride?.distinct(),
@@ -187,9 +188,10 @@ fun LauncherStateHolder.updateSmartHub(
 internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     current: LauncherState,
     candidateContainerIds: Set<String>,
-    candidateWidgetIds: Set<String>
+    candidateWidgetIds: Set<String>,
+    candidateBuiltinIds: Set<String> = emptySet()
 ): LauncherState {
-    if (candidateContainerIds.isEmpty() && candidateWidgetIds.isEmpty()) return current
+    if (candidateContainerIds.isEmpty() && candidateWidgetIds.isEmpty() && candidateBuiltinIds.isEmpty()) return current
     val remainingHubs = current.pages
         .asSequence()
         .flatMap { it.items.asSequence() }
@@ -219,7 +221,20 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
         }
     }
     val orphanWidgetIds = orphanWidgets.mapTo(HashSet()) { it.id }
-    if (orphanContainerIds.isEmpty() && orphanWidgetIds.isEmpty()) return current
+    val orphanBuiltinIds = if (candidateBuiltinIds.isEmpty()) {
+        emptySet()
+    } else {
+        current.smartHubBuiltins
+            .asSequence()
+            .filter { bw ->
+                bw.id in candidateBuiltinIds &&
+                    !bw.enabled &&
+                    remainingHubs.none { hub -> hub.enabledBuiltinIdsOverride?.contains(bw.id) == true }
+            }
+            .map { it.id }
+            .toSet()
+    }
+    if (orphanContainerIds.isEmpty() && orphanWidgetIds.isEmpty() && orphanBuiltinIds.isEmpty()) return current
 
     orphanWidgets.forEach { hw ->
         hw.slots.forEach { slot -> safeDeleteWidgetId(slot.appWidgetId) }
@@ -227,6 +242,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     val removedTokens = buildSet {
         orphanContainerIds.forEach { add(SmartHubSectionKeys.forContainer(it)) }
         orphanWidgetIds.forEach { add(SmartHubSectionKeys.forWidget(it)) }
+        orphanBuiltinIds.forEach { add(SmartHubSectionKeys.forBuiltin(it)) }
     }
     val removedShortcutIds = buildList {
         current.smartHubContainers
@@ -261,12 +277,18 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     } else {
         current.smartHubWidgets.filterNot { it.id in orphanWidgetIds }
     }
+    val nextBuiltins = if (orphanBuiltinIds.isEmpty()) {
+        current.smartHubBuiltins
+    } else {
+        current.smartHubBuiltins.filterNot { it.id in orphanBuiltinIds }
+    }
     val nextGlobalOrder = current.settings.smartHubSectionOrder.filterNot { it in removedTokens }
     val nextPages = current.pages.map { page ->
         val needsCleanup = page.items.any {
             it is HomeItem.SmartHub && (
                 it.enabledContainerIdsOverride?.any { id -> id in orphanContainerIds } == true ||
                     it.enabledHubWidgetIdsOverride?.any { id -> id in orphanWidgetIds } == true ||
+                    it.enabledBuiltinIdsOverride?.any { id -> id in orphanBuiltinIds } == true ||
                     it.sectionOrderOverride?.any { tok -> tok in removedTokens } == true
                 )
         }
@@ -279,6 +301,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
                         item.copy(
                             enabledContainerIdsOverride = item.enabledContainerIdsOverride?.filterNot { it in orphanContainerIds },
                             enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride?.filterNot { it in orphanWidgetIds },
+                            enabledBuiltinIdsOverride = item.enabledBuiltinIdsOverride?.filterNot { it in orphanBuiltinIds },
                             sectionOrderOverride = item.sectionOrderOverride?.filterNot { it in removedTokens }
                         )
                     } else {
@@ -292,6 +315,7 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
         pages = nextPages,
         smartHubContainers = nextContainers,
         smartHubWidgets = nextWidgets,
+        smartHubBuiltins = nextBuiltins,
         settings = current.settings.copy(smartHubSectionOrder = nextGlobalOrder)
     )
     return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
@@ -409,7 +433,9 @@ fun LauncherStateHolder.addOrUpdateSmartHubContainer(container: SmartHubItemCont
             SmartHubSectionKeys.sanitizeOrder(
                 rawOrder = current.settings.smartHubSectionOrder,
                 containerIds = next.map { it.id },
-                widgetIds = current.smartHubWidgets.map { it.id }
+                widgetIds = current.smartHubWidgets.map { it.id },
+                builtinIds = current.smartHubBuiltins.map { it.id },
+                includeLegacyBuiltins = false
             )
         } else {
             current.settings.smartHubSectionOrder
@@ -487,7 +513,9 @@ fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
         val sanitized = SmartHubSectionKeys.sanitizeOrder(
             rawOrder = current.settings.smartHubSectionOrder,
             containerIds = current.smartHubContainers.map { it.id },
-            widgetIds = current.smartHubWidgets.map { it.id }
+            widgetIds = current.smartHubWidgets.map { it.id },
+            builtinIds = current.smartHubBuiltins.map { it.id },
+            includeLegacyBuiltins = false /* move_section_builtins_cutover_v6 */
         ).toMutableList()
         val idx = sanitized.indexOf(token)
         if (idx < 0 || delta == 0) return@update current

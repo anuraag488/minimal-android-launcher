@@ -23,6 +23,9 @@ import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
 import com.anu.launcher.data.updateSmartHub
 import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
+import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.ui.components.SmartHubBuiltinRegistry
+import com.anu.launcher.data.removeSmartHubBuiltinForHub
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
 import androidx.compose.runtime.LaunchedEffect
@@ -127,20 +130,26 @@ internal fun LauncherWidgetMenusOverlay(
                     }
                     val togglePerWidgetOverride = item.showWeatherCalendarOverride != null || hubCount > 1
                     val pressedToken = widgetMenu.smartHubContainerToken
+                    val pressedBuiltin = pressedToken?.let { SmartHubSectionKeys.builtinIdFrom(it) }
+                        ?.let { bid -> launcherState.smartHubBuiltins.firstOrNull { it.id == bid } }
                     val pressedQuickContainer = pressedToken?.let { SmartHubSectionKeys.containerIdFrom(it) }
                         ?.let { cid -> launcherState.smartHubContainers.firstOrNull { it.id == cid } }
                     val pressedCanvasWidget = pressedToken?.let { SmartHubSectionKeys.widgetIdFrom(it) }
                         ?.let { wid -> launcherState.smartHubWidgets.firstOrNull { it.id == wid } }
 
                     val editContainerLabel: String? = when {
+                        pressedBuiltin != null -> "Edit '${pressedBuiltin.title}'"
                         pressedQuickContainer != null -> "Edit '${pressedQuickContainer.title}'"
                         pressedCanvasWidget != null -> "Edit '${pressedCanvasWidget.title}' canvas"
-                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar settings"
-                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications settings"
-                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> "App Drawer settings"
                         else -> null
                     }
                     val onEditContainerAction: (() -> Unit)? = when {
+                        pressedBuiltin != null -> {
+                            {
+                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
+                                ui.openSmartHubBuiltinEditor(pressedBuiltin.id, scopeId)
+                            }
+                        }
                         pressedQuickContainer != null -> {
                             {
                                 val scoped = item.hasCustomOverrides || hubCount > 1
@@ -155,52 +164,24 @@ internal fun LauncherWidgetMenusOverlay(
                         pressedCanvasWidget != null -> {
                             { ui.editingSmartHubWidgetId = "canvas:${pressedCanvasWidget.id}" }
                         }
-                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {
-                            {
-                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
-                                ui.openWeatherCalendarSectionSettings(scopeId)
-                            }
-                        }
-                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
-                            {
-                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
-                                ui.openNotificationsSectionSettings(scopeId)
-                            }
-                        }
-                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> {
-                            {
-                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
-                                ui.openAppDrawerSectionSettings(scopeId)
-                            }
-                        }
                         else -> null
                     }
                     val removeContainerLabel: String? = when {
+                        pressedBuiltin != null -> "Remove '${pressedBuiltin.title}'"
                         pressedQuickContainer != null -> "Remove '${pressedQuickContainer.title}'"
                         pressedCanvasWidget != null -> "Remove '${pressedCanvasWidget.title}'"
-                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> "Remove Weather & Calendar"
-                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> "Remove Notifications"
-                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> "Remove App Drawer"
                         else -> null
                     }
-                    fun applyHubOverride(
-                        showNotif: Boolean? = item.showNotificationsOverride,
-                        showWc: Boolean? = item.showWeatherCalendarOverride,
-                        showAppDrawer: Boolean? = item.showAppDrawerOverride,
-                        containerIds: List<String>? = item.enabledContainerIdsOverride,
-                        hubWidgetIds: List<String>? = item.enabledHubWidgetIdsOverride
-                    ) {
-                        stateHolder.updateSmartHub(item.id) { card ->
-                            card.copy(
-                                showNotificationsOverride = showNotif,
-                                showWeatherCalendarOverride = showWc,
-                                showAppDrawerOverride = showAppDrawer,
-                                enabledContainerIdsOverride = containerIds,
-                                enabledHubWidgetIdsOverride = hubWidgetIds
-                            )
-                        }
-                    }
                     val onRemoveContainerAction: (() -> Unit)? = when {
+                        pressedBuiltin != null -> {
+                            {
+                                val scoped = stateHolder.removeSmartHubBuiltinForHub(item.id, pressedBuiltin.id)
+                                callbacks.onShowToast(
+                                    if (scoped) "Removed '${pressedBuiltin.title}' from this Smart Hub"
+                                    else "Removed '${pressedBuiltin.title}'"
+                                )
+                            }
+                        }
                         pressedQuickContainer != null -> {
                             {
                                 val scoped = stateHolder.removeSmartHubContainerForHub(item.id, pressedQuickContainer.id)
@@ -223,58 +204,22 @@ internal fun LauncherWidgetMenusOverlay(
                                 )
                             }
                         }
-                        pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> {
-                            {
-                                if (togglePerWidgetOverride) {
-                                    applyHubOverride(showWc = false)
-                                    callbacks.onShowToast("Removed Weather & Calendar from this Smart Hub")
-                                } else {
-                                    stateHolder.updateSettings { copy(showWeatherCalendarInSmartHub = false) }
-                                    callbacks.onShowToast("Weather & Calendar removed")
-                                }
-                            }
-                        }
-                        pressedToken == SmartHubSectionKeys.NOTIFICATIONS -> {
-                            {
-                                if (item.showNotificationsOverride != null || hubCount > 1) {
-                                    applyHubOverride(showNotif = false)
-                                    callbacks.onShowToast("Removed Notifications from this Smart Hub")
-                                } else {
-                                    stateHolder.updateSettings { copy(showNotificationsInSmartHub = false) }
-                                    callbacks.onShowToast("Notifications removed")
-                                }
-                            }
-                        }
-                        pressedToken == SmartHubSectionKeys.APP_DRAWER -> {
-                            {
-                                if (item.showAppDrawerOverride != null || hubCount > 1) {
-                                    applyHubOverride(showAppDrawer = false)
-                                    callbacks.onShowToast("Removed App Drawer from this Smart Hub")
-                                } else {
-                                    stateHolder.updateSettings { copy(showAppDrawerInSmartHub = false) }
-                                    callbacks.onShowToast("App Drawer removed from Smart Hub")
-                                }
-                            }
-                        }
                         else -> null
                     }
 
-                    val showsNotificationsInThisHub =
-                        item.showNotificationsOverride ?: launcherState.settings.showNotificationsInSmartHub
+                    val showsNotificationsInThisHub = launcherState
+                        .activeBuiltinsForHub(item)
+                        .any { it.type == BuiltinWidgetType.NOTIFICATIONS }
                     val showNotificationHistoryAction = showsNotificationsInThisHub &&
-                        (pressedToken == null || pressedToken == SmartHubSectionKeys.NOTIFICATIONS)
+                        (pressedToken == null || pressedBuiltin?.type == BuiltinWidgetType.NOTIFICATIONS)
 
                     WidgetOptionsOverlay(
-                        title = pressedQuickContainer?.title
+                        title = pressedBuiltin?.title
+                            ?: pressedQuickContainer?.title
                             ?: pressedCanvasWidget?.title
-                            ?: when (pressedToken) {
-                                SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
-                                SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
-                                SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
-                                else -> "Smart Hub"
-                            },
+                            ?: "Smart Hub",
                         spanSubtitle = if (pressedToken != null) {
-                            "Smart Hub container • $spanSub"
+                            "Smart Hub section • $spanSub"
                         } else if (item.hasCustomOverrides) {
                             "$spanSub • Custom"
                         } else {
@@ -283,8 +228,7 @@ internal fun LauncherWidgetMenusOverlay(
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
                         headerIconRes = when {
-                            pressedToken == SmartHubSectionKeys.WEATHER_CALENDAR -> R.drawable.ic_weather
-                            pressedToken == SmartHubSectionKeys.APP_DRAWER -> R.drawable.ic_apps
+                            pressedBuiltin != null -> SmartHubBuiltinRegistry[pressedBuiltin.type].iconRes
                             pressedCanvasWidget != null -> R.drawable.ic_widgets
                             pressedQuickContainer != null -> R.drawable.ic_apps
                             showsNotificationsInThisHub -> R.drawable.ic_notifications

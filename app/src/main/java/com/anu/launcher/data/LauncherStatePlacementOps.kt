@@ -850,7 +850,8 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
                 pruneOrphanedDisabledHubSections(
                     current = current.copy(pages = nextPages),
                     candidateContainerIds = target.enabledContainerIdsOverride.orEmpty().toSet(),
-                    candidateWidgetIds = target.enabledHubWidgetIdsOverride.orEmpty().toSet()
+                    candidateWidgetIds = target.enabledHubWidgetIdsOverride.orEmpty().toSet(),
+                    candidateBuiltinIds = target.enabledBuiltinIdsOverride.orEmpty().toSet()
                 )
             }
         }
@@ -980,6 +981,7 @@ fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
                     searchPositionOverride = SmartHubSearchPosition.OFF,
                     enabledContainerIdsOverride = emptyList(),
                     enabledHubWidgetIdsOverride = emptyList(),
+                    enabledBuiltinIdsOverride = emptyList(),
                     sectionOrderOverride = null,
                     notificationIncludePackagesOverride = emptyList(),
                     notificationExcludePackagesOverride = emptyList(),

@@ -121,6 +121,21 @@ object NotificationUiRuntimeStore {
         }
     }
 
+    private fun keyBelongsToCard(key: String, cardId: String): Boolean =
+        key == cardId ||
+            key.startsWith("$cardId:") ||
+            key == "hub_drawer_$cardId" ||
+            key.startsWith("hub_drawer_${cardId}_")
+
+    private fun keyBelongsToAnyCard(key: String, activeCardIds: Set<String>): Boolean {
+        if (key in activeCardIds) return true
+        if (key.startsWith("hub_drawer_")) {
+            val rem = key.removePrefix("hub_drawer_")
+            return rem in activeCardIds || activeCardIds.any { id -> rem.startsWith("${id}_") }
+        }
+        return activeCardIds.any { id -> key.startsWith("$id:") }
+    }
+
     fun clearCard(context: Context, cardId: String) {
         triggerAsyncPreloadIfNeeded(context)
         val drawerKey = "hub_drawer_$cardId"
@@ -129,22 +144,30 @@ object NotificationUiRuntimeStore {
             clearedBeforeLoad.add(drawerKey)
         }
         runOnMain {
-            cardExpandedMap.remove(cardId)
-            cardExpandedMap.remove(drawerKey)
+            cardExpandedMap.keys.toList().forEach { k ->
+                if (keyBelongsToCard(k, cardId)) cardExpandedMap.remove(k)
+            }
             val groupPrefix = "$cardId|"
+            val scopedPrefix = "$cardId:"
             appGroupExpandedMap.keys.toList().forEach { k ->
-                if (k.startsWith(groupPrefix)) appGroupExpandedMap.remove(k)
+                if (k.startsWith(groupPrefix) || k.startsWith(scopedPrefix)) {
+                    appGroupExpandedMap.remove(k)
+                }
             }
         }
         val appCtx = context.applicationContext
         prefsIoQueue.execute {
             runCatching {
-                appCtx
-                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .remove("$KEY_CARD_PREFIX$cardId")
-                    .remove("$KEY_CARD_PREFIX$drawerKey")
-                    .apply()
+                val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val matchingKeys = prefs.all.keys.filter { prefKey ->
+                    prefKey.startsWith(KEY_CARD_PREFIX) &&
+                        keyBelongsToCard(prefKey.removePrefix(KEY_CARD_PREFIX), cardId)
+                }
+                prefs.edit().apply {
+                    remove("$KEY_CARD_PREFIX$cardId")
+                    remove("$KEY_CARD_PREFIX$drawerKey")
+                    matchingKeys.forEach { remove(it) }
+                }.apply()
             }.onFailure { err ->
                 LauncherLogger.w(TAG, "Failed to clear persisted state for $cardId", err)
             }
@@ -153,12 +176,7 @@ object NotificationUiRuntimeStore {
 
     fun pruneOrphanedCardStates(context: Context, activeCardIds: Set<String>) {
         if (!loadedFromPrefs) return
-        val allowedKeys = HashSet<String>(activeCardIds.size * 2)
-        activeCardIds.forEach { id ->
-            allowedKeys.add(id)
-            allowedKeys.add("hub_drawer_$id")
-        }
-        val orphanKeys = cardExpandedMap.keys.filter { it !in allowedKeys }
+        val orphanKeys = cardExpandedMap.keys.filterNot { keyBelongsToAnyCard(it, activeCardIds) }
         if (orphanKeys.isNotEmpty()) {
             runOnMain {
                 orphanKeys.forEach { cardExpandedMap.remove(it) }
@@ -169,7 +187,8 @@ object NotificationUiRuntimeStore {
             runCatching {
                 val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val stalePrefKeys = prefs.all.keys.filter { k ->
-                    k.startsWith(KEY_CARD_PREFIX) && k.removePrefix(KEY_CARD_PREFIX) !in allowedKeys
+                    k.startsWith(KEY_CARD_PREFIX) &&
+                        !keyBelongsToAnyCard(k.removePrefix(KEY_CARD_PREFIX), activeCardIds)
                 }
                 if (stalePrefKeys.isNotEmpty()) {
                     prefs.edit().apply {
@@ -244,9 +263,11 @@ object NotificationUiRuntimeStore {
     fun pruneInactiveAppGroups(cardId: String, activePackages: Set<String>) {
         if (appGroupExpandedMap.isEmpty()) return
         val prefix = "$cardId|"
+        val scopedPrefix = "$cardId:"
         runOnMain {
             val stale = appGroupExpandedMap.keys.filter { k ->
-                k.startsWith(prefix) && k.removePrefix(prefix) !in activePackages
+                (k.startsWith(prefix) && k.removePrefix(prefix) !in activePackages) ||
+                    (k.startsWith(scopedPrefix) && k.substringAfterLast('|', "") !in activePackages)
             }
             stale.forEach { appGroupExpandedMap.remove(it) }
         }

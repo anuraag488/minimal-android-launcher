@@ -44,6 +44,8 @@ import com.anu.launcher.model.SmartHubContainerStyle
 import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
+import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubWidget
@@ -52,6 +54,8 @@ import com.anu.launcher.model.SmartHubWidget
 fun SmartHubContainersSheetDialog(
     containers: List<SmartHubItemContainer>,
     hubWidgets: List<SmartHubWidget> = emptyList(),
+    hubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
+    useBuiltinEntities: Boolean = false,
     sectionOrder: List<String> = emptyList(),
     showWeatherCalendar: Boolean = true,
     showNotifications: Boolean = true,
@@ -67,8 +71,14 @@ fun SmartHubContainersSheetDialog(
     perHubMode: Boolean = false,
     reusableContainers: List<SmartHubItemContainer> = emptyList(),
     reusableHubWidgets: List<SmartHubWidget> = emptyList(),
+    reusableHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
     onAttachExistingContainer: (String) -> Unit = {},
     onAttachExistingHubWidget: (String) -> Unit = {},
+    onAttachExistingBuiltin: (String) -> Unit = {},
+    onCreateBuiltin: (BuiltinWidgetType) -> Unit = {},
+    onEditBuiltin: (SmartHubBuiltinWidget) -> Unit = {},
+    onToggleBuiltin: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteBuiltin: (String) -> Unit = {},
     onToggleWeatherCalendar: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit = {},
     onToggleAppDrawer: (Boolean) -> Unit = {},
@@ -102,22 +112,28 @@ fun SmartHubContainersSheetDialog(
     }
     var showQuickFolderPicker by remember { mutableStateOf(false) }
     var showExistingPicker by remember { mutableStateOf(false) }
+    var showBuiltinPicker by remember { mutableStateOf(false) }
     var editingHubWidgetId by remember { mutableStateOf<String?>(null) }
     val containersById = remember(containers) { containers.associateBy { it.id } }
     val widgetsById = remember(hubWidgets) { hubWidgets.associateBy { it.id } }
-    val orderedTokens = remember(sectionOrder, containers, hubWidgets) {
+    val builtinsById = remember(hubBuiltins) { hubBuiltins.associateBy { it.id } }
+    val orderedTokens = remember(sectionOrder, containers, hubWidgets, hubBuiltins, useBuiltinEntities) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = sectionOrder,
             containerIds = containers.map { it.id },
-            widgetIds = hubWidgets.map { it.id }
+            widgetIds = hubWidgets.map { it.id },
+            builtinIds = if (useBuiltinEntities) hubBuiltins.map { it.id } else emptyList(),
+            includeLegacyBuiltins = !useBuiltinEntities
         )
     }
     val visibleTokens = orderedTokens
-    val defaultVisibleOrder = remember(containers, hubWidgets) {
+    val defaultVisibleOrder = remember(containers, hubWidgets, hubBuiltins, useBuiltinEntities) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = emptyList(),
             containerIds = containers.map { it.id },
-            widgetIds = hubWidgets.map { it.id }
+            widgetIds = hubWidgets.map { it.id },
+            builtinIds = if (useBuiltinEntities) hubBuiltins.map { it.id } else emptyList(),
+            includeLegacyBuiltins = !useBuiltinEntities
         )
     }
 
@@ -267,8 +283,22 @@ fun SmartHubContainersSheetDialog(
                     onDismiss()
                     onCreateSmartHubCanvas()
                 }
+                if (useBuiltinEntities) {
+                    QuickContainerPresetChip(
+                        label = if (showBuiltinPicker) "✕ Built-in" else "+ Built-in",
+                        highlighted = true
+                    ) {
+                        val next = !showBuiltinPicker
+                        showBuiltinPicker = next
+                        if (next) {
+                            showQuickFolderPicker = false
+                            showExistingPicker = false
+                        }
+                    }
+                }
                 QuickContainerPresetChip("+ Custom", highlighted = true, onClick = onCreateCustom)
-                val reusableCount = reusableContainers.size + reusableHubWidgets.size
+                val reusableCount = reusableContainers.size + reusableHubWidgets.size +
+                    if (useBuiltinEntities) reusableHubBuiltins.size else 0
                 if (perHubMode && reusableCount > 0) {
                     QuickContainerPresetChip(
                         label = if (showExistingPicker) "✕ Existing" else "+ Existing ($reusableCount)",
@@ -278,12 +308,66 @@ fun SmartHubContainersSheetDialog(
                         showExistingPicker = next
                         if (next) {
                             showQuickFolderPicker = false
+                            showBuiltinPicker = false
                         }
                     }
                 }
             }
 
-            if (perHubMode && showExistingPicker && (reusableContainers.isNotEmpty() || reusableHubWidgets.isNotEmpty())) {
+            if (useBuiltinEntities && showBuiltinPicker) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.cardSurfaceSubtle)
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Add a built-in widget to Smart Hub:",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SmartHubBuiltinRegistry.all.forEach { spec ->
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(palette.cardSurfaceElevated)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        showBuiltinPicker = false
+                                        onCreateBuiltin(spec.type)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(spec.iconRes),
+                                    contentDescription = null,
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "+ ${spec.displayName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (perHubMode && showExistingPicker && (reusableContainers.isNotEmpty() || reusableHubWidgets.isNotEmpty() || (useBuiltinEntities && reusableHubBuiltins.isNotEmpty()))) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Column(
                     modifier = Modifier
@@ -312,6 +396,13 @@ fun SmartHubContainersSheetDialog(
                         reusableHubWidgets.forEach { hw ->
                             QuickContainerPresetChip("+ ${hw.title} (Canvas)", highlighted = true) {
                                 onAttachExistingHubWidget(hw.id)
+                            }
+                        }
+                        if (useBuiltinEntities) {
+                            reusableHubBuiltins.forEach { bw ->
+                                QuickContainerPresetChip("+ ${bw.title} (Built-in)", highlighted = true) {
+                                    onAttachExistingBuiltin(bw.id)
+                                }
                             }
                         }
                     }
@@ -420,6 +511,110 @@ fun SmartHubContainersSheetDialog(
                     val canMoveUp = idx > 0
                     val canMoveDown = idx < visibleTokens.lastIndex
                     when {
+                        SmartHubSectionKeys.builtinIdFrom(token) != null -> {
+                            val bid = SmartHubSectionKeys.builtinIdFrom(token).orEmpty()
+                            val bw = builtinsById[bid]
+                            if (bw != null) {
+                                val spec = SmartHubBuiltinRegistry[bw.type]
+                                val metaText = spec.summary(bw, smartHubBridge.launcherState.settings)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.cardSurfaceSubtle)
+                                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                        .clickable { onEditBuiltin(bw) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(spec.iconRes),
+                                            contentDescription = null,
+                                            tint = if (bw.enabled || perHubMode) palette.primary else palette.textHint,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = bw.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (bw.enabled || perHubMode) palette.textPrimary else palette.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = metaText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (!perHubMode) {
+                                            LauncherSwitch(
+                                                checked = bw.enabled,
+                                                onCheckedChange = { onToggleBuiltin(bw.id, it) }
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (canMoveUp) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, -1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_up),
+                                                    contentDescription = "Move up",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        if (canMoveDown) {
+                                            IconButton(
+                                                onClick = { onMoveSection(token, +1) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                                    contentDescription = "Move down",
+                                                    tint = palette.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onEditBuiltin(bw) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_edit),
+                                                contentDescription = "Edit ${bw.title}",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        ConfirmableDangerIconButton(
+                                            contentDescription = "Delete ${bw.title}",
+                                            iconSize = 16.dp,
+                                            buttonSize = 28.dp,
+                                            onConfirm = { onDeleteBuiltin(bw.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         token == SmartHubSectionKeys.WEATHER_CALENDAR -> {
                             Column(
                                 modifier = Modifier

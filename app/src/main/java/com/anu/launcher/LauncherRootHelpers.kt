@@ -20,6 +20,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.MostUsedKeys
@@ -83,9 +84,9 @@ internal fun LauncherBackHandler(
                 when (item) {
                     is HomeItem.AppDrawerWidget -> add(item.id)
                     is HomeItem.SmartHub -> {
-                        if (item.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub) {
-                            add("hub_drawer_${item.id}")
-                        }
+                        launcherState.activeBuiltinsForHub(item)
+                            .filter { it.type == BuiltinWidgetType.APP_DRAWER }
+                            .forEach { bw -> add("hub_drawer_${item.id}_${bw.id}") }
                     }
                     else -> Unit
                 }
@@ -253,6 +254,7 @@ internal fun rememberSmartHubBridge(
             searchPosition = smartHubSlice.searchPosition,
             containers = smartHubSlice.smartHubContainers,
             smartHubWidgets = smartHubSlice.smartHubWidgets,
+            smartHubBuiltins = smartHubSlice.smartHubBuiltins,
             editingSmartHubWidgetId = ui.editingSmartHubWidgetId,
             azPadRows = smartHubAzPadRows,
             foldersCount = foldersCount,
@@ -578,6 +580,12 @@ internal fun rememberSmartHubBridge(
                     smartHubContainerToken = sectionToken
                 )
             }
+        },
+        onEditSmartHubBuiltin = { cardId, builtinId ->
+            val allHubs = stateHolder.state.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.SmartHub>() }
+            val targetCard = allHubs.firstOrNull { it.id == cardId }
+            val scopeId = if (targetCard != null && (targetCard.hasCustomOverrides || allHubs.size > 1)) cardId else null
+            ui.openSmartHubBuiltinEditor(builtinId, scopeId)
         },
         getHoveredFolderId = { ui.layout.hoveredFolderDropId },
         onRegisterFolderBounds = { key, folderId, rect ->
