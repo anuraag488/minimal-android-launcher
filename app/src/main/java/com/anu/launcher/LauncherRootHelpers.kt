@@ -63,7 +63,6 @@ import com.anu.launcher.model.ContactDefaultActionType
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.model.AppProfileType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anu.launcher.data.pruneEmptyPagesIfEnabled
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.DragPayload
 
