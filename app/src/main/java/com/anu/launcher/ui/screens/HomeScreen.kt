@@ -1,5 +1,19 @@
 package com.anu.launcher.ui.screens
 
+import androidx.compose.runtime.derivedStateOf
+
+import androidx.compose.runtime.Immutable
+
+import androidx.compose.foundation.ScrollState
+
+import com.anu.launcher.ui.theme.WallpaperBlurScrollContext
+
+import com.anu.launcher.ui.theme.LocalWallpaperBlurScrollContext
+
+import androidx.compose.ui.platform.LocalView
+
+import androidx.compose.ui.layout.onPlaced
+
 import com.anu.launcher.ui.components.BuiltInHomeWidgetCard
 
 import com.anu.launcher.model.BuiltinWidgetType
@@ -143,7 +157,7 @@ fun HomeScreen(
     val isDragActive = drag.isDragActive
     val getDragPositionY = drag.getDragPositionY
     val onRegisterGridBounds = bounds.onRegisterGridBounds
-    val onRegisterPageScrollY = bounds.onRegisterPageScrollY
+    val onRegisterPageScrollProvider = bounds.onRegisterPageScrollProvider
     val onRegisterPageScrollController = bounds.onRegisterPageScrollController
     val onUnregisterPageScrollController = bounds.onUnregisterPageScrollController
     val onRegisterTileBounds = bounds.onRegisterTileBounds
@@ -336,13 +350,16 @@ fun HomeScreen(
         val pagerVertMarginPx = with(density) { state.settings.homeVerticalMarginDp.dp.toPx() }
         val pagerHasIndicator = state.settings.showPageIndicator && state.pages.size > 1
         Column(modifier = Modifier.fillMaxSize()) {
+            val anyVerticalScrollPage = remember(state.pages) {
+                state.pages.any { it.verticalScrollEnabled }
+            }
             HorizontalPager(
                 state = pagerState,
                 key = { index -> state.pages.getOrNull(index)?.id ?: index },
-                beyondViewportPageCount = if (state.pages.size <= 3) {
-                    (state.pages.size - 1).coerceAtLeast(1)
-                } else {
-                    1
+                beyondViewportPageCount = when {
+                    anyVerticalScrollPage -> 0
+                    state.pages.size > 1 -> 1
+                    else -> 0
                 },
                 userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas,
                 modifier = Modifier
@@ -381,6 +398,19 @@ fun HomeScreen(
                     val pageScrollState = key(page.id) { rememberScrollState() }
                     val pageScope = rememberCoroutineScope()
                     val viewportHolder = remember(page.id) { HomeViewportBoundsHolder() }
+                    val pageView = LocalView.current
+                    val windowOriginLoc = remember(page.id) { IntArray(2) }
+                    val pageBlurScrollContext = remember(page.id, pageScrollState, pagerState, page.verticalScrollEnabled) {
+                        WallpaperBlurScrollContext(
+                            windowOrigin = { Offset(windowOriginLoc[0].toFloat(), windowOriginLoc[1].toFloat()) },
+                            scrollOffsetYPx = { if (page.verticalScrollEnabled) pageScrollState.value.toFloat() else 0f },
+                            pagerOffsetPx = { pagerState.currentPageOffsetFraction },
+                            isScrolling = {
+                                (page.verticalScrollEnabled && pageScrollState.isScrollInProgress) ||
+                                    pagerState.isScrollInProgress
+                            }
+                        )
+                    }
                     val pageBoundaryTracker = remember(page.id) { BoundaryOverscrollTracker() }
                     val pageSwipeThresholdPx = with(density) { 48.dp.toPx() }
                     val edgeScrollZonePx = with(density) { 64.dp.toPx() }
@@ -429,6 +459,7 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clipToBounds()
                             .onGloballyPositioned { coords ->
+                                pageView.getLocationOnScreen(windowOriginLoc)
                                 val bounds = coords.boundsInRoot()
                                 viewportHolder.rect = bounds
                                 onRegisterGridBounds(pageIndex, bounds)
@@ -477,16 +508,18 @@ fun HomeScreen(
                                 pageScrollState.scrollTo(0)
                             }
                         }
-                        LaunchedEffect(pageIndex, effectiveVerticalScroll, pageScrollState) {
-                            if (!effectiveVerticalScroll) {
-                                onRegisterPageScrollY(pageIndex, 0f)
-                            } else {
-                                snapshotFlow { pageScrollState.value.toFloat() }
-                                    .collect { scrollY -> onRegisterPageScrollY(pageIndex, scrollY) }
+                        DisposableEffect(pageIndex, effectiveVerticalScroll, pageScrollState) {
+                            onRegisterPageScrollProvider(
+                                pageIndex,
+                                if (effectiveVerticalScroll) {
+                                    { pageScrollState.value.toFloat() }
+                                } else {
+                                    { 0f }
+                                }
+                            )
+                            onDispose {
+                                onRegisterPageScrollProvider(pageIndex, null)
                             }
-                        }
-                        DisposableEffect(pageIndex) {
-                            onDispose { onRegisterPageScrollY(pageIndex, 0f) }
                         }
                         DisposableEffect(page.id, effectiveVerticalScroll, pageScrollState, pageScope) {
                             if (effectiveVerticalScroll) {
@@ -544,11 +577,12 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(baseCanvasHeightDp)
                         ) {
-                        // Subtle grid cell guides while dragging over this page
+                        // Subtle grid cell guides while dragging over this page (culled to visible viewport rows)
                         if (isDropTargetActive && pagerState.currentPage == pageIndex) {
                             val showSubDots = state.settings.subGridPositioning
                             val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
                             val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
+                            val viewportHeightPx = with(density) { gridViewportHeightDp.toPx() }
                             Spacer(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -564,7 +598,18 @@ fun HomeScreen(
                                             (cellW - padPx * 2f).coerceAtLeast(1f),
                                             (cellH - padPx * 2f).coerceAtLeast(1f)
                                         )
-                                        for (r in 0 until canvasFullRows) {
+                                        val maxRowIdx = (canvasFullRows - 1).coerceAtLeast(0)
+                                        val firstVisRow = if (effectiveVerticalScroll && cellH > 1f) {
+                                            ((pageScrollState.value - cellH) / cellH).toInt().coerceIn(0, maxRowIdx)
+                                        } else {
+                                            0
+                                        }
+                                        val lastVisRow = if (effectiveVerticalScroll && cellH > 1f) {
+                                            ((pageScrollState.value + viewportHeightPx + cellH) / cellH).toInt().coerceIn(firstVisRow, maxRowIdx)
+                                        } else {
+                                            maxRowIdx
+                                        }
+                                        for (r in firstVisRow..lastVisRow) {
                                             val topY = r * cellH
                                             for (c in 0 until fullCols) {
                                                 val leftX = c * cellW
@@ -651,8 +696,28 @@ fun HomeScreen(
                             }
                         }
 
-                        // Render all placed items at their exact (col, row, colSpan, rowSpan)
-                        page.items.forEach { item ->
+                        CompositionLocalProvider(LocalWallpaperBlurScrollContext provides pageBlurScrollContext) {
+                        val hoveredKeepAliveItemId = when (hoverTarget) {
+                            is HoverTarget.HomeApp -> hoverTarget.itemId
+                            is HoverTarget.HomeFolder -> hoverTarget.itemId
+                            is HoverTarget.HomeSmartHubCard -> hoverTarget.cardId
+                            is HoverTarget.HomeAppDrawerCard -> hoverTarget.widgetId
+                            else -> null
+                        }
+                        // Render placed items at their exact (col, row, colSpan, rowSpan),
+                        // virtualized to a row-quantized viewport buffer on tall scrolling pages
+                        HomeVirtualizedItemsHost(
+                            items = page.items,
+                            effectiveVerticalScroll = effectiveVerticalScroll,
+                            canvasSubRows = canvasSubRows,
+                            viewportSubRows = state.subRows,
+                            subCellHeightPx = subCellHeightPx,
+                            pageScrollState = pageScrollState,
+                            keepAliveItemId = hoveredKeepAliveItemId,
+                            resizingWidgetId = resizingWidgetId,
+                            draggedHomeItemId = draggedHomeItemId,
+                            isEditingSmartHubCanvas = isEditingSmartHubCanvas
+                        ) { item ->
                             key(item.id) {
                                 val itemModifier = Modifier
                                     .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
@@ -662,17 +727,11 @@ fun HomeScreen(
                                 when (item) {
                                     is HomeItem.Widget -> {
                                         val isWidgetResizing = resizingWidgetId == item.id
-                                        DisposableEffect(pageIndex, item.id) {
-                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
-                                        }
                                         Box(
                                             modifier = itemModifier
                                                 .zIndex(if (isWidgetResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                .onGloballyPositioned { coords ->
-                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
-                                                }
-                                        ) {
+                                        ) { /* math_bounds_widget */
                                             GridWidgetCard(
                                                 widgetItem = item,
                                                 pageIndex = pageIndex,
@@ -793,17 +852,11 @@ fun HomeScreen(
                                                     }
                                                 }
                                                 if (isEnlargedCard) {
-                                                    DisposableEffect(homeFolderBoundsKey) {
-                                                        onDispose { onUnregisterTileBounds(pageIndex, item.id) }
-                                                    }
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxSize()
                                                             .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                            .onGloballyPositioned { coords ->
-                                                                onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
-                                                            }
-                                                            .clip(RoundedCornerShape(16.dp))
+                                                            .clip(RoundedCornerShape(16.dp)) /* math_bounds_folder */
                                                             .then(
                                                                 if (isHighlighted) {
                                                                     Modifier
@@ -1026,11 +1079,6 @@ fun HomeScreen(
                                         val isCardResizing = resizingWidgetId == item.id
                                         val isHubDropHighlighted = hoverTarget is HoverTarget.HomeSmartHubCard && hoverTarget.cardId == item.id
                                         val cardTopPx = with(density) { (subCellHeightDp * item.row).toPx() }
-                                        DisposableEffect(pageIndex, item.id) {
-                                            onDispose {
-                                                onUnregisterTileBounds(pageIndex, item.id)
-                                            }
-                                        }
                                         Box(
                                             modifier = itemModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
@@ -1044,10 +1092,7 @@ fun HomeScreen(
                                                         Modifier
                                                     }
                                                 )
-                                                .onGloballyPositioned { coords ->
-                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
-                                                }
-                                        ) {
+                                        ) { /* math_bounds_smarthub */
                                             BuiltInSmartHubCard(
                                                 item = item,
                                                 pageIndex = pageIndex,
@@ -1113,9 +1158,6 @@ fun HomeScreen(
                                         val isDrawerDropHighlighted = item.type == BuiltinWidgetType.APP_DRAWER &&
                                             hoverTarget is HoverTarget.HomeAppDrawerCard &&
                                             hoverTarget.widgetId == item.id
-                                        DisposableEffect(pageIndex, item.id) {
-                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
-                                        }
                                         Box(
                                             modifier = itemModifier
                                                 .zIndex(if (isBuiltinResizing) 10f else 0f)
@@ -1129,10 +1171,7 @@ fun HomeScreen(
                                                         Modifier
                                                     }
                                                 )
-                                                .onGloballyPositioned { coords ->
-                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
-                                                }
-                                        ) {
+                                        ) { /* math_bounds_builtin */
                                             BuiltInHomeWidgetCard(
                                                 item = item,
                                                 pageIndex = pageIndex,
@@ -1299,6 +1338,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        } /* end_home_blur_scroll_ctx */
                         }
                         }
 
@@ -1398,31 +1438,15 @@ private fun DraggableHomeTile(
     val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
     val latestCancel by rememberUpdatedState(onCancelDrag)
-    val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
-    val disposeForKey = onDisposeBounds
-
-    DisposableEffect(boundsKey) {
-        posHolder.lastBounds = null
-        posHolder.tileCoords?.takeIf { it.isAttached }?.boundsInRoot()?.let { bounds ->
-            posHolder.lastBounds = bounds
-            latestBoundsChanged(bounds)
-        }
-        onDispose { disposeForKey() }
-    }
-
+    // Bounds are resolved mathematically from gridBounds + pageScrollY on demand,
+    // so DraggableHomeTile only tracks its LayoutCoordinates via onPlaced (zero scroll hot-path callbacks).
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
             .alpha(if (isBeingDragged) 0.28f else 1f)
-            .onGloballyPositioned { coords ->
+            .onPlaced { coords ->
                 posHolder.tileCoords = coords
-                posHolder.rootPosition = coords.positionInRoot()
-                val bounds = coords.boundsInRoot()
-                if (bounds != posHolder.lastBounds) {
-                    posHolder.lastBounds = bounds
-                    latestBoundsChanged(bounds)
-                }
             }
             .clip(RoundedCornerShape(16.dp))
             .then(
@@ -1500,9 +1524,8 @@ private fun Modifier.homeTileClickAndDrag(
     val latestCancel by rememberUpdatedState(onCancelDrag)
 
     return this
-        .onGloballyPositioned { coords ->
+        .onPlaced { coords -> /* tile_click_drag_on_placed */
             posHolder.tileCoords = coords
-            posHolder.rootPosition = coords.positionInRoot()
         }
         .clickable(onClick = onClick)
         .pointerInput(dragKey) {
@@ -1579,5 +1602,96 @@ private fun BoxScope.HomePageFloatingSearchOverlay(
                 .zIndex(20f)
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         )
+    }
+}
+
+@Immutable
+private data class HomeVisibleSubRowWindow(
+    val standardMinSubRow: Int,
+    val standardMaxSubRow: Int,
+    val heavyMinSubRow: Int,
+    val heavyMaxSubRow: Int
+) {
+    fun isItemVisible(
+        item: HomeItem,
+        keepAliveItemId: String?,
+        resizingWidgetId: String?,
+        draggedHomeItemId: String?,
+        isEditingSmartHubCanvas: Boolean
+    ): Boolean {
+        if (item.id == resizingWidgetId || item.id == draggedHomeItemId || item.id == keepAliveItemId) {
+            return true
+        }
+        if (item is HomeItem.SmartHub && isEditingSmartHubCanvas) {
+            return true
+        }
+        val itemTop = item.row
+        val itemBottom = item.row + item.rowSpan
+        return if (item is HomeItem.Resizable) {
+            itemBottom > heavyMinSubRow && itemTop < heavyMaxSubRow
+        } else {
+            itemBottom > standardMinSubRow && itemTop < standardMaxSubRow
+        }
+    }
+}
+
+/**
+ * Isolates row-quantized scroll window observation into its own recomposition scope so the outer
+ * Home page BoxWithConstraints never recomposes during vertical scrolling, and this host only
+ * recomposes when crossing a 2-full-row scroll band boundary.
+ */
+@Composable
+private fun HomeVirtualizedItemsHost(
+    items: List<HomeItem>,
+    effectiveVerticalScroll: Boolean,
+    canvasSubRows: Int,
+    viewportSubRows: Int,
+    subCellHeightPx: Float,
+    pageScrollState: ScrollState,
+    keepAliveItemId: String?,
+    resizingWidgetId: String?,
+    draggedHomeItemId: String?,
+    isEditingSmartHubCanvas: Boolean,
+    renderItem: @Composable (HomeItem) -> Unit
+) {
+    val safeViewportSubRows = viewportSubRows.coerceAtLeast(HomeGridConfig.SUBGRID_SCALE)
+    if (!effectiveVerticalScroll || canvasSubRows <= safeViewportSubRows || subCellHeightPx <= 1f) {
+        items.forEach { item -> renderItem(item) }
+        return
+    }
+
+    val visibleWindow by remember(
+        pageScrollState,
+        canvasSubRows,
+        safeViewportSubRows,
+        subCellHeightPx
+    ) {
+        val bandStep = (2 * HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(2)
+        val stdBuffer = ((safeViewportSubRows * 3) / 4).coerceAtLeast(bandStep)
+        val heavyBuffer = ((safeViewportSubRows * 3) / 2).coerceAtLeast(bandStep * 2)
+        derivedStateOf {
+            val scrollSubRow = (pageScrollState.value / subCellHeightPx).toInt().coerceAtLeast(0)
+            val quantizedTop = (scrollSubRow / bandStep) * bandStep
+            HomeVisibleSubRowWindow(
+                standardMinSubRow = (quantizedTop - stdBuffer).coerceAtLeast(0),
+                standardMaxSubRow = (quantizedTop + safeViewportSubRows + stdBuffer + bandStep).coerceAtMost(canvasSubRows),
+                heavyMinSubRow = (quantizedTop - heavyBuffer).coerceAtLeast(0),
+                heavyMaxSubRow = (quantizedTop + safeViewportSubRows + heavyBuffer + bandStep).coerceAtMost(canvasSubRows)
+            )
+        }
+    }
+
+    items.forEach { item ->
+        if (
+            visibleWindow.isItemVisible(
+                item = item,
+                keepAliveItemId = keepAliveItemId,
+                resizingWidgetId = resizingWidgetId,
+                draggedHomeItemId = draggedHomeItemId,
+                isEditingSmartHubCanvas = isEditingSmartHubCanvas
+            )
+        ) {
+            renderItem(item)
+        }
     }
 }

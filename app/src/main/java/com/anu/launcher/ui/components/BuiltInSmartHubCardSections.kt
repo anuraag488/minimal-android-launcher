@@ -674,6 +674,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
         return baseSticky + effectiveTrayWithGapPx(pinnedAbove).toFloat()
     }
 
+    val listTopClipCache = remember(item.id) { DynamicClipShapeCache() }
     Box(modifier = listModifier) {
         LazyColumn(
             state = notifListState,
@@ -689,7 +690,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                     }
                     if (clipTop > 0.5f) {
                         clip = true
-                        shape = DynamicClippedRoundedRectShape(
+                        shape = listTopClipCache.get(
                             topPx = clipTop,
                             bottomPx = size.height,
                             cornerRadiusPx = 0f

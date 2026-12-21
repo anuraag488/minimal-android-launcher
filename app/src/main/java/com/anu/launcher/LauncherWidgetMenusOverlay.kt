@@ -56,7 +56,8 @@ internal fun LauncherWidgetMenusOverlay(
         } else {
             val anchor = remember(targetId) {
                 resolveWidgetPopupAnchor(
-                    widgetBounds = ui.layout.homeTileBounds["$currentPageIndex:$targetId"],
+                    widgetBounds = ui.layout.homeTileBounds["$currentPageIndex:$targetId"]
+                        ?: ui.layout.resolveHomeItemBounds(launcherState, currentPageIndex, item),
                     touch = ui.layout.lastTouchRootPos
                 )
             }

@@ -494,7 +494,7 @@ internal class LauncherUiState {
         appsByKey: Map<String, AppInfo>,
         touchPos: Offset? = null
     ) {
-        val anchor = layout.resolveAnchorRect(payload, touchPos)
+        val anchor = layout.resolveAnchorRect(payload, touchPos, stateHolder.state)
         val resolvedTouch = touchPos ?: layout.lastTouchRootPos
         val recentIds = stateHolder.state.recentlyUsedItems
         when (payload) {

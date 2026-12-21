@@ -5,8 +5,8 @@ import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
 import com.anu.launcher.model.IconShapeOption
@@ -17,46 +17,93 @@ import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 
+private val materialShapeLock = Any()
+private val cachedUnitMaterialPaths = HashMap<IconShapeOption, AndroidPath>()
+
+/**
+ * Returns true for non-convex icon shapes whose [androidx.compose.ui.graphics.Outline.Generic]
+ * path cannot safely cast hardware elevation shadows on Android RenderNodes.
+ */
+fun isConcaveIconShape(shape: IconShapeOption): Boolean = when (shape) {
+    IconShapeOption.COOKIE,
+    IconShapeOption.CLOVER,
+    IconShapeOption.SOFT_BURST,
+    IconShapeOption.SUNNY -> true
+    else -> false
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun resolveMaterialPolygon(shape: IconShapeOption): androidx.graphics.shapes.RoundedPolygon? = when (shape) {
+    IconShapeOption.COOKIE -> MaterialShapes.Cookie9Sided
+    IconShapeOption.CLOVER -> MaterialShapes.Clover4Leaf
+    IconShapeOption.SOFT_BURST -> MaterialShapes.SoftBurst
+    IconShapeOption.SUNNY -> MaterialShapes.Sunny
+    IconShapeOption.ARCH -> MaterialShapes.Arch
+    IconShapeOption.PENTAGON -> MaterialShapes.Pentagon
+    else -> null
+}
+
+/**
+ * Thread-safely builds and caches a normalized [0..1] [AndroidPath] for a Material3
+ * [androidx.graphics.shapes.RoundedPolygon], then scales a fresh copy to [sizePx].
+ * Falls back to a rounded square if shape construction fails on any device/runtime.
+ */
+private fun fitMaterialShapePath(
+    shape: IconShapeOption,
+    sizePx: Float
+): AndroidPath {
+    val unitPath = synchronized(materialShapeLock) {
+        cachedUnitMaterialPaths[shape] ?: runCatching {
+            val polygon = resolveMaterialPolygon(shape) ?: return@runCatching null
+            val built = AndroidPath()
+            val cubics = polygon.cubics
+            if (cubics.isEmpty()) return@runCatching null
+            val first = cubics[0]
+            built.moveTo(first.anchor0X, first.anchor0Y)
+            for (i in cubics.indices) {
+                val c = cubics[i]
+                built.cubicTo(
+                    c.control0X, c.control0Y,
+                    c.control1X, c.control1Y,
+                    c.anchor1X, c.anchor1Y
+                )
+            }
+            built.close()
+            val bounds = RectF()
+            built.computeBounds(bounds, true)
+            val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 0.001f } ?: 1f
+            val scale = 1f / scaleBase
+            val scaledW = bounds.width() * scale
+            val scaledH = bounds.height() * scale
+            val normMatrix = Matrix().apply {
+                postTranslate(-bounds.left, -bounds.top)
+                postScale(scale, scale)
+                postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
+            }
+            built.transform(normMatrix)
+            cachedUnitMaterialPaths[shape] = built
+            built
+        }.getOrNull()
+    }
+
+    if (unitPath == null) {
+        return AndroidPath().apply {
+            val r = sizePx * 0.24f
+            addRoundRect(RectF(0f, 0f, sizePx, sizePx), r, r, AndroidPath.Direction.CW)
+        }
+    }
+
+    val scaled = AndroidPath(unitPath)
+    val scaleMatrix = Matrix().apply { postScale(sizePx, sizePx) }
+    scaled.transform(scaleMatrix)
+    return scaled
+}
+
 /**
  * Builds an [AndroidPath] for [shape] fitting a [sizePx] x [sizePx] square.
  * Shared by both Bitmap icon rendering (adaptive & reshaped legacy icons)
  * and Compose [iconComposeShape] so folders, shortcuts, and app icons match cleanly.
  */
-private fun fitMaterialShapePath(
-    polygon: androidx.graphics.shapes.RoundedPolygon,
-    sizePx: Float
-): AndroidPath {
-    val copy = AndroidPath()
-    val cubics = polygon.cubics
-    if (cubics.isNotEmpty()) {
-        val first = cubics[0]
-        copy.moveTo(first.anchor0X, first.anchor0Y)
-        for (i in cubics.indices) {
-            val c = cubics[i]
-            copy.cubicTo(
-                c.control0X, c.control0Y,
-                c.control1X, c.control1Y,
-                c.anchor1X, c.anchor1Y
-            )
-        }
-        copy.close()
-    }
-    val bounds = RectF()
-    copy.computeBounds(bounds, true)
-    val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 0.001f } ?: 1f
-    val scale = sizePx / scaleBase
-    val scaledW = bounds.width() * scale
-    val scaledH = bounds.height() * scale
-    val matrix = Matrix().apply {
-        postTranslate(-bounds.left, -bounds.top)
-        postScale(scale, scale)
-        postTranslate((sizePx - scaledW) / 2f, (sizePx - scaledH) / 2f)
-    }
-    copy.transform(matrix)
-    return copy
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
     val s = sizePx.coerceAtLeast(1f)
     val path = AndroidPath()
@@ -133,12 +180,12 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
             path.addRoundRect(RectF(0f, 0f, s, s), r, r, AndroidPath.Direction.CW)
         }
 
-        IconShapeOption.COOKIE -> return fitMaterialShapePath(MaterialShapes.Cookie9Sided, s)
-        IconShapeOption.CLOVER -> return fitMaterialShapePath(MaterialShapes.Clover4Leaf, s)
-        IconShapeOption.SOFT_BURST -> return fitMaterialShapePath(MaterialShapes.SoftBurst, s)
-        IconShapeOption.SUNNY -> return fitMaterialShapePath(MaterialShapes.Sunny, s)
-        IconShapeOption.ARCH -> return fitMaterialShapePath(MaterialShapes.Arch, s)
-        IconShapeOption.PENTAGON -> return fitMaterialShapePath(MaterialShapes.Pentagon, s)
+        IconShapeOption.COOKIE,
+        IconShapeOption.CLOVER,
+        IconShapeOption.SOFT_BURST,
+        IconShapeOption.SUNNY,
+        IconShapeOption.ARCH,
+        IconShapeOption.PENTAGON -> return fitMaterialShapePath(shape, s)
     }
 
     return path

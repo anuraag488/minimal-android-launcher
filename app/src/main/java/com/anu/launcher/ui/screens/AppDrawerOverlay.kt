@@ -709,7 +709,7 @@ fun AppDrawerOverlay(
                                 }
                                 .wallpaperBlurBackdrop(
                                     shape = sheetShape,
-                                    enabled = state.settings.blurBehindAppDrawer,
+                                    enabled = true,
                                     ignoreParentBlur = true
                                 )
                                 .frostedGlassSurface(
@@ -723,7 +723,7 @@ fun AppDrawerOverlay(
                                 .fillMaxSize()
                                 .wallpaperBlurBackdrop(
                                     shape = sheetShape,
-                                    enabled = state.settings.blurBehindAppDrawer,
+                                    enabled = true,
                                     ignoreParentBlur = true
                                 )
                                 .frostedGlassSurface(
@@ -807,7 +807,7 @@ fun AppDrawerOverlay(
                     onWidgetOptionsClick = onEmbeddedWidgetOptionsClick
                 )
                 val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
-                    (!isEmbeddedWidget && state.settings.blurBehindAppDrawer && LocalWallpaperBlurRenderState.current.isEnabled)
+                    (!isEmbeddedWidget && LocalWallpaperBlurRenderState.current.isEnabled)
                 val parentLaunchContactDynamicAction = LocalOnLaunchContactDynamicAction.current
                 val latestClearSearchFocus by rememberUpdatedState(clearSearchFocus)
                 val latestParentLaunchDynamic by rememberUpdatedState(parentLaunchContactDynamicAction)

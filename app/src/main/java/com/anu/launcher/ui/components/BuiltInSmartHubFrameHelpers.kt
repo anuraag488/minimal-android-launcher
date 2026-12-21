@@ -503,3 +503,39 @@ internal data class DynamicClippedRoundedRectShape(
         }
     }
 }
+
+/**
+ * Quantizes dynamic clip rectangles to integer pixels and caches the last
+ * [DynamicClippedRoundedRectShape] instance so graphicsLayer skips Outline
+ * regeneration whenever clip bounds remain unchanged across scroll frames.
+ */
+internal class DynamicClipShapeCache {
+    private var lastTopInt: Int = Int.MIN_VALUE
+    private var lastBottomInt: Int = Int.MIN_VALUE
+    private var lastRadiusInt: Int = Int.MIN_VALUE
+    private var cached: DynamicClippedRoundedRectShape? = null
+
+    fun get(
+        topPx: Float,
+        bottomPx: Float,
+        cornerRadiusPx: Float
+    ): DynamicClippedRoundedRectShape {
+        val t = topPx.roundToInt()
+        val b = bottomPx.roundToInt()
+        val r = cornerRadiusPx.roundToInt()
+        val cur = cached
+        if (cur != null && t == lastTopInt && b == lastBottomInt && r == lastRadiusInt) {
+            return cur
+        }
+        val next = DynamicClippedRoundedRectShape(
+            topPx = t.toFloat(),
+            bottomPx = b.toFloat(),
+            cornerRadiusPx = r.toFloat()
+        )
+        lastTopInt = t
+        lastBottomInt = b
+        lastRadiusInt = r
+        cached = next
+        return next
+    }
+}

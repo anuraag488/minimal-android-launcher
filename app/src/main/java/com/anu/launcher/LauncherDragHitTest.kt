@@ -117,7 +117,7 @@ internal fun handleLauncherDragEnd(
         topZoneHeightPx = topZoneHeightPx,
         drawerHomeDropY = drawerHomeDropY,
         gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
-        pageScrollY = ui.layout.pageScrollOffsetsPx[currentPageIndex] ?: 0f,
+        pageScrollY = ui.layout.getPageScrollY(currentPageIndex),
         homeTileBounds = ui.layout.homeTileBounds,
         drawerTileBounds = ui.layout.drawerTileBounds,
         smartHubFolderBounds = ui.layout.smartHubFolderBounds,
@@ -1181,13 +1181,29 @@ internal fun computeHoverTarget(
         else -> null
     }
 
+    fun resolveHomeTileRect(item: HomeItem): Rect? {
+        homeTileBounds["$currentPageIndex:${item.id}"]?.let { return it }
+        val gb = gridBounds ?: return null
+        if (gb.width < 1f || gb.height < 1f) return null
+        val subCellW = gb.width / state.subColumns.coerceAtLeast(1)
+        val subCellH = gb.height / state.subRows.coerceAtLeast(1)
+        val left = gb.left + item.col * subCellW
+        val top = gb.top + item.row * subCellH - pageScrollY
+        return Rect(
+            left = left,
+            top = top,
+            right = left + item.colSpan * subCellW,
+            bottom = top + item.rowSpan * subCellH
+        )
+    }
+
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
     val isEnlargedHomeFolderDrag = p is DragPayload.HomeFolder &&
         (p.colSpan > HomeGridConfig.SUBGRID_SCALE || p.rowSpan > HomeGridConfig.SUBGRID_SCALE)
     if (p !is DragPayload.DrawerFolder && !isEnlargedHomeFolderDrag && (p !is DragPayload.HomeResizable || p is DragPayload.HomeWidget)) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
-            val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
+            val rect = resolveHomeTileRect(item) ?: continue
             if (rect.contains(pos)) {
                 when (item) {
                     is HomeItem.AppShortcut -> {
@@ -1236,7 +1252,7 @@ internal fun computeHoverTarget(
     // 3c. Hit-test Home Smart Hub & App Drawer widgets for dropping search shortcuts/contacts
     if (!isFullDrawerOpen && (p is DragPayload.SearchAppShortcut || p is DragPayload.SearchContact)) {
         for (item in page.items) {
-            val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
+            val rect = resolveHomeTileRect(item) ?: continue /* hit_test_math_3c */
             if (!rect.contains(pos)) continue
             when (item) {
                 is HomeItem.SmartHub -> return HoverTarget.HomeSmartHubCard(item.id)

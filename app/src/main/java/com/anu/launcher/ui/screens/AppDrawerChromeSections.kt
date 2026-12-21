@@ -56,6 +56,7 @@ import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.components.iconComposeShape
+import com.anu.launcher.ui.components.isConcaveIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -746,7 +747,7 @@ internal fun DrawerScrollToTopButton(
             onClick = onClick,
             shape = btnShape,
             color = palette.cardSurfaceElevated,
-            shadowElevation = 6.dp,
+            shadowElevation = if (isConcaveIconShape(iconShape)) 0.dp else 6.dp,
             modifier = Modifier.size(btnSize)
         ) {
             Box(

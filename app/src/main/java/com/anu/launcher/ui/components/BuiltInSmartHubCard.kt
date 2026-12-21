@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.WallpaperBlurScrollContext
+
+import com.anu.launcher.ui.theme.LocalWallpaperBlurScrollContext
+
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -386,6 +390,7 @@ fun BuiltInSmartHubCard(
                     onSwipeDownHome = behavior.onSwipeDownHome
                 )
             }
+            val outerClipCache = remember(item.id) { DynamicClipShapeCache() }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -409,11 +414,15 @@ fun BuiltInSmartHubCard(
                             val clipTop = visTop.coerceIn(0f, size.height)
                             val clipBottom = (visBottom - stickyFrameOuterPadPx * 2f).coerceIn(clipTop, size.height)
                             clip = true
-                            shape = DynamicClippedRoundedRectShape(
-                                topPx = clipTop,
-                                bottomPx = clipBottom,
-                                cornerRadiusPx = outerRadiusPx
-                            )
+                            shape = if (clipTop <= 0.5f && clipBottom >= size.height - 0.5f) {
+                                outerShape
+                            } else {
+                                outerClipCache.get(
+                                    topPx = clipTop,
+                                    bottomPx = clipBottom,
+                                    cornerRadiusPx = outerRadiusPx
+                                )
+                            }
                         }
                     }
                     .padding(innerPadDp)
@@ -759,6 +768,26 @@ fun BuiltInSmartHubCard(
                 }
 
                 if (hasLazyListItems) {
+                    val parentBlurScrollCtx = LocalWallpaperBlurScrollContext.current
+                    val hubListBlurScrollCtx = remember(parentBlurScrollCtx, notifListState, hideOuterBackground) {
+                        if (parentBlurScrollCtx != null && hideOuterBackground) {
+                            WallpaperBlurScrollContext(
+                                windowOrigin = parentBlurScrollCtx.windowOrigin,
+                                scrollOffsetYPx = {
+                                    parentBlurScrollCtx.scrollOffsetYPx() +
+                                        notifListState.firstVisibleItemIndex * 10_000f +
+                                        notifListState.firstVisibleItemScrollOffset.toFloat()
+                                },
+                                pagerOffsetPx = parentBlurScrollCtx.pagerOffsetPx,
+                                isScrolling = {
+                                    parentBlurScrollCtx.isScrolling() || notifListState.isScrollInProgress
+                                }
+                            )
+                        } else {
+                            parentBlurScrollCtx
+                        }
+                    }
+                    CompositionLocalProvider(LocalWallpaperBlurScrollContext provides hubListBlurScrollCtx) {
                     SmartHubScrollableSectionsColumn(
                         item = item,
                         scrollableSectionTokens = scrollableSectionTokens,
@@ -827,6 +856,7 @@ fun BuiltInSmartHubCard(
                         onSelectMenuNotification = { menuNotification = it },
                         onLongPressSection = onLongPressSection
                     )
+                    } /* end_blur_scroll_ctx */
                 } else if (visibleBuiltins.isEmpty() && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty()) {
                     SmartHubEmptyPlaceholderCard(
                         innerRadius = innerRadius,

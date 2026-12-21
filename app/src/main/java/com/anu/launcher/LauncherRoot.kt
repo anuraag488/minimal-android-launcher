@@ -597,6 +597,14 @@ internal fun LauncherRoot(
                         ui.layout.bumpDragLayoutVersion()
                     }
                 },
+                onRegisterPageScrollProvider = { pageIdx, provider ->
+                    if (provider != null) {
+                        ui.layout.pageScrollOffsetProviders[pageIdx] = provider
+                    } else {
+                        ui.layout.pageScrollOffsetProviders.remove(pageIdx)
+                        ui.layout.pageScrollOffsetsPx.remove(pageIdx)
+                    }
+                },
                 onRegisterPageScrollController = { pageId, isScrolled, scrollToTop ->
                     ui.layout.pageScrollControllers[pageId] = isScrolled to scrollToTop
                 },
@@ -621,7 +629,9 @@ internal fun LauncherRoot(
                             ?.asReversed()
                             ?.firstOrNull { item ->
                                 item is HomeItem.Resizable &&
-                                    ui.layout.homeTileBounds["$pageIdx:${item.id}"]?.contains(touch) == true
+                                    (ui.layout.homeTileBounds["$pageIdx:${item.id}"]
+                                        ?: ui.layout.resolveHomeItemBounds(stateHolder.state, pageIdx, item))
+                                        ?.contains(touch) == true
                             }
                     } else {
                         null

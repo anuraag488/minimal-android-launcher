@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.theme
 
+import androidx.compose.ui.layout.onPlaced
+
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Stable
@@ -85,9 +87,22 @@ enum class WallpaperBlurStatus {
     UNAVAILABLE
 }
 
+@Stable
+class WallpaperBlurScrollContext(
+    val windowOrigin: () -> Offset,
+    val scrollOffsetYPx: () -> Float,
+    val pagerOffsetPx: () -> Float = { 0f },
+    val isScrolling: () -> Boolean = { false }
+)
+
+private class BlurCoordsHolder {
+    var coords: LayoutCoordinates? = null
+}
+
 val LocalWallpaperBlurRenderState = staticCompositionLocalOf { WallpaperBlurRenderState() }
 val LocalWallpaperBlurStatus = staticCompositionLocalOf { WallpaperBlurStatus.DISABLED }
 val LocalParentHasWallpaperBlur = compositionLocalOf { false }
+val LocalWallpaperBlurScrollContext = compositionLocalOf<WallpaperBlurScrollContext?> { null }
 
 object WallpaperBlurRepository {
 
@@ -595,37 +610,64 @@ fun Modifier.wallpaperBlurBackdrop(
     if (!ignoreParentBlur && LocalParentHasWallpaperBlur.current) return this
     val renderState = LocalWallpaperBlurRenderState.current
     if (!renderState.isEnabled) return this
-    val view = LocalView.current
-    val screenPosState = remember { mutableStateOf(Offset.Unspecified) }
-    val windowLoc = remember { IntArray(2) }
+    val scrollCtx = LocalWallpaperBlurScrollContext.current
     val grainRequested = renderState.grainEnabled
     val grainBrush = remember(grainRequested) {
         if (grainRequested) WallpaperBlurRepository.getFrostGrainBrush() else null
     }
     val isDark = LocalLauncherPalette.current.isDark
 
-    fun syncScreenPosition(coords: LayoutCoordinates) {
-        if (!coords.isAttached) return
-        view.getLocationOnScreen(windowLoc)
-        val posInWindow = coords.positionInWindow()
-        val screenPos = Offset(
-            x = windowLoc[0].toFloat() + posInWindow.x,
-            y = windowLoc[1].toFloat() + posInWindow.y
-        )
-        if (screenPosState.value != screenPos) {
-            screenPosState.value = screenPos
+    val trackingModifier: Modifier
+    val resolveTopLeft: () -> Offset
+    val isActivelyScrolling: () -> Boolean
+
+    if (scrollCtx != null) {
+        // Fast scroll-aware path: zero onGloballyPositioned subtree walks and zero per-frame JNI calls.
+        val coordsHolder = remember { BlurCoordsHolder() }
+        trackingModifier = Modifier.onPlaced { coords -> coordsHolder.coords = coords }
+        resolveTopLeft = {
+            // Read scroll & pager offsets so Compose invalidates only drawBehind during scroll/swipe.
+            scrollCtx.scrollOffsetYPx()
+            scrollCtx.pagerOffsetPx()
+            val c = coordsHolder.coords
+            if (c != null && c.isAttached) {
+                val winOrigin = scrollCtx.windowOrigin()
+                val posInWindow = c.positionInWindow()
+                Offset(winOrigin.x + posInWindow.x, winOrigin.y + posInWindow.y)
+            } else {
+                Offset.Unspecified
+            }
         }
+        isActivelyScrolling = scrollCtx.isScrolling
+    } else {
+        val view = LocalView.current
+        val screenPosState = remember { mutableStateOf(Offset.Unspecified) }
+        val windowLoc = remember { IntArray(2) }
+        trackingModifier = Modifier.onGloballyPositioned { coords ->
+            if (!coords.isAttached) return@onGloballyPositioned
+            view.getLocationOnScreen(windowLoc)
+            val posInWindow = coords.positionInWindow()
+            val screenPos = Offset(
+                x = windowLoc[0].toFloat() + posInWindow.x,
+                y = windowLoc[1].toFloat() + posInWindow.y
+            )
+            if (screenPosState.value != screenPos) {
+                screenPosState.value = screenPos
+            }
+        }
+        resolveTopLeft = { screenPosState.value }
+        isActivelyScrolling = { false }
     }
 
     return this
-        .onGloballyPositioned { coords -> syncScreenPosition(coords) }
+        .then(trackingModifier)
         .clip(shape)
         .drawBehind {
             if (!enabled) return@drawBehind
             val prev = renderState.previous
             val curr = renderState.current
             if (curr == null && prev == null) return@drawBehind
-            val topLeft = screenPosState.value
+            val topLeft = resolveTopLeft()
             if (topLeft == Offset.Unspecified) return@drawBehind
             val progress = renderState.progressProvider().coerceIn(0f, 1f)
 
@@ -676,7 +718,7 @@ fun Modifier.wallpaperBlurBackdrop(
             }
 
             val showGrain = curr?.grainEnabled ?: prev?.grainEnabled ?: false
-            if (showGrain && grainBrush != null) {
+            if (showGrain && grainBrush != null && !isActivelyScrolling()) {
                 drawRect(
                     brush = grainBrush,
                     alpha = if (isDark) 0.045f else 0.032f

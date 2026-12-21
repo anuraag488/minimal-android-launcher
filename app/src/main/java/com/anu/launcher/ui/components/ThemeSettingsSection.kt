@@ -123,6 +123,22 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 valueSuffix = "dp",
                 onValueChange = { stateHolder.setGlassBlurRadiusDp(it) }
             )
+            if (settings.glassBlurRadiusDp > 0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                SettingToggleRow(
+                    title = "Blur behind Folders",
+                    subtitle = "Blur the Home screen behind open folder popups (off = blur inside folder only)",
+                    checked = settings.blurBehindFolder,
+                    onCheckedChange = { stateHolder.updateSettings { copy(blurBehindFolder = it) } }
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SettingToggleRow(
+                    title = "Blur behind App Drawer",
+                    subtitle = "Blur the Home screen behind open App Drawer (off = blur inside drawer only)",
+                    checked = settings.blurBehindAppDrawer,
+                    onCheckedChange = { stateHolder.updateSettings { copy(blurBehindAppDrawer = it) } }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -384,22 +400,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             )
         }
 
-        if (settings.transparentSurfaces || settings.widgetBlurEnabled) {
-            Spacer(modifier = Modifier.height(6.dp))
-            SettingToggleRow(
-                title = "Blur behind Folders",
-                subtitle = "Blur the Home screen and wallpaper behind open folder popups",
-                checked = settings.blurBehindFolder,
-                onCheckedChange = { stateHolder.updateSettings { copy(blurBehindFolder = it) } }
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            SettingToggleRow(
-                title = "Blur behind App Drawer",
-                subtitle = "Blur the Home screen and wallpaper behind the full-screen App Drawer",
-                checked = settings.blurBehindAppDrawer,
-                onCheckedChange = { stateHolder.updateSettings { copy(blurBehindAppDrawer = it) } }
-            )
-        }
+        // Blur behind Folders / App Drawer moved under transparentSurfaces && glassBlurRadiusDp > 0 above
 
         SettingsGroupSubheader("System Bars")
         SettingToggleRow(

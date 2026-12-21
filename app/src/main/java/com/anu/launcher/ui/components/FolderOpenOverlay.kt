@@ -424,14 +424,13 @@ fun FolderOpenOverlay(
             color = Color.Transparent,
             shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
         ) {
-            val blurFolder = launcherState.settings.blurBehindFolder
-            val folderHasWallpaperBlur = blurFolder && LocalWallpaperBlurRenderState.current.isEnabled
+            val folderHasWallpaperBlur = LocalWallpaperBlurRenderState.current.isEnabled
             CompositionLocalProvider(LocalParentHasWallpaperBlur provides folderHasWallpaperBlur) {
             Column(
                 modifier = Modifier
                     .wallpaperBlurBackdrop(
                         shape = folderPopupShape,
-                        enabled = blurFolder,
+                        enabled = true,
                         ignoreParentBlur = true
                     )
                     .frostedGlassSurface(
