@@ -288,7 +288,7 @@ fun SmartHubContainerEditorDialog(
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .background(
                                                     when {
-                                                        isExcluded -> palette.dangerContainer
+                                                        isExcluded -> palette.errorContainer
                                                         enabledGlobally -> palette.primaryContainer
                                                         else -> palette.cardSurfaceElevated
                                                     }
@@ -316,7 +316,7 @@ fun SmartHubContainerEditorDialog(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = if (isExcluded || enabledGlobally) FontWeight.SemiBold else FontWeight.Normal,
                                                 color = when {
-                                                    isExcluded -> palette.onDangerContainer
+                                                    isExcluded -> palette.onErrorContainer
                                                     enabledGlobally -> palette.onPrimaryContainer
                                                     else -> palette.textMuted
                                                 }

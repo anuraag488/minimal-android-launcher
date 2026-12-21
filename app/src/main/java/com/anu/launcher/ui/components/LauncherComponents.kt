@@ -196,19 +196,19 @@ fun FolderPreviewIcon(
     ) {
         buildList<MiniFolderPreviewItem>(previewLimit) {
             for (childId in folder.childFolderIds) {
-                if (size >= previewLimit) break
+                if (this.size >= previewLimit) break
                 val child = allFolders[childId]
                 if (child != null) {
                     add(MiniFolderPreviewItem.NestedFolderBadge(child.name))
                 }
             }
             for (key in folder.appKeys) {
-                if (size >= previewLimit) break
+                if (this.size >= previewLimit) break
                 val app = appsByKey[key] ?: continue
                 add(MiniFolderPreviewItem.BitmapOrInitial(app.icon, app.label))
             }
             for (scId in folder.shortcutIds) {
-                if (size >= previewLimit) break
+                if (this.size >= previewLimit) break
                 val sc = pinnedShortcuts[scId] ?: continue
                 val action = LauncherBuiltinShortcuts.resolveAction(sc)
                 when {
@@ -223,7 +223,7 @@ fun FolderPreviewIcon(
                 }
             }
             for (lk in folder.contactLookupKeys) {
-                if (size >= previewLimit) break
+                if (this.size >= previewLimit) break
                 val c = cachedContacts[lk] ?: continue
                 add(MiniFolderPreviewItem.BitmapOrInitial(cachedContactPhotos[c.lookupKey], c.displayName))
             }
@@ -569,7 +569,7 @@ private fun MiniFolderCell(
                         .background(palette.divider)
                 )
             } else {
-                Spacer(modifier = Modifier.size(cellSize))
+                Box(modifier = Modifier.size(cellSize))
             }
         }
     }
