@@ -53,6 +53,7 @@ import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.model.FolderPreviewStyle
 import com.anu.launcher.ui.components.AppLibraryFolderCard
 import com.anu.launcher.model.LauncherFolder
+import androidx.compose.foundation.layout.Box
 
 internal fun LazyGridScope.drawerPinnedSection(
     env: DrawerGridRenderEnv,

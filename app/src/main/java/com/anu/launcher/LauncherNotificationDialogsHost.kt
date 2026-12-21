@@ -774,6 +774,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     val configNotifsWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringNotificationsWidget>()
     val configDrawerWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringAppDrawerWidget>()
     val canvasIconsDialog = ui.findDialog<LauncherDialog.PickingCanvasIcons>()
+    val context = LocalContext.current
     val launcherState = stateHolder.state
     fun findHubCard(cardId: String?): HomeItem.SmartHub? = cardId?.let { targetId ->
         launcherState.pages
