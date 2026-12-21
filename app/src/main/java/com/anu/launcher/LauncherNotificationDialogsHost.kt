@@ -102,16 +102,13 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val handleSnoozeNotification: (String, Int) -> Unit = { key, mins ->
-        val targetNotif = allActiveNotifications.firstOrNull { it.key == key }
-        val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
-        if (ok) {
-            if (targetNotif != null && targetNotif.profileType != AppProfileType.PRIVATE) {
-                NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
-            }
-            callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
-        } else {
-            callbacks.onShowToast("Unable to snooze notification")
-        }
+        snoozeNotificationWithRecord(
+            context = context,
+            key = key,
+            minutes = mins,
+            targetNotification = allActiveNotifications.firstOrNull { it.key == key },
+            onShowToast = callbacks.onShowToast
+        )
     }
     val openAppPackageRespectingLock: (pkg: String, showNotInstalledToast: Boolean) -> Unit = { pkg, showNotInstalledToast ->
         val app = appsByKey.values.firstOrNull { it.packageName == pkg && it.isPersonalProfile }
@@ -122,22 +119,16 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
         } else {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
             if (launchIntent != null) {
-                val live = stateHolder.state
-                val timeoutSec = live.settings.appLockTimeoutSeconds
-                if (
-                    pkg.isNotBlank() &&
-                    live.isPackageLocked(pkg) &&
-                    !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec)
+                val label = runCatching {
+                    val pm = context.packageManager
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                stateHolder.runWithPackageUnlock(
+                    packageName = pkg,
+                    title = "Unlock $label",
+                    subtitle = "Verify identity to open $label",
+                    callbacks = callbacks
                 ) {
-                    val label = runCatching {
-                        val pm = context.packageManager
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                    callbacks.onAuthenticateUser("Unlock $label", "Verify identity to open $label") {
-                        AppLockSessionStore.markPackageUnlocked(pkg, stateHolder.state.settings.appLockTimeoutSeconds)
-                        runCatching { context.startActivity(launchIntent) }
-                    }
-                } else {
                     runCatching { context.startActivity(launchIntent) }
                 }
             } else if (showNotInstalledToast) {
@@ -265,12 +256,8 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
                 historyEntries
             } else {
-                val timeoutSec = launcherState.settings.appLockTimeoutSeconds
                 historyEntries.map { entry ->
-                    if (
-                        launcherState.isPackageLocked(entry.packageName) &&
-                        !AppLockSessionStore.isPackageUnlocked(entry.packageName, timeoutSec)
-                    ) {
+                    if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
                         entry.copy(
                             title = entry.appName.ifBlank { "Locked app" },
                             text = "Content hidden — unlock app to view",
@@ -363,12 +350,8 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
                 rawSnoozed
             } else {
-                val timeoutSec = launcherState.settings.appLockTimeoutSeconds
                 rawSnoozed.map { entry ->
-                    if (
-                        launcherState.isPackageLocked(entry.packageName) &&
-                        !AppLockSessionStore.isPackageUnlocked(entry.packageName, timeoutSec)
-                    ) {
+                    if (launcherState.shouldRedactPackageNotification(entry.packageName)) { /* snoozed_redact_v5 */
                         entry.copy(
                             title = entry.appName.ifBlank { "Locked app" },
                             text = "Content hidden — unlock app to view"

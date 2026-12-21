@@ -757,10 +757,7 @@ fun HomeScreen(
 
                                     is HomeItem.FolderRef -> {
                                         val effectiveKeys = if (item.folderId == SmartFolders.OTHER_APPS_ID) {
-                                            appsByKey.values
-                                                .asSequence()
-                                                .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
-                                                .mapTo(LinkedHashSet()) { it.key }
+                                            SmartFolders.personalAndCloneAppKeys(appsByKey)
                                         } else {
                                             appsByKey.keys
                                         }

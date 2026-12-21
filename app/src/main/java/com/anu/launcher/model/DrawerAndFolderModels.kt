@@ -96,6 +96,12 @@ object SmartFolders {
 
     fun isSmartFolder(folderId: String): Boolean =
         folderId == MOST_USED_ID || folderId == NOTIFICATIONS_ID || folderId == OTHER_APPS_ID
+
+    fun personalAndCloneAppKeys(appsByKey: Map<String, AppInfo>): Set<String> =
+        appsByKey.values
+            .asSequence()
+            .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
+            .mapTo(LinkedHashSet()) { it.key }
 }
 
 enum class FolderPreviewStyle(

@@ -234,11 +234,10 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                     appsByKey.keys,
                     notifiedAppKeys = notifiedAppKeys
                 )?.let { put(it.id, it) }
-                val personalKeys = appsByKey.values
-                    .asSequence()
-                    .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
-                    .mapTo(LinkedHashSet()) { it.key }
-                launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, personalKeys)?.let { put(it.id, it) }
+                launcherState.resolveFolder(
+                    SmartFolders.OTHER_APPS_ID,
+                    SmartFolders.personalAndCloneAppKeys(appsByKey)
+                )?.let { put(it.id, it) }
             }
         }
         DragFloatingPreview(

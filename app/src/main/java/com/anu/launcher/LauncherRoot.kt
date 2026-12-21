@@ -375,24 +375,11 @@ internal fun LauncherRoot(
             val liveState = stateHolder.state
             val appNotifs = latestVisibleNotifications.filter { it.notificationBadgeKey == app.notificationBadgeKey }
             if (liveState.settings.openNotificationDialogOnAppTap && appNotifs.isNotEmpty()) {
-                val timeoutSec = liveState.settings.appLockTimeoutSeconds
-                val needsUnlock = liveState.isAppLocked(app.key) &&
-                    !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec) &&
-                    !AppLockSessionStore.isPackageUnlocked(app.packageName, timeoutSec)
-                if (needsUnlock) {
-                    callbacks.onAuthenticateUser(
-                        "Unlock ${app.label}",
-                        "Verify identity to view ${app.label} notifications"
-                    ) {
-                        AppLockSessionStore.markAppUnlocked(
-                            appKey = app.key,
-                            packageName = app.packageName,
-                            timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
-                        )
-                        NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
-                        ui.openDialog(LauncherDialog.AppNotifications(app))
-                    }
-                } else {
+                stateHolder.runWithAppUnlock(
+                    app = app,
+                    subtitle = "Verify identity to view ${app.label} notifications",
+                    callbacks = callbacks
+                ) {
                     NotificationUiRuntimeStore.markNotificationsSeen(appNotifs)
                     ui.openDialog(LauncherDialog.AppNotifications(app))
                 }

@@ -223,17 +223,8 @@ internal fun rememberAppDrawerWidgetBridge(
             onWidgetSelectFilterMode = { id, mode ->
                 if (mode == DrawerFilterMode.ALL) {
                     ui.widgetFilterModes.remove(id)
-                } else if (
-                    mode == DrawerFilterMode.HIDDEN &&
-                    ui.widgetFilterModes[id] != DrawerFilterMode.HIDDEN &&
-                    stateHolder.state.settings.lockHiddenItemsVault &&
-                    !AppLockSessionStore.isHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
-                ) {
-                    callbacks.onAuthenticateUser(
-                        "Unlock Hidden Vault",
-                        "Verify identity to view hidden items"
-                    ) {
-                        AppLockSessionStore.markHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                } else if (mode == DrawerFilterMode.HIDDEN && ui.widgetFilterModes[id] != DrawerFilterMode.HIDDEN) {
+                    stateHolder.runWithHiddenVaultUnlock(callbacks) {
                         ui.widgetAzFilterLetters.remove(id)
                         ui.widgetFilterModes[id] = DrawerFilterMode.HIDDEN
                     }
@@ -266,30 +257,12 @@ internal fun rememberAppDrawerWidgetBridge(
             },
             onLaunchPinnedShortcut = { sc -> latestExecutePinnedShortcut(sc) },
             onLaunchAvailableShortcut = { item ->
-                val launchBlock = {
-                    val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                    stateHolder.recordAppShortcutLaunch(cached)
-                    stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
-                    if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
-                        callbacks.onShowToast("Unable to open shortcut")
-                    }
-                }
-                val live = stateHolder.state
-                val timeoutSec = live.settings.appLockTimeoutSeconds
-                if (
-                    live.isPackageLocked(item.packageName) &&
-                    !AppLockSessionStore.isPackageUnlocked(item.packageName, timeoutSec)
-                ) {
-                    callbacks.onAuthenticateUser(
-                        "Unlock ${item.appName.ifBlank { item.label }}",
-                        "Verify identity to open ${item.label}"
-                    ) {
-                        AppLockSessionStore.markPackageUnlocked(item.packageName, stateHolder.state.settings.appLockTimeoutSeconds)
-                        launchBlock()
-                    }
-                } else {
-                    launchBlock()
-                }
+                launchAvailableShortcutRespectingLock(
+                    context = context,
+                    item = item,
+                    stateHolder = stateHolder,
+                    callbacks = callbacks
+                )
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
             onOpenContact = { contact ->
@@ -330,46 +303,21 @@ internal fun rememberAppDrawerWidgetBridge(
                 callbacks.onShowToast("Most-used history cleared")
             },
             onStartDrag = { payload, startPos ->
-                if (!stateHolder.state.settings.lockLayoutEditing) {
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
-                }
-                if (payload !is DragPayload.SearchAppShortcut || stateHolder.state.settings.lockLayoutEditing) {
-                    ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
-                }
+                handleDrawerDragStart(
+                    ui = ui,
+                    stateHolder = stateHolder,
+                    appsByKey = latestAppsByKey,
+                    payload = payload,
+                    startPos = startPos,
+                    isEditLocked = stateHolder.state.settings.lockLayoutEditing,
+                    resolveDragThresholdPx = latestResolveDragThresholdPx
+                )
             },
             onDragDelta = { delta ->
-                ui.activeDrag = ui.activeDrag?.let { current ->
-                    val nextPos = current.currentPosition + delta
-                    val nextDist = current.totalDistancePx + delta.getDistance()
-                    val isPromotableDrawerItem =
-                        current.payload is DragPayload.DrawerFolder ||
-                            current.payload is DragPayload.DrawerApp ||
-                            current.payload is DragPayload.DrawerShortcut ||
-                            current.payload is DragPayload.DrawerContact ||
-                            current.payload is DragPayload.SearchAppShortcut ||
-                            current.payload is DragPayload.SearchContact
-                    val shouldPromote = current.promotedToHome ||
-                        (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < latestGetDrawerHomeDropY())
-                    val next = current.copy(
-                        currentPosition = nextPos,
-                        totalDistancePx = nextDist,
-                        promotedToHome = shouldPromote
-                    )
-                    if (next.hasEnteredDragMode) {
-                        ui.dismissImmediateOverlays()
-                    }
-                    next
-                }
+                handleDrawerDragDelta(ui, delta, latestGetDrawerHomeDropY)
             },
             onEndDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-            onCancelDrag = {
-                val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
-                ui.activeDrag = null
-                if (wasDragging) {
-                    ui.dismissImmediateOverlays()
-                    stateHolder.pruneEmptyPagesIfEnabled()
-                }
-            },
+            onCancelDrag = { handleDrawerDragCancel(ui, stateHolder) },
             onSwipeDownAtTop = if (homeSwipeDownCallback != null) ({ latestHomeSwipeDown?.invoke() }) else null,
             onSwipeUpAtBottom = if (homeSwipeUpCallback != null) ({ latestHomeSwipeUp?.invoke() }) else null,
             onWidgetSearchFocusChange = { widgetId, focused ->
@@ -439,17 +387,8 @@ internal fun LauncherAppDrawerOverlayHost(
     val drawerActions = remember(ui, stateHolder, context, callbacks) {
         AppDrawerActions(
             onSelectFilterMode = { mode ->
-                if (
-                    mode == DrawerFilterMode.HIDDEN &&
-                    ui.drawerFilterMode != DrawerFilterMode.HIDDEN &&
-                    stateHolder.state.settings.lockHiddenItemsVault &&
-                    !AppLockSessionStore.isHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
-                ) {
-                    callbacks.onAuthenticateUser(
-                        "Unlock Hidden Vault",
-                        "Verify identity to view hidden items"
-                    ) {
-                        AppLockSessionStore.markHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
+                if (mode == DrawerFilterMode.HIDDEN && ui.drawerFilterMode != DrawerFilterMode.HIDDEN) {
+                    stateHolder.runWithHiddenVaultUnlock(callbacks) { /* full_drawer_vault_v5 */
                         ui.drawerAzFilterLetter = null
                         ui.drawerFilterMode = DrawerFilterMode.HIDDEN
                     }
@@ -490,33 +429,17 @@ internal fun LauncherAppDrawerOverlayHost(
                 latestExecutePinnedShortcut(sc)
             },
             onLaunchAvailableShortcut = { item ->
-                val launchBlock = {
-                    val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-                    stateHolder.recordAppShortcutLaunch(cached)
-                    stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
-                    ui.isDrawerOpen = false
-                    ui.drawerAutoFocusSearch = false
-                    ui.drawerSearchQuery = ""
-                    if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
-                        callbacks.onShowToast("Unable to open shortcut")
+                launchAvailableShortcutRespectingLock(
+                    context = context,
+                    item = item,
+                    stateHolder = stateHolder,
+                    callbacks = callbacks,
+                    beforeLaunch = {
+                        ui.isDrawerOpen = false
+                        ui.drawerAutoFocusSearch = false
+                        ui.drawerSearchQuery = ""
                     }
-                }
-                val live = stateHolder.state
-                val timeoutSec = live.settings.appLockTimeoutSeconds
-                if (
-                    live.isPackageLocked(item.packageName) &&
-                    !AppLockSessionStore.isPackageUnlocked(item.packageName, timeoutSec)
-                ) {
-                    callbacks.onAuthenticateUser(
-                        "Unlock ${item.appName.ifBlank { item.label }}",
-                        "Verify identity to open ${item.label}"
-                    ) {
-                        AppLockSessionStore.markPackageUnlocked(item.packageName, stateHolder.state.settings.appLockTimeoutSeconds)
-                        launchBlock()
-                    }
-                } else {
-                    launchBlock()
-                }
+                )
             },
             onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
             onOpenContact = { contact -> latestOnOpenContact(contact) },
@@ -561,46 +484,21 @@ internal fun LauncherAppDrawerOverlayHost(
                 callbacks.onShowToast("Most-used history cleared")
             },
             onStartDrag = { payload, startPos ->
-                if (!latestIsEditLocked) {
-                    ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
-                }
-                if (payload !is DragPayload.SearchAppShortcut || latestIsEditLocked) {
-                    ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
-                }
+                handleDrawerDragStart(
+                    ui = ui,
+                    stateHolder = stateHolder,
+                    appsByKey = latestAppsByKey,
+                    payload = payload,
+                    startPos = startPos,
+                    isEditLocked = latestIsEditLocked,
+                    resolveDragThresholdPx = latestResolveDragThresholdPx
+                )
             },
             onDragDelta = { delta ->
-                ui.activeDrag = ui.activeDrag?.let { current ->
-                    val nextPos = current.currentPosition + delta
-                    val nextDist = current.totalDistancePx + delta.getDistance()
-                    val isPromotableDrawerItem =
-                        current.payload is DragPayload.DrawerFolder ||
-                            current.payload is DragPayload.DrawerApp ||
-                            current.payload is DragPayload.DrawerShortcut ||
-                            current.payload is DragPayload.DrawerContact ||
-                            current.payload is DragPayload.SearchAppShortcut ||
-                            current.payload is DragPayload.SearchContact
-                    val shouldPromote = current.promotedToHome ||
-                        (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < latestGetDrawerHomeDropY())
-                    val next = current.copy(
-                        currentPosition = nextPos,
-                        totalDistancePx = nextDist,
-                        promotedToHome = shouldPromote
-                    )
-                    if (next.hasEnteredDragMode) {
-                        ui.dismissImmediateOverlays()
-                    }
-                    next
-                }
+                handleDrawerDragDelta(ui, delta, latestGetDrawerHomeDropY)
             },
             onEndDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-            onCancelDrag = {
-                val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
-                ui.activeDrag = null
-                if (wasDragging) {
-                    ui.dismissImmediateOverlays()
-                    stateHolder.pruneEmptyPagesIfEnabled()
-                }
-            }
+            onCancelDrag = { handleDrawerDragCancel(ui, stateHolder) }
         )
     }
     val drawerEmbeddedHost = remember(ui) {

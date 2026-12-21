@@ -180,11 +180,11 @@ internal fun resolveSmartHubItems(
                         .sortedBy { it.name.lowercase() }
                         .forEach { add(it) }
                     if (container.includeSmartFolders && state.settings.showOtherAppsFolderInDrawer) {
-                        val personalKeys = appsByKey.values
-                            .asSequence()
-                            .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
-                            .mapTo(LinkedHashSet()) { it.key }
-                        state.resolveFolder(SmartFolders.OTHER_APPS_ID, personalKeys, nowMillis)?.let { add(it) }
+                        state.resolveFolder(
+                            SmartFolders.OTHER_APPS_ID,
+                            SmartFolders.personalAndCloneAppKeys(appsByKey),
+                            nowMillis
+                        )?.let { add(it) }
                     }
                 }
                 for (folder in folderList) {

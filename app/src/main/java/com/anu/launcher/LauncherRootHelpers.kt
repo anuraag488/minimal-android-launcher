@@ -431,18 +431,8 @@ internal fun rememberSmartHubBridge(
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = true
             }
-            if (
-                mode == DrawerFilterMode.HIDDEN &&
-                stateHolder.state.settings.lockHiddenItemsVault &&
-                !AppLockSessionStore.isHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
-            ) {
-                callbacks.onAuthenticateUser(
-                    "Unlock Hidden Vault",
-                    "Verify identity to view hidden items"
-                ) {
-                    AppLockSessionStore.markHiddenVaultUnlocked(stateHolder.state.settings.appLockTimeoutSeconds)
-                    openFiltered()
-                }
+            if (mode == DrawerFilterMode.HIDDEN) {
+                stateHolder.runWithHiddenVaultUnlock(callbacks, openFiltered)
             } else {
                 openFiltered()
             }
@@ -1007,15 +997,11 @@ internal fun rememberLauncherNotificationUiState(
         }
         val shouldRedact = launcherState.settings.redactLockedAppNotifications &&
             launcherState.lockedAppKeys.isNotEmpty()
-        val timeoutSec = launcherState.settings.appLockTimeoutSeconds
         val privacySafe = if (!shouldRedact) {
             filtered
         } else {
             filtered.map { notif ->
-                if (
-                    launcherState.isPackageLocked(notif.packageName) &&
-                    !AppLockSessionStore.isPackageUnlocked(notif.packageName, timeoutSec)
-                ) {
+                if (launcherState.shouldRedactPackageNotification(notif.packageName)) {
                     notif.copy(
                         subText = "Locked",
                         title = notif.appName.ifBlank { "Locked app" },
@@ -1104,16 +1090,13 @@ internal fun rememberLauncherNotificationUiState(
             swipeRightAction = launcherState.settings.notificationSwipeRightAction,
             defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
             onSnoozeNotification = { key, mins ->
-                val targetNotif = NotificationHub.notifications.value.firstOrNull { it.key == key }
-                val ok = NotificationHub.snooze(key, mins.toLong() * 60_000L)
-                if (ok) {
-                    if (targetNotif != null && targetNotif.profileType != AppProfileType.PRIVATE) {
-                        NotificationSnoozeStore.recordSnooze(targetNotif, mins, context)
-                    }
-                    callbacks.onShowToast("Snoozed for ${NotificationWidgetConfig.formatSnoozeLabel(mins)}")
-                } else {
-                    callbacks.onShowToast("Unable to snooze notification")
-                }
+                snoozeNotificationWithRecord(
+                    context = context,
+                    key = key,
+                    minutes = mins,
+                    targetNotification = NotificationHub.notifications.value.firstOrNull { it.key == key },
+                    onShowToast = callbacks.onShowToast
+                )
             },
             onSwipeUpHome = if (hasHomeSwipeUp) ({ latestHomeSwipeUp?.invoke() }) else null,
             onSwipeDownHome = if (hasHomeSwipeDown) ({ latestHomeSwipeDown?.invoke() }) else null,

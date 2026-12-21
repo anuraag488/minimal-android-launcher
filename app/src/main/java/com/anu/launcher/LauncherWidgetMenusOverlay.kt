@@ -518,19 +518,13 @@ private fun rememberWidgetParentAppAction(
         fallbackLaunchIntent != null -> {
             {
                 val pkg = widgetPkg.orEmpty()
-                val live = stateHolder.state
-                val timeoutSec = live.settings.appLockTimeoutSeconds
-                if (
-                    pkg.isNotBlank() &&
-                    live.isPackageLocked(pkg) &&
-                    !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec)
+                val label = openLabel?.removePrefix("Open ").orEmpty().ifBlank { pkg }
+                stateHolder.runWithPackageUnlock(
+                    packageName = pkg,
+                    title = "Unlock $label",
+                    subtitle = "Verify identity to open $label",
+                    callbacks = callbacks
                 ) {
-                    val label = openLabel?.removePrefix("Open ").orEmpty().ifBlank { pkg }
-                    callbacks.onAuthenticateUser("Unlock $label", "Verify identity to open $label") {
-                        AppLockSessionStore.markPackageUnlocked(pkg, stateHolder.state.settings.appLockTimeoutSeconds)
-                        runCatching { context.startActivity(fallbackLaunchIntent) }
-                    }
-                } else {
                     runCatching { context.startActivity(fallbackLaunchIntent) }
                 }
             }

@@ -511,13 +511,9 @@ private fun rememberDrawerPickerEntries(
                     )
                 )
             }
-            val personalKeys = appsByKey.values
-                .asSequence()
-                .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
-                .mapTo(LinkedHashSet()) { it.key }
             launcherState.resolveFolder(
                 folderId = SmartFolders.OTHER_APPS_ID,
-                availableAppKeys = personalKeys
+                availableAppKeys = SmartFolders.personalAndCloneAppKeys(appsByKey)
             )?.let { otherSmart ->
                 val placed = otherSmart.id in alreadyPlacedFolderIds
                 entries.add(
