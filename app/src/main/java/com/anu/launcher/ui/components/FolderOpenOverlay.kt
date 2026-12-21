@@ -145,6 +145,7 @@ fun FolderOpenOverlay(
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
+    val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
     val isEditLocked = launcherState.settings.lockLayoutEditing
     val rawColumns = FolderGridConfig.sanitizeColumns(folder.gridColumns ?: defaultFolderColumns)
     val effectiveColumns = if (rawColumns == FolderGridConfig.AUTO_COLUMNS) {
@@ -153,22 +154,29 @@ fun FolderOpenOverlay(
         rawColumns
     }
     val effectiveRows = FolderGridConfig.sanitizeRows(folder.gridRows ?: defaultFolderRows)
-    val effectiveSortMode = if (isSmart) {
-        when (folder.sortMode ?: defaultFolderSortMode) {
+    val effectiveSortMode = when {
+        isOtherSmart -> when (folder.sortMode ?: defaultFolderSortMode) {
+            FolderSortMode.USAGE -> FolderSortMode.USAGE
+            else -> FolderSortMode.NAME
+        }
+        isSmart -> when (folder.sortMode ?: defaultFolderSortMode) {
             FolderSortMode.NAME -> FolderSortMode.NAME
             else -> FolderSortMode.USAGE
         }
-    } else {
-        folder.sortMode ?: defaultFolderSortMode
+        else -> folder.sortMode ?: defaultFolderSortMode
     }
+    val nowMillis = remember(folder.id, launcherState.usageStats) { System.currentTimeMillis() }
     val orderedSmartEntries = remember(
         isSmart,
         isNotifSmart,
+        isOtherSmart,
         folder.appKeys,
         smartMostUsedEntries,
         effectiveSortMode,
         appsByKey,
-        pinnedShortcuts
+        pinnedShortcuts,
+        launcherState.usageStats,
+        nowMillis
     ) {
         if (!isSmart) {
             emptyList()
@@ -178,6 +186,17 @@ fun FolderOpenOverlay(
                 baseApps.sortedBy { it.label.lowercase() }
             } else {
                 baseApps
+            }
+            ordered.map { MostUsedEntry.App(it.key) }
+        } else if (isOtherSmart) {
+            val baseApps = folder.appKeys.mapNotNull { appsByKey[it] }
+            val ordered = if (effectiveSortMode == FolderSortMode.USAGE) {
+                baseApps.sortedWith(
+                    compareByDescending<AppInfo> { launcherState.usageStats[it.key]?.effectiveScore(nowMillis) ?: 0.0 }
+                        .thenBy { it.label.lowercase() }
+                )
+            } else {
+                baseApps.sortedBy { it.label.lowercase() }
             }
             ordered.map { MostUsedEntry.App(it.key) }
         } else if (effectiveSortMode != FolderSortMode.NAME) {
@@ -193,7 +212,7 @@ fun FolderOpenOverlay(
         }
     }
     val effectiveShowSections = when {
-        isNotifSmart -> false
+        isNotifSmart || isOtherSmart -> false
         isSmart -> showSmartFolderSections
         else -> folder.showSections ?: showFolderSections
     }
@@ -251,8 +270,6 @@ fun FolderOpenOverlay(
             onReorderModeConsumed()
         }
     }
-
-    val nowMillis = remember(folder.id, launcherState.usageStats) { System.currentTimeMillis() }
 
     val sortedUnifiedTiles = remember(
         childFolders,
@@ -526,6 +543,28 @@ fun FolderOpenOverlay(
                                     color = overlayPalette.onPrimaryContainer
                                 )
                             }
+                        } else if (isOtherSmart) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(overlayPalette.secondaryContainer)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_apps),
+                                    contentDescription = null,
+                                    tint = overlayPalette.onSecondaryContainer,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Uncategorized apps • Not in any folder",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = overlayPalette.onSecondaryContainer
+                                )
+                            }
                         } else if (isSmart) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
@@ -739,7 +778,7 @@ fun FolderOpenOverlay(
                                         onClearAllNotificationsClick()
                                     }
                                 )
-                            } else if (isSmart && !isNotifSmart && onResetMostUsedClick != null && hasAnyContent) {
+                            } else if (isSmart && !isNotifSmart && !isOtherSmart && onResetMostUsedClick != null && hasAnyContent) {
                                 LauncherPopupMenuItem(
                                     text = "Reset most-used history",
                                     iconRes = R.drawable.ic_delete,
@@ -864,6 +903,12 @@ fun FolderOpenOverlay(
                                     }
                                 }
                             }
+                        } else if (isOtherSmart) {
+                            Text(
+                                text = "All your apps are already organized into folders.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = overlayPalette.textMuted
+                            )
                         } else if (isSmart) {
                             Text(
                                 text = "Launch apps, shortcuts, or contacts and your most-used ones will appear here automatically.",

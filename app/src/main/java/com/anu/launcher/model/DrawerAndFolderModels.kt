@@ -81,6 +81,8 @@ object SmartFolders {
     const val MOST_USED_NAME = "Most Used"
     const val NOTIFICATIONS_ID = "__smart_notifications__"
     const val NOTIFICATIONS_NAME = "Notifications"
+    const val OTHER_APPS_ID = "__smart_other_apps__"
+    const val OTHER_APPS_NAME = "Other"
     const val SMART_FOLDER_APP_LIMIT = 12
     const val MIN_FOLDER_LIMIT = 4
     const val MAX_FOLDER_LIMIT = 32
@@ -90,8 +92,24 @@ object SmartFolders {
 
     fun isNotificationsFolder(folderId: String): Boolean = folderId == NOTIFICATIONS_ID
 
+    fun isOtherAppsFolder(folderId: String): Boolean = folderId == OTHER_APPS_ID
+
     fun isSmartFolder(folderId: String): Boolean =
-        folderId == MOST_USED_ID || folderId == NOTIFICATIONS_ID
+        folderId == MOST_USED_ID || folderId == NOTIFICATIONS_ID || folderId == OTHER_APPS_ID
+}
+
+enum class FolderPreviewStyle(
+    override val storageKey: String,
+    val label: String
+) : StorageKeyEnum {
+    GRID_2X2("grid_2x2", "2×2"),
+    GRID_3X3("grid_3x3", "3×3"),
+    APP_LIBRARY("app_library", "App Library"),
+    COVER_ICON("cover_icon", "1st Icon");
+
+    companion object {
+        fun fromStorageKey(key: String?): FolderPreviewStyle = enumFromStorageKey(key, GRID_2X2)
+    }
 }
 
 object RecentlyUsedConfig {

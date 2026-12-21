@@ -93,6 +93,7 @@ import com.anu.launcher.ui.screens.HomeScreenDragState
 import com.anu.launcher.ui.screens.HomeScreenFeedCallbacks
 import com.anu.launcher.ui.screens.HomeScreenInteractionCallbacks
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anu.launcher.ui.components.LocalFolderPreviewStyle
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -509,6 +510,7 @@ internal fun LauncherRoot(
     CompositionLocalProvider(
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
+        LocalFolderPreviewStyle provides launcherState.settings.folderPreviewStyle,
         LocalSmartHubBehavior provides smartHubBehavior,
         LocalSmartHubBridge provides smartHubBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,

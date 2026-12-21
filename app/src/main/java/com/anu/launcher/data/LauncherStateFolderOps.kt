@@ -374,6 +374,11 @@ fun LauncherStateHolder.linkFolderToDrawer(folderId: String): Boolean {
         updateSettings { copy(showNotificationsFolderInDrawer = true) }
         return true
     }
+    if (folderId == SmartFolders.OTHER_APPS_ID) {
+        if (state.settings.showOtherAppsFolderInDrawer) return false
+        updateSettings { copy(showOtherAppsFolderInDrawer = true) }
+        return true
+    }
     if (folderId !in state.folders) return false
     if (state.isFolderInDrawer(folderId)) return false
     update { current ->
@@ -613,6 +618,19 @@ fun LauncherStateHolder.updateFolderSettings(
                     notificationsFolderGridColumns = safeCols,
                     notificationsFolderGridRows = safeRows,
                     notificationsFolderSortMode = safeSmartSort
+                )
+            )
+        }
+        return
+    }
+    if (folderId == SmartFolders.OTHER_APPS_ID) {
+        val safeSmartSort = sortMode?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
+        update { current ->
+            current.copy(
+                settings = current.settings.copy(
+                    otherAppsFolderGridColumns = safeCols,
+                    otherAppsFolderGridRows = safeRows,
+                    otherAppsFolderSortMode = safeSmartSort
                 )
             )
         }
@@ -964,6 +982,10 @@ fun LauncherStateHolder.unlinkFolderFromDrawer(folderId: String) {
         updateSettings { copy(showNotificationsFolderInDrawer = false) }
         return
     }
+    if (folderId == SmartFolders.OTHER_APPS_ID) {
+        updateSettings { copy(showOtherAppsFolderInDrawer = false) }
+        return
+    }
     val stillKeptElsewhere = state.isFolderOnHome(folderId) || state.isFolderNestedInAnyParent(folderId)
     val toDelete = if (!stillKeptElsewhere && folderId in state.folders) {
         collectExclusivelyOwnedSubtree(state, folderId)
@@ -996,6 +1018,11 @@ fun LauncherStateHolder.deleteFolderEverywhere(folderId: String) {
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
         unlinkFolderFromHome(folderId)
         updateSettings { copy(showNotificationsFolderInDrawer = false) }
+        return
+    }
+    if (folderId == SmartFolders.OTHER_APPS_ID) {
+        unlinkFolderFromHome(folderId)
+        updateSettings { copy(showOtherAppsFolderInDrawer = false) }
         return
     }
     val toDelete = collectExclusivelyOwnedSubtree(state, folderId)

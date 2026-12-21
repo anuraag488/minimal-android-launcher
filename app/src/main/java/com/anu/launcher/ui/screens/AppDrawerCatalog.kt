@@ -536,6 +536,7 @@ internal fun rememberAppDrawerCatalogData(
         showFoldersSection,
         state.settings.showMostUsedFolderInDrawer,
         state.settings.showNotificationsFolderInDrawer,
+        state.settings.showOtherAppsFolderInDrawer,
         state.settings.mostUsedIncludeApps,
         state.settings.mostUsedIncludeShortcuts,
         state.settings.mostUsedIncludeContacts,
@@ -842,6 +843,9 @@ private fun resolveDrawerFolders(
                 .mapNotNull { state.folders[it] }
                 .sortedBy { it.name.lowercase() }
                 .forEach { add(it) }
+            if (state.settings.showOtherAppsFolderInDrawer) {
+                state.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys, nowMillis)?.let { add(it) }
+            }
         } else {
             // Keep all non-manually-hidden folders (including nested subfolders) searchable with T9/acronym/fuzzy
             state.folders.values
@@ -852,6 +856,13 @@ private fun resolveDrawerFolders(
                 }
                 .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
                 .forEach { add(it.first) }
+            if (state.settings.showOtherAppsFolderInDrawer) {
+                state.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys, nowMillis)?.let { otherSmart ->
+                    if (AppSearchMatcher.labelOrPackageMatchRank(otherSmart.name, "", q) >= 0) {
+                        add(otherSmart)
+                    }
+                }
+            }
         }
     }
 }

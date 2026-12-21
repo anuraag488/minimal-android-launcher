@@ -601,6 +601,8 @@ private fun DragDropContext.handleFolderPayloadDrop(payload: DragPayload) {
                                 if (toDismiss.isNotEmpty()) "Cleared notifications for ${app?.label ?: "app"}"
                                 else "No clearable notifications for ${app?.label ?: "app"}"
                             )
+                        } else if (SmartFolders.isOtherAppsFolder(payload.folderId)) {
+                            callbacks.onShowToast("Drag into a folder or hide from App Drawer to remove from Other")
                         } else {
                             stateHolder.removeFromMostUsed(payload.appKey)
                             callbacks.onShowToast("Removed from Most Used")

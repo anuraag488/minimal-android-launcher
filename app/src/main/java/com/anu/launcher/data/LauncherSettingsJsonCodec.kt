@@ -47,6 +47,7 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.model.ThemeSchemeStyleOption
+import com.anu.launcher.model.FolderPreviewStyle
 
 internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettings {
     val parsedHiddenDrawerSections = buildSet {
@@ -330,6 +331,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         notificationExcludePackages = settingsObj?.optNonBlankStringList("notificationExcludePackages").orEmpty(),
         showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
         showNotificationsFolderInDrawer = settingsObj?.optBoolean("showNotificationsFolderInDrawer", true) ?: true,
+        showOtherAppsFolderInDrawer = settingsObj?.optBoolean("showOtherAppsFolderInDrawer", false) ?: false,
         notificationsFolderSortMode = settingsObj?.optStringOrNull("notificationsFolderSortMode")
             ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
             ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE },
@@ -337,6 +339,14 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             ?.let { FolderGridConfig.sanitizeColumns(it) },
         notificationsFolderGridRows = settingsObj?.optIntOrNull("notificationsFolderGridRows")
             ?.let { FolderGridConfig.sanitizeRows(it) },
+        otherAppsFolderSortMode = settingsObj?.optStringOrNull("otherAppsFolderSortMode")
+            ?.let { FolderSortMode.fromStorageKeyOrNull(it) }
+            ?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE },
+        otherAppsFolderGridColumns = settingsObj?.optIntOrNull("otherAppsFolderGridColumns")
+            ?.let { FolderGridConfig.sanitizeColumns(it) },
+        otherAppsFolderGridRows = settingsObj?.optIntOrNull("otherAppsFolderGridRows")
+            ?.let { FolderGridConfig.sanitizeRows(it) },
+        folderPreviewStyle = FolderPreviewStyle.fromStorageKey(settingsObj?.optString("folderPreviewStyle")),
         showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
         drawerSectionOrder = DrawerSectionOption.sanitizeOrder(
             settingsObj?.optJSONArray("drawerSectionOrder")?.let { arr ->
@@ -627,6 +637,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         }
         put("showMostUsedFolderInDrawer", settings.showMostUsedFolderInDrawer)
         put("showNotificationsFolderInDrawer", settings.showNotificationsFolderInDrawer)
+        put("showOtherAppsFolderInDrawer", settings.showOtherAppsFolderInDrawer)
         if (settings.notificationsFolderSortMode != null) {
             put("notificationsFolderSortMode", settings.notificationsFolderSortMode.storageKey)
         }
@@ -636,6 +647,16 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         if (settings.notificationsFolderGridRows != null) {
             put("notificationsFolderGridRows", settings.notificationsFolderGridRows)
         }
+        if (settings.otherAppsFolderSortMode != null) {
+            put("otherAppsFolderSortMode", settings.otherAppsFolderSortMode.storageKey)
+        }
+        if (settings.otherAppsFolderGridColumns != null) {
+            put("otherAppsFolderGridColumns", settings.otherAppsFolderGridColumns)
+        }
+        if (settings.otherAppsFolderGridRows != null) {
+            put("otherAppsFolderGridRows", settings.otherAppsFolderGridRows)
+        }
+        put("folderPreviewStyle", settings.folderPreviewStyle.storageKey)
         put("showDrawerSections", settings.showDrawerSections)
         put(
             "drawerSectionOrder",

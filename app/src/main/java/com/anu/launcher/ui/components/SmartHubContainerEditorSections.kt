@@ -53,6 +53,7 @@ import com.anu.launcher.model.SmartHubContainerStyle
 import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.runtime.Stable
+import com.anu.launcher.model.SmartFolders
 
 @Stable
 internal class ContainerEditorDraft(existing: SmartHubItemContainer?) {
@@ -106,8 +107,13 @@ internal fun ContainerEditorDraft.FolderContentsSourceSection(
     notifiedAppKeys: List<String>
 ) {
     val palette = LocalLauncherPalette.current
-    val userFoldersSorted = remember(launcherState.folders) {
-        launcherState.folders.values.sortedBy { it.name.lowercase() }
+    val userFoldersSorted = remember(launcherState, appsByKey, notifiedAppKeys) {
+        buildList {
+            launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { add(it) }
+            launcherState.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
+            launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys)?.let { add(it) }
+            addAll(launcherState.folders.values.sortedBy { it.name.lowercase() })
+        }
     }
     val filteredFolders = remember(userFoldersSorted, folderSourceSearch) {
         val q = folderSourceSearch.trim()
@@ -329,6 +335,9 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
     val palette = LocalLauncherPalette.current
     val manualCandidates = remember(launcherState, allApps) {
         buildList<Triple<String, String, String>> {
+            add(Triple("folder:${SmartFolders.MOST_USED_ID}", SmartFolders.MOST_USED_NAME, "Smart folder"))
+            add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
+            add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
             launcherState.folders.values
                 .sortedBy { it.name.lowercase() }
                 .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
@@ -892,6 +901,9 @@ internal fun ContainerEditorDraft.ExclusionsSection(
         if (showExcludedItemsPicker) {
             val excludeCandidates = remember(launcherState, allApps) {
                 buildList<Triple<String, String, String>> {
+                    add(Triple("folder:${SmartFolders.MOST_USED_ID}", SmartFolders.MOST_USED_NAME, "Smart folder"))
+                    add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
+                    add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
                     launcherState.folders.values
                         .sortedBy { it.name.lowercase() }
                         .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }

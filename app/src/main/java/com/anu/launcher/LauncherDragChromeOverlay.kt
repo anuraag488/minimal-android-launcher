@@ -231,6 +231,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                     appsByKey.keys,
                     notifiedAppKeys = notifiedAppKeys
                 )?.let { put(it.id, it) }
+                launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys)?.let { put(it.id, it) }
             }
         }
         DragFloatingPreview(

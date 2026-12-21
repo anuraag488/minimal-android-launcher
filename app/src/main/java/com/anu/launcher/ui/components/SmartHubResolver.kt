@@ -179,6 +179,9 @@ internal fun resolveSmartHubItems(
                         .mapNotNull { state.folders[it] }
                         .sortedBy { it.name.lowercase() }
                         .forEach { add(it) }
+                    if (container.includeSmartFolders && state.settings.showOtherAppsFolderInDrawer) {
+                        state.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys)?.let { add(it) }
+                    }
                 }
                 for (folder in folderList) {
                     addCandidate(SmartHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))

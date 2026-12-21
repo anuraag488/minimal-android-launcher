@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import com.anu.launcher.model.ContactDefaultActionType
+import com.anu.launcher.model.FolderPreviewStyle
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
@@ -137,6 +138,7 @@ fun AppIconImage(
 }
 
 val LocalLauncherFolders = compositionLocalOf<Map<String, LauncherFolder>> { emptyMap() }
+val LocalFolderPreviewStyle = compositionLocalOf { FolderPreviewStyle.GRID_2X2 }
 
 private sealed interface MiniFolderPreviewItem {
     data class BitmapOrInitial(val bitmap: ImageBitmap?, val label: String) : MiniFolderPreviewItem
@@ -157,6 +159,7 @@ fun FolderPreviewIcon(
     cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     allFolders: Map<String, LauncherFolder> = LocalLauncherFolders.current,
     showNotificationBadge: Boolean = false,
+    previewStyle: FolderPreviewStyle = LocalFolderPreviewStyle.current,
     modifier: Modifier = Modifier
 ) {
     val badgeAppearance = LocalIconBadgeAppearance.current
@@ -172,6 +175,12 @@ fun FolderPreviewIcon(
         if (!showNotificationBadge) null
         else aggregateFolderNotificationBadge(folder, allFolders, notificationBadges)
     }
+    val previewLimit = when (previewStyle) {
+        FolderPreviewStyle.GRID_3X3 -> 9
+        FolderPreviewStyle.APP_LIBRARY -> 7
+        FolderPreviewStyle.COVER_ICON -> 1
+        FolderPreviewStyle.GRID_2X2 -> 4
+    }
     val previewBitmaps = remember(
         folder.childFolderIds,
         folder.appKeys,
@@ -182,19 +191,25 @@ fun FolderPreviewIcon(
         pinnedShortcuts,
         shortcutIcons,
         cachedContacts,
-        cachedContactPhotos
+        cachedContactPhotos,
+        previewLimit
     ) {
-        buildList<MiniFolderPreviewItem> {
-            folder.childFolderIds.forEach { childId ->
+        buildList<MiniFolderPreviewItem>(previewLimit) {
+            for (childId in folder.childFolderIds) {
+                if (size >= previewLimit) break
                 val child = allFolders[childId]
                 if (child != null) {
                     add(MiniFolderPreviewItem.NestedFolderBadge(child.name))
                 }
             }
-            folder.appKeys.mapNotNull { appsByKey[it] }.forEach { app ->
+            for (key in folder.appKeys) {
+                if (size >= previewLimit) break
+                val app = appsByKey[key] ?: continue
                 add(MiniFolderPreviewItem.BitmapOrInitial(app.icon, app.label))
             }
-            folder.shortcutIds.mapNotNull { pinnedShortcuts[it] }.forEach { sc ->
+            for (scId in folder.shortcutIds) {
+                if (size >= previewLimit) break
+                val sc = pinnedShortcuts[scId] ?: continue
                 val action = LauncherBuiltinShortcuts.resolveAction(sc)
                 when {
                     action != null ->
@@ -207,23 +222,30 @@ fun FolderPreviewIcon(
                         add(MiniFolderPreviewItem.BitmapOrInitial(shortcutIcons[sc.id], sc.label))
                 }
             }
-            folder.contactLookupKeys.mapNotNull { cachedContacts[it] }.forEach { c ->
+            for (lk in folder.contactLookupKeys) {
+                if (size >= previewLimit) break
+                val c = cachedContacts[lk] ?: continue
                 add(MiniFolderPreviewItem.BitmapOrInitial(cachedContactPhotos[c.lookupKey], c.displayName))
             }
-        }.take(4)
+        }
     }
     val palette = LocalLauncherPalette.current
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotificationsSmart = SmartFolders.isNotificationsFolder(folder.id)
+    val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
     val folderShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val innerPadding = (size * 0.13f).coerceIn(4.dp, 9.dp)
+    val innerPadding = when (previewStyle) {
+        FolderPreviewStyle.GRID_3X3 -> (size * 0.105f).coerceIn(3.dp, 7.dp)
+        FolderPreviewStyle.COVER_ICON -> (size * 0.09f).coerceIn(3.dp, 6.dp)
+        else -> (size * 0.13f).coerceIn(4.dp, 9.dp)
+    }
     val cellGap = (size * 0.055f).coerceIn(2.dp, 4.dp)
     val miniCellSize = ((size - innerPadding * 2 - cellGap) / 2f).coerceAtLeast(10.dp)
     val emptyIconSize = (size * 0.48f).coerceIn(18.dp, 32.dp)
 
     Box(modifier = modifier.size(size)) {
-        val hasAccentBorder = isNotificationsSmart || isSmart || isLinked
+        val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -258,6 +280,7 @@ fun FolderPreviewIcon(
                                 width = 1.dp,
                                 color = when {
                                     isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                                    isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
                                     isSmart -> palette.tertiary.copy(alpha = 0.85f)
                                     isLinked -> palette.primary.copy(alpha = 0.8f)
                                     else -> palette.folderIconBorder
@@ -281,6 +304,7 @@ fun FolderPreviewIcon(
                     painter = painterResource(
                         when {
                             isNotificationsSmart -> R.drawable.ic_notifications
+                            isOtherSmart -> R.drawable.ic_apps
                             isSmart -> R.drawable.ic_star
                             else -> R.drawable.ic_folder
                         }
@@ -288,23 +312,94 @@ fun FolderPreviewIcon(
                     contentDescription = folder.name,
                     tint = when {
                         isNotificationsSmart -> palette.primary
+                        isOtherSmart -> palette.secondary
                         isSmart -> palette.tertiary
                         else -> palette.textSecondary
                     },
                     modifier = Modifier.size(emptyIconSize)
                 )
             } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(cellGap),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
-                        MiniFolderCell(previewBitmaps.getOrNull(0), miniCellSize, iconShape)
-                        MiniFolderCell(previewBitmaps.getOrNull(1), miniCellSize, iconShape)
+                when (previewStyle) {
+                    FolderPreviewStyle.GRID_2X2 -> {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(cellGap),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                                MiniFolderCell(previewBitmaps.getOrNull(0), miniCellSize, iconShape)
+                                MiniFolderCell(previewBitmaps.getOrNull(1), miniCellSize, iconShape)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                                MiniFolderCell(previewBitmaps.getOrNull(2), miniCellSize, iconShape)
+                                MiniFolderCell(previewBitmaps.getOrNull(3), miniCellSize, iconShape)
+                            }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
-                        MiniFolderCell(previewBitmaps.getOrNull(2), miniCellSize, iconShape)
-                        MiniFolderCell(previewBitmaps.getOrNull(3), miniCellSize, iconShape)
+
+                    FolderPreviewStyle.GRID_3X3 -> {
+                        val gap3 = (size * 0.038f).coerceIn(1.5.dp, 3.dp)
+                        val cell3 = ((size - innerPadding * 2 - gap3 * 2) / 3f).coerceAtLeast(6.dp)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(gap3),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            for (rowIdx in 0 until 3) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(gap3)) {
+                                    for (colIdx in 0 until 3) {
+                                        MiniFolderCell(
+                                            item = previewBitmaps.getOrNull(rowIdx * 3 + colIdx),
+                                            cellSize = cell3,
+                                            iconShape = iconShape,
+                                            showPlaceholderWhenNull = rowIdx == 0 && colIdx == 0
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    FolderPreviewStyle.APP_LIBRARY -> {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(cellGap),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                                MiniFolderCell(previewBitmaps.getOrNull(0), miniCellSize, iconShape)
+                                MiniFolderCell(previewBitmaps.getOrNull(1), miniCellSize, iconShape)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                                MiniFolderCell(previewBitmaps.getOrNull(2), miniCellSize, iconShape)
+                                if (previewBitmaps.size <= 4) {
+                                    MiniFolderCell(previewBitmaps.getOrNull(3), miniCellSize, iconShape)
+                                } else {
+                                    val subGap = (miniCellSize * 0.11f).coerceIn(1.dp, 2.dp)
+                                    val subCell = ((miniCellSize - subGap) / 2f).coerceAtLeast(4.dp)
+                                    Box(
+                                        modifier = Modifier.size(miniCellSize),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(subGap),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(subGap)) {
+                                                MiniFolderCell(previewBitmaps.getOrNull(3), subCell, iconShape, showPlaceholderWhenNull = false)
+                                                MiniFolderCell(previewBitmaps.getOrNull(4), subCell, iconShape, showPlaceholderWhenNull = false)
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(subGap)) {
+                                                MiniFolderCell(previewBitmaps.getOrNull(5), subCell, iconShape, showPlaceholderWhenNull = false)
+                                                MiniFolderCell(previewBitmaps.getOrNull(6), subCell, iconShape, showPlaceholderWhenNull = false)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    FolderPreviewStyle.COVER_ICON -> {
+                        val coverSize = (size - innerPadding * 2).coerceAtLeast(16.dp)
+                        MiniFolderCell(previewBitmaps.firstOrNull(), coverSize, iconShape)
                     }
                 }
             }
@@ -330,6 +425,23 @@ fun FolderPreviewIcon(
                         painter = painterResource(R.drawable.ic_notifications),
                         contentDescription = "Notifications folder",
                         tint = palette.onPrimary,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            } else if (isOtherSmart) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(palette.secondary)
+                        .border(1.dp, palette.onSecondary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_apps),
+                        contentDescription = "Other apps folder",
+                        tint = palette.onSecondary,
                         modifier = Modifier.size(10.dp)
                     )
                 }
@@ -376,7 +488,8 @@ fun FolderPreviewIcon(
 private fun MiniFolderCell(
     item: MiniFolderPreviewItem?,
     cellSize: Dp,
-    iconShape: IconShapeOption
+    iconShape: IconShapeOption,
+    showPlaceholderWhenNull: Boolean = true
 ) {
     val cellShape = remember(iconShape) { iconComposeShape(iconShape) }
     val palette = LocalLauncherPalette.current
@@ -386,7 +499,9 @@ private fun MiniFolderCell(
                 Image(
                     bitmap = item.bitmap,
                     contentDescription = item.label,
-                    modifier = Modifier.size(cellSize)
+                    modifier = Modifier
+                        .size(cellSize)
+                        .clip(cellShape)
                 )
             } else {
                 Box(
@@ -396,11 +511,14 @@ private fun MiniFolderCell(
                         .background(palette.cardSurfaceSubtle),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = item.label.take(1).uppercase(),
-                        color = palette.textPrimary,
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    if (cellSize >= 10.dp) {
+                        Text(
+                            text = item.label.take(1).uppercase(),
+                            color = palette.textPrimary,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -416,7 +534,7 @@ private fun MiniFolderCell(
                     painter = painterResource(R.drawable.ic_folder),
                     contentDescription = item.label,
                     tint = palette.onPrimaryContainer,
-                    modifier = Modifier.size((cellSize * 0.68f).coerceAtLeast(8.dp))
+                    modifier = Modifier.size((cellSize * 0.68f).coerceAtLeast(4.dp))
                 )
             }
         }
@@ -438,17 +556,21 @@ private fun MiniFolderCell(
                     painter = painterResource(item.iconRes),
                     contentDescription = item.label,
                     tint = palette.primary,
-                    modifier = Modifier.size((cellSize * 0.62f).coerceAtLeast(8.dp))
+                    modifier = Modifier.size((cellSize * 0.62f).coerceAtLeast(4.dp))
                 )
             }
         }
         null -> {
-            Box(
-                modifier = Modifier
-                    .size(cellSize)
-                    .clip(cellShape)
-                    .background(palette.divider)
-            )
+            if (showPlaceholderWhenNull) {
+                Box(
+                    modifier = Modifier
+                        .size(cellSize)
+                        .clip(cellShape)
+                        .background(palette.divider)
+                )
+            } else {
+                Spacer(modifier = Modifier.size(cellSize))
+            }
         }
     }
 }

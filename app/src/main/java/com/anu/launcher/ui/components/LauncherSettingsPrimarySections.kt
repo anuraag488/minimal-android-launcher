@@ -62,6 +62,7 @@ import com.anu.launcher.data.toggleDrawerBottomBarButtonVisibility
 import com.anu.launcher.data.toggleDrawerSectionVisibility
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.data.clearAllUsageHistory
+import com.anu.launcher.model.FolderPreviewStyle
 
 internal val DefaultLauncherSettings = LauncherSettings()
 
@@ -817,6 +818,15 @@ internal fun AppDrawerSettingsSection(
             checked = settings.showNotificationsFolderInDrawer,
             onCheckedChange = { stateHolder.updateSettings { copy(showNotificationsFolderInDrawer = it) } }
         )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Show Other folder in Drawer",
+            subtitle = "Display an auto-updated Other smart folder containing all apps not placed in any user folder (can also be pinned to Home)",
+            checked = settings.showOtherAppsFolderInDrawer,
+            onCheckedChange = { stateHolder.updateSettings { copy(showOtherAppsFolderInDrawer = it) } }
+        )
     }
 }
 
@@ -838,6 +848,26 @@ internal fun FoldersSettingsSection(
         onToggle = onToggle
     ) {
         SettingsGroupSubheader("Folders", addTopDivider = false)
+        Text(
+            text = "Folder icon style",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "Choose how folder preview thumbnails are laid out across Home, App Drawer, and Smart Hub",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textMuted
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsSegmentedOptionRow(
+            options = FolderPreviewStyle.entries,
+            selected = settings.folderPreviewStyle,
+            labelOf = { it.label },
+            onSelect = { stateHolder.updateSettings { copy(folderPreviewStyle = it) } }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         GridStepperRow(
             title = "Folder grid columns",
             value = settings.folderColumns,

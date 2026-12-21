@@ -510,6 +510,21 @@ private fun rememberDrawerPickerEntries(
                     )
                 )
             }
+            launcherState.resolveFolder(
+                folderId = SmartFolders.OTHER_APPS_ID,
+                availableAppKeys = appsByKey.keys
+            )?.let { otherSmart ->
+                val placed = otherSmart.id in alreadyPlacedFolderIds
+                entries.add(
+                    DrawerPickerEntry.FolderEntry(
+                        folder = otherSmart,
+                        subtitle = "Smart folder • Uncategorized apps",
+                        isHiddenInDrawer = false,
+                        isAlreadyPlaced = placed,
+                        alreadyPlacedLabel = if (placed) "On Home" else null
+                    )
+                )
+            }
         }
 
         launcherState.folders.values

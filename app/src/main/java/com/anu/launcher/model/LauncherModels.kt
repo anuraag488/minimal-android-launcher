@@ -92,9 +92,14 @@ data class LauncherSettings(
     val notificationExcludePackages: List<String> = emptyList(),
     val showMostUsedFolderInDrawer: Boolean = true,
     val showNotificationsFolderInDrawer: Boolean = true,
+    val showOtherAppsFolderInDrawer: Boolean = false,
     val notificationsFolderSortMode: FolderSortMode? = null,
     val notificationsFolderGridColumns: Int? = null,
     val notificationsFolderGridRows: Int? = null,
+    val otherAppsFolderSortMode: FolderSortMode? = null,
+    val otherAppsFolderGridColumns: Int? = null,
+    val otherAppsFolderGridRows: Int? = null,
+    val folderPreviewStyle: FolderPreviewStyle = FolderPreviewStyle.GRID_2X2,
     val showDrawerSections: Boolean = false,
     val drawerSectionOrder: List<DrawerSectionOption> = DrawerSectionOption.DEFAULT_ORDER,
     val hiddenDrawerSections: Set<DrawerSectionOption> = emptySet(),
@@ -324,12 +329,32 @@ data class LauncherState(
                 showSections = false
             )
         }
+        if (folderId == SmartFolders.OTHER_APPS_ID) {
+            val folderAppKeySet = HashSet<String>()
+            folders.values.forEach { folderAppKeySet.addAll(it.appKeys) }
+            val otherKeys = availableAppKeys
+                ?.filter { key -> key !in folderAppKeySet && !isAppHiddenInDrawer(key) }
+                .orEmpty()
+            return LauncherFolder(
+                id = SmartFolders.OTHER_APPS_ID,
+                name = SmartFolders.OTHER_APPS_NAME,
+                appKeys = otherKeys,
+                widgets = emptyList(),
+                shortcutIds = emptyList(),
+                contactLookupKeys = emptyList(),
+                sortMode = settings.otherAppsFolderSortMode,
+                gridColumns = settings.otherAppsFolderGridColumns,
+                gridRows = settings.otherAppsFolderGridRows,
+                showSections = false
+            )
+        }
         return folders[folderId]
     }
 
     fun isFolderInDrawer(folderId: String): Boolean = when (folderId) {
         SmartFolders.MOST_USED_ID -> settings.showMostUsedFolderInDrawer
         SmartFolders.NOTIFICATIONS_ID -> settings.showNotificationsFolderInDrawer
+        SmartFolders.OTHER_APPS_ID -> settings.showOtherAppsFolderInDrawer
         else -> folderId in drawerFolderIds
     }
 

@@ -45,6 +45,7 @@ import com.anu.launcher.model.SmartHubContainerStyle
 import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
+import com.anu.launcher.model.SmartFolders
 
 @Composable
 fun SmartHubContainerEditorDialog(
@@ -246,10 +247,85 @@ fun SmartHubContainerEditorDialog(
                     if (SmartHubContainerSource.FOLDERS in selectedSources) {
                         SettingToggleRow(
                             title = "Include smart folders",
-                            subtitle = "Show Most Used and Notifications smart folders alongside your folders",
+                            subtitle = "Show enabled smart folders (Most Used, Notifications, Other) alongside your folders",
                             checked = includeSmartFolders,
                             onCheckedChange = { includeSmartFolders = it }
                         )
+                        if (includeSmartFolders) {
+                            val smartFolderChoices = listOf(
+                                Triple(SmartFolders.MOST_USED_ID, SmartFolders.MOST_USED_NAME, launcherState.settings.showMostUsedFolderInDrawer),
+                                Triple(SmartFolders.NOTIFICATIONS_ID, SmartFolders.NOTIFICATIONS_NAME, launcherState.settings.showNotificationsFolderInDrawer),
+                                Triple(SmartFolders.OTHER_APPS_ID, SmartFolders.OTHER_APPS_NAME, launcherState.settings.showOtherAppsFolderInDrawer)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.cardSurfaceSubtle)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Smart folders in this container (tap to exclude)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    smartFolderChoices.forEach { (smartId, smartName, enabledGlobally) ->
+                                        val token = "folder:$smartId"
+                                        val isExcluded = token in excludedItemTokens
+                                        val chipLabel = when {
+                                            isExcluded -> "✕ $smartName"
+                                            !enabledGlobally -> "✓ $smartName (off)"
+                                            else -> "✓ $smartName"
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(
+                                                    when {
+                                                        isExcluded -> palette.dangerContainer
+                                                        enabledGlobally -> palette.primaryContainer
+                                                        else -> palette.cardSurfaceElevated
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isExcluded || enabledGlobally) 1.25.dp else 1.dp,
+                                                    color = when {
+                                                        isExcluded -> palette.danger
+                                                        enabledGlobally -> palette.primary
+                                                        else -> palette.borderSubtle
+                                                    },
+                                                    shape = RoundedCornerShape(999.dp)
+                                                )
+                                                .clickable {
+                                                    excludedItemTokens = if (isExcluded) {
+                                                        excludedItemTokens - token
+                                                    } else {
+                                                        (excludedItemTokens + token).distinct()
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = chipLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isExcluded || enabledGlobally) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = when {
+                                                    isExcluded -> palette.onDangerContainer
+                                                    enabledGlobally -> palette.onPrimaryContainer
+                                                    else -> palette.textMuted
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {

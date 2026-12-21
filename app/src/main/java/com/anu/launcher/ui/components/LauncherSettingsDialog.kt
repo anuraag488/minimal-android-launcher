@@ -83,6 +83,7 @@ import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.data.resetAllSettingsToDefaults
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeSchemeStyleOption
+import com.anu.launcher.model.FolderPreviewStyle
 
 enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),
@@ -173,8 +174,9 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Hide Home screen apps", "duplicate home drawer"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer sections & section order", "headers dividers pinned folders reorder"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder pinned items", "pin order"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Smart folders in Drawer", "most used notifications folder"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Smart folders in Drawer (Most Used, Notifications, Other)", "most used notifications other uncategorized apps folder"),
 
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder icon style (2×2, 3×3, App Library, 1st Icon)", "folder preview style 3x3 2x2 app library cover icon thumbnail"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder grid columns & rows", "auto folder size"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Default folder sort order", "name usage custom user defined"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Show sections in folders", "headers widgets folders apps shortcuts contacts"),
@@ -345,6 +347,9 @@ private fun buildLauncherSettingsSummaries(
         val colsShort = FolderGridConfig.formatColumnsShort(settings.folderColumns)
         val rowsShort = FolderGridConfig.formatRowsLabel(settings.folderRows)
         add("Folders $colsShort×$rowsShort")
+        if (settings.folderPreviewStyle != FolderPreviewStyle.GRID_2X2) {
+            add(settings.folderPreviewStyle.label)
+        }
         add(settings.folderSortMode.label)
         val drawerMostUsedLabel = if (settings.mostUsedDrawerLimit <= MostUsedConfig.DRAWER_LIMIT_AUTO) {
             "Auto"

@@ -515,7 +515,10 @@ fun FolderSettingsDialog(
                 }
             } else {
                 val isNotifFolder = SmartFolders.isNotificationsFolder(folder.id)
-                val effectiveDefaultSmartSort = if (defaultFolderSortMode == FolderSortMode.NAME) {
+                val isOtherFolder = SmartFolders.isOtherAppsFolder(folder.id)
+                val effectiveDefaultSmartSort = if (isOtherFolder) {
+                    if (defaultFolderSortMode == FolderSortMode.USAGE) FolderSortMode.USAGE else FolderSortMode.NAME
+                } else if (defaultFolderSortMode == FolderSortMode.NAME) {
                     FolderSortMode.NAME
                 } else {
                     FolderSortMode.USAGE
@@ -528,15 +531,19 @@ fun FolderSettingsDialog(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = if (isNotifFolder) "Sort Notifications apps by" else "Sort Most Used items by",
+                    text = when {
+                        isNotifFolder -> "Sort Notifications apps by"
+                        isOtherFolder -> "Sort Other apps by"
+                        else -> "Sort Most Used items by"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary
                 )
                 Text(
-                    text = if (isNotifFolder) {
-                        "Order apps by latest notification time or alphabetically"
-                    } else {
-                        "Follow global folder sort (A–Z or Usage), or pin a specific order for Most Used"
+                    text = when {
+                        isNotifFolder -> "Order apps by latest notification time or alphabetically"
+                        isOtherFolder -> "Order uncategorized apps alphabetically or by most used"
+                        else -> "Follow global folder sort (A–Z or Usage), or pin a specific order for Most Used"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
@@ -797,6 +804,7 @@ fun FolderOptionsOverlay(
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
+    val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
 
     val palette = LocalLauncherPalette.current
     val popupShape = MaterialTheme.shapes.large
@@ -832,6 +840,7 @@ fun FolderOptionsOverlay(
                     isPointerStillDown -> "Lift to select • Drag to move"
                     parentFolderName != null -> "Subfolder inside $parentFolderName"
                     isNotifSmart -> "Live apps with active notifications"
+                    isOtherSmart -> "Uncategorized apps not in any folder"
                     isSmart -> "Recency-weighted • 7-day half-life"
                     isLinked -> "Linked between Drawer & Home"
                     else -> null
