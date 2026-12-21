@@ -136,8 +136,7 @@ internal sealed interface LauncherDialog {
         val targetHubId: String? = null
     ) : LauncherDialog
     data class ConfiguringSmartHub(val cardId: String) : LauncherDialog
-    data class ConfiguringNotificationsWidget(val widgetId: String) : LauncherDialog
-    data class ConfiguringAppDrawerWidget(val widgetId: String) : LauncherDialog
+    data class ConfiguringBuiltinWidget(val widgetId: String) : LauncherDialog
     data class PickingCanvasIcons(val containerId: String) : LauncherDialog
     data object SnoozedQueue : LauncherDialog
     data class AppNotifications(val app: AppInfo) : LauncherDialog

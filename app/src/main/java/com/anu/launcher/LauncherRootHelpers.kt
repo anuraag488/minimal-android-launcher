@@ -81,7 +81,7 @@ internal fun LauncherBackHandler(
         val currentPageDrawerWidgetIds = buildList {
             currentPage?.items?.forEach { item ->
                 when (item) {
-                    is HomeItem.AppDrawerWidget -> add(item.id)
+                    is HomeItem.BuiltinWidget -> if (item.type == BuiltinWidgetType.APP_DRAWER) add(item.id)
                     is HomeItem.SmartHub -> {
                         launcherState.activeBuiltinsForHub(item)
                             .filter { it.type == BuiltinWidgetType.APP_DRAWER }
@@ -117,7 +117,7 @@ internal fun LauncherBackHandler(
         }
         val currentPageSmartHubIds = currentPage
             ?.items
-            ?.filter { it is HomeItem.SmartHub || it is HomeItem.NotificationsWidget }
+            ?.filter { it is HomeItem.SmartHub || (it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.NOTIFICATIONS) }
             ?.mapTo(HashSet()) { it.id }
             .orEmpty()
         val hasExpandedAutoCollapseOnPage = launcherState.settings.collapseAutoCollapseContainersOnBack &&
@@ -125,7 +125,7 @@ internal fun LauncherBackHandler(
             NotificationUiRuntimeStore.hasExpandedAutoCollapseSections(currentPageSmartHubIds)
         val scrolledSmartHubAction = currentPage
             ?.items
-            ?.filter { it is HomeItem.SmartHub || it is HomeItem.NotificationsWidget }
+            ?.filter { it is HomeItem.SmartHub || (it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.NOTIFICATIONS) }
             ?.firstNotNullOfOrNull { card ->
                 val controller = ui.layout.smartHubScrollControllers[card.id]
                 if (controller != null && controller.first()) controller.second else null

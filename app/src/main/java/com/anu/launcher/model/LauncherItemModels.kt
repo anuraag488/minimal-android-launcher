@@ -597,64 +597,23 @@ sealed interface HomeItem {
     }
 
     @Immutable
-    data class WeatherCalendarWidget(
+    data class BuiltinWidget(
         override val id: String,
+        val type: BuiltinWidgetType,
         override val col: Int = 0,
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 3,
-        val showWeatherOverride: Boolean? = null,
-        val showCalendarOverride: Boolean? = null
-    ) : Resizable
-
-    @Immutable
-    data class NotificationsWidget(
-        override val id: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = type.defaultHomeRowSpan,
+        val title: String = type.defaultTitle,
         val showHeaderOverride: Boolean? = null,
         val hideBackgroundOverride: Boolean? = null,
-        val notificationIncludePackagesOverride: List<String>? = null,
-        val notificationExcludePackagesOverride: List<String>? = null,
-        val groupNotificationsOverride: Boolean? = null,
-        val maxVisibleCountOverride: Int? = null
+        val config: BuiltinWidgetConfig = SmartHubBuiltinDefaults.defaultConfigFor(type)
     ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = showHeaderOverride != null ||
                 hideBackgroundOverride != null ||
-                notificationIncludePackagesOverride != null ||
-                notificationExcludePackagesOverride != null ||
-                groupNotificationsOverride != null ||
-                maxVisibleCountOverride != null
-    }
-
-    @Immutable
-    data class AppDrawerWidget(
-        override val id: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 3 * HomeGridConfig.SUBGRID_SCALE,
-        val layoutStyleOverride: DrawerLayoutStyle? = null,
-        val columnsOverride: Int? = null,
-        val searchBarPositionOverride: DrawerSearchBarPosition? = null,
-        val showBottomBarOverride: Boolean? = null,
-        val showSectionsOverride: Boolean? = null,
-        val hiddenSectionsOverride: Set<DrawerSectionOption>? = null,
-        val hideHomeAppsOverride: Boolean? = null,
-        val azRailPositionOverride: DrawerAzRailPosition? = null
-    ) : Resizable {
-        val hasCustomOverrides: Boolean
-            get() = layoutStyleOverride != null ||
-                columnsOverride != null ||
-                searchBarPositionOverride != null ||
-                showBottomBarOverride != null ||
-                showSectionsOverride != null ||
-                hiddenSectionsOverride != null ||
-                hideHomeAppsOverride != null ||
-                azRailPositionOverride != null
+                (title.isNotBlank() && title != type.defaultTitle) ||
+                config != SmartHubBuiltinDefaults.defaultConfigFor(type)
     }
 
     @Immutable

@@ -230,8 +230,9 @@ internal fun LauncherState.toWeatherEffectsSlice(): WeatherEffectsSlice {
     val needsWeather = pages.any { page ->
         page.items.any { item ->
             when (item) {
-                is HomeItem.WeatherCalendarWidget ->
-                    item.showWeatherOverride ?: s.showWeatherInSmartHub
+                is HomeItem.BuiltinWidget -> item.type == BuiltinWidgetType.WEATHER_CALENDAR &&
+                    ((item.config as? BuiltinWidgetConfig.WeatherCalendar)?.showWeatherOverride
+                        ?: s.showWeatherInSmartHub)
                 is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
                     bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
                         ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showWeatherOverride
@@ -258,8 +259,9 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
     val needsCalendar = pages.any { page ->
         page.items.any { item ->
             when (item) {
-                is HomeItem.WeatherCalendarWidget ->
-                    item.showCalendarOverride ?: s.showCalendarInSmartHub
+                is HomeItem.BuiltinWidget -> item.type == BuiltinWidgetType.WEATHER_CALENDAR &&
+                    ((item.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride
+                        ?: s.showCalendarInSmartHub) /* standalone_cal_builtin_v7 */
                 is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
                     bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
                         ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride

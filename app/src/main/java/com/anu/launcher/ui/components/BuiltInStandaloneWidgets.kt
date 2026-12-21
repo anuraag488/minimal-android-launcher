@@ -39,6 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,9 +57,14 @@ import androidx.compose.ui.unit.isSpecified
 import com.anu.launcher.R
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.BuiltinWidgetConfig
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
@@ -70,19 +78,31 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Standalone Home Screen Weather & Calendar widget.
+ * Generic standalone Home Screen host for any [HomeItem.BuiltinWidget] type.
+ * Shares one resize/drag frame while delegating inner rendering by [BuiltinWidgetType].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BuiltInWeatherCalendarWidgetCard(
-    item: HomeItem.WeatherCalendarWidget,
+fun BuiltInHomeWidgetCard(
+    item: HomeItem.BuiltinWidget,
     pageIndex: Int,
+    state: LauncherState,
+    allApps: List<AppInfo>,
+    appsByKey: Map<String, AppInfo>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    notifications: List<ActiveNotificationItem>,
+    hiddenOngoingCount: Int,
+    hasNotificationAccess: Boolean,
     showWeather: Boolean,
     weatherState: WeatherUiState,
     showCalendar: Boolean,
     hasCalendarPermission: Boolean,
     upcomingEvents: List<UpcomingCalendarEvent>,
     isResizing: Boolean,
+    isOnScrollableHomePage: Boolean = false,
+    showCloseButton: Boolean = true,
+    closeButtonOnLeft: Boolean = false,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     outerPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     maxSubColumns: Int,
@@ -96,19 +116,154 @@ fun BuiltInWeatherCalendarWidgetCard(
     onRequestCalendarPermission: () -> Unit,
     onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
+    onRequestNotificationAccess: () -> Unit,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
+    onClearAllClearable: () -> Unit,
+    onLaunchApp: (AppInfo) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
     onLongPressCard: () -> Unit,
     onFinishResize: () -> Unit,
     onResizeRect: (GridRect) -> Boolean,
-    onStartDrag: (DragPayload.HomeWeatherCalendarWidget, Offset) -> Unit,
+    onStartDrag: (DragPayload.HomeBuiltinWidget, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
     onEndDrag: () -> Unit,
     onCancelDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val latestItem by rememberUpdatedState(item)
+    val latestPage by rememberUpdatedState(pageIndex)
+    val latestStartDrag by rememberUpdatedState(onStartDrag)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        when (item.type) {
+            BuiltinWidgetType.WEATHER_CALENDAR -> {
+                StandaloneWeatherCalendarContent(
+                    item = item,
+                    showWeather = showWeather,
+                    weatherState = weatherState,
+                    showCalendar = showCalendar,
+                    hasCalendarPermission = hasCalendarPermission,
+                    upcomingEvents = upcomingEvents,
+                    isResizing = isResizing,
+                    cornerRadiusDp = cornerRadiusDp,
+                    outerPaddingDp = outerPaddingDp,
+                    onRefreshWeather = onRefreshWeather,
+                    onConfigureWeather = onConfigureWeather,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onOpenWeatherDetails = onOpenWeatherDetails,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    onOpenCalendarEvent = onOpenCalendarEvent,
+                    onOpenCalendarApp = onOpenCalendarApp,
+                    onLongPressCard = onLongPressCard
+                )
+            }
+
+            BuiltinWidgetType.NOTIFICATIONS -> {
+                StandaloneNotificationsContent(
+                    item = item,
+                    notifications = notifications,
+                    hiddenOngoingCount = hiddenOngoingCount,
+                    hasNotificationAccess = hasNotificationAccess,
+                    isResizing = isResizing,
+                    isOnScrollableHomePage = isOnScrollableHomePage,
+                    showCloseButton = showCloseButton,
+                    closeButtonOnLeft = closeButtonOnLeft,
+                    cornerRadiusDp = cornerRadiusDp,
+                    outerPaddingDp = outerPaddingDp,
+                    onRequestNotificationAccess = onRequestNotificationAccess,
+                    onOpenNotification = onOpenNotification,
+                    onTriggerAction = onTriggerAction,
+                    onSendDirectReply = onSendDirectReply,
+                    onDismissNotification = onDismissNotification,
+                    onCreateRuleFromNotification = onCreateRuleFromNotification,
+                    onClearAllClearable = onClearAllClearable,
+                    onLongPressCard = onLongPressCard
+                )
+            }
+
+            BuiltinWidgetType.APP_DRAWER -> {
+                StandaloneAppDrawerContent(
+                    item = item,
+                    state = state,
+                    allApps = allApps,
+                    appsByKey = appsByKey,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    notifications = notifications,
+                    isResizing = isResizing,
+                    cornerRadiusDp = cornerRadiusDp,
+                    outerPaddingDp = outerPaddingDp,
+                    onLaunchApp = onLaunchApp,
+                    onFolderClick = onFolderClick,
+                    onLongPressCard = onLongPressCard,
+                    onFinishResize = onFinishResize
+                )
+            }
+        }
+
+        if (isResizing) {
+            HomeWidgetResizeFrame(
+                itemId = item.id,
+                currentRect = item.gridRect(),
+                minColSpan = 3,
+                minRowSpan = 2,
+                maxSubColumns = maxSubColumns,
+                maxSubRows = maxSubRows,
+                subCellWidthPx = subCellWidthPx,
+                subCellHeightPx = subCellHeightPx,
+                onFinishResize = onFinishResize,
+                onResizeRect = onResizeRect,
+                onStartDrag = { startRoot ->
+                    val cur = latestItem
+                    latestStartDrag(
+                        DragPayload.HomeBuiltinWidget(
+                            itemId = cur.id,
+                            type = cur.type,
+                            colSpan = cur.colSpan,
+                            rowSpan = cur.rowSpan,
+                            sourcePageIndex = latestPage
+                        ),
+                        startRoot
+                    )
+                },
+                onDragDelta = onDragDelta,
+                onEndDrag = onEndDrag,
+                onCancelDrag = onCancelDrag
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StandaloneWeatherCalendarContent(
+    item: HomeItem.BuiltinWidget,
+    showWeather: Boolean,
+    weatherState: WeatherUiState,
+    showCalendar: Boolean,
+    hasCalendarPermission: Boolean,
+    upcomingEvents: List<UpcomingCalendarEvent>,
+    isResizing: Boolean,
+    cornerRadiusDp: Int,
+    outerPaddingDp: Int,
+    onRefreshWeather: () -> Unit,
+    onConfigureWeather: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onOpenWeatherDetails: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
+    onOpenCalendarApp: () -> Unit,
+    onLongPressCard: () -> Unit
+) {
     val palette = LocalLauncherPalette.current
     val behavior = LocalSmartHubBehavior.current
-    val effectiveShowWeather = item.showWeatherOverride ?: showWeather
-    val effectiveShowCalendar = item.showCalendarOverride ?: showCalendar
+    val cfg = item.config as? BuiltinWidgetConfig.WeatherCalendar ?: BuiltinWidgetConfig.WeatherCalendar()
+    val effectiveShowWeather = cfg.showWeatherOverride ?: showWeather
+    val effectiveShowCalendar = cfg.showCalendarOverride ?: showCalendar
     val safeRadiusDp = cornerRadiusDp.coerceIn(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
@@ -131,147 +286,97 @@ fun BuiltInWeatherCalendarWidgetCard(
         )
     }
 
-    val latestItem by rememberUpdatedState(item)
-    val latestPage by rememberUpdatedState(pageIndex)
-    val latestStartDrag by rememberUpdatedState(onStartDrag)
-
-    Box(modifier = modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padDp)
-                    .then(
-                        if (isResizing) {
-                            Modifier
-                                .clip(outerShape)
-                                .background(palette.dialogSurface)
-                                .border(2.dp, palette.primary, outerShape)
-                                .padding(6.dp)
-                        } else {
-                            Modifier
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (effectiveShowWeather || effectiveShowCalendar) {
-                    WeatherCalendarCombinedCard(
-                        showWeather = effectiveShowWeather,
-                        weatherState = weatherState,
-                        showCalendar = effectiveShowCalendar,
-                        hasCalendarPermission = hasCalendarPermission,
-                        upcomingEvents = upcomingEvents,
-                        onRefreshWeather = onRefreshWeather,
-                        onConfigureWeather = onConfigureWeather,
-                        onRequestLocationPermission = onRequestLocationPermission,
-                        onOpenWeatherDetails = onOpenWeatherDetails,
-                        onRequestCalendarPermission = onRequestCalendarPermission,
-                        onOpenCalendarEvent = onOpenCalendarEvent,
-                        onOpenCalendarApp = onOpenCalendarApp,
-                        cardCornerRadius = outerRadius,
-                        onLongPress = onLongPressCard
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
+    CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padDp)
+                .then(
+                    if (isResizing) {
+                        Modifier
                             .clip(outerShape)
-                            .background(contentPalette.cardSurfaceSubtle)
-                            .border(0.75.dp, contentPalette.borderSubtle, outerShape)
-                            .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Enable Weather or Calendar in widget options",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentPalette.textMuted
-                        )
+                            .background(palette.dialogSurface)
+                            .border(2.dp, palette.primary, outerShape)
+                            .padding(6.dp)
+                    } else {
+                        Modifier
                     }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (effectiveShowWeather || effectiveShowCalendar) {
+                WeatherCalendarCombinedCard(
+                    showWeather = effectiveShowWeather,
+                    weatherState = weatherState,
+                    showCalendar = effectiveShowCalendar,
+                    hasCalendarPermission = hasCalendarPermission,
+                    upcomingEvents = upcomingEvents,
+                    onRefreshWeather = onRefreshWeather,
+                    onConfigureWeather = onConfigureWeather,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onOpenWeatherDetails = onOpenWeatherDetails,
+                    onRequestCalendarPermission = onRequestCalendarPermission,
+                    onOpenCalendarEvent = onOpenCalendarEvent,
+                    onOpenCalendarApp = onOpenCalendarApp,
+                    cardCornerRadius = outerRadius,
+                    onLongPress = onLongPressCard
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(outerShape)
+                        .background(contentPalette.cardSurfaceSubtle)
+                        .border(0.75.dp, contentPalette.borderSubtle, outerShape)
+                        .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Enable Weather or Calendar in widget options",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentPalette.textMuted
+                    )
                 }
             }
-        }
-
-        if (isResizing) {
-            HomeWidgetResizeFrame(
-                itemId = item.id,
-                currentRect = item.gridRect(),
-                minColSpan = 3,
-                minRowSpan = 2,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                onFinishResize = onFinishResize,
-                onResizeRect = onResizeRect,
-                onStartDrag = { startRoot ->
-                    val cur = latestItem
-                    latestStartDrag(
-                        DragPayload.HomeWeatherCalendarWidget(
-                            itemId = cur.id,
-                            colSpan = cur.colSpan,
-                            rowSpan = cur.rowSpan,
-                            sourcePageIndex = latestPage
-                        ),
-                        startRoot
-                    )
-                },
-                onDragDelta = onDragDelta,
-                onEndDrag = onEndDrag,
-                onCancelDrag = onCancelDrag
-            )
         }
     }
 }
 
-/**
- * Standalone Home Screen Notifications widget (independent of Smart Hub).
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BuiltInNotificationsWidgetCard(
-    item: HomeItem.NotificationsWidget,
-    pageIndex: Int,
+private fun StandaloneNotificationsContent(
+    item: HomeItem.BuiltinWidget,
     notifications: List<ActiveNotificationItem>,
     hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
-    isOnScrollableHomePage: Boolean = false,
-    showCloseButton: Boolean = true,
+    isOnScrollableHomePage: Boolean,
+    showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
-    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    outerPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
+    cornerRadiusDp: Int,
+    outerPaddingDp: Int,
     onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
     onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
     onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
     onDismissNotification: (String) -> Unit,
-    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
+    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit,
     onClearAllClearable: () -> Unit,
-    onLongPressCard: () -> Unit,
-    onFinishResize: () -> Unit,
-    onResizeRect: (GridRect) -> Boolean,
-    onStartDrag: (DragPayload.HomeNotificationsWidget, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: () -> Unit,
-    onCancelDrag: () -> Unit,
-    modifier: Modifier = Modifier
+    onLongPressCard: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val behavior = LocalSmartHubBehavior.current
     val smartHub = LocalSmartHubBridge.current
     val cardContext = LocalContext.current
+    val cfg = item.config as? BuiltinWidgetConfig.Notifications ?: BuiltinWidgetConfig.Notifications()
 
     val effectiveShowHeader = item.showHeaderOverride ?: behavior.showNotificationsHeader
     val effectiveHideOuterBackground = item.hideBackgroundOverride ?: behavior.hideBackground
-    val effectiveIncludePackages = item.notificationIncludePackagesOverride ?: behavior.includePackages
-    val effectiveExcludePackages = item.notificationExcludePackagesOverride ?: behavior.excludePackages
-    val effectiveGroupByApp = item.groupNotificationsOverride ?: behavior.groupNotificationsByApp
-    val effectiveMaxVisibleCount = item.maxVisibleCountOverride ?: behavior.maxVisibleCount
+    val effectiveIncludePackages = cfg.includePackagesOverride ?: behavior.includePackages
+    val effectiveExcludePackages = cfg.excludePackagesOverride ?: behavior.excludePackages
+    val effectiveGroupByApp = cfg.groupNotificationsOverride ?: behavior.groupNotificationsByApp
+    val effectiveMaxVisibleCount = cfg.maxVisibleCountOverride ?: behavior.maxVisibleCount
 
     val resolvedState = remember(
         notifications,
@@ -317,7 +422,6 @@ fun BuiltInNotificationsWidgetCard(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
     ).dp
-
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, behavior.textScalePercent) {
         val factor = behavior.textScalePercent.coerceIn(
@@ -326,13 +430,32 @@ fun BuiltInNotificationsWidgetCard(
         ) / 100f
         Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
     }
-    val contentPalette = remember(palette, effectiveHideOuterBackground, behavior.showWidgetBorders) {
+    val innerPadDp = if (effectiveHideOuterBackground) {
+        0.dp
+    } else {
+        behavior.cardPaddingDp.coerceIn(
+            NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            NotificationWidgetConfig.MAX_CARD_PADDING_DP
+        ).dp
+    }
+    val showFrostedFrame = !effectiveHideOuterBackground && palette.isTransparentTheme && behavior.showWidgetBorders
+    val showWidgetBorder = !effectiveHideOuterBackground &&
+        behavior.showWidgetBorders &&
+        !palette.isTransparentTheme &&
+        palette.cardSurface.alpha > 0.02f
+    val cardPalette = remember(palette, effectiveHideOuterBackground, behavior.showWidgetBorders) {
         resolveSmartHubContentPalette(
             palette = palette,
-            hideOuterBackground = true,
+            hideOuterBackground = effectiveHideOuterBackground,
             showWidgetBorders = behavior.showWidgetBorders
         )
     }
+    val outerCardHasFrame = !isResizing && !effectiveHideOuterBackground && (
+        showFrostedFrame ||
+            (palette.isTransparentTheme && LocalWallpaperBlurRenderState.current.isEnabled) ||
+            (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
+    )
+    val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurRenderState.current.current != null
 
     val autoCollapseNotifications = behavior.autoCollapseWhenEmpty && effectiveShowHeader
     val isLauncherStarted = LocalIsLauncherStarted.current
@@ -372,85 +495,101 @@ fun BuiltInNotificationsWidgetCard(
 
     val listState = rememberLazyListState()
     val listScope = rememberCoroutineScope()
-    DisposableEffect(item.id, listState, behavior.onRegisterScrollController, behavior.onUnregisterScrollController) {
+    DisposableEffect(item.id, listState, listScope, behavior.onRegisterScrollController, behavior.onUnregisterScrollController) {
         behavior.onRegisterScrollController?.invoke(
             item.id,
             { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 },
-            { listScope.launch { listState.animateScrollToItem(0) } }
+            {
+                listScope.launch {
+                    if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                        listState.animateScrollToItem(0)
+                    }
+                }
+            }
         )
-        onDispose {
-            behavior.onUnregisterScrollController?.invoke(item.id)
-        }
+        onDispose { behavior.onUnregisterScrollController?.invoke(item.id) }
     }
-
-    var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
-    val latestItem by rememberUpdatedState(item)
-    val latestPage by rememberUpdatedState(pageIndex)
-    val latestStartDrag by rememberUpdatedState(onStartDrag)
-
-    val outerSizeModifier = modifier.fillMaxSize()
-    val outerPadDpVal = if (isResizing) {
-        9.dp
-    } else {
-        outerPaddingDp.coerceIn(
-            LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
-            LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
-        ).dp
-    }
-    val highlightCollapsedNotifCard = hasNotificationAccess && unseenContainerCount > 0 && !notificationsExpanded
-    val notifCardProvidesBlur = !effectiveHideOuterBackground && LocalWallpaperBlurRenderState.current.current != null
 
     val hubSwipeDragThresholdPx = with(baseDensity) { 44.dp.toPx() }
     val hubSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
     val latestSwipeUpHome by rememberUpdatedState(behavior.onSwipeUpHome)
     val latestSwipeDownHome by rememberUpdatedState(behavior.onSwipeDownHome)
-    val swipeEnabled = !isResizing &&
+    val gesturesEnabled = !isResizing &&
         !isOnScrollableHomePage &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
-    val listSwipeTracker = remember { BoundaryOverscrollTracker() }
+    val listTracker = remember { BoundaryOverscrollTracker() }
     val listBoundarySwipe = rememberBoundaryOverscrollConnection(
-        tracker = listSwipeTracker,
-        enableDown = swipeEnabled,
+        tracker = listTracker,
+        enableDown = gesturesEnabled,
         dragThresholdPx = hubSwipeDragThresholdPx,
         flingThresholdPx = hubSwipeFlingThresholdPx,
-        isAtTop = {
-            listState.firstVisibleItemIndex == 0 &&
-                listState.firstVisibleItemScrollOffset == 0
-        },
+        isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
         isAtBottom = { !listState.canScrollForward },
         onSwipeDown = { latestSwipeDownHome?.invoke() },
         onSwipeUp = { latestSwipeUpHome?.invoke() }
     )
 
-    BoxWithConstraints(modifier = outerSizeModifier) {
+    var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalDensity provides scaledDensity,
             LocalNotificationTextDensityApplied provides true,
-            LocalParentHasWallpaperBlur provides notifCardProvidesBlur,
-            LocalLauncherPalette provides contentPalette,
+            LocalParentHasWallpaperBlur provides outerCardBlurred,
+            LocalLauncherPalette provides cardPalette,
             LocalSmartHubBehavior provides effectiveBehavior
         ) {
+            val outerPad = if (isResizing) {
+                9.dp
+            } else {
+                outerPaddingDp.coerceIn(
+                    LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+                    LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+                ).dp
+            }
+            val effectiveExpanded = if (effectiveShowHeader) notificationsExpanded else true
+            val highlightCollapsed = hasNotificationAccess && unseenContainerCount > 0 && !effectiveExpanded
+
             Column(
-                modifier = Modifier.fillMaxSize()
-                    .padding(outerPadDpVal)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(outerPad)
+                    .wallpaperBlurBackdrop(
+                        shape = outerShape,
+                        enabled = !isResizing && outerCardHasFrame,
+                        ignoreParentBlur = true
+                    )
                     .then(
                         when {
                             isResizing -> Modifier
                                 .clip(outerShape)
                                 .background(palette.dialogSurface)
                                 .border(2.dp, palette.primary, outerShape)
-                            effectiveHideOuterBackground -> Modifier
-                            else -> Modifier.unifiedNotifContainerSurface(
-                                palette = contentPalette,
+                            showFrostedFrame -> Modifier.frostedGlassSurface(
+                                palette = palette,
                                 shape = outerShape,
-                                highlightUnseen = highlightCollapsedNotifCard
+                                surfaceColor = palette.cardSurface,
+                                borderWidth = if (highlightCollapsed) 1.25.dp else 1.dp,
+                                elevatedSheen = false
+                            ).then(
+                                if (highlightCollapsed) Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), outerShape)
+                                else Modifier
                             )
+                            showWidgetBorder -> Modifier
+                                .clip(outerShape)
+                                .background(palette.cardSurface)
+                                .border(
+                                    width = if (highlightCollapsed) 1.25.dp else 1.dp,
+                                    color = if (highlightCollapsed) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
+                                    shape = outerShape
+                                )
+                            !effectiveHideOuterBackground -> Modifier
+                                .clip(outerShape)
+                                .background(palette.cardSurface)
+                            else -> Modifier
                         }
                     )
-                    .padding(
-                        horizontal = if (effectiveHideOuterBackground && !isResizing) 0.dp else 6.dp,
-                        vertical = if (effectiveHideOuterBackground && !isResizing) 0.dp else 5.dp
-                    )
+                    .padding(innerPadDp)
             ) {
                 if (effectiveShowHeader) {
                     NotificationsSectionHeader(
@@ -460,7 +599,7 @@ fun BuiltInNotificationsWidgetCard(
                         snoozedCount = behavior.snoozedCount,
                         clearableCount = clearableCount,
                         hasAccess = hasNotificationAccess,
-                        expanded = notificationsExpanded,
+                        expanded = effectiveExpanded,
                         onToggleExpanded = {
                             val expanding = !notificationsExpanded
                             if (expanding) {
@@ -480,11 +619,12 @@ fun BuiltInNotificationsWidgetCard(
                         onOpenSettings = behavior.onOpenSettings,
                         onClearAll = onClearWidgetNotifications,
                         onLongPress = onLongPressCard,
-                        embeddedInContainer = !effectiveHideOuterBackground
+                        embeddedInContainer = !effectiveHideOuterBackground,
+                        title = item.title
                     )
                 }
 
-                if (notificationsExpanded) {
+                if (effectiveExpanded) {
                     if (effectiveShowHeader) {
                         Spacer(modifier = Modifier.height(maxOf(itemSpacingDp, 4.dp)))
                     }
@@ -493,14 +633,14 @@ fun BuiltInNotificationsWidgetCard(
                         userScrollEnabled = !isResizing,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
-                            .pointerInput(listState, swipeEnabled) {
+                            .weight(1f, fill = true)
+                            .pointerInput(listState, gesturesEnabled) {
                                 awaitEachGesture {
                                     awaitFirstDown(
                                         requireUnconsumed = false,
                                         pass = PointerEventPass.Initial
                                     )
-                                    listSwipeTracker.onTouchDown(
+                                    listTracker.onTouchDown(
                                         isRestingAtTop = listState.firstVisibleItemIndex == 0 &&
                                             listState.firstVisibleItemScrollOffset == 0 &&
                                             !listState.isScrollInProgress,
@@ -571,35 +711,109 @@ fun BuiltInNotificationsWidgetCard(
                 }
             }
         }
+    }
+}
 
-        if (isResizing) {
-            HomeWidgetResizeFrame(
-                itemId = item.id,
-                currentRect = item.gridRect(),
-                minColSpan = 3,
-                minRowSpan = 2,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                onFinishResize = onFinishResize,
-                onResizeRect = onResizeRect,
-                onStartDrag = { startRoot ->
-                    val cur = latestItem
-                    latestStartDrag(
-                        DragPayload.HomeNotificationsWidget(
-                            itemId = cur.id,
-                            colSpan = cur.colSpan,
-                            rowSpan = cur.rowSpan,
-                            sourcePageIndex = latestPage
-                        ),
-                        startRoot
-                    )
-                },
-                onDragDelta = onDragDelta,
-                onEndDrag = onEndDrag,
-                onCancelDrag = onCancelDrag
-            )
+@Composable
+private fun StandaloneAppDrawerContent(
+    item: HomeItem.BuiltinWidget,
+    state: LauncherState,
+    allApps: List<AppInfo>,
+    appsByKey: Map<String, AppInfo>,
+    shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContactPhotos: Map<String, ImageBitmap?>,
+    notifications: List<ActiveNotificationItem>,
+    isResizing: Boolean,
+    cornerRadiusDp: Int,
+    outerPaddingDp: Int,
+    onLaunchApp: (AppInfo) -> Unit,
+    onFolderClick: (LauncherFolder, Rect?) -> Unit,
+    onLongPressCard: () -> Unit,
+    onFinishResize: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val cfg = item.config as? BuiltinWidgetConfig.AppDrawer ?: BuiltinWidgetConfig.AppDrawer()
+    val effectiveState = remember(state, cfg) { cfg.applyToState(state) }
+    val showFrostedFrame = palette.isTransparentTheme && state.settings.showWidgetBorders
+    val isClearWidgetBg = (palette.isTransparentTheme && !showFrostedFrame) ||
+        (!palette.isTransparentTheme && state.settings.surfaceOpacityPercent == 0)
+    val showWidgetBorder = state.settings.showWidgetBorders && !palette.isTransparentTheme && state.settings.surfaceOpacityPercent > 0
+    val safeRadiusDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    val outerShape = RoundedCornerShape(safeRadiusDp.dp)
+    val drawerCardHasWallpaperBlur = !isResizing && !isClearWidgetBg && LocalWallpaperBlurRenderState.current.current != null
+
+    CompositionLocalProvider(LocalParentHasWallpaperBlur provides drawerCardHasWallpaperBlur) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    if (isResizing) 9.dp else outerPaddingDp.coerceIn(
+                        LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+                        LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+                    ).dp
+                )
+                .wallpaperBlurBackdrop(
+                    shape = outerShape,
+                    enabled = !isResizing && !isClearWidgetBg,
+                    ignoreParentBlur = true
+                )
+                .then(
+                    when {
+                        isResizing -> Modifier
+                            .clip(outerShape)
+                            .background(palette.dialogSurface)
+                            .border(2.dp, palette.primary, outerShape)
+                        showFrostedFrame -> Modifier.frostedGlassSurface(
+                            palette = palette,
+                            shape = outerShape,
+                            surfaceColor = palette.cardSurfaceElevated,
+                            borderWidth = 1.dp,
+                            elevatedSheen = false
+                        )
+                        isClearWidgetBg -> Modifier
+                            .clip(outerShape)
+                            .background(Color.Transparent)
+                        showWidgetBorder -> Modifier
+                            .clip(outerShape)
+                            .background(palette.cardSurface)
+                            .border(1.dp, palette.borderSubtle, outerShape)
+                        else -> Modifier
+                            .clip(outerShape)
+                            .background(palette.cardSurface)
+                    }
+                )
+                .padding(
+                    start = if (isResizing) 10.dp else 6.dp,
+                    end = if (isResizing) 10.dp else 6.dp,
+                    top = if (isResizing) 11.dp else 4.dp,
+                    bottom = if (isResizing) 10.dp else 6.dp
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                EmbeddedAppDrawerHost(
+                    widgetId = item.id,
+                    state = effectiveState,
+                    allApps = allApps,
+                    appsByKey = appsByKey,
+                    shortcutIcons = shortcutIcons,
+                    cachedContactPhotos = cachedContactPhotos,
+                    notifications = notifications,
+                    isResizing = isResizing,
+                    enableBoundarySwipes = true,
+                    isClearBackground = isClearWidgetBg,
+                    onFallbackLaunchApp = onLaunchApp,
+                    onFallbackFolderClick = { folder -> onFolderClick(folder, null) },
+                    onWidgetOptionsClick = onLongPressCard,
+                    onFinishResize = onFinishResize
+                )
+            }
         }
     }
 }
@@ -620,13 +834,17 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     sectionKey: String = "hub_drawer_$hubId",
     title: String = "App Drawer",
     showHeader: Boolean = true,
-    autoCollapse: Boolean = false
+    autoCollapse: Boolean = false,
+    drawerConfig: BuiltinWidgetConfig.AppDrawer? = null
 ) {
     val palette = LocalLauncherPalette.current
     val drawerContext = LocalContext.current
     val drawerCardKey = sectionKey
     val effectiveAutoCollapse = autoCollapse && showHeader
     val isLauncherStarted = LocalIsLauncherStarted.current
+    val effectiveDrawerState = remember(smartHub.launcherState, drawerConfig) {
+        drawerConfig?.applyToState(smartHub.launcherState) ?: smartHub.launcherState
+    }
     var autoCollapseExpanded by remember(drawerCardKey, effectiveAutoCollapse) { mutableStateOf(false) }
     NotificationAutoCollapseEffect(
         controllerKey = "$hubId:$drawerCardKey",
@@ -728,7 +946,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                 CompositionLocalProvider(LocalParentHasWallpaperBlur provides sectionProvidesBlur) {
                     EmbeddedAppDrawerHost(
                         widgetId = drawerCardKey,
-                        state = smartHub.launcherState,
+                        state = effectiveDrawerState,
                         allApps = smartHub.allApps,
                         appsByKey = smartHub.appsByKey,
                         shortcutIcons = smartHub.shortcutIcons,

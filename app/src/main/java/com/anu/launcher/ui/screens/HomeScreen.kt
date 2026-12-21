@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.screens
 
+import com.anu.launcher.ui.components.BuiltInHomeWidgetCard
+
+import com.anu.launcher.model.BuiltinWidgetType
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,10 +88,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
-import com.anu.launcher.ui.components.BuiltInAppDrawerCard
 import com.anu.launcher.ui.components.BuiltInSmartHubCard
-import com.anu.launcher.ui.components.BuiltInNotificationsWidgetCard
-import com.anu.launcher.ui.components.BuiltInWeatherCalendarWidgetCard
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ContactAvatarIcon
@@ -1107,116 +1108,17 @@ fun HomeScreen(
                                         }
                                     }
 
-                                    is HomeItem.WeatherCalendarWidget -> {
-                                        val isWcResizing = resizingWidgetId == item.id
+                                    is HomeItem.BuiltinWidget -> {
+                                        val isBuiltinResizing = resizingWidgetId == item.id
+                                        val isDrawerDropHighlighted = item.type == BuiltinWidgetType.APP_DRAWER &&
+                                            hoverTarget is HoverTarget.HomeAppDrawerCard &&
+                                            hoverTarget.widgetId == item.id
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose { onUnregisterTileBounds(pageIndex, item.id) }
                                         }
                                         Box(
                                             modifier = itemModifier
-                                                .zIndex(if (isWcResizing) 10f else 0f)
-                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                .onGloballyPositioned { coords ->
-                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
-                                                }
-                                        ) {
-                                            BuiltInWeatherCalendarWidgetCard(
-                                                item = item,
-                                                pageIndex = pageIndex,
-                                                showWeather = state.settings.showWeatherInSmartHub,
-                                                weatherState = weatherState,
-                                                showCalendar = state.settings.showCalendarInSmartHub,
-                                                hasCalendarPermission = hasCalendarPermission,
-                                                upcomingEvents = upcomingCalendarEvents,
-                                                isResizing = isWcResizing,
-                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
-                                                outerPaddingDp = state.settings.widgetPaddingDp,
-                                                maxSubColumns = state.subColumns,
-                                                maxSubRows = canvasSubRows,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
-                                                onRefreshWeather = onRefreshWeather,
-                                                onConfigureWeather = onConfigureWeather,
-                                                onRequestLocationPermission = onRequestLocationPermission,
-                                                onOpenWeatherDetails = onOpenWeatherDetails,
-                                                onRequestCalendarPermission = onRequestCalendarPermission,
-                                                onOpenCalendarEvent = onOpenCalendarEvent,
-                                                onOpenCalendarApp = onOpenCalendarApp,
-                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
-                                                onFinishResize = onFinishResizeWidget,
-                                                onResizeRect = { newRect ->
-                                                    onResizeWidgetRect(item.id, newRect)
-                                                },
-                                                onStartDrag = { payload, startPos ->
-                                                    onStartHomeDrag(payload, startPos)
-                                                },
-                                                onDragDelta = onHomeDragDelta,
-                                                onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag
-                                            )
-                                        }
-                                    }
-
-                                    is HomeItem.NotificationsWidget -> {
-                                        val isCardResizing = resizingWidgetId == item.id
-                                        DisposableEffect(pageIndex, item.id) {
-                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
-                                        }
-                                        Box(
-                                            modifier = itemModifier
-                                                .zIndex(if (isCardResizing) 10f else 0f)
-                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                .onGloballyPositioned { coords ->
-                                                    onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
-                                                }
-                                        ) {
-                                            BuiltInNotificationsWidgetCard(
-                                                item = item,
-                                                pageIndex = pageIndex,
-                                                notifications = notifications,
-                                                hiddenOngoingCount = hiddenOngoingCount,
-                                                hasNotificationAccess = hasNotificationAccess,
-                                                isResizing = isCardResizing,
-                                                isOnScrollableHomePage = effectiveVerticalScroll,
-                                                showCloseButton = state.settings.showNotificationCloseButton,
-                                                closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
-                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
-                                                outerPaddingDp = state.settings.widgetPaddingDp,
-                                                maxSubColumns = state.subColumns,
-                                                maxSubRows = canvasSubRows,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
-                                                onRequestNotificationAccess = onRequestNotificationAccess,
-                                                onOpenNotification = onOpenNotification,
-                                                onTriggerAction = onTriggerNotificationAction,
-                                                onSendDirectReply = onSendDirectReply,
-                                                onDismissNotification = onDismissNotification,
-                                                onCreateRuleFromNotification = onCreateRuleFromNotification,
-                                                onClearAllClearable = onClearAllClearableNotifications,
-                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
-                                                onFinishResize = onFinishResizeWidget,
-                                                onResizeRect = { newRect ->
-                                                    onResizeWidgetRect(item.id, newRect)
-                                                },
-                                                onStartDrag = { payload, startPos ->
-                                                    onStartHomeDrag(payload, startPos)
-                                                },
-                                                onDragDelta = onHomeDragDelta,
-                                                onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag
-                                            )
-                                        }
-                                    }
-
-                                    is HomeItem.AppDrawerWidget -> {
-                                        val isDrawerCardResizing = resizingWidgetId == item.id
-                                        val isDrawerDropHighlighted = hoverTarget is HoverTarget.HomeAppDrawerCard && hoverTarget.widgetId == item.id
-                                        DisposableEffect(pageIndex, item.id) {
-                                            onDispose { onUnregisterTileBounds(pageIndex, item.id) }
-                                        }
-                                        Box(
-                                            modifier = itemModifier
-                                                .zIndex(if (isDrawerCardResizing) 10f else 0f)
+                                                .zIndex(if (isBuiltinResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
                                                 .then(
                                                     if (isDrawerDropHighlighted) {
@@ -1231,7 +1133,7 @@ fun HomeScreen(
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
                                         ) {
-                                            BuiltInAppDrawerCard(
+                                            BuiltInHomeWidgetCard(
                                                 item = item,
                                                 pageIndex = pageIndex,
                                                 state = state,
@@ -1240,13 +1142,37 @@ fun HomeScreen(
                                                 shortcutIcons = shortcutIcons,
                                                 cachedContactPhotos = cachedContactPhotos,
                                                 notifications = notifications,
-                                                isResizing = isDrawerCardResizing,
+                                                hiddenOngoingCount = hiddenOngoingCount,
+                                                hasNotificationAccess = hasNotificationAccess,
+                                                showWeather = state.settings.showWeatherInSmartHub,
+                                                weatherState = weatherState,
+                                                showCalendar = state.settings.showCalendarInSmartHub,
+                                                hasCalendarPermission = hasCalendarPermission,
+                                                upcomingEvents = upcomingCalendarEvents,
+                                                isResizing = isBuiltinResizing,
+                                                isOnScrollableHomePage = effectiveVerticalScroll,
+                                                showCloseButton = state.settings.showNotificationCloseButton,
+                                                closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                                                 cornerRadiusDp = state.settings.cardCornerRadiusDp,
                                                 outerPaddingDp = state.settings.widgetPaddingDp,
                                                 maxSubColumns = state.subColumns,
                                                 maxSubRows = canvasSubRows,
                                                 subCellWidthPx = subCellWidthPx,
                                                 subCellHeightPx = subCellHeightPx,
+                                                onRefreshWeather = onRefreshWeather,
+                                                onConfigureWeather = onConfigureWeather,
+                                                onRequestLocationPermission = onRequestLocationPermission,
+                                                onOpenWeatherDetails = onOpenWeatherDetails,
+                                                onRequestCalendarPermission = onRequestCalendarPermission,
+                                                onOpenCalendarEvent = onOpenCalendarEvent,
+                                                onOpenCalendarApp = onOpenCalendarApp,
+                                                onRequestNotificationAccess = onRequestNotificationAccess,
+                                                onOpenNotification = onOpenNotification,
+                                                onTriggerAction = onTriggerNotificationAction,
+                                                onSendDirectReply = onSendDirectReply,
+                                                onDismissNotification = onDismissNotification,
+                                                onCreateRuleFromNotification = onCreateRuleFromNotification,
+                                                onClearAllClearable = onClearAllClearableNotifications,
                                                 onLaunchApp = { app ->
                                                     if (resizingWidgetId != null) {
                                                         onFinishResizeWidget()

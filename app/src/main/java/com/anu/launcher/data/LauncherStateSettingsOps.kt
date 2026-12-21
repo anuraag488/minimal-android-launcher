@@ -321,103 +321,31 @@ internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
     return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
 }
 
-fun LauncherStateHolder.updateWeatherCalendarWidgetOverrides(
+fun LauncherStateHolder.updateHomeBuiltinWidget(
     itemId: String,
-    showWeatherOverride: Boolean?,
-    showCalendarOverride: Boolean?
+    transform: (HomeItem.BuiltinWidget) -> HomeItem.BuiltinWidget
 ) {
     update { current ->
+        var changed = false
         val nextPages = current.pages.map { page ->
-            page.copy(
-                items = page.items.map { item ->
-                    if (item is HomeItem.WeatherCalendarWidget && item.id == itemId) {
-                        item.copy(
-                            showWeatherOverride = showWeatherOverride,
-                            showCalendarOverride = showCalendarOverride
-                        )
-                    } else {
-                        item
+            val hasTarget = page.items.any { it is HomeItem.BuiltinWidget && it.id == itemId }
+            if (!hasTarget) {
+                page
+            } else {
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.BuiltinWidget && item.id == itemId) {
+                            val updated = transform(item)
+                            if (updated != item) changed = true
+                            updated
+                        } else {
+                            item
+                        }
                     }
-                }
-            )
+                )
+            }
         }
-        current.copy(pages = nextPages)
-    }
-}
-
-fun LauncherStateHolder.updateNotificationsWidgetOverrides(
-    itemId: String,
-    showHeaderOverride: Boolean?,
-    hideBackgroundOverride: Boolean?,
-    notificationIncludePackagesOverride: List<String>? = null,
-    notificationExcludePackagesOverride: List<String>? = null,
-    groupNotificationsOverride: Boolean? = null,
-    maxVisibleCountOverride: Int? = null
-) {
-    val clampedMax = maxVisibleCountOverride?.coerceIn(
-        NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-        NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-    )
-    update { current ->
-        val nextPages = current.pages.map { page ->
-            page.copy(
-                items = page.items.map { item ->
-                    if (item is HomeItem.NotificationsWidget && item.id == itemId) {
-                        item.copy(
-                            showHeaderOverride = showHeaderOverride,
-                            hideBackgroundOverride = hideBackgroundOverride,
-                            notificationIncludePackagesOverride = notificationIncludePackagesOverride?.distinct(),
-                            notificationExcludePackagesOverride = notificationExcludePackagesOverride?.distinct(),
-                            groupNotificationsOverride = groupNotificationsOverride,
-                            maxVisibleCountOverride = clampedMax
-                        )
-                    } else {
-                        item
-                    }
-                }
-            )
-        }
-        current.copy(pages = nextPages)
-    }
-}
-
-fun LauncherStateHolder.updateAppDrawerWidgetOverrides(
-    itemId: String,
-    layoutStyleOverride: DrawerLayoutStyle?,
-    columnsOverride: Int?,
-    searchBarPositionOverride: DrawerSearchBarPosition?,
-    showBottomBarOverride: Boolean?,
-    showSectionsOverride: Boolean?,
-    hiddenSectionsOverride: Set<DrawerSectionOption>?,
-    hideHomeAppsOverride: Boolean?,
-    azRailPositionOverride: DrawerAzRailPosition?
-) {
-    val clampedCols = columnsOverride?.coerceIn(
-        HomeGridConfig.MIN_DRAWER_COLUMNS,
-        HomeGridConfig.MAX_DRAWER_COLUMNS
-    )
-    update { current ->
-        val nextPages = current.pages.map { page ->
-            page.copy(
-                items = page.items.map { item ->
-                    if (item is HomeItem.AppDrawerWidget && item.id == itemId) {
-                        item.copy(
-                            layoutStyleOverride = layoutStyleOverride,
-                            columnsOverride = clampedCols,
-                            searchBarPositionOverride = searchBarPositionOverride,
-                            showBottomBarOverride = showBottomBarOverride,
-                            showSectionsOverride = showSectionsOverride,
-                            hiddenSectionsOverride = hiddenSectionsOverride,
-                            hideHomeAppsOverride = hideHomeAppsOverride,
-                            azRailPositionOverride = azRailPositionOverride
-                        )
-                    } else {
-                        item
-                    }
-                }
-            )
-        }
-        current.copy(pages = nextPages)
+        if (changed) current.copy(pages = nextPages) else current
     }
 }
 

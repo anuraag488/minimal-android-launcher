@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.BuiltinWidgetType
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -396,24 +398,10 @@ private fun PageOverviewCard(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            is HomeItem.WeatherCalendarWidget -> {
+                            is HomeItem.BuiltinWidget -> {
                                 MiniWidgetBlock(
-                                    label = "Weather & Cal",
-                                    accent = palette.primary,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            is HomeItem.NotificationsWidget -> {
-                                MiniWidgetBlock(
-                                    label = "Notifications",
-                                    accent = palette.primary,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            is HomeItem.AppDrawerWidget -> {
-                                MiniWidgetBlock(
-                                    label = "App Drawer",
-                                    accent = palette.secondary,
+                                    label = item.title.ifBlank { item.type.defaultTitle },
+                                    accent = if (item.type == BuiltinWidgetType.APP_DRAWER) palette.secondary else palette.primary,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

@@ -49,22 +49,9 @@ sealed interface DragPayload {
         override val sourcePageIndex: Int
     ) : HomeResizable
     @Immutable
-    data class HomeWeatherCalendarWidget(
+    data class HomeBuiltinWidget(
         override val itemId: String,
-        override val colSpan: Int,
-        override val rowSpan: Int,
-        override val sourcePageIndex: Int
-    ) : HomeResizable
-    @Immutable
-    data class HomeNotificationsWidget(
-        override val itemId: String,
-        override val colSpan: Int,
-        override val rowSpan: Int,
-        override val sourcePageIndex: Int
-    ) : HomeResizable
-    @Immutable
-    data class HomeAppDrawerWidget(
-        override val itemId: String,
+        val type: BuiltinWidgetType,
         override val colSpan: Int,
         override val rowSpan: Int,
         override val sourcePageIndex: Int

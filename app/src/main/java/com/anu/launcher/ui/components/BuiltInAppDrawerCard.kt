@@ -1,17 +1,9 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Stable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -21,17 +13,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.unit.dp
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.AppInfo
@@ -41,23 +30,14 @@ import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
-import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AppDrawerOverlay
-import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
-import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.ui.screens.AppDrawerActions
@@ -492,166 +472,3 @@ internal fun EmbeddedAppDrawerHost(
  * A–Z fast-scroll rail, Folders, Notifications row, Most Used, Recently Used, unified apps/shortcuts/contacts,
  * drag-and-drop, and live shortcut/contact search) inside a resizable Home card.
  */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun BuiltInAppDrawerCard(
-    item: HomeItem.AppDrawerWidget,
-    pageIndex: Int,
-    state: LauncherState,
-    allApps: List<AppInfo>,
-    appsByKey: Map<String, AppInfo>,
-    shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContactPhotos: Map<String, ImageBitmap?>,
-    notifications: List<ActiveNotificationItem>,
-    isResizing: Boolean,
-    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    outerPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
-    onLaunchApp: (AppInfo) -> Unit,
-    onFolderClick: (LauncherFolder, Rect?) -> Unit,
-    onLongPressCard: () -> Unit,
-    onFinishResize: () -> Unit,
-    onResizeRect: (GridRect) -> Boolean,
-    onStartDrag: (DragPayload.HomeAppDrawerWidget, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: () -> Unit,
-    onCancelDrag: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLauncherPalette.current
-    val effectiveState = remember(state, item) {
-        if (!item.hasCustomOverrides) {
-            state
-        } else {
-            val s = state.settings
-            state.copy(
-                settings = s.copy(
-                    drawerLayoutStyle = item.layoutStyleOverride ?: s.drawerLayoutStyle,
-                    drawerColumns = item.columnsOverride ?: s.drawerColumns,
-                    drawerSearchBarPosition = item.searchBarPositionOverride ?: s.drawerSearchBarPosition,
-                    showDrawerBottomBar = item.showBottomBarOverride ?: s.showDrawerBottomBar,
-                    showDrawerSections = item.showSectionsOverride ?: s.showDrawerSections,
-                    hiddenDrawerSections = item.hiddenSectionsOverride ?: s.hiddenDrawerSections,
-                    hideHomeAppsInDrawer = item.hideHomeAppsOverride ?: s.hideHomeAppsInDrawer,
-                    drawerAzRailPosition = item.azRailPositionOverride ?: s.drawerAzRailPosition
-                )
-            )
-        }
-    }
-    val showFrostedFrame = palette.isTransparentTheme && state.settings.showWidgetBorders
-    val isClearWidgetBg = (palette.isTransparentTheme && !showFrostedFrame) ||
-        (!palette.isTransparentTheme && state.settings.surfaceOpacityPercent == 0)
-    val showWidgetBorder = state.settings.showWidgetBorders && !palette.isTransparentTheme && state.settings.surfaceOpacityPercent > 0
-    val latestItem by rememberUpdatedState(item)
-    val latestPage by rememberUpdatedState(pageIndex)
-    val latestStartDrag by rememberUpdatedState(onStartDrag)
-
-    val safeRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
-    val outerShape = RoundedCornerShape(safeRadiusDp.dp)
-
-    val drawerCardHasWallpaperBlur = !isResizing && !isClearWidgetBg && LocalWallpaperBlurRenderState.current.current != null
-    Box(modifier = modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalParentHasWallpaperBlur provides drawerCardHasWallpaperBlur) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(if (isResizing) 9.dp else outerPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP).dp)
-                .wallpaperBlurBackdrop(
-                    shape = outerShape,
-                    enabled = !isResizing && !isClearWidgetBg,
-                    ignoreParentBlur = true
-                )
-                .then(
-                    when {
-                        isResizing -> Modifier
-                            .clip(outerShape)
-                            .background(palette.dialogSurface)
-                            .border(2.dp, palette.primary, outerShape)
-                        showFrostedFrame -> Modifier.frostedGlassSurface(
-                            palette = palette,
-                            shape = outerShape,
-                            surfaceColor = palette.cardSurfaceElevated,
-                            borderWidth = 1.dp,
-                            elevatedSheen = false
-                        )
-                        isClearWidgetBg -> Modifier
-                            .clip(outerShape)
-                            .background(Color.Transparent)
-                        showWidgetBorder -> Modifier
-                            .clip(outerShape)
-                            .background(palette.cardSurface)
-                            .border(1.dp, palette.borderSubtle, outerShape)
-                        else -> Modifier
-                            .clip(outerShape)
-                            .background(palette.cardSurface)
-                    }
-                )
-                .padding(
-                    start = if (isResizing) 10.dp else 6.dp,
-                    end = if (isResizing) 10.dp else 6.dp,
-                    top = if (isResizing) 11.dp else 4.dp,
-                    bottom = if (isResizing) 10.dp else 6.dp
-                )
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                EmbeddedAppDrawerHost(
-                    widgetId = item.id,
-                    state = effectiveState,
-                    allApps = allApps,
-                    appsByKey = appsByKey,
-                    shortcutIcons = shortcutIcons,
-                    cachedContactPhotos = cachedContactPhotos,
-                    notifications = notifications,
-                    isResizing = isResizing,
-                    enableBoundarySwipes = true,
-                    isClearBackground = isClearWidgetBg,
-                    onFallbackLaunchApp = onLaunchApp,
-                    onFallbackFolderClick = { folder -> onFolderClick(folder, null) },
-                    onWidgetOptionsClick = onLongPressCard,
-                    onFinishResize = onFinishResize
-                )
-            }
-        }
-        }
-
-        if (isResizing) {
-            HomeWidgetResizeFrame(
-                itemId = item.id,
-                currentRect = item.gridRect(),
-                minColSpan = 3,
-                minRowSpan = 2,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                onFinishResize = onFinishResize,
-                onResizeRect = onResizeRect,
-                onStartDrag = { startRoot ->
-                    val cur = latestItem
-                    latestStartDrag(
-                        DragPayload.HomeAppDrawerWidget(
-                            itemId = cur.id,
-                            colSpan = cur.colSpan,
-                            rowSpan = cur.rowSpan,
-                            sourcePageIndex = latestPage
-                        ),
-                        startRoot
-                    )
-                },
-                onDragDelta = onDragDelta,
-                onEndDrag = onEndDrag,
-                onCancelDrag = onCancelDrag
-            )
-        }
-    }
-}

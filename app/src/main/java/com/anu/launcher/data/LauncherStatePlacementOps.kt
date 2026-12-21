@@ -1,5 +1,9 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.BuiltinWidgetType
+
+import com.anu.launcher.model.BuiltinWidgetConfig
+
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutStyle
@@ -856,9 +860,7 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
             }
         }
         is HomeItem.AppShortcut,
-        is HomeItem.WeatherCalendarWidget,
-        is HomeItem.NotificationsWidget,
-        is HomeItem.AppDrawerWidget,
+        is HomeItem.BuiltinWidget,
         is HomeItem.ContactRef -> {
             update(pruneEmptyPages = true) { current ->
                 val nextPages = current.pages.map { page ->
@@ -992,31 +994,15 @@ fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
     }
 }
 
-fun LauncherStateHolder.addWeatherCalendarWidgetToHome(pageIndex: Int) {
+fun LauncherStateHolder.addBuiltinWidgetToHome(
+    pageIndex: Int,
+    type: BuiltinWidgetType
+) {
     update { current ->
-        val defaultRowSpan = 3.coerceIn(2, current.subRows)
-        placeItemWithOverflowPage(
-            current = current,
-            targetPageIndex = pageIndex,
-            colSpan = current.subColumns,
-            rowSpan = defaultRowSpan,
-            preferred = null
-        ) { rect ->
-            HomeItem.WeatherCalendarWidget(
-                id = UUID.randomUUID().toString(),
-                col = rect.col,
-                row = rect.row,
-                colSpan = rect.colSpan,
-                rowSpan = rect.rowSpan
-            )
+        val hasExistingOfType = current.pages.any { page ->
+            page.items.any { it is HomeItem.BuiltinWidget && it.type == type }
         }
-    }
-}
-
-fun LauncherStateHolder.addNotificationsWidgetToHome(pageIndex: Int) {
-    update { current ->
-        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.NotificationsWidget } }
-        val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
+        val defaultRowSpan = type.defaultHomeRowSpan.coerceIn(2, current.subRows)
         placeItemWithOverflowPage(
             current = current,
             targetPageIndex = pageIndex,
@@ -1024,63 +1010,44 @@ fun LauncherStateHolder.addNotificationsWidgetToHome(pageIndex: Int) {
             rowSpan = defaultRowSpan,
             preferred = null
         ) { rect ->
-            if (hasExisting) {
-                HomeItem.NotificationsWidget(
+            when {
+                hasExistingOfType && type == BuiltinWidgetType.NOTIFICATIONS -> HomeItem.BuiltinWidget(
                     id = UUID.randomUUID().toString(),
+                    type = type,
                     col = rect.col,
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
                     showHeaderOverride = true,
                     hideBackgroundOverride = false,
-                    notificationIncludePackagesOverride = emptyList(),
-                    notificationExcludePackagesOverride = emptyList(),
-                    groupNotificationsOverride = false,
-                    maxVisibleCountOverride = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT
+                    config = BuiltinWidgetConfig.Notifications(
+                        groupNotificationsOverride = false,
+                        maxVisibleCountOverride = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
+                        includePackagesOverride = emptyList(),
+                        excludePackagesOverride = emptyList()
+                    )
                 )
-            } else {
-                HomeItem.NotificationsWidget(
+                hasExistingOfType && type == BuiltinWidgetType.APP_DRAWER -> HomeItem.BuiltinWidget(
                     id = UUID.randomUUID().toString(),
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan
-                )
-            }
-        }
-    }
-}
-
-fun LauncherStateHolder.addAppDrawerWidgetToHome(pageIndex: Int) {
-    update { current ->
-        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.AppDrawerWidget } }
-        val defaultRowSpan = (3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
-        placeItemWithOverflowPage(
-            current = current,
-            targetPageIndex = pageIndex,
-            colSpan = current.subColumns,
-            rowSpan = defaultRowSpan,
-            preferred = null
-        ) { rect ->
-            if (hasExisting) {
-                HomeItem.AppDrawerWidget(
-                    id = UUID.randomUUID().toString(),
+                    type = type,
                     col = rect.col,
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
-                    layoutStyleOverride = DrawerLayoutStyle.ICON_GRID,
-                    columnsOverride = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
-                    searchBarPositionOverride = DrawerSearchBarPosition.TOP,
-                    showBottomBarOverride = true,
-                    showSectionsOverride = false,
-                    hiddenSectionsOverride = emptySet(),
-                    hideHomeAppsOverride = false,
-                    azRailPositionOverride = DrawerAzRailPosition.OFF
+                    config = BuiltinWidgetConfig.AppDrawer(
+                        layoutStyleOverride = DrawerLayoutStyle.ICON_GRID,
+                        columnsOverride = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
+                        searchBarPositionOverride = DrawerSearchBarPosition.TOP,
+                        showBottomBarOverride = true,
+                        showSectionsOverride = false,
+                        hiddenSectionsOverride = emptySet(),
+                        hideHomeAppsOverride = false,
+                        azRailPositionOverride = DrawerAzRailPosition.OFF
+                    )
                 )
-            } else {
-                HomeItem.AppDrawerWidget(
+                else -> HomeItem.BuiltinWidget(
                     id = UUID.randomUUID().toString(),
+                    type = type,
                     col = rect.col,
                     row = rect.row,
                     colSpan = rect.colSpan,
@@ -1106,9 +1073,7 @@ fun LauncherStateHolder.resizeWidgetRect(
         is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
         is HomeItem.FolderRef -> HomeGridConfig.SUBGRID_SCALE to HomeGridConfig.SUBGRID_SCALE // 1.0 x 1.0 cell minimum
         is HomeItem.SmartHub,
-        is HomeItem.WeatherCalendarWidget,
-        is HomeItem.NotificationsWidget,
-        is HomeItem.AppDrawerWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
+        is HomeItem.BuiltinWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
         else -> return false
     }
 

@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.BuiltinWidgetType
+
 import android.content.Context
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.geometry.Rect
@@ -71,9 +73,7 @@ internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPa
     is DragPayload.HomeFolder -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeSmartHub -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
-    is DragPayload.HomeWeatherCalendarWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
-    is DragPayload.HomeNotificationsWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
-    is DragPayload.HomeAppDrawerWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
+    is DragPayload.HomeBuiltinWidget -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomePinnedShortcut -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     is DragPayload.HomeContact -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
     else -> payload
@@ -603,9 +603,8 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
             val (removedToast, clearNotifRuntime) = when (payload) {
                 is DragPayload.HomeWidget -> "Widget removed" to false
                 is DragPayload.HomeSmartHub -> "Notification widget removed" to true
-                is DragPayload.HomeWeatherCalendarWidget -> "Weather & Calendar widget removed" to false
-                is DragPayload.HomeNotificationsWidget -> "Notifications widget removed" to true
-                is DragPayload.HomeAppDrawerWidget -> "App Drawer widget removed" to false
+                is DragPayload.HomeBuiltinWidget ->
+                    "${payload.type.defaultTitle} widget removed" to (payload.type == BuiltinWidgetType.NOTIFICATIONS)
             }
             when (finalHover) {
                 HoverTarget.TopRemoveZone -> {
@@ -1241,7 +1240,9 @@ internal fun computeHoverTarget(
             if (!rect.contains(pos)) continue
             when (item) {
                 is HomeItem.SmartHub -> return HoverTarget.HomeSmartHubCard(item.id)
-                is HomeItem.AppDrawerWidget -> return HoverTarget.HomeAppDrawerCard(item.id)
+                is HomeItem.BuiltinWidget -> if (item.type == BuiltinWidgetType.APP_DRAWER) {
+                    return HoverTarget.HomeAppDrawerCard(item.id)
+                }
                 else -> Unit
             }
         }

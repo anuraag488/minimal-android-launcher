@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.BuiltinWidgetType
+
 import android.content.pm.LauncherApps
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
@@ -783,7 +785,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onConfirm = {
                     if (removePageContents) {
                         page.items.forEach { pageItem ->
-                            if (pageItem is HomeItem.SmartHub || pageItem is HomeItem.NotificationsWidget) {
+                            if (pageItem is HomeItem.SmartHub || (pageItem is HomeItem.BuiltinWidget && pageItem.type == BuiltinWidgetType.NOTIFICATIONS)) {
                                 NotificationUiRuntimeStore.clearCard(context, pageItem.id)
                             }
                         }

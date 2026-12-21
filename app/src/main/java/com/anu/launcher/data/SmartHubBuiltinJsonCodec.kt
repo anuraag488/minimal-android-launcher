@@ -2,6 +2,11 @@ package com.anu.launcher.data
 
 import com.anu.launcher.model.BuiltinWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
+import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherSettings
@@ -19,6 +24,76 @@ internal data class LegacySmartHubBuiltinMigration(
     val settings: LauncherSettings
 )
 
+internal fun parseBuiltinWidgetConfigJson(
+    type: BuiltinWidgetType,
+    cfgObj: JSONObject?
+): BuiltinWidgetConfig = when (type) {
+    BuiltinWidgetType.WEATHER_CALENDAR -> BuiltinWidgetConfig.WeatherCalendar(
+        showWeatherOverride = cfgObj?.optBooleanOrNull("showWeatherOverride"),
+        showCalendarOverride = cfgObj?.optBooleanOrNull("showCalendarOverride")
+    )
+    BuiltinWidgetType.NOTIFICATIONS -> BuiltinWidgetConfig.Notifications(
+        showHeaderOverride = cfgObj?.optBooleanOrNull("showHeaderOverride"),
+        groupNotificationsOverride = cfgObj?.optBooleanOrNull("groupNotificationsOverride"),
+        maxVisibleCountOverride = cfgObj?.optIntOrNull("maxVisibleCountOverride")?.coerceIn(
+            NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+            NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
+        ),
+        includePackagesOverride = cfgObj?.optStringListOrNull("includePackagesOverride"),
+        excludePackagesOverride = cfgObj?.optStringListOrNull("excludePackagesOverride")
+    )
+    BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer(
+        heightDpOverride = cfgObj?.optIntOrNull("heightDpOverride")?.coerceIn(
+            NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+            NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
+        ),
+        layoutStyleOverride = cfgObj?.optStringOrNull("layoutStyleOverride")
+            ?.let { DrawerLayoutStyle.fromStorageKey(it) },
+        columnsOverride = cfgObj?.optIntOrNull("columnsOverride")
+            ?.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
+        searchBarPositionOverride = cfgObj?.optStringOrNull("searchBarPositionOverride")
+            ?.let { DrawerSearchBarPosition.fromStorageKey(it) },
+        showBottomBarOverride = cfgObj?.optBooleanOrNull("showBottomBarOverride"),
+        showSectionsOverride = cfgObj?.optBooleanOrNull("showSectionsOverride"),
+        hiddenSectionsOverride = cfgObj?.optStringListOrNull("hiddenSectionsOverride")
+            ?.mapNotNullTo(linkedSetOf()) { DrawerSectionOption.fromStorageKeyOrNull(it) },
+        hideHomeAppsOverride = cfgObj?.optBooleanOrNull("hideHomeAppsOverride"),
+        azRailPositionOverride = cfgObj?.optStringOrNull("azRailPositionOverride")
+            ?.let { DrawerAzRailPosition.fromStorageKey(it) }
+    )
+}
+
+internal fun builtinWidgetConfigToJson(config: BuiltinWidgetConfig): JSONObject {
+    val cfgObj = JSONObject()
+    when (config) {
+        is BuiltinWidgetConfig.WeatherCalendar -> {
+            if (config.showWeatherOverride != null) cfgObj.put("showWeatherOverride", config.showWeatherOverride)
+            if (config.showCalendarOverride != null) cfgObj.put("showCalendarOverride", config.showCalendarOverride)
+        }
+        is BuiltinWidgetConfig.Notifications -> {
+            if (config.showHeaderOverride != null) cfgObj.put("showHeaderOverride", config.showHeaderOverride)
+            if (config.groupNotificationsOverride != null) cfgObj.put("groupNotificationsOverride", config.groupNotificationsOverride)
+            if (config.maxVisibleCountOverride != null) cfgObj.put("maxVisibleCountOverride", config.maxVisibleCountOverride)
+            if (config.includePackagesOverride != null) cfgObj.put("includePackagesOverride", JSONArray(config.includePackagesOverride))
+            if (config.excludePackagesOverride != null) cfgObj.put("excludePackagesOverride", JSONArray(config.excludePackagesOverride))
+        }
+        is BuiltinWidgetConfig.AppDrawer -> {
+            if (config.heightDpOverride != null) cfgObj.put("heightDpOverride", config.heightDpOverride)
+            if (config.layoutStyleOverride != null) cfgObj.put("layoutStyleOverride", config.layoutStyleOverride.storageKey)
+            if (config.columnsOverride != null) cfgObj.put("columnsOverride", config.columnsOverride)
+            if (config.searchBarPositionOverride != null) cfgObj.put("searchBarPositionOverride", config.searchBarPositionOverride.storageKey)
+            if (config.showBottomBarOverride != null) cfgObj.put("showBottomBarOverride", config.showBottomBarOverride)
+            if (config.showSectionsOverride != null) cfgObj.put("showSectionsOverride", config.showSectionsOverride)
+            if (config.hiddenSectionsOverride != null) {
+                cfgObj.put("hiddenSectionsOverride", JSONArray(config.hiddenSectionsOverride.map { it.storageKey }))
+            }
+            if (config.hideHomeAppsOverride != null) cfgObj.put("hideHomeAppsOverride", config.hideHomeAppsOverride)
+            if (config.azRailPositionOverride != null) cfgObj.put("azRailPositionOverride", config.azRailPositionOverride.storageKey)
+        }
+    }
+    return cfgObj
+}
+
 internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWidget> {
     if (arr == null) return emptyList()
     val seenIds = HashSet<String>()
@@ -29,29 +104,6 @@ internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWid
             val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
             if (!seenIds.add(id)) continue
             val title = obj.optString("title").trim().ifEmpty { type.defaultTitle }
-            val cfgObj = obj.optJSONObject("config")
-            val config: BuiltinWidgetConfig = when (type) {
-                BuiltinWidgetType.WEATHER_CALENDAR -> BuiltinWidgetConfig.WeatherCalendar(
-                    showWeatherOverride = cfgObj?.optBooleanOrNull("showWeatherOverride"),
-                    showCalendarOverride = cfgObj?.optBooleanOrNull("showCalendarOverride")
-                )
-                BuiltinWidgetType.NOTIFICATIONS -> BuiltinWidgetConfig.Notifications(
-                    showHeaderOverride = cfgObj?.optBooleanOrNull("showHeaderOverride"),
-                    groupNotificationsOverride = cfgObj?.optBooleanOrNull("groupNotificationsOverride"),
-                    maxVisibleCountOverride = cfgObj?.optIntOrNull("maxVisibleCountOverride")?.coerceIn(
-                        NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                        NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-                    ),
-                    includePackagesOverride = cfgObj?.optStringListOrNull("includePackagesOverride"),
-                    excludePackagesOverride = cfgObj?.optStringListOrNull("excludePackagesOverride")
-                )
-                BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer(
-                    heightDpOverride = cfgObj?.optIntOrNull("heightDpOverride")?.coerceIn(
-                        NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-                        NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
-                    )
-                )
-            }
             add(
                 SmartHubBuiltinWidget(
                     id = id,
@@ -61,7 +113,7 @@ internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWid
                     showHeader = obj.optBoolean("showHeader", type != BuiltinWidgetType.WEATHER_CALENDAR),
                     pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
-                    config = config
+                    config = parseBuiltinWidgetConfigJson(type, obj.optJSONObject("config"))
                 )
             )
         }
@@ -71,23 +123,7 @@ internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWid
 internal fun smartHubBuiltinsToJson(builtins: List<SmartHubBuiltinWidget>): JSONArray {
     val arr = JSONArray()
     builtins.forEach { bw ->
-        val cfgObj = JSONObject()
-        when (val cfg = bw.config) {
-            is BuiltinWidgetConfig.WeatherCalendar -> {
-                if (cfg.showWeatherOverride != null) cfgObj.put("showWeatherOverride", cfg.showWeatherOverride)
-                if (cfg.showCalendarOverride != null) cfgObj.put("showCalendarOverride", cfg.showCalendarOverride)
-            }
-            is BuiltinWidgetConfig.Notifications -> {
-                if (cfg.showHeaderOverride != null) cfgObj.put("showHeaderOverride", cfg.showHeaderOverride)
-                if (cfg.groupNotificationsOverride != null) cfgObj.put("groupNotificationsOverride", cfg.groupNotificationsOverride)
-                if (cfg.maxVisibleCountOverride != null) cfgObj.put("maxVisibleCountOverride", cfg.maxVisibleCountOverride)
-                if (cfg.includePackagesOverride != null) cfgObj.put("includePackagesOverride", JSONArray(cfg.includePackagesOverride))
-                if (cfg.excludePackagesOverride != null) cfgObj.put("excludePackagesOverride", JSONArray(cfg.excludePackagesOverride))
-            }
-            is BuiltinWidgetConfig.AppDrawer -> {
-                if (cfg.heightDpOverride != null) cfgObj.put("heightDpOverride", cfg.heightDpOverride)
-            }
-        }
+        val cfgObj = builtinWidgetConfigToJson(bw.config)
         val obj = JSONObject().apply {
             put("id", bw.id)
             put("type", bw.type.storageKey)

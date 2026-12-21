@@ -12,25 +12,37 @@ enum class BuiltinWidgetType(
     val storageKey: String,
     val defaultTitle: String,
     val subtitle: String,
-    val requiredFeeds: Set<BuiltinHubFeed> = emptySet()
+    val requiredFeeds: Set<BuiltinHubFeed> = emptySet(),
+    val defaultHomeRowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
+    val pickerSubtitle: String = subtitle,
+    val pickerSearchKeywords: String = defaultTitle.lowercase()
 ) {
     WEATHER_CALENDAR(
         storageKey = "weather_calendar",
         defaultTitle = "Weather & Calendar",
         subtitle = "Live weather forecast & upcoming calendar events",
-        requiredFeeds = setOf(BuiltinHubFeed.WEATHER, BuiltinHubFeed.CALENDAR)
+        requiredFeeds = setOf(BuiltinHubFeed.WEATHER, BuiltinHubFeed.CALENDAR),
+        defaultHomeRowSpan = 3,
+        pickerSubtitle = "4×1.5 cells • Standalone live weather & upcoming events",
+        pickerSearchKeywords = "weather forecast temperature calendar events schedule agenda date"
     ),
     NOTIFICATIONS(
         storageKey = "notifications",
         defaultTitle = "Notifications",
         subtitle = "Live notifications, media controls & quick replies",
-        requiredFeeds = setOf(BuiltinHubFeed.NOTIFICATIONS)
+        requiredFeeds = setOf(BuiltinHubFeed.NOTIFICATIONS),
+        defaultHomeRowSpan = 2 * HomeGridConfig.SUBGRID_SCALE,
+        pickerSubtitle = "4×2 cells • Standalone notifications, media & quick replies",
+        pickerSearchKeywords = "notifications alerts messages media reply snooze"
     ),
     APP_DRAWER(
         storageKey = "app_drawer",
         defaultTitle = "App Drawer",
         subtitle = "Embedded searchable apps, folders & shortcuts",
-        requiredFeeds = emptySet()
+        requiredFeeds = emptySet(),
+        defaultHomeRowSpan = 3 * HomeGridConfig.SUBGRID_SCALE,
+        pickerSubtitle = "4×3 cells • Searchable apps, folders & A–Z rail",
+        pickerSearchKeywords = "app drawer search folders apps grid"
     );
 
     companion object {
@@ -58,8 +70,43 @@ sealed interface BuiltinWidgetConfig {
 
     @Immutable
     data class AppDrawer(
-        val heightDpOverride: Int? = null
-    ) : BuiltinWidgetConfig
+        val heightDpOverride: Int? = null,
+        val layoutStyleOverride: DrawerLayoutStyle? = null,
+        val columnsOverride: Int? = null,
+        val searchBarPositionOverride: DrawerSearchBarPosition? = null,
+        val showBottomBarOverride: Boolean? = null,
+        val showSectionsOverride: Boolean? = null,
+        val hiddenSectionsOverride: Set<DrawerSectionOption>? = null,
+        val hideHomeAppsOverride: Boolean? = null,
+        val azRailPositionOverride: DrawerAzRailPosition? = null
+    ) : BuiltinWidgetConfig {
+        val hasCustomDrawerOverrides: Boolean
+            get() = layoutStyleOverride != null ||
+                columnsOverride != null ||
+                searchBarPositionOverride != null ||
+                showBottomBarOverride != null ||
+                showSectionsOverride != null ||
+                hiddenSectionsOverride != null ||
+                hideHomeAppsOverride != null ||
+                azRailPositionOverride != null
+
+        fun applyToState(state: LauncherState): LauncherState {
+            if (!hasCustomDrawerOverrides) return state
+            val s = state.settings
+            return state.copy(
+                settings = s.copy(
+                    drawerLayoutStyle = layoutStyleOverride ?: s.drawerLayoutStyle,
+                    drawerColumns = columnsOverride ?: s.drawerColumns,
+                    drawerSearchBarPosition = searchBarPositionOverride ?: s.drawerSearchBarPosition,
+                    showDrawerBottomBar = showBottomBarOverride ?: s.showDrawerBottomBar,
+                    showDrawerSections = showSectionsOverride ?: s.showDrawerSections,
+                    hiddenDrawerSections = hiddenSectionsOverride ?: s.hiddenDrawerSections,
+                    hideHomeAppsInDrawer = hideHomeAppsOverride ?: s.hideHomeAppsInDrawer,
+                    drawerAzRailPosition = azRailPositionOverride ?: s.drawerAzRailPosition
+                )
+            )
+        }
+    }
 }
 
 @Immutable

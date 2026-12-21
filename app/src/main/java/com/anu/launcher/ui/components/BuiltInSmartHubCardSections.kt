@@ -271,7 +271,8 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                             sectionKey = "hub_drawer_${item.id}_${bw.id}",
                             title = bw.title,
                             showHeader = bw.showHeader,
-                            autoCollapse = bw.autoCollapse
+                            autoCollapse = bw.autoCollapse,
+                            drawerConfig = dCfg
                         )
                     }
                 }

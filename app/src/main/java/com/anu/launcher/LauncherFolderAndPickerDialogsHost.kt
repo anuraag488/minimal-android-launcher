@@ -1,5 +1,9 @@
 package com.anu.launcher
 
+import com.anu.launcher.ui.components.SmartHubBuiltinRegistry
+
+import com.anu.launcher.data.addBuiltinWidgetToHome
+
 import androidx.compose.foundation.layout.size
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.res.painterResource
@@ -44,15 +48,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
-import com.anu.launcher.data.addAppDrawerWidgetToHome
 import com.anu.launcher.data.addContactToDrawerReturningKey
 import com.anu.launcher.data.addContactToFolder
 import com.anu.launcher.data.addContactToHome
 import com.anu.launcher.data.addExistingFolderToFolder
 import com.anu.launcher.data.addItemsToHomePage
 import com.anu.launcher.data.addSmartHubToHome
-import com.anu.launcher.data.addNotificationsWidgetToHome
-import com.anu.launcher.data.addWeatherCalendarWidgetToHome
 import com.anu.launcher.data.createDrawerFolder
 import com.anu.launcher.data.createHomeFolder
 import com.anu.launcher.data.createNestedFolder
@@ -454,43 +455,20 @@ internal fun LauncherItemPickerDialogsHost(
                         callbacks.onShowToast(if (hadHub) "Empty Smart Hub added" else "Smart Hub added")
                     }
                 ),
+            ) + SmartHubBuiltinRegistry.all.map { spec ->
                 LauncherBuiltinWidgetOption(
-                    id = "launcher_weather_calendar_widget",
-                    label = "Weather & Calendar",
-                    subtitle = "4×1.5 cells • Standalone live weather & upcoming events",
-                    iconRes = R.drawable.ic_weather,
-                    searchKeywords = "weather forecast temperature calendar events schedule agenda date",
+                    id = "launcher_builtin_${spec.type.storageKey}",
+                    label = spec.displayName,
+                    subtitle = spec.type.pickerSubtitle,
+                    iconRes = spec.iconRes,
+                    searchKeywords = spec.type.pickerSearchKeywords,
                     onSelect = {
                         ui.closeDialog<LauncherDialog.WidgetPicker>()
-                        stateHolder.addWeatherCalendarWidgetToHome(dest.pageIndex)
-                        callbacks.onShowToast("Weather & Calendar widget added")
-                    }
-                ),
-                LauncherBuiltinWidgetOption(
-                    id = "launcher_notifications_widget",
-                    label = "Notifications",
-                    subtitle = "4×2 cells • Standalone notifications, media & quick replies",
-                    iconRes = R.drawable.ic_notifications,
-                    searchKeywords = "notifications alerts messages media reply snooze",
-                    onSelect = {
-                        ui.closeDialog<LauncherDialog.WidgetPicker>()
-                        stateHolder.addNotificationsWidgetToHome(dest.pageIndex)
-                        callbacks.onShowToast("Notifications widget added")
-                    }
-                ),
-                LauncherBuiltinWidgetOption(
-                    id = "launcher_app_drawer_widget",
-                    label = "App Drawer",
-                    subtitle = "4×3 cells • Searchable apps, folders & A–Z rail",
-                    iconRes = R.drawable.ic_apps,
-                    searchKeywords = "app drawer search folders apps grid",
-                    onSelect = {
-                        ui.closeDialog<LauncherDialog.WidgetPicker>()
-                        stateHolder.addAppDrawerWidgetToHome(dest.pageIndex)
-                        callbacks.onShowToast("App Drawer widget added")
+                        stateHolder.addBuiltinWidgetToHome(dest.pageIndex, spec.type)
+                        callbacks.onShowToast("${spec.displayName} widget added")
                     }
                 )
-            )
+            }
         } else {
             emptyList()
         }

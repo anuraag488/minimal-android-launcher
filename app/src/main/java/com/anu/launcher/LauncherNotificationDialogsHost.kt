@@ -1,5 +1,9 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.SmartHubBuiltinWidget
+
+import com.anu.launcher.data.updateHomeBuiltinWidget
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -8,9 +12,7 @@ import com.anu.launcher.ui.components.SmartHubContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
-import com.anu.launcher.ui.components.AppDrawerWidgetConfigDialog
 import com.anu.launcher.ui.components.SmartHubConfigDialog
-import com.anu.launcher.ui.components.NotificationsWidgetConfigDialog
 import com.anu.launcher.ui.components.SmartHubBuiltinEditorDialog
 import com.anu.launcher.ui.components.SmartHubContainerEditorDialog
 import com.anu.launcher.data.attachSmartHubBuiltinToHub
@@ -54,9 +56,7 @@ import com.anu.launcher.data.resetSmartHubSectionOrder
 import com.anu.launcher.data.toggleSmartHubContainerEnabled
 import com.anu.launcher.data.toggleNotificationRuleEnabled
 import com.anu.launcher.data.toggleSmartHubWidgetEnabled
-import com.anu.launcher.data.updateAppDrawerWidgetOverrides
 import com.anu.launcher.data.updateSmartHub
-import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateSmartHubWidget
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
@@ -737,8 +737,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                     it is LauncherDialog.SmartHubContainerEditor ||
                     it is LauncherDialog.SmartHubBuiltinEditor ||
                     it is LauncherDialog.ConfiguringSmartHub ||
-                    it is LauncherDialog.ConfiguringNotificationsWidget ||
-                    it is LauncherDialog.ConfiguringAppDrawerWidget ||
+                    it is LauncherDialog.ConfiguringBuiltinWidget ||
                     it is LauncherDialog.PickingCanvasIcons
             }
         }
@@ -750,8 +749,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     val containerEditorDialog = ui.findDialog<LauncherDialog.SmartHubContainerEditor>()
     val builtinEditorDialog = ui.findDialog<LauncherDialog.SmartHubBuiltinEditor>()
     val configHubDialog = ui.findDialog<LauncherDialog.ConfiguringSmartHub>()
-    val configNotifsWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringNotificationsWidget>()
-    val configDrawerWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringAppDrawerWidget>()
+    val configBuiltinWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringBuiltinWidget>()
     val canvasIconsDialog = ui.findDialog<LauncherDialog.PickingCanvasIcons>()
     val context = LocalContext.current
     val launcherState = stateHolder.state
@@ -986,83 +984,50 @@ internal fun LauncherSmartHubEditorsDialogsHost(
         }
     }
 
-    configNotifsWidgetDialog?.widgetId?.let { widgetId ->
-        val notifWidget = launcherState.pages
+    configBuiltinWidgetDialog?.widgetId?.let { widgetId ->
+        val builtinItem = launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.NotificationsWidget>()
+            .filterIsInstance<HomeItem.BuiltinWidget>()
             .firstOrNull { it.id == widgetId }
-        if (notifWidget == null) {
-            LaunchedEffect(widgetId) { ui.closeDialog<LauncherDialog.ConfiguringNotificationsWidget>() }
+        if (builtinItem == null) {
+            LaunchedEffect(widgetId) { ui.closeDialog<LauncherDialog.ConfiguringBuiltinWidget>() }
         } else {
-            NotificationsWidgetConfigDialog(
-                widget = notifWidget,
+            SmartHubBuiltinEditorDialog(
+                widget = SmartHubBuiltinWidget(
+                    id = builtinItem.id,
+                    type = builtinItem.type,
+                    title = builtinItem.title,
+                    enabled = true,
+                    showHeader = builtinItem.showHeaderOverride ?: launcherState.settings.showNotificationsHeader,
+                    pinnedAtTop = false,
+                    autoCollapse = false,
+                    config = builtinItem.config
+                ),
                 stateHolder = stateHolder,
                 allApps = ui.allApps,
-                iconShape = launcherState.settings.iconShape,
-                globalShowHeader = launcherState.settings.showNotificationsHeader,
-                globalHideBackground = launcherState.settings.hideSmartHubBackground,
-                globalGroupByApp = launcherState.settings.groupNotificationsByApp,
-                globalMaxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
-                globalIncludePackages = launcherState.settings.notificationIncludePackages,
-                globalExcludePackages = launcherState.settings.notificationExcludePackages,
+                standaloneMode = true,
+                standaloneShowHeaderOverride = builtinItem.showHeaderOverride,
+                standaloneHideBackgroundOverride = builtinItem.hideBackgroundOverride,
+                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringBuiltinWidget>() },
+                onSave = {},
+                onSaveStandalone = { newTitle, showHeaderOv, hideBgOv, newConfig ->
+                    stateHolder.updateHomeBuiltinWidget(builtinItem.id) { current ->
+                        current.copy(
+                            title = newTitle,
+                            showHeaderOverride = showHeaderOv,
+                            hideBackgroundOverride = hideBgOv,
+                            config = newConfig
+                        )
+                    }
+                    ui.closeDialog<LauncherDialog.ConfiguringBuiltinWidget>()
+                    callbacks.onShowToast("Updated ${newTitle}")
+                },
+                onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) },
                 onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
+                onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
                 onOpenAllNotificationSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
-                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringNotificationsWidget>() },
-                onSave = { showHeaderOv, hideBgOv, groupOv, maxVisOv, includePkgsOv, excludePkgsOv ->
-                    stateHolder.updateNotificationsWidgetOverrides(
-                        itemId = notifWidget.id,
-                        showHeaderOverride = showHeaderOv,
-                        hideBackgroundOverride = hideBgOv,
-                        notificationIncludePackagesOverride = includePkgsOv,
-                        notificationExcludePackagesOverride = excludePkgsOv,
-                        groupNotificationsOverride = groupOv,
-                        maxVisibleCountOverride = maxVisOv
-                    )
-                    ui.closeDialog<LauncherDialog.ConfiguringNotificationsWidget>()
-                    callbacks.onShowToast("Updated Notifications widget")
-                }
-            )
-        }
-    }
-
-    configDrawerWidgetDialog?.widgetId?.let { widgetId ->
-        val drawerWidget = launcherState.pages
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.AppDrawerWidget>()
-            .firstOrNull { it.id == widgetId }
-        if (drawerWidget == null) {
-            LaunchedEffect(widgetId) { ui.closeDialog<LauncherDialog.ConfiguringAppDrawerWidget>() }
-        } else {
-            AppDrawerWidgetConfigDialog(
-                widget = drawerWidget,
-                stateHolder = stateHolder,
-                globalLayoutStyle = launcherState.settings.drawerLayoutStyle,
-                globalColumns = launcherState.settings.drawerColumns,
-                globalSearchBarPosition = launcherState.settings.drawerSearchBarPosition,
-                globalShowBottomBar = launcherState.settings.showDrawerBottomBar,
-                globalShowSections = launcherState.settings.showDrawerSections,
-                globalHiddenSections = launcherState.settings.hiddenDrawerSections,
-                globalHideHomeApps = launcherState.settings.hideHomeAppsInDrawer,
-                globalAzRailPosition = launcherState.settings.drawerAzRailPosition,
-                onOpenAllDrawerSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
-                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringAppDrawerWidget>() },
-                onSave = { layoutStyleOv, columnsOv, searchPosOv, showBottomBarOv, showSectionsOv, hiddenSectionsOv, hideHomeAppsOv, azRailOv ->
-                    stateHolder.updateAppDrawerWidgetOverrides(
-                        itemId = drawerWidget.id,
-                        layoutStyleOverride = layoutStyleOv,
-                        columnsOverride = columnsOv,
-                        searchBarPositionOverride = searchPosOv,
-                        showBottomBarOverride = showBottomBarOv,
-                        showSectionsOverride = showSectionsOv,
-                        hiddenSectionsOverride = hiddenSectionsOv,
-                        hideHomeAppsOverride = hideHomeAppsOv,
-                        azRailPositionOverride = azRailOv
-                    )
-                    ui.closeDialog<LauncherDialog.ConfiguringAppDrawerWidget>()
-                    callbacks.onShowToast("Updated App Drawer widget")
-                }
+                onOpenAllDrawerSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) }
             )
         }
     }

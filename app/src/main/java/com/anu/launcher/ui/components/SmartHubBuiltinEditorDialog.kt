@@ -1,9 +1,12 @@
 package com.anu.launcher.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,10 +42,19 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.DrawerAzRailPosition
+import com.anu.launcher.model.DrawerLayoutStyle
+import com.anu.launcher.model.DrawerSearchBarPosition
+import com.anu.launcher.model.DrawerSectionOption
+import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
+/**
+ * Unified editor dialog for built-in widgets—used both for Smart Hub [SmartHubBuiltinWidget]
+ * sections and standalone Home Screen [com.anu.launcher.model.HomeItem.BuiltinWidget] cards.
+ */
 @Composable
 fun SmartHubBuiltinEditorDialog(
     widget: SmartHubBuiltinWidget,
@@ -50,9 +62,19 @@ fun SmartHubBuiltinEditorDialog(
     allApps: List<AppInfo>,
     onDismiss: () -> Unit,
     onSave: (SmartHubBuiltinWidget) -> Unit,
+    standaloneMode: Boolean = false,
+    standaloneShowHeaderOverride: Boolean? = null,
+    standaloneHideBackgroundOverride: Boolean? = null,
+    onSaveStandalone: ((
+        title: String,
+        showHeaderOverride: Boolean?,
+        hideBackgroundOverride: Boolean?,
+        config: BuiltinWidgetConfig
+    ) -> Unit)? = null,
     onConfigureWeatherClick: () -> Unit = {},
     onOpenNotificationHistory: () -> Unit = {},
     onOpenNotificationRules: () -> Unit = {},
+    onOpenAllNotificationSettings: (() -> Unit)? = null,
     onOpenAllDrawerSettings: () -> Unit = {}
 ) {
     val palette = LocalLauncherPalette.current
@@ -66,6 +88,10 @@ fun SmartHubBuiltinEditorDialog(
     var showHeader by remember(widget.id) { mutableStateOf(widget.showHeader) }
     var pinnedAtTop by remember(widget.id) { mutableStateOf(widget.pinnedAtTop) }
     var autoCollapse by remember(widget.id) { mutableStateOf(widget.autoCollapse && widget.showHeader) }
+
+    // Standalone-only tri-state header & background overrides
+    var standaloneShowHeaderOv by remember(widget.id) { mutableStateOf(standaloneShowHeaderOverride) }
+    var standaloneHideBgOv by remember(widget.id) { mutableStateOf(standaloneHideBackgroundOverride) }
 
     // WeatherCalendar config state
     val initWc = widget.config as? BuiltinWidgetConfig.WeatherCalendar ?: BuiltinWidgetConfig.WeatherCalendar()
@@ -88,7 +114,6 @@ fun SmartHubBuiltinEditorDialog(
     var customExcludePkgs by remember(widget.id) {
         mutableStateOf(initNotif.excludePackagesOverride ?: settings.notificationExcludePackages)
     }
-    // Filter picker UI state managed inside SharedNotificationInstanceOverridesForm
     var showPreviewStudio by remember(widget.id) { mutableStateOf(false) }
 
     // AppDrawer config state
@@ -97,6 +122,17 @@ fun SmartHubBuiltinEditorDialog(
     var customDrawerHeightDp by remember(widget.id) {
         mutableIntStateOf(initDrawer.heightDpOverride ?: settings.smartHubAppDrawerHeightDp)
     }
+    var layoutStyleOv by remember(widget.id) { mutableStateOf(initDrawer.layoutStyleOverride) }
+    var columnsOv by remember(widget.id) { mutableStateOf(initDrawer.columnsOverride) }
+    var searchPosOv by remember(widget.id) { mutableStateOf(initDrawer.searchBarPositionOverride) }
+    var showBottomBarOv by remember(widget.id) { mutableStateOf(initDrawer.showBottomBarOverride) }
+    var showSectionsOv by remember(widget.id) { mutableStateOf(initDrawer.showSectionsOverride) }
+    var useCustomHiddenSections by remember(widget.id) { mutableStateOf(initDrawer.hiddenSectionsOverride != null) }
+    var customHiddenSections by remember(widget.id) {
+        mutableStateOf(initDrawer.hiddenSectionsOverride ?: settings.hiddenDrawerSections)
+    }
+    var hideHomeAppsOv by remember(widget.id) { mutableStateOf(initDrawer.hideHomeAppsOverride) }
+    var azRailOv by remember(widget.id) { mutableStateOf(initDrawer.azRailPositionOverride) }
 
     val uniqueApps = remember(allApps) {
         allApps.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
@@ -131,7 +167,7 @@ fun SmartHubBuiltinEditorDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Edit ${spec.displayName}",
+                            text = if (standaloneMode) "Customize ${spec.displayName}" else "Edit ${spec.displayName}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
@@ -215,6 +251,16 @@ fun SmartHubBuiltinEditorDialog(
                                 onDismiss()
                                 onOpenNotificationRules()
                             }
+                            if (onOpenAllNotificationSettings != null) {
+                                ActionMenuRow(
+                                    iconRes = R.drawable.ic_settings,
+                                    label = "All Notifications & Weather settings",
+                                    tint = palette.primary
+                                ) {
+                                    onDismiss()
+                                    onOpenAllNotificationSettings()
+                                }
+                            }
                         }
 
                         BuiltinWidgetType.APP_DRAWER -> {
@@ -243,47 +289,51 @@ fun SmartHubBuiltinEditorDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Widget title") },
-                        placeholder = { Text(spec.displayName) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    SettingToggleRow(
-                        title = "Pin at top",
-                        subtitle = "Keep this widget fixed at the top of Smart Hub while scrolling other sections",
-                        checked = pinnedAtTop,
-                        onCheckedChange = { pinnedAtTop = it }
-                    )
-
-                    if (spec.supportsHeaderToggle) {
-                        SettingToggleRow(
-                            title = "Show header bar",
-                            subtitle = "Display the collapsible header bar above this widget",
-                            checked = showHeader,
-                            onCheckedChange = {
-                                showHeader = it
-                                if (!it) autoCollapse = false
-                            }
+                    if (!standaloneMode || widget.type == BuiltinWidgetType.NOTIFICATIONS) {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("Widget title") },
+                            placeholder = { Text(spec.displayName) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
 
-                    if (spec.supportsAutoCollapse) {
+                    if (!standaloneMode) {
                         SettingToggleRow(
-                            title = "Auto-collapse widget",
-                            subtitle = "Start collapsed and fold back automatically on Back press or returning Home",
-                            checked = autoCollapse && showHeader,
-                            onCheckedChange = {
-                                autoCollapse = it
-                                if (it) showHeader = true
-                            }
+                            title = "Pin at top",
+                            subtitle = "Keep this widget fixed at the top of Smart Hub while scrolling other sections",
+                            checked = pinnedAtTop,
+                            onCheckedChange = { pinnedAtTop = it }
                         )
-                    }
 
-                    HorizontalDivider(color = palette.divider)
+                        if (spec.supportsHeaderToggle) {
+                            SettingToggleRow(
+                                title = "Show header bar",
+                                subtitle = "Display the collapsible header bar above this widget",
+                                checked = showHeader,
+                                onCheckedChange = {
+                                    showHeader = it
+                                    if (!it) autoCollapse = false
+                                }
+                            )
+                        }
+
+                        if (spec.supportsAutoCollapse) {
+                            SettingToggleRow(
+                                title = "Auto-collapse widget",
+                                subtitle = "Start collapsed and fold back automatically on Back press or returning Home",
+                                checked = autoCollapse && showHeader,
+                                onCheckedChange = {
+                                    autoCollapse = it
+                                    if (it) showHeader = true
+                                }
+                            )
+                        }
+
+                        HorizontalDivider(color = palette.divider)
+                    }
 
                     when (widget.type) {
                         BuiltinWidgetType.WEATHER_CALENDAR -> {
@@ -302,6 +352,22 @@ fun SmartHubBuiltinEditorDialog(
                         }
 
                         BuiltinWidgetType.NOTIFICATIONS -> {
+                            if (standaloneMode) {
+                                StandaloneTriStateRow(
+                                    title = "Header bar",
+                                    globalLabel = if (settings.showNotificationsHeader) "Global (Show)" else "Global (Hide)",
+                                    value = standaloneShowHeaderOv,
+                                    onChange = { standaloneShowHeaderOv = it }
+                                )
+                                StandaloneTriStateRow(
+                                    title = "Card background",
+                                    globalLabel = if (settings.hideSmartHubBackground) "Global (Hidden)" else "Global (Shown)",
+                                    trueLabel = "Hide",
+                                    falseLabel = "Show",
+                                    value = standaloneHideBgOv,
+                                    onChange = { standaloneHideBgOv = it }
+                                )
+                            }
                             SharedNotificationInstanceOverridesForm(
                                 instanceKey = widget.id,
                                 globalGroupByApp = settings.groupNotificationsByApp,
@@ -322,44 +388,162 @@ fun SmartHubBuiltinEditorDialog(
                                 },
                                 uniqueApps = uniqueApps,
                                 iconShape = settings.iconShape,
-                                showDividers = false
+                                showDividers = standaloneMode
                             )
                         }
 
                         BuiltinWidgetType.APP_DRAWER -> {
-                            SettingToggleRow(
-                                title = "Custom drawer height",
-                                subtitle = if (useCustomDrawerHeight) {
-                                    "Using ${customDrawerHeightDp}dp for this widget"
-                                } else {
-                                    "Following global Smart Hub App Drawer height (${settings.smartHubAppDrawerHeightDp}dp)"
-                                },
-                                checked = useCustomDrawerHeight,
-                                onCheckedChange = { useCustomDrawerHeight = it }
-                            )
-                            if (useCustomDrawerHeight) {
-                                SettingSliderRow(
-                                    title = "App Drawer height",
-                                    subtitle = "Height of this embedded App Drawer section",
-                                    value = customDrawerHeightDp,
-                                    min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-                                    max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
-                                    step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
-                                    valueSuffix = "dp",
-                                    onValueChange = { customDrawerHeightDp = it }
+                            if (!standaloneMode) {
+                                SettingToggleRow(
+                                    title = "Custom drawer height",
+                                    subtitle = if (useCustomDrawerHeight) {
+                                        "Using ${customDrawerHeightDp}dp for this widget"
+                                    } else {
+                                        "Following global Smart Hub App Drawer height (${settings.smartHubAppDrawerHeightDp}dp)"
+                                    },
+                                    checked = useCustomDrawerHeight,
+                                    onCheckedChange = { useCustomDrawerHeight = it }
                                 )
+                                if (useCustomDrawerHeight) {
+                                    SettingSliderRow(
+                                        title = "App Drawer height",
+                                        subtitle = "Height of this embedded App Drawer section",
+                                        value = customDrawerHeightDp,
+                                        min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
+                                        max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
+                                        step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
+                                        valueSuffix = "dp",
+                                        onValueChange = { customDrawerHeightDp = it }
+                                    )
+                                }
+                                HorizontalDivider(color = palette.divider)
+                            }
+
+                            StandaloneChoiceRow(
+                                title = "Layout style",
+                                selected = layoutStyleOv,
+                                options = listOf(
+                                    null to "Global (${settings.drawerLayoutStyle.label})",
+                                    DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
+                                    DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
+                                ),
+                                onSelect = { layoutStyleOv = it }
+                            )
+
+                            StandaloneChoiceRow(
+                                title = "Grid columns",
+                                selected = columnsOv,
+                                options = listOf(null to "Global (${settings.drawerColumns})") +
+                                    (HomeGridConfig.MIN_DRAWER_COLUMNS..HomeGridConfig.MAX_DRAWER_COLUMNS).map { it to "$it" },
+                                onSelect = { columnsOv = it }
+                            )
+
+                            StandaloneTriStateRow(
+                                title = "Show control bar",
+                                globalLabel = if (settings.showDrawerBottomBar) "Global (Show)" else "Global (Hide)",
+                                value = showBottomBarOv,
+                                onChange = { showBottomBarOv = it }
+                            )
+
+                            if (showBottomBarOv ?: settings.showDrawerBottomBar) {
+                                StandaloneChoiceRow(
+                                    title = "Search & bar position",
+                                    selected = searchPosOv,
+                                    options = listOf(
+                                        null to "Global (${settings.drawerSearchBarPosition.label})",
+                                        DrawerSearchBarPosition.TOP to DrawerSearchBarPosition.TOP.label,
+                                        DrawerSearchBarPosition.BOTTOM to DrawerSearchBarPosition.BOTTOM.label
+                                    ),
+                                    onSelect = { searchPosOv = it }
+                                )
+                            }
+
+                            StandaloneChoiceRow(
+                                title = "A–Z fast-scroll rail / pad",
+                                selected = azRailOv,
+                                options = listOf(null to "Global (${settings.drawerAzRailPosition.label})") +
+                                    DrawerAzRailPosition.entries.map { it to it.label },
+                                onSelect = { azRailOv = it }
+                            )
+
+                            StandaloneTriStateRow(
+                                title = "Show section headers",
+                                globalLabel = if (settings.showDrawerSections) "Global (Show)" else "Global (Hide)",
+                                value = showSectionsOv,
+                                onChange = { showSectionsOv = it }
+                            )
+
+                            StandaloneTriStateRow(
+                                title = "Hide Home screen apps",
+                                globalLabel = if (settings.hideHomeAppsInDrawer) "Global (Hide)" else "Global (Show all)",
+                                trueLabel = "Hide",
+                                falseLabel = "Show all",
+                                value = hideHomeAppsOv,
+                                onChange = { hideHomeAppsOv = it }
+                            )
+
+                            HorizontalDivider(color = palette.divider)
+                            SettingToggleRow(
+                                title = "Custom visible sections",
+                                subtitle = if (useCustomHiddenSections) {
+                                    val visibleCount = DrawerSectionOption.DEFAULT_ORDER.size - customHiddenSections.size
+                                    "$visibleCount of ${DrawerSectionOption.DEFAULT_ORDER.size} sections shown in this widget"
+                                } else {
+                                    "Following global App Drawer section visibility"
+                                },
+                                checked = useCustomHiddenSections,
+                                onCheckedChange = { useCustomHiddenSections = it }
+                            )
+
+                            if (useCustomHiddenSections) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    DrawerSectionOption.DEFAULT_ORDER.forEach { sec ->
+                                        val isVisible = sec !in customHiddenSections
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isVisible) palette.primaryContainer else palette.cardSurfaceElevated)
+                                                .border(
+                                                    width = if (isVisible) 1.25.dp else 0.75.dp,
+                                                    color = if (isVisible) palette.primary else palette.borderSubtle,
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                                .clickable {
+                                                    customHiddenSections = if (isVisible) {
+                                                        customHiddenSections + sec
+                                                    } else {
+                                                        customHiddenSections - sec
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = sec.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isVisible) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (isVisible) palette.onPrimaryContainer else palette.textMuted
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    HorizontalDivider(color = palette.divider)
+                    if (!standaloneMode) {
+                        HorizontalDivider(color = palette.divider)
 
-                    SettingToggleRow(
-                        title = "Enabled",
-                        subtitle = "Show this built-in widget in Smart Hub (when not overridden per hub)",
-                        checked = enabled,
-                        onCheckedChange = { enabled = it }
-                    )
+                        SettingToggleRow(
+                            title = "Enabled",
+                            subtitle = "Show this built-in widget in Smart Hub (when not overridden per hub)",
+                            checked = enabled,
+                            onCheckedChange = { enabled = it }
+                        )
+                    }
                 }
             }
 
@@ -378,6 +562,8 @@ fun SmartHubBuiltinEditorDialog(
                             showHeader = spec.supportsHeaderToggle
                             pinnedAtTop = false
                             autoCollapse = false
+                            standaloneShowHeaderOv = null
+                            standaloneHideBgOv = null
                             showWeatherOv = null
                             showCalendarOv = null
                             groupNotifOv = null
@@ -388,9 +574,21 @@ fun SmartHubBuiltinEditorDialog(
                             customExcludePkgs = settings.notificationExcludePackages
                             useCustomDrawerHeight = false
                             customDrawerHeightDp = settings.smartHubAppDrawerHeightDp
+                            layoutStyleOv = null
+                            columnsOv = null
+                            searchPosOv = null
+                            showBottomBarOv = null
+                            showSectionsOv = null
+                            useCustomHiddenSections = false
+                            customHiddenSections = settings.hiddenDrawerSections
+                            hideHomeAppsOv = null
+                            azRailOv = null
                         }
                     ) {
-                        Text("Reset overrides", color = palette.textSecondary)
+                        Text(
+                            if (standaloneMode) "Reset to global" else "Reset overrides",
+                            color = palette.textSecondary
+                        )
                     }
                 } else {
                     Spacer(modifier = Modifier.width(1.dp))
@@ -402,6 +600,7 @@ fun SmartHubBuiltinEditorDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(
                         onClick = {
+                            val cleanTitle = title.trim().ifEmpty { spec.displayName }
                             val nextConfig: BuiltinWidgetConfig = when (widget.type) {
                                 BuiltinWidgetType.WEATHER_CALENDAR -> BuiltinWidgetConfig.WeatherCalendar(
                                     showWeatherOverride = showWeatherOv,
@@ -415,19 +614,36 @@ fun SmartHubBuiltinEditorDialog(
                                     excludePackagesOverride = if (useCustomAppFilters) customExcludePkgs else null
                                 )
                                 BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer(
-                                    heightDpOverride = if (useCustomDrawerHeight) customDrawerHeightDp else null
+                                    heightDpOverride = if (!standaloneMode && useCustomDrawerHeight) customDrawerHeightDp else null,
+                                    layoutStyleOverride = layoutStyleOv,
+                                    columnsOverride = columnsOv,
+                                    searchBarPositionOverride = searchPosOv,
+                                    showBottomBarOverride = showBottomBarOv,
+                                    showSectionsOverride = showSectionsOv,
+                                    hiddenSectionsOverride = if (useCustomHiddenSections) customHiddenSections else null,
+                                    hideHomeAppsOverride = hideHomeAppsOv,
+                                    azRailPositionOverride = azRailOv
                                 )
                             }
-                            onSave(
-                                widget.copy(
-                                    title = title.trim().ifEmpty { spec.displayName },
-                                    enabled = enabled,
-                                    showHeader = if (spec.supportsHeaderToggle) showHeader else false,
-                                    pinnedAtTop = pinnedAtTop,
-                                    autoCollapse = spec.supportsAutoCollapse && autoCollapse && showHeader,
-                                    config = nextConfig
+                            if (standaloneMode && onSaveStandalone != null) {
+                                onSaveStandalone(
+                                    cleanTitle,
+                                    standaloneShowHeaderOv,
+                                    standaloneHideBgOv,
+                                    nextConfig
                                 )
-                            )
+                            } else {
+                                onSave(
+                                    widget.copy(
+                                        title = cleanTitle,
+                                        enabled = enabled,
+                                        showHeader = if (spec.supportsHeaderToggle) showHeader else false,
+                                        pinnedAtTop = pinnedAtTop,
+                                        autoCollapse = spec.supportsAutoCollapse && autoCollapse && showHeader,
+                                        config = nextConfig
+                                    )
+                                )
+                            }
                         }
                     ) {
                         Text(

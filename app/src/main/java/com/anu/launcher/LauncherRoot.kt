@@ -273,7 +273,7 @@ internal fun LauncherRoot(
             launcherState.pages.forEach { page ->
                 page.items.forEach { item ->
                     when (item) {
-                        is HomeItem.AppDrawerWidget -> add(item.id)
+                        is HomeItem.BuiltinWidget -> if (item.type == BuiltinWidgetType.APP_DRAWER) add(item.id)
                         is HomeItem.SmartHub -> {
                             launcherState.activeBuiltinsForHub(item)
                                 .filter { it.type == BuiltinWidgetType.APP_DRAWER }
@@ -302,7 +302,7 @@ internal fun LauncherRoot(
         val activeSmartHubIds = launcherState.pages
             .asSequence()
             .flatMap { it.items.asSequence() }
-            .filter { it is HomeItem.SmartHub || it is HomeItem.NotificationsWidget }
+            .filter { it is HomeItem.SmartHub || (it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.NOTIFICATIONS) }
             .mapTo(HashSet()) { it.id }
         ui.layout.smartHubScrollControllers.keys.toList().forEach { id ->
             if (id !in activeSmartHubIds) ui.layout.smartHubScrollControllers.remove(id)

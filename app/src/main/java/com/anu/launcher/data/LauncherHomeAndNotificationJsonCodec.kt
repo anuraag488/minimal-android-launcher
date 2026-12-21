@@ -1,11 +1,11 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.BuiltinWidgetType
+
+import com.anu.launcher.model.BuiltinWidgetConfig
+
 import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.model.DrawerLayoutStyle
-import com.anu.launcher.model.DrawerSearchBarPosition
-import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
@@ -227,83 +227,86 @@ private fun parseHomeItemsJson(
                     )
                 )
             }
+            "builtin_widget" -> {
+                val bType = BuiltinWidgetType.fromStorageKeyOrNull(obj.optString("builtinType"))
+                if (bType != null) {
+                    val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
+                    val rowSpan = obj.optInt("rowSpan", bType.defaultHomeRowSpan).coerceIn(2, subRows)
+                    val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                    val title = obj.optString("title").trim().ifEmpty { bType.defaultTitle }
+                    placed.add(
+                        HomeItem.BuiltinWidget(
+                            id = id,
+                            type = bType,
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan,
+                            title = title,
+                            showHeaderOverride = obj.optBooleanOrNull("showHeaderOverride"),
+                            hideBackgroundOverride = obj.optBooleanOrNull("hideBackgroundOverride"),
+                            config = parseBuiltinWidgetConfigJson(bType, obj.optJSONObject("config"))
+                        )
+                    )
+                }
+            }
             "weather_calendar_widget" -> {
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
-                val rowSpan = obj.optInt("rowSpan", 3).coerceIn(2, subRows)
+                val rowSpan = obj.optInt("rowSpan", BuiltinWidgetType.WEATHER_CALENDAR.defaultHomeRowSpan).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showWeatherOv = obj.optBooleanOrNull("showWeatherOverride")
-                val showCalendarOv = obj.optBooleanOrNull("showCalendarOverride")
                 placed.add(
-                    HomeItem.WeatherCalendarWidget(
+                    HomeItem.BuiltinWidget(
                         id = id,
+                        type = BuiltinWidgetType.WEATHER_CALENDAR,
                         col = rect.col,
                         row = rect.row,
                         colSpan = rect.colSpan,
                         rowSpan = rect.rowSpan,
-                        showWeatherOverride = showWeatherOv,
-                        showCalendarOverride = showCalendarOv
+                        config = BuiltinWidgetConfig.WeatherCalendar(
+                            showWeatherOverride = obj.optBooleanOrNull("showWeatherOverride"),
+                            showCalendarOverride = obj.optBooleanOrNull("showCalendarOverride")
+                        )
                     )
                 )
             }
             "notifications_widget" -> {
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
-                val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
+                val rowSpan = obj.optInt("rowSpan", BuiltinWidgetType.NOTIFICATIONS.defaultHomeRowSpan).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showHeaderOv = obj.optBooleanOrNull("showHeaderOverride")
-                val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
-                val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
-                val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
-                val groupOv = obj.optBooleanOrNull("groupNotificationsOverride")
                 val maxVisOv = obj.optIntOrNull("maxVisibleCountOverride")
                     ?.coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT)
                 placed.add(
-                    HomeItem.NotificationsWidget(
+                    HomeItem.BuiltinWidget(
                         id = id,
+                        type = BuiltinWidgetType.NOTIFICATIONS,
                         col = rect.col,
                         row = rect.row,
                         colSpan = rect.colSpan,
                         rowSpan = rect.rowSpan,
-                        showHeaderOverride = showHeaderOv,
-                        hideBackgroundOverride = hideBgOv,
-                        notificationIncludePackagesOverride = includePkgsOv,
-                        notificationExcludePackagesOverride = excludePkgsOv,
-                        groupNotificationsOverride = groupOv,
-                        maxVisibleCountOverride = maxVisOv
+                        showHeaderOverride = obj.optBooleanOrNull("showHeaderOverride"),
+                        hideBackgroundOverride = obj.optBooleanOrNull("hideBackgroundOverride"),
+                        config = BuiltinWidgetConfig.Notifications(
+                            groupNotificationsOverride = obj.optBooleanOrNull("groupNotificationsOverride"),
+                            maxVisibleCountOverride = maxVisOv,
+                            includePackagesOverride = obj.optStringListOrNull("notificationIncludePackagesOverride"),
+                            excludePackagesOverride = obj.optStringListOrNull("notificationExcludePackagesOverride")
+                        )
                     )
                 )
             }
             "app_drawer_widget" -> {
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
-                val rowSpan = obj.optInt("rowSpan", 3 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
+                val rowSpan = obj.optInt("rowSpan", BuiltinWidgetType.APP_DRAWER.defaultHomeRowSpan).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val layoutStyleOv = obj.optStringOrNull("layoutStyleOverride")
-                    ?.let { DrawerLayoutStyle.fromStorageKey(it) }
-                val columnsOv = obj.optIntOrNull("columnsOverride")
-                    ?.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
-                val searchPosOv = obj.optStringOrNull("searchBarPositionOverride")
-                    ?.let { DrawerSearchBarPosition.fromStorageKey(it) }
-                val showBottomBarOv = obj.optBooleanOrNull("showBottomBarOverride")
-                val showSectionsOv = obj.optBooleanOrNull("showSectionsOverride")
-                val hiddenSectionsOv = obj.optStringListOrNull("hiddenSectionsOverride")
-                    ?.mapNotNullTo(linkedSetOf()) { DrawerSectionOption.fromStorageKeyOrNull(it) }
-                val hideHomeAppsOv = obj.optBooleanOrNull("hideHomeAppsOverride")
-                val azRailOv = obj.optStringOrNull("azRailPositionOverride")
-                    ?.let { DrawerAzRailPosition.fromStorageKey(it) }
                 placed.add(
-                    HomeItem.AppDrawerWidget(
+                    HomeItem.BuiltinWidget(
                         id = id,
+                        type = BuiltinWidgetType.APP_DRAWER,
                         col = rect.col,
                         row = rect.row,
                         colSpan = rect.colSpan,
                         rowSpan = rect.rowSpan,
-                        layoutStyleOverride = layoutStyleOv,
-                        columnsOverride = columnsOv,
-                        searchBarPositionOverride = searchPosOv,
-                        showBottomBarOverride = showBottomBarOv,
-                        showSectionsOverride = showSectionsOv,
-                        hiddenSectionsOverride = hiddenSectionsOv,
-                        hideHomeAppsOverride = hideHomeAppsOv,
-                        azRailPositionOverride = azRailOv
+                        config = parseBuiltinWidgetConfigJson(BuiltinWidgetType.APP_DRAWER, obj)
                     )
                 )
             }
@@ -407,36 +410,18 @@ internal fun homePagesToJson(
                     if (item.groupNotificationsOverride != null) obj.put("groupNotificationsOverride", item.groupNotificationsOverride)
                     if (item.maxVisibleCountOverride != null) obj.put("maxVisibleCountOverride", item.maxVisibleCountOverride)
                 }
-                is HomeItem.WeatherCalendarWidget -> {
-                    obj.put("type", "weather_calendar_widget")
+                is HomeItem.BuiltinWidget -> {
+                    obj.put("type", "builtin_widget")
+                    obj.put("builtinType", item.type.storageKey)
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
-                    if (item.showWeatherOverride != null) obj.put("showWeatherOverride", item.showWeatherOverride)
-                    if (item.showCalendarOverride != null) obj.put("showCalendarOverride", item.showCalendarOverride)
-                }
-                is HomeItem.NotificationsWidget -> {
-                    obj.put("type", "notifications_widget")
-                    obj.put("colSpan", item.colSpan)
-                    obj.put("rowSpan", item.rowSpan)
+                    if (item.title.isNotBlank() && item.title != item.type.defaultTitle) {
+                        obj.put("title", item.title)
+                    }
                     if (item.showHeaderOverride != null) obj.put("showHeaderOverride", item.showHeaderOverride)
                     if (item.hideBackgroundOverride != null) obj.put("hideBackgroundOverride", item.hideBackgroundOverride)
-                    if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
-                    if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
-                    if (item.groupNotificationsOverride != null) obj.put("groupNotificationsOverride", item.groupNotificationsOverride)
-                    if (item.maxVisibleCountOverride != null) obj.put("maxVisibleCountOverride", item.maxVisibleCountOverride)
-                }
-                is HomeItem.AppDrawerWidget -> {
-                    obj.put("type", "app_drawer_widget")
-                    obj.put("colSpan", item.colSpan)
-                    obj.put("rowSpan", item.rowSpan)
-                    if (item.layoutStyleOverride != null) obj.put("layoutStyleOverride", item.layoutStyleOverride.storageKey)
-                    if (item.columnsOverride != null) obj.put("columnsOverride", item.columnsOverride)
-                    if (item.searchBarPositionOverride != null) obj.put("searchBarPositionOverride", item.searchBarPositionOverride.storageKey)
-                    if (item.showBottomBarOverride != null) obj.put("showBottomBarOverride", item.showBottomBarOverride)
-                    if (item.showSectionsOverride != null) obj.put("showSectionsOverride", item.showSectionsOverride)
-                    if (item.hiddenSectionsOverride != null) obj.put("hiddenSectionsOverride", JSONArray(item.hiddenSectionsOverride.map { it.storageKey }))
-                    if (item.hideHomeAppsOverride != null) obj.put("hideHomeAppsOverride", item.hideHomeAppsOverride)
-                    if (item.azRailPositionOverride != null) obj.put("azRailPositionOverride", item.azRailPositionOverride.storageKey)
+                    val cfgObj = builtinWidgetConfigToJson(item.config)
+                    if (cfgObj.length() > 0) obj.put("config", cfgObj)
                 }
                 is HomeItem.PinnedShortcutRef -> {
                     obj.put("type", "shortcut")

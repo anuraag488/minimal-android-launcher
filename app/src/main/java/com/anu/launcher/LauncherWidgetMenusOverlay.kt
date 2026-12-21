@@ -1,5 +1,9 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.BuiltinWidgetConfig
+
+import com.anu.launcher.data.updateHomeBuiltinWidget
+
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
@@ -20,8 +24,6 @@ import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.removeHomeItem
 import com.anu.launcher.data.toggleHomeWidgetPadding
 import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
-import com.anu.launcher.data.updateNotificationsWidgetOverrides
-import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.ui.components.SmartHubBuiltinRegistry
 import com.anu.launcher.data.removeSmartHubBuiltinForHub
@@ -256,114 +258,105 @@ internal fun LauncherWidgetMenusOverlay(
                     )
                 }
 
-                is HomeItem.WeatherCalendarWidget -> {
-                    val showW = item.showWeatherOverride ?: launcherState.settings.showWeatherInSmartHub
-                    val showC = item.showCalendarOverride ?: launcherState.settings.showCalendarInSmartHub
-                    WidgetOptionsOverlay(
-                        title = "Weather & Calendar",
-                        spanSubtitle = spanSub,
-                        anchorRect = anchor,
-                        touchPosition = anchor?.center,
-                        headerIconRes = R.drawable.ic_weather,
-                        onDismiss = { ui.activeContextMenu = null },
-                        onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        editContainerLabel = if (showW) "Hide Weather on this widget" else "Show Weather on this widget",
-                        onEditContainer = {
-                            stateHolder.updateWeatherCalendarWidgetOverrides(
-                                itemId = item.id,
-                                showWeatherOverride = !showW,
-                                showCalendarOverride = item.showCalendarOverride
-                            )
-                        },
-                        isWeatherCalendarVisible = showC,
-                        toggleSecondaryLabel = if (showC) "Hide Calendar on this widget" else "Show Calendar on this widget",
-                        toggleSecondaryIconRes = if (showC) R.drawable.ic_visibility_off else R.drawable.ic_calendar,
-                        onToggleWeatherCalendarInSmartHub = {
-                            stateHolder.updateWeatherCalendarWidgetOverrides(
-                                itemId = item.id,
-                                showWeatherOverride = item.showWeatherOverride,
-                                showCalendarOverride = !showC
-                            )
-                        },
-                        onWidgetSettings = { ui.openDialog(LauncherDialog.WeatherCalendarSectionSettings()) },
-                        widgetSettingsLabel = "Weather & Calendar settings",
-                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
-                        onRemove = {
-                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
-                            stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("Weather & Calendar widget removed")
-                        }
-                    )
-                }
-
-                is HomeItem.NotificationsWidget -> {
+                is HomeItem.BuiltinWidget -> {
+                    val spec = SmartHubBuiltinRegistry[item.type]
+                    val wcCfg = item.config as? BuiltinWidgetConfig.WeatherCalendar
+                    val showW = wcCfg?.showWeatherOverride ?: launcherState.settings.showWeatherInSmartHub
+                    val showC = wcCfg?.showCalendarOverride ?: launcherState.settings.showCalendarInSmartHub
                     val showHeader = item.showHeaderOverride ?: launcherState.settings.showNotificationsHeader
                     val hideBg = item.hideBackgroundOverride ?: launcherState.settings.hideSmartHubBackground
                     WidgetOptionsOverlay(
-                        title = "Notifications",
+                        title = item.title.ifBlank { spec.displayName },
                         spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
                         anchorRect = anchor,
                         touchPosition = anchor?.center,
-                        headerIconRes = R.drawable.ic_notifications,
+                        headerIconRes = spec.iconRes,
                         onDismiss = { ui.activeContextMenu = null },
                         onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringNotificationsWidget(item.id)) },
-                        editContainerLabel = if (showHeader) "Hide header bar" else "Show header bar",
-                        onEditContainer = {
-                            stateHolder.updateNotificationsWidgetOverrides(
-                                itemId = item.id,
-                                showHeaderOverride = !showHeader,
-                                hideBackgroundOverride = item.hideBackgroundOverride,
-                                notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
-                                groupNotificationsOverride = item.groupNotificationsOverride,
-                                maxVisibleCountOverride = item.maxVisibleCountOverride
-                            )
+                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringBuiltinWidget(item.id)) },
+                        editContainerLabel = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR ->
+                                if (showW) "Hide Weather on this widget" else "Show Weather on this widget"
+                            BuiltinWidgetType.NOTIFICATIONS ->
+                                if (showHeader) "Hide header bar" else "Show header bar"
+                            else -> null
                         },
-                        isWeatherCalendarVisible = !hideBg,
-                        toggleSecondaryLabel = if (hideBg) "Show card background" else "Hide card background",
-                        toggleSecondaryIconRes = if (hideBg) R.drawable.ic_visibility else R.drawable.ic_visibility_off,
-                        onToggleWeatherCalendarInSmartHub = {
-                            stateHolder.updateNotificationsWidgetOverrides(
-                                itemId = item.id,
-                                showHeaderOverride = item.showHeaderOverride,
-                                hideBackgroundOverride = !hideBg,
-                                notificationIncludePackagesOverride = item.notificationIncludePackagesOverride,
-                                notificationExcludePackagesOverride = item.notificationExcludePackagesOverride,
-                                groupNotificationsOverride = item.groupNotificationsOverride,
-                                maxVisibleCountOverride = item.maxVisibleCountOverride
-                            )
+                        onEditContainer = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR -> {
+                                {
+                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
+                                        val curCfg = cur.config as? BuiltinWidgetConfig.WeatherCalendar
+                                            ?: BuiltinWidgetConfig.WeatherCalendar()
+                                        cur.copy(config = curCfg.copy(showWeatherOverride = !showW))
+                                    }
+                                }
+                            }
+                            BuiltinWidgetType.NOTIFICATIONS -> {
+                                {
+                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
+                                        cur.copy(showHeaderOverride = !showHeader)
+                                    }
+                                }
+                            }
+                            else -> null
                         },
-                        onWidgetSettings = { ui.openDialog(LauncherDialog.NotificationsSectionSettings()) },
-                        widgetSettingsLabel = "Notifications settings",
-                        onNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
+                        isWeatherCalendarVisible = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR -> showC
+                            BuiltinWidgetType.NOTIFICATIONS -> !hideBg
+                            else -> false
+                        },
+                        toggleSecondaryLabel = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR ->
+                                if (showC) "Hide Calendar on this widget" else "Show Calendar on this widget"
+                            BuiltinWidgetType.NOTIFICATIONS ->
+                                if (hideBg) "Show card background" else "Hide card background"
+                            else -> null
+                        },
+                        toggleSecondaryIconRes = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR ->
+                                if (showC) R.drawable.ic_visibility_off else R.drawable.ic_calendar
+                            BuiltinWidgetType.NOTIFICATIONS ->
+                                if (hideBg) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+                            else -> null
+                        },
+                        onToggleWeatherCalendarInSmartHub = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR -> {
+                                {
+                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
+                                        val curCfg = cur.config as? BuiltinWidgetConfig.WeatherCalendar
+                                            ?: BuiltinWidgetConfig.WeatherCalendar()
+                                        cur.copy(config = curCfg.copy(showCalendarOverride = !showC))
+                                    }
+                                }
+                            }
+                            BuiltinWidgetType.NOTIFICATIONS -> {
+                                {
+                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
+                                        cur.copy(hideBackgroundOverride = !hideBg)
+                                    }
+                                }
+                            }
+                            else -> null
+                        },
+                        onWidgetSettings = when (item.type) {
+                            BuiltinWidgetType.WEATHER_CALENDAR -> { { ui.openDialog(LauncherDialog.WeatherCalendarSectionSettings()) } }
+                            BuiltinWidgetType.NOTIFICATIONS -> { { ui.openDialog(LauncherDialog.NotificationsSectionSettings()) } }
+                            BuiltinWidgetType.APP_DRAWER -> { { ui.openSettings(LauncherSettingsSection.APP_DRAWER) } }
+                        },
+                        widgetSettingsLabel = "${spec.displayName} settings",
+                        onNotificationHistory = if (item.type == BuiltinWidgetType.NOTIFICATIONS) {
+                            { ui.openDialog(LauncherDialog.NotificationHistory) }
+                        } else {
+                            null
+                        },
                         onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                         onRemove = {
                             if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
-                            NotificationUiRuntimeStore.clearCard(context, item.id)
+                            if (item.type == BuiltinWidgetType.NOTIFICATIONS) {
+                                NotificationUiRuntimeStore.clearCard(context, item.id)
+                            }
                             stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("Notifications widget removed")
-                        }
-                    )
-                }
-
-                is HomeItem.AppDrawerWidget -> {
-                    WidgetOptionsOverlay(
-                        title = "App Drawer Widget",
-                        spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
-                        anchorRect = anchor,
-                        touchPosition = anchor?.center,
-                        headerIconRes = R.drawable.ic_apps,
-                        onDismiss = { ui.activeContextMenu = null },
-                        onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringAppDrawerWidget(item.id)) },
-                        onWidgetSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) },
-                        widgetSettingsLabel = "App Drawer settings",
-                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
-                        onRemove = {
-                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
-                            stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("App Drawer widget removed")
+                            callbacks.onShowToast("${spec.displayName} widget removed")
                         }
                     )
                 }
