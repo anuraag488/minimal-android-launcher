@@ -176,7 +176,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder pinned items", "pin order"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Smart folders in Drawer (Most Used, Notifications, Other)", "most used notifications other uncategorized apps folder"),
 
-    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder icon style (2×2, 3×3, App Library, 1st Icon)", "folder preview style 3x3 2x2 app library cover icon thumbnail"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder icon style (2×2, 3×3, App Library)", "folder preview style 3x3 2x2 app library large cards iphone thumbnail"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder grid columns & rows", "auto folder size"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Default folder sort order", "name usage custom user defined"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Show sections in folders", "headers widgets folders apps shortcuts contacts"),

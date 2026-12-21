@@ -854,7 +854,7 @@ internal fun FoldersSettingsSection(
             color = palette.textPrimary
         )
         Text(
-            text = "Choose how folder preview thumbnails are laid out across Home, App Drawer, and Smart Hub",
+            text = "2×2 or 3×3 compact icons, or iPhone-style App Library (large 2-per-row cards in App Drawer & Smart Hub Folders with 3 direct-launch icons + mini folder cluster)",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )

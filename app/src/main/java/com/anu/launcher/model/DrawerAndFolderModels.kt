@@ -104,8 +104,7 @@ enum class FolderPreviewStyle(
 ) : StorageKeyEnum {
     GRID_2X2("grid_2x2", "2×2"),
     GRID_3X3("grid_3x3", "3×3"),
-    APP_LIBRARY("app_library", "App Library"),
-    COVER_ICON("cover_icon", "1st Icon");
+    APP_LIBRARY("app_library", "App Library");
 
     companion object {
         fun fromStorageKey(key: String?): FolderPreviewStyle = enumFromStorageKey(key, GRID_2X2)

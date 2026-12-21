@@ -50,6 +50,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.ui.components.CompactChipTrailingBadges
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
+import com.anu.launcher.model.FolderPreviewStyle
+import com.anu.launcher.ui.components.AppLibraryFolderCard
 
 internal fun LazyGridScope.drawerPinnedSection(
     env: DrawerGridRenderEnv,
@@ -239,6 +241,87 @@ internal fun LazyGridScope.drawerFoldersSection(
                 rowKeyPrefix = "drawer_folder_chip_row",
                 boundsPrefix = "folder:"
             )
+        } else if (state.settings.folderPreviewStyle == FolderPreviewStyle.APP_LIBRARY) {
+            val appLibRows = drawerFolders.chunked(2)
+            appLibRows.forEachIndexed { rowIdx, rowFolders ->
+                item(
+                    span = { GridItemSpan(drawerCols) },
+                    key = "app_lib_folder_row_${rowIdx}_${rowFolders.first().id}",
+                    contentType = "app_library_folder_row"
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowFolders.forEach { folder ->
+                            val isHighlighted =
+                                hoverTarget is HoverTarget.DrawerFolder && hoverTarget.folderId == folder.id
+                            Box(modifier = Modifier.weight(1f)) {
+                                DraggableDrawerTile(
+                                    payload = DragPayload.DrawerFolder(folder.id),
+                                    isBeingDragged = false,
+                                    isMergeHighlighted = isHighlighted,
+                                    tilePadding = 4.dp,
+                                    tileHeight = null,
+                                    boundsKey = "folder:${folder.id}",
+                                    onBoundsChanged = { rect ->
+                                        onRegisterDrawerBounds("folder:${folder.id}", rect)
+                                    },
+                                    onDisposeBounds = {
+                                        onUnregisterDrawerBounds("folder:${folder.id}")
+                                    },
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        onFolderClick(folder)
+                                    },
+                                    onStartDrag = onStartDrag,
+                                    onDragDelta = onDragDelta,
+                                    onEndDrag = onEndDrag,
+                                    onCancelDrag = onCancelDrag
+                                ) {
+                                    AppLibraryFolderCard(
+                                        folder = folder,
+                                        appsByKey = appsByKey,
+                                        isLinked = state.isFolderLinked(folder.id),
+                                        iconShape = iconShape,
+                                        pinnedShortcuts = state.pinnedShortcuts,
+                                        shortcutIcons = shortcutIcons,
+                                        appIconByPackage = appIconByPackage,
+                                        cachedContacts = state.cachedContacts,
+                                        cachedContactPhotos = cachedContactPhotos,
+                                        showNotificationBadge = true,
+                                        onOpenFolder = {
+                                            keyboardController?.hide()
+                                            onFolderClick(folder)
+                                        },
+                                        onLaunchApp = { app ->
+                                            keyboardController?.hide()
+                                            onLaunchApp(app)
+                                        },
+                                        onLaunchShortcut = { sc ->
+                                            keyboardController?.hide()
+                                            onLaunchPinnedShortcut(sc)
+                                        },
+                                        onOpenContact = { c ->
+                                            keyboardController?.hide()
+                                            onOpenContact(c)
+                                        },
+                                        onOpenSubfolder = { child ->
+                                            keyboardController?.hide()
+                                            onFolderClick(child)
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    GridTileLabel(folder.name, onWallpaper = isTransparentDrawerSurface)
+                                }
+                            }
+                        }
+                        if (rowFolders.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         } else {
         items(
             items = drawerFolders,
