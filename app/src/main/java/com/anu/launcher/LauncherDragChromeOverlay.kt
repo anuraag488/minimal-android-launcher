@@ -61,7 +61,9 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         drag.payload is DragPayload.DrawerFolder ||
             drag.payload is DragPayload.DrawerApp ||
             drag.payload is DragPayload.DrawerShortcut ||
-            drag.payload is DragPayload.DrawerContact
+            drag.payload is DragPayload.DrawerContact ||
+            drag.payload is DragPayload.SearchAppShortcut ||
+            drag.payload is DragPayload.SearchContact
         )
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas
     val isHomeItemDrag = drag.payload is DragPayload.HomeApp ||

@@ -139,8 +139,19 @@ private fun parseHomeItemsJson(
             "folder" -> {
                 val folderId = obj.optString("folderId")
                 if (folderId in foldersMap || SmartFolders.isSmartFolder(folderId)) {
-                    val rect = allocateRect(reqCol, reqRow, iconSpan, iconSpan)
-                    placed.add(HomeItem.FolderRef(id = id, folderId = folderId, col = rect.col, row = rect.row))
+                    val colSpan = obj.optInt("colSpan", iconSpan).coerceIn(iconSpan, subCols)
+                    val rowSpan = obj.optInt("rowSpan", iconSpan).coerceIn(iconSpan, subRows)
+                    val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
+                    placed.add(
+                        HomeItem.FolderRef(
+                            id = id,
+                            folderId = folderId,
+                            col = rect.col,
+                            row = rect.row,
+                            colSpan = rect.colSpan,
+                            rowSpan = rect.rowSpan
+                        )
+                    )
                 }
             }
             "widget" -> {
@@ -352,6 +363,12 @@ internal fun homePagesToJson(
                 is HomeItem.FolderRef -> {
                     obj.put("type", "folder")
                     obj.put("folderId", item.folderId)
+                    if (item.colSpan != HomeGridConfig.SUBGRID_SCALE) {
+                        obj.put("colSpan", item.colSpan)
+                    }
+                    if (item.rowSpan != HomeGridConfig.SUBGRID_SCALE) {
+                        obj.put("rowSpan", item.rowSpan)
+                    }
                 }
                 is HomeItem.Widget -> {
                     val provider = item.providerComponent ?: resolveProvider?.invoke(item.appWidgetId)

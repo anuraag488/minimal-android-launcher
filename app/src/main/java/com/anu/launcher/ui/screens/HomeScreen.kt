@@ -106,6 +106,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.ui.components.LocalIsCurrentHomePage
 import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.ui.components.AppLibraryFolderCard
+import com.anu.launcher.ui.components.HomeWidgetResizeFrame
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -767,21 +772,28 @@ fun HomeScreen(
                                         if (folder != null) {
                                             val isHighlighted =
                                                 hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
+                                            val isFolderResizing = resizingWidgetId == item.id
+                                            val isEnlargedCard = item.isEnlargedCard
+                                            val isSmartFolder = SmartFolders.isSmartFolder(folder.id)
                                             Box(
-                                                modifier = itemModifier,
+                                                modifier = itemModifier
+                                                    .zIndex(if (isFolderResizing) 10f else 0f),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 DraggableHomeTile(
                                                     payload = DragPayload.HomeFolder(
                                                         itemId = item.id,
                                                         folderId = folder.id,
-                                                        sourcePageIndex = pageIndex
+                                                        sourcePageIndex = pageIndex,
+                                                        colSpan = item.colSpan,
+                                                        rowSpan = item.rowSpan
                                                     ),
                                                     dragKey = item.id,
                                                     boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = isHighlighted,
-                                                    tilePadding = tilePadding,
+                                                    tilePadding = if (isEnlargedCard) 4.dp else tilePadding,
+                                                    fillMaxHeight = isEnlargedCard,
                                                     onBoundsChanged = { rect ->
                                                         onRegisterTileBounds(pageIndex, item.id, rect)
                                                     },
@@ -800,20 +812,163 @@ fun HomeScreen(
                                                     onEndDrag = onEndHomeDrag,
                                                     onCancelDrag = onCancelHomeDrag
                                                 ) {
-                                                    FolderPreviewIcon(
-                                                        folder = folder,
-                                                        appsByKey = appsByKey,
-                                                        isLinked = state.isFolderLinked(folder.id),
-                                                        size = adaptiveIconSize,
-                                                        iconShape = iconShape,
-                                                        pinnedShortcuts = state.pinnedShortcuts,
-                                                        shortcutIcons = shortcutIcons,
-                                                        cachedContacts = state.cachedContacts,
-                                                        cachedContactPhotos = cachedContactPhotos,
-                                                        showNotificationBadge = true
+                                                    if (isEnlargedCard) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxWidth(),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            AppLibraryFolderCard(
+                                                                folder = folder,
+                                                                appsByKey = appsByKey,
+                                                                isLinked = state.isFolderLinked(folder.id),
+                                                                iconShape = iconShape,
+                                                                targetIconSize = adaptiveIconSize,
+                                                                fillContainer = true,
+                                                                pinnedShortcuts = state.pinnedShortcuts,
+                                                                shortcutIcons = shortcutIcons,
+                                                                appIconByPackage = appIconByPackage,
+                                                                cachedContacts = state.cachedContacts,
+                                                                cachedContactPhotos = cachedContactPhotos,
+                                                                showNotificationBadge = true,
+                                                                onOpenFolder = {
+                                                                    if (resizingWidgetId != null) {
+                                                                        onFinishResizeWidget()
+                                                                    } else {
+                                                                        onFolderClick(folder)
+                                                                    }
+                                                                },
+                                                                onLaunchApp = { app ->
+                                                                    if (resizingWidgetId != null) {
+                                                                        onFinishResizeWidget()
+                                                                    } else {
+                                                                        onLaunchApp(app)
+                                                                    }
+                                                                },
+                                                                onLaunchShortcut = { sc ->
+                                                                    if (resizingWidgetId != null) {
+                                                                        onFinishResizeWidget()
+                                                                    } else {
+                                                                        onLaunchPinnedShortcut(sc)
+                                                                    }
+                                                                },
+                                                                onOpenContact = { c ->
+                                                                    if (resizingWidgetId != null) {
+                                                                        onFinishResizeWidget()
+                                                                    } else {
+                                                                        onOpenContact(c)
+                                                                    }
+                                                                },
+                                                                onOpenSubfolder = { child ->
+                                                                    if (resizingWidgetId != null) {
+                                                                        onFinishResizeWidget()
+                                                                    } else {
+                                                                        onFolderClick(child)
+                                                                    }
+                                                                },
+                                                                onLongPressApp = { app, rect ->
+                                                                    val center = rect?.center ?: Offset.Zero
+                                                                    onStartHomeDrag(
+                                                                        DragPayload.FolderApp(
+                                                                            folderId = folder.id,
+                                                                            appKey = app.key,
+                                                                            fromLocation = FolderLocation.HOME,
+                                                                            isSmartFolder = isSmartFolder
+                                                                        ),
+                                                                        center
+                                                                    )
+                                                                    onEndHomeDrag(true)
+                                                                },
+                                                                onLongPressShortcut = { sc, rect ->
+                                                                    val center = rect?.center ?: Offset.Zero
+                                                                    onStartHomeDrag(
+                                                                        DragPayload.FolderShortcut(
+                                                                            folderId = folder.id,
+                                                                            shortcutId = sc.id,
+                                                                            fromLocation = FolderLocation.HOME,
+                                                                            isSmartFolder = isSmartFolder
+                                                                        ),
+                                                                        center
+                                                                    )
+                                                                    onEndHomeDrag(true)
+                                                                },
+                                                                onLongPressContact = { c, rect ->
+                                                                    val center = rect?.center ?: Offset.Zero
+                                                                    onStartHomeDrag(
+                                                                        DragPayload.FolderContact(
+                                                                            folderId = folder.id,
+                                                                            lookupKey = c.lookupKey,
+                                                                            fromLocation = FolderLocation.HOME,
+                                                                            isSmartFolder = isSmartFolder
+                                                                        ),
+                                                                        center
+                                                                    )
+                                                                    onEndHomeDrag(true)
+                                                                },
+                                                                onLongPressSubfolder = { child, rect ->
+                                                                    val center = rect?.center ?: Offset.Zero
+                                                                    onStartHomeDrag(
+                                                                        DragPayload.FolderSubfolder(
+                                                                            parentFolderId = folder.id,
+                                                                            childFolderId = child.id,
+                                                                            fromLocation = FolderLocation.HOME
+                                                                        ),
+                                                                        center
+                                                                    )
+                                                                    onEndHomeDrag(true)
+                                                                }
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.height(tileLabelGap))
+                                                        GridTileLabel(folder.name, onWallpaper = true)
+                                                    } else {
+                                                        FolderPreviewIcon(
+                                                            folder = folder,
+                                                            appsByKey = appsByKey,
+                                                            isLinked = state.isFolderLinked(folder.id),
+                                                            size = adaptiveIconSize,
+                                                            iconShape = iconShape,
+                                                            pinnedShortcuts = state.pinnedShortcuts,
+                                                            shortcutIcons = shortcutIcons,
+                                                            cachedContacts = state.cachedContacts,
+                                                            cachedContactPhotos = cachedContactPhotos,
+                                                            showNotificationBadge = true
+                                                        )
+                                                        Spacer(modifier = Modifier.height(tileLabelGap))
+                                                        GridTileLabel(folder.name, onWallpaper = true)
+                                                    }
+                                                }
+                                                if (isFolderResizing) {
+                                                    HomeWidgetResizeFrame(
+                                                        itemId = item.id,
+                                                        currentRect = item.gridRect(),
+                                                        minColSpan = HomeGridConfig.SUBGRID_SCALE,
+                                                        minRowSpan = HomeGridConfig.SUBGRID_SCALE,
+                                                        maxSubColumns = state.subColumns,
+                                                        maxSubRows = canvasSubRows,
+                                                        subCellWidthPx = subCellWidthPx,
+                                                        subCellHeightPx = subCellHeightPx,
+                                                        onFinishResize = onFinishResizeWidget,
+                                                        onResizeRect = { newRect ->
+                                                            onResizeWidgetRect(item.id, newRect)
+                                                        },
+                                                        onStartDrag = { startRoot ->
+                                                            onStartHomeDrag(
+                                                                DragPayload.HomeFolder(
+                                                                    itemId = item.id,
+                                                                    folderId = folder.id,
+                                                                    sourcePageIndex = pageIndex,
+                                                                    colSpan = item.colSpan,
+                                                                    rowSpan = item.rowSpan
+                                                                ),
+                                                                startRoot
+                                                            )
+                                                        },
+                                                        onDragDelta = onHomeDragDelta,
+                                                        onEndDrag = { onEndHomeDrag(false) },
+                                                        onCancelDrag = onCancelHomeDrag
                                                     )
-                                                    Spacer(modifier = Modifier.height(tileLabelGap))
-                                                    GridTileLabel(folder.name, onWallpaper = true)
                                                 }
                                             }
                                         }
@@ -821,6 +976,7 @@ fun HomeScreen(
 
                                     is HomeItem.SmartHub -> {
                                         val isCardResizing = resizingWidgetId == item.id
+                                        val isHubDropHighlighted = hoverTarget is HoverTarget.HomeSmartHubCard && hoverTarget.cardId == item.id
                                         val cardTopPx = with(density) { (subCellHeightDp * item.row).toPx() }
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose {
@@ -831,6 +987,15 @@ fun HomeScreen(
                                             modifier = itemModifier
                                                 .zIndex(if (isCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .then(
+                                                    if (isHubDropHighlighted) {
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
+                                                            .border(2.dp, palette.primary, RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
                                                 .onGloballyPositioned { coords ->
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
@@ -998,6 +1163,7 @@ fun HomeScreen(
 
                                     is HomeItem.AppDrawerWidget -> {
                                         val isDrawerCardResizing = resizingWidgetId == item.id
+                                        val isDrawerDropHighlighted = hoverTarget is HoverTarget.HomeAppDrawerCard && hoverTarget.widgetId == item.id
                                         DisposableEffect(pageIndex, item.id) {
                                             onDispose { onUnregisterTileBounds(pageIndex, item.id) }
                                         }
@@ -1005,6 +1171,15 @@ fun HomeScreen(
                                             modifier = itemModifier
                                                 .zIndex(if (isDrawerCardResizing) 10f else 0f)
                                                 .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
+                                                .then(
+                                                    if (isDrawerDropHighlighted) {
+                                                        Modifier
+                                                            .clip(RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
+                                                            .border(2.dp, palette.primary, RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
                                                 .onGloballyPositioned { coords ->
                                                     onRegisterTileBounds(pageIndex, item.id, coords.boundsInRoot())
                                                 }
@@ -1232,6 +1407,7 @@ private fun DraggableHomeTile(
     isBeingDragged: Boolean,
     isMergeHighlighted: Boolean,
     tilePadding: Dp = 4.dp,
+    fillMaxHeight: Boolean = false,
     onBoundsChanged: (Rect) -> Unit,
     onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
@@ -1239,7 +1415,7 @@ private fun DraggableHomeTile(
     onDragDelta: (Offset) -> Unit,
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     onCancelDrag: () -> Unit,
-    content: @Composable () -> Unit
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
@@ -1264,6 +1440,7 @@ private fun DraggableHomeTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
             .alpha(if (isBeingDragged) 0.28f else 1f)
             .onGloballyPositioned { coords ->
                 posHolder.tileCoords = coords

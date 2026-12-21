@@ -100,6 +100,7 @@ data class LauncherSettings(
     val otherAppsFolderGridColumns: Int? = null,
     val otherAppsFolderGridRows: Int? = null,
     val folderPreviewStyle: FolderPreviewStyle = FolderPreviewStyle.GRID_2X2,
+    val appLibraryFolderColumns: Int = 2,
     val showDrawerSections: Boolean = false,
     val drawerSectionOrder: List<DrawerSectionOption> = DrawerSectionOption.DEFAULT_ORDER,
     val hiddenDrawerSections: Set<DrawerSectionOption> = emptySet(),

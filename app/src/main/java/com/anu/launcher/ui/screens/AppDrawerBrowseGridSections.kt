@@ -228,15 +228,17 @@ internal fun LazyGridScope.drawerAppLibraryFolderRows(
     rowKeyPrefix: String
 ) {
     with(env) {
-        folders.chunked(2).forEachIndexed { rowIdx, rowFolders ->
+        val appLibCols = state.settings.appLibraryFolderColumns.coerceIn(2, 3)
+        val rowGap = if (appLibCols >= 3) 8.dp else 12.dp
+        folders.chunked(appLibCols).forEachIndexed { rowIdx, rowFolders ->
             item(
                 span = { GridItemSpan(drawerCols) },
-                key = "${rowKeyPrefix}_${rowIdx}_${rowFolders.first().id}",
+                key = "${rowKeyPrefix}_${appLibCols}_${rowIdx}_${rowFolders.first().id}",
                 contentType = "app_library_folder_row"
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(rowGap)
                 ) {
                     rowFolders.forEach { folder ->
                         val isHighlighted =
@@ -358,7 +360,7 @@ internal fun LazyGridScope.drawerAppLibraryFolderRows(
                             }
                         }
                     }
-                    if (rowFolders.size == 1) {
+                    repeat(appLibCols - rowFolders.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -1236,7 +1238,14 @@ internal fun LazyGridScope.drawerSearchExtraSections(
                     onPin = {
                         keyboardController?.hide()
                         onPinAvailableShortcut(shortcutItem)
-                    }
+                    },
+                    onStartDrag = { payload, startPos ->
+                        keyboardController?.hide()
+                        onStartDrag(payload, startPos)
+                    },
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
                 )
             }
         }
@@ -1283,7 +1292,14 @@ internal fun LazyGridScope.drawerSearchExtraSections(
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onLongPressContact(contact.toCachedContact())
-                    }
+                    },
+                    onStartDrag = { payload, startPos ->
+                        keyboardController?.hide()
+                        onStartDrag(payload, startPos)
+                    },
+                    onDragDelta = onDragDelta,
+                    onEndDrag = onEndDrag,
+                    onCancelDrag = onCancelDrag
                 )
             }
         } else if (showContactsPermissionBanner) {

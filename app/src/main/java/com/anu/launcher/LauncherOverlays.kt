@@ -68,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.resetItemUsage
 import com.anu.launcher.data.togglePinContactInDrawer
+import com.anu.launcher.model.HomeItem
 
 @Composable
 internal fun LauncherInWindowOverlays(
@@ -396,6 +397,18 @@ private fun LauncherFolderMenuOverlay(
             launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
         }
         val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
+        val homeFolderItemId = remember(target.homeItemId, target.location, target.folderId, launcherState.pages) {
+            target.homeItemId ?: if (target.location == FolderLocation.HOME && target.parentFolderId == null && target.canvasContainerId == null) {
+                launcherState.pages
+                    .asSequence()
+                    .flatMap { it.items.asSequence() }
+                    .filterIsInstance<HomeItem.FolderRef>()
+                    .firstOrNull { it.folderId == target.folderId }
+                    ?.id
+            } else {
+                null
+            }
+        }
         FolderOptionsOverlay(
             folder = folder,
             location = target.location,
@@ -412,6 +425,14 @@ private fun LauncherFolderMenuOverlay(
             cachedContactPhotos = ui.cachedContactPhotos,
             allFolders = launcherState.folders,
             onDismiss = { ui.activeContextMenu = null },
+            onResizeHomeFolder = if (homeFolderItemId != null && target.parentFolderId == null && target.canvasContainerId == null) {
+                {
+                    ui.openFolderTarget = null
+                    ui.resizingWidgetId = homeFolderItemId
+                }
+            } else {
+                null
+            },
             onOpen = {
                 if (target.parentFolderId != null && ui.openFolderTarget?.folderId == target.parentFolderId) {
                     ui.pushNestedFolder(folder.id)

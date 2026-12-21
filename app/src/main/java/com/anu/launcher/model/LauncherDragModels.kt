@@ -20,9 +20,19 @@ sealed interface DragPayload {
     @Immutable
     data class DrawerContact(val lookupKey: String) : DragPayload
     @Immutable
+    data class SearchAppShortcut(val shortcut: AvailableAppShortcutItem) : DragPayload
+    @Immutable
+    data class SearchContact(val contact: ContactInfo) : DragPayload
+    @Immutable
     data class HomeApp(val itemId: String, val appKey: String, val sourcePageIndex: Int) : DragPayload
     @Immutable
-    data class HomeFolder(val itemId: String, val folderId: String, val sourcePageIndex: Int) : DragPayload
+    data class HomeFolder(
+        val itemId: String,
+        val folderId: String,
+        val sourcePageIndex: Int,
+        val colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
+        val rowSpan: Int = HomeGridConfig.SUBGRID_SCALE
+    ) : DragPayload
     @Immutable
     data class HomeWidget(
         override val itemId: String,
@@ -120,6 +130,10 @@ sealed interface HoverTarget {
     @Immutable
     data class HomeFolder(val itemId: String, val folderId: String) : HoverTarget
     @Immutable
+    data class HomeSmartHubCard(val cardId: String) : HoverTarget
+    @Immutable
+    data class HomeAppDrawerCard(val widgetId: String) : HoverTarget
+    @Immutable
     data class HomeGridSlot(val rect: GridRect, val canPlace: Boolean) : HoverTarget
     data object TopHomeDropZone : HoverTarget
     data object TopRemoveZone : HoverTarget
@@ -165,7 +179,9 @@ data class ActiveDrag(
             is DragPayload.DrawerFolder,
             is DragPayload.DrawerApp,
             is DragPayload.DrawerShortcut,
-            is DragPayload.DrawerContact -> hasEnteredDragMode && promotedToHome
+            is DragPayload.DrawerContact,
+            is DragPayload.SearchAppShortcut,
+            is DragPayload.SearchContact -> hasEnteredDragMode && promotedToHome
             is DragPayload.FolderApp ->
                 hasEnteredDragMode && (payload.fromLocation == FolderLocation.HOME || promotedToHome)
             is DragPayload.FolderShortcut ->

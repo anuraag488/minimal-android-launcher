@@ -9,6 +9,8 @@ import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.model.SmartHubWidgetSlot
 import java.util.UUID
 import kotlin.math.roundToInt
+import com.anu.launcher.model.SmartHubContainerSource
+import com.anu.launcher.model.SmartHubItemContainer
 
 private fun SmartHubWidget.withSyncedDynamicRows(): SmartHubWidget {
     if (!dynamicCanvasHeight) return this
@@ -46,6 +48,114 @@ private fun findFirstFreeCanvasRect(
         }
     }
     return null
+}
+
+/**
+ * Adds a manual item token (`app:...`, `shortcut:...`, `contact:...`, `folder:...`) to a specific
+ * Smart Hub card. Prefers an enabled Manual container visible on that card, falls back to an
+ * enabled Canvas visible on that card, or creates & attaches a new "Quick Items" Manual container.
+ */
+fun LauncherStateHolder.addTokenToSmartHubCard(
+    cardId: String,
+    token: String
+): Pair<Boolean, String> {
+    if (token.isBlank()) return false to "Smart Hub"
+    val currentState = state
+    val card = currentState.pages
+        .asSequence()
+        .flatMap { it.items.asSequence() }
+        .filterIsInstance<HomeItem.SmartHub>()
+        .firstOrNull { it.id == cardId }
+        ?: return false to "Smart Hub"
+
+    val visibleContainers = if (card.enabledContainerIdsOverride != null) {
+        val allowed = card.enabledContainerIdsOverride.toSet()
+        currentState.smartHubContainers.filter { it.id in allowed }
+    } else {
+        currentState.smartHubContainers.filter { it.enabled }
+    }
+    val manualContainer = visibleContainers.firstOrNull { SmartHubContainerSource.MANUAL in it.sources }
+    if (manualContainer != null) {
+        if (token in manualContainer.manualItemTokens) {
+            return false to manualContainer.title
+        }
+        update { cur ->
+            cur.copy(
+                smartHubContainers = cur.smartHubContainers.map { c ->
+                    if (c.id == manualContainer.id) {
+                        c.copy(manualItemTokens = c.manualItemTokens + token)
+                    } else {
+                        c
+                    }
+                }
+            )
+        }
+        return true to manualContainer.title
+    }
+
+    val visibleCanvases = if (card.enabledHubWidgetIdsOverride != null) {
+        val allowed = card.enabledHubWidgetIdsOverride.toSet()
+        currentState.smartHubWidgets.filter { it.id in allowed }
+    } else {
+        currentState.smartHubWidgets.filter { it.enabled }
+    }
+    val targetCanvas = visibleCanvases.firstOrNull()
+    if (targetCanvas != null) {
+        val appKeys = if (token.startsWith("app:")) listOf(token.removePrefix("app:")) else emptyList()
+        val shortcutIds = if (token.startsWith("shortcut:")) listOf(token.removePrefix("shortcut:")) else emptyList()
+        val contactKeys = if (token.startsWith("contact:")) listOf(token.removePrefix("contact:")) else emptyList()
+        val folderIds = if (token.startsWith("folder:")) listOf(token.removePrefix("folder:")) else emptyList()
+        val added = addIconsToSmartHubCanvas(
+            containerId = targetCanvas.id,
+            appKeys = appKeys,
+            shortcutIds = shortcutIds,
+            contactLookupKeys = contactKeys,
+            folderIds = folderIds
+        )
+        return (added > 0) to targetCanvas.title
+    }
+
+    val newContainer = SmartHubItemContainer(
+        id = UUID.randomUUID().toString(),
+        title = "Quick Items",
+        enabled = true,
+        sources = listOf(SmartHubContainerSource.MANUAL),
+        manualItemTokens = listOf(token)
+    )
+    val sectionTok = SmartHubSectionKeys.forContainer(newContainer.id)
+    update { cur ->
+        val nextGlobalOrder = if (cur.settings.smartHubSectionOrder.isNotEmpty() && sectionTok !in cur.settings.smartHubSectionOrder) {
+            cur.settings.smartHubSectionOrder + sectionTok
+        } else {
+            cur.settings.smartHubSectionOrder
+        }
+        val nextPages = cur.pages.map { page ->
+            page.copy(
+                items = page.items.map { item ->
+                    if (item is HomeItem.SmartHub && item.id == cardId) {
+                        val nextEnabledIds = item.enabledContainerIdsOverride?.let { ids ->
+                            if (newContainer.id in ids) ids else ids + newContainer.id
+                        }
+                        val nextOrderOv = item.sectionOrderOverride?.let { ord ->
+                            if (sectionTok in ord) ord else ord + sectionTok
+                        }
+                        item.copy(
+                            enabledContainerIdsOverride = nextEnabledIds,
+                            sectionOrderOverride = nextOrderOv
+                        )
+                    } else {
+                        item
+                    }
+                }
+            )
+        }
+        cur.copy(
+            pages = nextPages,
+            smartHubContainers = cur.smartHubContainers + newContainer,
+            settings = cur.settings.copy(smartHubSectionOrder = nextGlobalOrder)
+        )
+    }
+    return true to newContainer.title
 }
 
 fun LauncherStateHolder.createSmartHubCanvas(

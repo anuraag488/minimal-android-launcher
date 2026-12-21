@@ -251,6 +251,8 @@ internal fun rememberLauncherDragSession(
                     payload is DragPayload.DrawerApp ||
                     payload is DragPayload.DrawerShortcut ||
                     payload is DragPayload.DrawerContact ||
+                    payload is DragPayload.SearchAppShortcut ||
+                    payload is DragPayload.SearchContact ||
                     (payload is DragPayload.FolderApp && payload.fromLocation == FolderLocation.DRAWER) ||
                     (payload is DragPayload.FolderShortcut && payload.fromLocation == FolderLocation.DRAWER) ||
                     (payload is DragPayload.FolderContact && payload.fromLocation == FolderLocation.DRAWER) ||

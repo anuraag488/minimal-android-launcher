@@ -531,10 +531,12 @@ sealed interface HomeItem {
         override val id: String,
         val folderId: String,
         override val col: Int = 0,
-        override val row: Int = 0
+        override val row: Int = 0,
+        override val colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
+        override val rowSpan: Int = HomeGridConfig.SUBGRID_SCALE
     ) : HomeItem {
-        override val colSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
-        override val rowSpan: Int get() = HomeGridConfig.SUBGRID_SCALE
+        val isEnlargedCard: Boolean
+            get() = colSpan > HomeGridConfig.SUBGRID_SCALE || rowSpan > HomeGridConfig.SUBGRID_SCALE
     }
 
     @Immutable

@@ -784,6 +784,7 @@ fun FolderOptionsOverlay(
     allFolders: Map<String, LauncherFolder> = emptyMap(),
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onResizeHomeFolder: (() -> Unit)? = null,
     onFolderSettings: (() -> Unit)? = null,
     onCreateSubfolder: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
@@ -934,6 +935,9 @@ fun FolderOptionsOverlay(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 ActionMenuRow(R.drawable.ic_folder, "Open folder") { onDismiss(); onOpen() }
+                if (!isEditLocked && onResizeHomeFolder != null) {
+                    ActionMenuRow(R.drawable.ic_resize, "Resize") { onDismiss(); onResizeHomeFolder() }
+                }
                 if (isNotifSmart && onPreviewAllNotifications != null) {
                     ActionMenuRow(R.drawable.ic_notifications, "Preview all notifications") {
                         onDismiss()

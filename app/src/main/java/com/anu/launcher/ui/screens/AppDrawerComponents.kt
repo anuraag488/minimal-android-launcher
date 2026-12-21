@@ -753,25 +753,84 @@ internal fun AppShortcutSearchResultRow(
     parentAppIcon: ImageBitmap?,
     iconShape: IconShapeOption,
     onLaunch: () -> Unit,
-    onPin: () -> Unit
+    onPin: () -> Unit,
+    onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
+    onDragDelta: ((Offset) -> Unit)? = null,
+    onEndDrag: ((Boolean) -> Unit)? = null,
+    onCancelDrag: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val dragKey = "${shortcut.packageName}_${shortcut.shortcutInfo.id}"
+    val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
+    val latestShortcut by rememberUpdatedState(shortcut)
+    val latestPin by rememberUpdatedState(onPin)
+    val latestStart by rememberUpdatedState(onStartDrag)
+    val latestDelta by rememberUpdatedState(onDragDelta)
+    val latestEnd by rememberUpdatedState(onEndDrag)
+    val latestCancel by rememberUpdatedState(onCancelDrag)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                posHolder.coords = coords
+                posHolder.rootPosition = coords.positionInRoot()
+            }
             .clip(RoundedCornerShape(14.dp))
             .background(palette.cardSurfaceSubtle)
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-            .combinedClickable(
-                onClick = onLaunch,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onPin()
-                }
-            )
+            .clickable(onClick = onLaunch)
+            .pointerInput(dragKey) {
+                var movedDistance = 0f
+                var lastRootPos = Offset.Zero
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { localOffset ->
+                        movedDistance = 0f
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val startCb = latestStart
+                        if (startCb != null) {
+                            val startRoot = posHolder.coords
+                                ?.takeIf { it.isAttached }
+                                ?.localToRoot(localOffset)
+                                ?: (posHolder.rootPosition + localOffset)
+                            lastRootPos = startRoot
+                            startCb(DragPayload.SearchAppShortcut(latestShortcut), startRoot)
+                        } else {
+                            latestPin()
+                        }
+                    },
+                    onDrag = { change, dragAmount ->
+                        if (latestStart != null) {
+                            change.consume()
+                            val curRoot = posHolder.coords
+                                ?.takeIf { it.isAttached }
+                                ?.localToRoot(change.position)
+                            val rootDelta = if (curRoot != null) {
+                                val d = curRoot - lastRootPos
+                                lastRootPos = curRoot
+                                d
+                            } else {
+                                dragAmount
+                            }
+                            movedDistance += rootDelta.getDistance()
+                            latestDelta?.invoke(rootDelta)
+                        }
+                    },
+                    onDragEnd = {
+                        if (latestStart != null) {
+                            latestEnd?.invoke(movedDistance < dragSlopPx)
+                        }
+                    },
+                    onDragCancel = {
+                        if (latestStart != null) {
+                            latestCancel?.invoke()
+                        }
+                    }
+                )
+            }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -863,11 +922,24 @@ internal fun ContactSearchResultRow(
     onOpen: () -> Unit,
     onDial: () -> Unit,
     onMessage: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
+    onDragDelta: ((Offset) -> Unit)? = null,
+    onEndDrag: ((Boolean) -> Unit)? = null,
+    onCancelDrag: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val launchDynamicAction = LocalOnLaunchContactDynamicAction.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val posHolder = remember(contact.lookupKey) { DrawerTilePositionHolder() }
+    val latestContact by rememberUpdatedState(contact)
+    val latestLongClick by rememberUpdatedState(onLongClick)
+    val latestStart by rememberUpdatedState(onStartDrag)
+    val latestDelta by rememberUpdatedState(onDragDelta)
+    val latestEnd by rememberUpdatedState(onEndDrag)
+    val latestCancel by rememberUpdatedState(onCancelDrag)
     val primaryPerApp = remember(contact.dynamicActions) {
         if (contact.dynamicActions.isEmpty()) {
             emptyList()
@@ -883,13 +955,62 @@ internal fun ContactSearchResultRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                posHolder.coords = coords
+                posHolder.rootPosition = coords.positionInRoot()
+            }
             .clip(RoundedCornerShape(14.dp))
             .background(palette.cardSurfaceSubtle)
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
-            .combinedClickable(
-                onClick = onOpen,
-                onLongClick = onLongClick
-            )
+            .clickable(onClick = onOpen)
+            .pointerInput(contact.lookupKey) {
+                var movedDistance = 0f
+                var lastRootPos = Offset.Zero
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { localOffset ->
+                        movedDistance = 0f
+                        val startCb = latestStart
+                        if (startCb != null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val startRoot = posHolder.coords
+                                ?.takeIf { it.isAttached }
+                                ?.localToRoot(localOffset)
+                                ?: (posHolder.rootPosition + localOffset)
+                            lastRootPos = startRoot
+                            startCb(DragPayload.SearchContact(latestContact), startRoot)
+                        } else {
+                            latestLongClick()
+                        }
+                    },
+                    onDrag = { change, dragAmount ->
+                        if (latestStart != null) {
+                            change.consume()
+                            val curRoot = posHolder.coords
+                                ?.takeIf { it.isAttached }
+                                ?.localToRoot(change.position)
+                            val rootDelta = if (curRoot != null) {
+                                val d = curRoot - lastRootPos
+                                lastRootPos = curRoot
+                                d
+                            } else {
+                                dragAmount
+                            }
+                            movedDistance += rootDelta.getDistance()
+                            latestDelta?.invoke(rootDelta)
+                        }
+                    },
+                    onDragEnd = {
+                        if (latestStart != null) {
+                            latestEnd?.invoke(movedDistance < dragSlopPx)
+                        }
+                    },
+                    onDragCancel = {
+                        if (latestStart != null) {
+                            latestCancel?.invoke()
+                        }
+                    }
+                )
+            }
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(

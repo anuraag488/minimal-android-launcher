@@ -1110,6 +1110,7 @@ fun LauncherStateHolder.resizeWidgetRect(
 
     val (minColSpan, minRowSpan) = when (existing) {
         is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
+        is HomeItem.FolderRef -> HomeGridConfig.SUBGRID_SCALE to HomeGridConfig.SUBGRID_SCALE // 1.0 x 1.0 cell minimum
         is HomeItem.SmartHub,
         is HomeItem.WeatherCalendarWidget,
         is HomeItem.NotificationsWidget,

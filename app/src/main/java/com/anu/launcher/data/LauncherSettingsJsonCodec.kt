@@ -347,6 +347,7 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         otherAppsFolderGridRows = settingsObj?.optIntOrNull("otherAppsFolderGridRows")
             ?.let { FolderGridConfig.sanitizeRows(it) },
         folderPreviewStyle = FolderPreviewStyle.fromStorageKey(settingsObj?.optString("folderPreviewStyle")),
+        appLibraryFolderColumns = (settingsObj?.optInt("appLibraryFolderColumns", 2) ?: 2).coerceIn(2, 3),
         showDrawerSections = settingsObj?.optBoolean("showDrawerSections", false) ?: false,
         drawerSectionOrder = DrawerSectionOption.sanitizeOrder(
             settingsObj?.optJSONArray("drawerSectionOrder")?.let { arr ->
@@ -657,6 +658,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
             put("otherAppsFolderGridRows", settings.otherAppsFolderGridRows)
         }
         put("folderPreviewStyle", settings.folderPreviewStyle.storageKey)
+        put("appLibraryFolderColumns", settings.appLibraryFolderColumns.coerceIn(2, 3))
         put("showDrawerSections", settings.showDrawerSections)
         put(
             "drawerSectionOrder",

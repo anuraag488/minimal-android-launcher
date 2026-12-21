@@ -54,6 +54,17 @@ import com.anu.launcher.data.removeFromMostUsed
 import com.anu.launcher.data.removeHomeItem
 import com.anu.launcher.data.removeShortcutFromFolder
 import com.anu.launcher.data.swapHomeItemsOnPage
+import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.addContactToDrawer
+import com.anu.launcher.data.addContactToFolder
+import com.anu.launcher.data.addContactToHome
+import com.anu.launcher.data.addPinnedShortcutToDrawer
+import com.anu.launcher.data.addPinnedShortcutToFolder
+import com.anu.launcher.data.addPinnedShortcutToHome
+import com.anu.launcher.data.addTokenToSmartHubCard
+import com.anu.launcher.data.hydrateShortcutIconAsync
+import com.anu.launcher.data.addContactToDrawerReturningKey
+import com.anu.launcher.data.addPinnedShortcutToDrawerReturningId
 
 internal fun shiftHomePayloadPageIndex(payload: DragPayload, delta: Int): DragPayload = when (payload) {
     is DragPayload.HomeApp -> payload.copy(sourcePageIndex = payload.sourcePageIndex + delta)
@@ -176,7 +187,9 @@ internal fun handleLauncherDragEnd(
         is DragPayload.DrawerFolder,
         is DragPayload.DrawerApp,
         is DragPayload.DrawerShortcut,
-        is DragPayload.DrawerContact -> dropCtx.handleDrawerPayloadDrop(payload)
+        is DragPayload.DrawerContact,
+        is DragPayload.SearchAppShortcut,
+        is DragPayload.SearchContact -> dropCtx.handleDrawerPayloadDrop(payload)
 
         is DragPayload.HomeApp,
         is DragPayload.HomeFolder,
@@ -280,6 +293,19 @@ private fun DragDropContext.handleDrawerPayloadDrop(payload: DragPayload) {
             if (dropOnHome) {
                 closeDrawerAfterDrop()
                 when (finalHover) {
+                    is HoverTarget.HomeSmartHubCard -> {
+                        val app = appsByKey[payload.appKey]
+                        val (added, targetName) = stateHolder.addTokenToSmartHubCard(
+                            cardId = finalHover.cardId,
+                            token = "app:${payload.appKey}"
+                        )
+                        if (app != null) {
+                            callbacks.onShowToast(
+                                if (added) "Added '${app.label}' to $targetName"
+                                else "'${app.label}' is already in $targetName"
+                            )
+                        }
+                    }
                     is HoverTarget.HomeApp -> {
                         val created = stateHolder.mergeAppsIntoHomeFolder(
                             draggedAppKey = payload.appKey,
@@ -408,6 +434,105 @@ private fun DragDropContext.handleDrawerPayloadDrop(payload: DragPayload) {
                     )
                 ) {
                     callbacks.onShowToast("Moved contact into ${folderName(finalHover.folderId)}")
+                }
+            }
+        }
+
+        is DragPayload.SearchAppShortcut -> {
+            val scItem = payload.shortcut
+            val built = AppRepository.buildPinnedShortcutFromShortcutInfo(context, scItem.shortcutInfo)
+            val syncAndHydrate = {
+                stateHolder.hydrateShortcutIconAsync(context, scItem.shortcutInfo)
+                syncPinnedShortcutsForPkg(context, stateHolder, built.packageName)
+            }
+            when (finalHover) {
+                is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
+                    val targetFolderId = dropFolderId() ?: ""
+                    if (stateHolder.addPinnedShortcutToFolder(built, targetFolderId)) {
+                        syncAndHydrate()
+                        if (dropOnHome) closeDrawerAfterDrop()
+                        callbacks.onShowToast("Added '${built.label}' to ${folderName(targetFolderId)}")
+                    }
+                }
+                is HoverTarget.HomeSmartHubCard -> {
+                    val (resolvedId, _) = stateHolder.addPinnedShortcutToDrawerReturningId(built)
+                    syncAndHydrate()
+                    val (added, targetName) = stateHolder.addTokenToSmartHubCard(
+                        cardId = finalHover.cardId,
+                        token = "shortcut:$resolvedId"
+                    )
+                    closeDrawerAfterDrop()
+                    callbacks.onShowToast(
+                        if (added) "Added '${built.label}' to $targetName"
+                        else "'${built.label}' is already in $targetName"
+                    )
+                }
+                is HoverTarget.HomeAppDrawerCard -> {
+                    val added = stateHolder.addPinnedShortcutToDrawer(built)
+                    syncAndHydrate()
+                    closeDrawerAfterDrop()
+                    callbacks.onShowToast(
+                        if (added) "Added '${built.label}' to App Drawer"
+                        else "'${built.label}' is already in App Drawer"
+                    )
+                }
+                else -> if (dropOnHome) {
+                    val pinned = stateHolder.addPinnedShortcutToHome(
+                        shortcut = built,
+                        pageIndex = livePageIndex,
+                        preferredCell = preferredGridCell()
+                    )
+                    syncAndHydrate()
+                    closeDrawerAfterDrop()
+                    callbacks.onShowToast(
+                        if (pinned) "Pinned '${built.label}' to Page ${livePageIndex + 1}"
+                        else "'${built.label}' is already on this page"
+                    )
+                }
+            }
+        }
+
+        is DragPayload.SearchContact -> {
+            val cached = payload.contact.toCachedContact()
+            when (finalHover) {
+                is HoverTarget.HomeFolder, is HoverTarget.DrawerFolder -> {
+                    val targetFolderId = dropFolderId() ?: ""
+                    if (stateHolder.addContactToFolder(cached, targetFolderId)) {
+                        if (dropOnHome) closeDrawerAfterDrop()
+                        callbacks.onShowToast("Added '${cached.displayName}' to ${folderName(targetFolderId)}")
+                    }
+                }
+                is HoverTarget.HomeSmartHubCard -> {
+                    val (resolvedKey, _) = stateHolder.addContactToDrawerReturningKey(cached)
+                    val (added, targetName) = stateHolder.addTokenToSmartHubCard(
+                        cardId = finalHover.cardId,
+                        token = "contact:$resolvedKey"
+                    )
+                    closeDrawerAfterDrop()
+                    callbacks.onShowToast(
+                        if (added) "Added '${cached.displayName}' to $targetName"
+                        else "'${cached.displayName}' is already in $targetName"
+                    )
+                }
+                is HoverTarget.HomeAppDrawerCard -> {
+                    val added = stateHolder.addContactToDrawer(cached)
+                    closeDrawerAfterDrop()
+                    callbacks.onShowToast(
+                        if (added) "Added '${cached.displayName}' to App Drawer"
+                        else "'${cached.displayName}' is already in App Drawer"
+                    )
+                }
+                else -> if (dropOnHome) {
+                    val pinned = stateHolder.addContactToHome(
+                        contact = cached,
+                        pageIndex = livePageIndex,
+                        preferredCell = preferredGridCell()
+                    )
+                    closeDrawerAfterDrop()
+                    callbacks.onShowToast(
+                        if (pinned) "Pinned '${cached.displayName}' to Page ${livePageIndex + 1}"
+                        else "'${cached.displayName}' is already on this page"
+                    )
                 }
             }
         }
@@ -950,6 +1075,8 @@ internal fun computeHoverTarget(
             p is DragPayload.DrawerApp ||
             p is DragPayload.DrawerShortcut ||
             p is DragPayload.DrawerContact ||
+            p is DragPayload.SearchAppShortcut ||
+            p is DragPayload.SearchContact ||
             (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
             (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
             (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
@@ -1014,7 +1141,9 @@ internal fun computeHoverTarget(
             is DragPayload.DrawerFolder,
             is DragPayload.DrawerApp,
             is DragPayload.DrawerShortcut,
-            is DragPayload.DrawerContact -> {
+            is DragPayload.DrawerContact,
+            is DragPayload.SearchAppShortcut,
+            is DragPayload.SearchContact -> {
                 return HoverTarget.BottomCancelZone
             }
             is DragPayload.FolderApp,
@@ -1054,7 +1183,9 @@ internal fun computeHoverTarget(
     }
 
     // 3. Hit-test existing Home apps/folders for merging, swapping, or dropping into folders
-    if (p !is DragPayload.DrawerFolder && (p !is DragPayload.HomeResizable || p is DragPayload.HomeWidget)) {
+    val isEnlargedHomeFolderDrag = p is DragPayload.HomeFolder &&
+        (p.colSpan > HomeGridConfig.SUBGRID_SCALE || p.rowSpan > HomeGridConfig.SUBGRID_SCALE)
+    if (p !is DragPayload.DrawerFolder && !isEnlargedHomeFolderDrag && (p !is DragPayload.HomeResizable || p is DragPayload.HomeWidget)) {
         for (item in page.items) {
             if (item.id == excludedItemId) continue
             val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
@@ -1070,6 +1201,8 @@ internal fun computeHoverTarget(
                         val canMergeWithApp = p !is DragPayload.HomeWidget &&
                             p !is DragPayload.DrawerShortcut &&
                             p !is DragPayload.DrawerContact &&
+                            p !is DragPayload.SearchAppShortcut &&
+                            p !is DragPayload.SearchContact &&
                             p !is DragPayload.FolderShortcut &&
                             p !is DragPayload.FolderContact &&
                             p !is DragPayload.FolderSubfolder &&
@@ -1082,7 +1215,8 @@ internal fun computeHoverTarget(
                         if (
                             !SmartFolders.isSmartFolder(item.folderId) &&
                             item.folderId != sourceFolderId &&
-                            item.folderId != draggedSubfolderId
+                            item.folderId != draggedSubfolderId &&
+                            !(p is DragPayload.HomeFolder && item.isEnlargedCard)
                         ) {
                             return HoverTarget.HomeFolder(item.id, item.folderId)
                         }
@@ -1100,6 +1234,19 @@ internal fun computeHoverTarget(
         hitTestDrawerOrSmartHubFolder()?.let { return it }
     }
 
+    // 3c. Hit-test Home Smart Hub & App Drawer widgets for dropping search shortcuts/contacts
+    if (!isFullDrawerOpen && (p is DragPayload.SearchAppShortcut || p is DragPayload.SearchContact)) {
+        for (item in page.items) {
+            val rect = homeTileBounds["$currentPageIndex:${item.id}"] ?: continue
+            if (!rect.contains(pos)) continue
+            when (item) {
+                is HomeItem.SmartHub -> return HoverTarget.HomeSmartHubCard(item.id)
+                is HomeItem.AppDrawerWidget -> return HoverTarget.HomeAppDrawerCard(item.id)
+                else -> Unit
+            }
+        }
+    }
+
     // 4. Snap to configurable sub-grid (0.5-cell) or full-cell slot for ghost placement preview
     // Clamps horizontal/bottom margin coordinates to the nearest grid edge so edge drops always snap cleanly.
     if (
@@ -1115,6 +1262,7 @@ internal fun computeHoverTarget(
         val iconSpan = HomeGridConfig.SUBGRID_SCALE
         val (colSpan, rowSpan) = when (val pl = drag.payload) {
             is DragPayload.HomeResizable -> pl.colSpan to pl.rowSpan
+            is DragPayload.HomeFolder -> pl.colSpan to pl.rowSpan
             else -> iconSpan to iconSpan
         }
         val subCellW = gridBounds.width / subCols
@@ -1125,7 +1273,9 @@ internal fun computeHoverTarget(
         val rawSubCol = floor((clampedX - gridBounds.left) / subCellW).toInt()
         val rawSubRow = floor((clampedY - gridBounds.top + effectiveScrollY) / subCellH).toInt()
 
-        val useSubSnap = state.settings.subGridPositioning || drag.payload is DragPayload.HomeResizable
+        val useSubSnap = state.settings.subGridPositioning ||
+            drag.payload is DragPayload.HomeResizable ||
+            (drag.payload is DragPayload.HomeFolder && (colSpan > iconSpan || rowSpan > iconSpan))
 
         val snappedCol = if (useSubSnap) {
             rawSubCol - (colSpan / 2)

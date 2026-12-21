@@ -255,7 +255,12 @@ internal fun resolveClosestValidResizeRect(
 
 internal fun withPosition(item: HomeItem, rect: GridRect): HomeItem = when (item) {
     is HomeItem.AppShortcut -> item.copy(col = rect.col, row = rect.row)
-    is HomeItem.FolderRef -> item.copy(col = rect.col, row = rect.row)
+    is HomeItem.FolderRef -> item.copy(
+        col = rect.col,
+        row = rect.row,
+        colSpan = rect.colSpan,
+        rowSpan = rect.rowSpan
+    )
     is HomeItem.Widget -> item.copy(
         col = rect.col,
         row = rect.row,

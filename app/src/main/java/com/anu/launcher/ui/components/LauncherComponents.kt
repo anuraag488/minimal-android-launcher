@@ -655,6 +655,7 @@ fun AppLibraryFolderCard(
     isLinked: Boolean,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     targetIconSize: Dp? = null,
+    fillContainer: Boolean = false,
     pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
     shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
@@ -691,6 +692,7 @@ fun AppLibraryFolderCard(
         else aggregateFolderNotificationBadge(folder, allFolders, notificationBadges)
     }
 
+    val slotFetchLimit = if (fillContainer) 36 else 7
     val previewNowMillis = remember(folder.id, sortContext.usageStats) { System.currentTimeMillis() }
     val resolvedSlots = remember(
         folder.id,
@@ -705,7 +707,8 @@ fun AppLibraryFolderCard(
         pinnedShortcuts,
         cachedContacts,
         sortContext,
-        previewNowMillis
+        previewNowMillis,
+        slotFetchLimit
     ) {
         resolveOrderedFolderPreviewSlots(
             folder = folder,
@@ -715,20 +718,8 @@ fun AppLibraryFolderCard(
             cachedContacts = cachedContacts,
             sortContext = sortContext,
             nowMillis = previewNowMillis,
-            limit = 7
+            limit = slotFetchLimit
         )
-    }
-
-    val miniItemsForFourthQuad = remember(
-        resolvedSlots,
-        shortcutIcons,
-        cachedContactPhotos
-    ) {
-        if (resolvedSlots.size <= 4) {
-            emptyList()
-        } else {
-            resolvedSlots.drop(3).take(4).map { it.toMiniPreviewItem(shortcutIcons, cachedContactPhotos) }
-        }
     }
 
     val hasWidgets = folder.widgets.isNotEmpty()
@@ -736,13 +727,14 @@ fun AppLibraryFolderCard(
     val isNotificationsSmart = SmartFolders.isNotificationsFolder(folder.id)
     val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
     val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
-    val cardShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val iconCellShape = remember(iconShape) { iconComposeShape(iconShape) }
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
+        modifier = if (fillContainer) modifier.fillMaxSize() else modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        val safeMaxWidth = maxWidth.coerceAtLeast(72.dp)
+        val safeMaxWidth = maxWidth.coerceAtLeast(64.dp)
+        val safeMaxHeight = if (fillContainer) maxHeight.coerceAtLeast(64.dp) else safeMaxWidth
         val iconScale = iconSizePercent.coerceIn(
             IconAppearanceConfig.MIN_SIZE_PERCENT,
             IconAppearanceConfig.MAX_SIZE_PERCENT
@@ -750,15 +742,75 @@ fun AppLibraryFolderCard(
         val desiredIconSize = (targetIconSize ?: (46.dp * iconScale)).coerceIn(24.dp, 88.dp)
         val desiredGap = (desiredIconSize * 0.16f).coerceIn(5.dp, 12.dp)
         val desiredPad = (desiredIconSize * 0.28f).coerceIn(8.dp, 18.dp)
-        val desiredCardSize = desiredIconSize * 2 + desiredGap + desiredPad * 2
-        val cardSize = desiredCardSize.coerceIn(72.dp, safeMaxWidth)
-        val innerPad = (cardSize * 0.125f).coerceIn(6.dp, 18.dp)
-        val quadGap = (cardSize * 0.065f).coerceIn(4.dp, 12.dp)
-        val quadSize = ((cardSize - innerPad * 2 - quadGap) / 2f).coerceAtLeast(24.dp)
-        val emptyIconSize = (cardSize * 0.36f).coerceIn(26.dp, 48.dp)
-        val smartBadgeSize = (cardSize * 0.145f).coerceIn(17.dp, 22.dp)
 
-        Box(modifier = Modifier.size(cardSize)) {
+        val cardWidth: Dp
+        val cardHeight: Dp
+        val gridCols: Int
+        val gridRows: Int
+        val innerPad: Dp
+        val quadGap: Dp
+        val quadSize: Dp
+
+        if (fillContainer) {
+            cardWidth = safeMaxWidth
+            cardHeight = safeMaxHeight
+            val minDim = minOf(cardWidth, cardHeight)
+            val isNearSquare = (maxOf(cardWidth, cardHeight) / minDim) <= 1.25f
+            innerPad = (minDim * if (isNearSquare) 0.11f else 0.09f).coerceIn(6.dp, 16.dp)
+            quadGap = (minDim * 0.06f).coerceIn(4.dp, 10.dp)
+            val availW = (cardWidth - innerPad * 2).coerceAtLeast(24.dp)
+            val availH = (cardHeight - innerPad * 2).coerceAtLeast(24.dp)
+            val stepPitch = (desiredIconSize + quadGap).coerceAtLeast(32.dp)
+            val rawCols = ((availW + quadGap) / stepPitch).toInt().coerceIn(1, 6)
+            val rawRows = ((availH + quadGap) / stepPitch).toInt().coerceIn(1, 6)
+            // Keep at least 2 slots along the longer axis so enlarged cards always feel like a folder card
+            gridCols = if (cardWidth >= cardHeight && rawCols < 2 && availW >= 56.dp) 2 else rawCols
+            gridRows = if (cardHeight >= cardWidth && rawRows < 2 && availH >= 56.dp) 2 else rawRows
+            val cellW = (availW - quadGap * (gridCols - 1)) / gridCols.toFloat()
+            val cellH = (availH - quadGap * (gridRows - 1)) / gridRows.toFloat()
+            quadSize = minOf(cellW, cellH, desiredIconSize * 1.15f).coerceAtLeast(22.dp)
+        } else {
+            val desiredCardSize = desiredIconSize * 2 + desiredGap + desiredPad * 2
+            val squareSize = desiredCardSize.coerceIn(64.dp, safeMaxWidth)
+            cardWidth = squareSize
+            cardHeight = squareSize
+            gridCols = 2
+            gridRows = 2
+            innerPad = (squareSize * 0.125f).coerceIn(5.dp, 18.dp)
+            quadGap = (squareSize * 0.065f).coerceIn(4.dp, 12.dp)
+            quadSize = ((squareSize - innerPad * 2 - quadGap) / 2f).coerceAtLeast(22.dp)
+        }
+
+        val minCardDim = minOf(cardWidth, cardHeight)
+        val isNearSquareCard = (maxOf(cardWidth, cardHeight) / minCardDim) <= 1.22f
+        val cardShape = remember(iconShape, isNearSquareCard, minCardDim) {
+            if (isNearSquareCard) {
+                iconComposeShape(iconShape)
+            } else {
+                RoundedCornerShape((minCardDim * 0.22f).coerceIn(16.dp, 28.dp))
+            }
+        }
+        val totalSlots = (gridCols * gridRows).coerceAtLeast(1)
+        val showMiniCluster = resolvedSlots.size > totalSlots && totalSlots >= 2
+        val bigSlotCount = if (showMiniCluster) totalSlots - 1 else totalSlots
+        val miniItemsForLastQuad = remember(
+            resolvedSlots,
+            showMiniCluster,
+            bigSlotCount,
+            shortcutIcons,
+            cachedContactPhotos
+        ) {
+            if (!showMiniCluster) {
+                emptyList()
+            } else {
+                resolvedSlots.drop(bigSlotCount).take(4).map { it.toMiniPreviewItem(shortcutIcons, cachedContactPhotos) }
+            }
+        }
+
+        val emptyIconSize = (minCardDim * 0.36f).coerceIn(26.dp, 48.dp)
+        val smartBadgeSize = (minCardDim * 0.145f).coerceIn(17.dp, 22.dp)
+
+        Box(modifier = Modifier.size(width = cardWidth, height = cardHeight)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -836,111 +888,61 @@ fun AppLibraryFolderCard(
                         verticalArrangement = Arrangement.spacedBy(quadGap),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(quadGap)) {
-                            AppLibraryBigIconSlot(
-                                slot = resolvedSlots.getOrNull(0),
-                                slotSize = quadSize,
-                                iconShape = iconShape,
-                                shortcutIcons = shortcutIcons,
-                                appIconByPackage = appIconByPackage,
-                                cachedContactPhotos = cachedContactPhotos,
-                                showNotificationBadge = showNotificationBadge,
-                                onLaunchApp = onLaunchApp,
-                                onLaunchShortcut = onLaunchShortcut,
-                                onOpenContact = onOpenContact,
-                                onOpenSubfolder = onOpenSubfolder,
-                                onLongPressApp = onLongPressApp,
-                                onLongPressShortcut = onLongPressShortcut,
-                                onLongPressContact = onLongPressContact,
-                                onLongPressSubfolder = onLongPressSubfolder,
-                                onLongPressFallback = onLongPressFolder
-                            )
-                            AppLibraryBigIconSlot(
-                                slot = resolvedSlots.getOrNull(1),
-                                slotSize = quadSize,
-                                iconShape = iconShape,
-                                shortcutIcons = shortcutIcons,
-                                appIconByPackage = appIconByPackage,
-                                cachedContactPhotos = cachedContactPhotos,
-                                showNotificationBadge = showNotificationBadge,
-                                onLaunchApp = onLaunchApp,
-                                onLaunchShortcut = onLaunchShortcut,
-                                onOpenContact = onOpenContact,
-                                onOpenSubfolder = onOpenSubfolder,
-                                onLongPressApp = onLongPressApp,
-                                onLongPressShortcut = onLongPressShortcut,
-                                onLongPressContact = onLongPressContact,
-                                onLongPressSubfolder = onLongPressSubfolder,
-                                onLongPressFallback = onLongPressFolder
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(quadGap)) {
-                            AppLibraryBigIconSlot(
-                                slot = resolvedSlots.getOrNull(2),
-                                slotSize = quadSize,
-                                iconShape = iconShape,
-                                shortcutIcons = shortcutIcons,
-                                appIconByPackage = appIconByPackage,
-                                cachedContactPhotos = cachedContactPhotos,
-                                showNotificationBadge = showNotificationBadge,
-                                onLaunchApp = onLaunchApp,
-                                onLaunchShortcut = onLaunchShortcut,
-                                onOpenContact = onOpenContact,
-                                onOpenSubfolder = onOpenSubfolder,
-                                onLongPressApp = onLongPressApp,
-                                onLongPressShortcut = onLongPressShortcut,
-                                onLongPressContact = onLongPressContact,
-                                onLongPressSubfolder = onLongPressSubfolder,
-                                onLongPressFallback = onLongPressFolder
-                            )
-                            if (resolvedSlots.size <= 4) {
-                                AppLibraryBigIconSlot(
-                                    slot = resolvedSlots.getOrNull(3),
-                                    slotSize = quadSize,
-                                    iconShape = iconShape,
-                                    shortcutIcons = shortcutIcons,
-                                    appIconByPackage = appIconByPackage,
-                                    cachedContactPhotos = cachedContactPhotos,
-                                    showNotificationBadge = showNotificationBadge,
-                                    onLaunchApp = onLaunchApp,
-                                    onLaunchShortcut = onLaunchShortcut,
-                                    onOpenContact = onOpenContact,
-                                    onOpenSubfolder = onOpenSubfolder,
-                                    onLongPressApp = onLongPressApp,
-                                    onLongPressShortcut = onLongPressShortcut,
-                                    onLongPressContact = onLongPressContact,
-                                    onLongPressSubfolder = onLongPressSubfolder,
-                                    onLongPressFallback = onLongPressFolder
-                                )
-                            } else {
-                                val subPad = (quadSize * 0.08f).coerceIn(2.dp, 5.dp)
-                                val subGap = (quadSize * 0.08f).coerceIn(2.dp, 5.dp)
-                                val subCell = ((quadSize - subPad * 2 - subGap) / 2f).coerceAtLeast(8.dp)
-                                val clusterBg = if (palette.isTransparentTheme) {
-                                    palette.cardSurfaceSubtle.copy(alpha = 0.45f)
-                                } else {
-                                    palette.cardSurfaceSubtle
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(quadSize)
-                                        .clip(cardShape)
-                                        .background(clusterBg)
-                                        .padding(subPad),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(subGap),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(subGap)) {
-                                            MiniFolderCell(miniItemsForFourthQuad.getOrNull(0), subCell, iconShape, showPlaceholderWhenNull = false)
-                                            MiniFolderCell(miniItemsForFourthQuad.getOrNull(1), subCell, iconShape, showPlaceholderWhenNull = false)
+                        for (rowIndex in 0 until gridRows) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(quadGap)) {
+                                for (colIndex in 0 until gridCols) {
+                                    val flatIndex = rowIndex * gridCols + colIndex
+                                    val isMiniClusterCell = showMiniCluster && flatIndex == totalSlots - 1
+                                    if (isMiniClusterCell) {
+                                        val subPad = (quadSize * 0.08f).coerceIn(2.dp, 5.dp)
+                                        val subGap = (quadSize * 0.08f).coerceIn(2.dp, 5.dp)
+                                        val subCell = ((quadSize - subPad * 2 - subGap) / 2f).coerceAtLeast(8.dp)
+                                        val clusterBg = if (palette.isTransparentTheme) {
+                                            palette.cardSurfaceSubtle.copy(alpha = 0.45f)
+                                        } else {
+                                            palette.cardSurfaceSubtle
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(subGap)) {
-                                            MiniFolderCell(miniItemsForFourthQuad.getOrNull(2), subCell, iconShape, showPlaceholderWhenNull = false)
-                                            MiniFolderCell(miniItemsForFourthQuad.getOrNull(3), subCell, iconShape, showPlaceholderWhenNull = false)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(quadSize)
+                                                .clip(iconCellShape)
+                                                .background(clusterBg)
+                                                .padding(subPad),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Column(
+                                                verticalArrangement = Arrangement.spacedBy(subGap),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(subGap)) {
+                                                    MiniFolderCell(miniItemsForLastQuad.getOrNull(0), subCell, iconShape, showPlaceholderWhenNull = false)
+                                                    MiniFolderCell(miniItemsForLastQuad.getOrNull(1), subCell, iconShape, showPlaceholderWhenNull = false)
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(subGap)) {
+                                                    MiniFolderCell(miniItemsForLastQuad.getOrNull(2), subCell, iconShape, showPlaceholderWhenNull = false)
+                                                    MiniFolderCell(miniItemsForLastQuad.getOrNull(3), subCell, iconShape, showPlaceholderWhenNull = false)
+                                                }
+                                            }
                                         }
+                                    } else {
+                                        AppLibraryBigIconSlot(
+                                            slot = resolvedSlots.getOrNull(flatIndex),
+                                            slotSize = quadSize,
+                                            iconShape = iconShape,
+                                            shortcutIcons = shortcutIcons,
+                                            appIconByPackage = appIconByPackage,
+                                            cachedContactPhotos = cachedContactPhotos,
+                                            showNotificationBadge = showNotificationBadge,
+                                            onLaunchApp = onLaunchApp,
+                                            onLaunchShortcut = onLaunchShortcut,
+                                            onOpenContact = onOpenContact,
+                                            onOpenSubfolder = onOpenSubfolder,
+                                            onLongPressApp = onLongPressApp,
+                                            onLongPressShortcut = onLongPressShortcut,
+                                            onLongPressContact = onLongPressContact,
+                                            onLongPressSubfolder = onLongPressSubfolder,
+                                            onLongPressFallback = onLongPressFolder
+                                        )
                                     }
                                 }
                             }

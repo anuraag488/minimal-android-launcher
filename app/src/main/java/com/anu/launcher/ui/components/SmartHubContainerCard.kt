@@ -74,6 +74,15 @@ import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartHubWidgetSlot
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderPreviewStyle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import com.anu.launcher.model.DragPayload
 
 @Stable
 class SmartHubBridge(
@@ -134,7 +143,11 @@ class SmartHubBridge(
     val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> },
     val getHoveredFolderId: () -> String? = { null },
     val onRegisterFolderBounds: (key: String, folderId: String, rect: Rect) -> Unit = { _, _, _ -> },
-    val onUnregisterFolderBounds: (key: String) -> Unit = {}
+    val onUnregisterFolderBounds: (key: String) -> Unit = {},
+    val onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
+    val onDragDelta: ((Offset) -> Unit)? = null,
+    val onEndDrag: ((wasShortLongPress: Boolean) -> Unit)? = null,
+    val onCancelDrag: (() -> Unit)? = null
 )
 
 val LocalSmartHubBridge = compositionLocalOf { SmartHubBridge() }
@@ -318,7 +331,11 @@ internal fun SmartHubContainerCard(
                         Column(
                             modifier = Modifier
                                 .width(tileWidth)
-                                .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
+                                .onGloballyPositioned { coords ->
+                                    tileBoundsHolder.coords = coords
+                                    tileBoundsHolder.rootPosition = coords.positionInRoot()
+                                    onPositionedTile(coords.boundsInRoot())
+                                }
                                 .clip(RoundedCornerShape(12.dp))
                                 .then(
                                     if (isDropHighlighted) {
@@ -329,13 +346,16 @@ internal fun SmartHubContainerCard(
                                         Modifier
                                     }
                                 )
-                                .combinedClickable(
+                                .smartHubTileClickAndDrag(
+                                    tileKey = "${container.id}_row_${tile.uniqueKey}",
+                                    tile = tile,
+                                    bridge = bridge,
+                                    boundsHolder = tileBoundsHolder,
                                     onClick = {
                                         onTileActivated()
                                         triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
                                     },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onFallbackLongPress = {
                                         triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                     }
                                 )
@@ -431,13 +451,15 @@ internal fun SmartHubContainerCard(
                     }
                 }
             } else if (isAppLibraryFoldersContainer) {
-                val appLibIconSize = (46.dp * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, 80.dp)
-                val appLibRows = remember(items) { items.chunked(2) }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val appLibCols = state.settings.appLibraryFolderColumns.coerceIn(2, 3)
+                val appLibGap = if (appLibCols >= 3) 8.dp else 10.dp
+                val appLibIconSize = ((if (appLibCols >= 3) 40.dp else 46.dp) * (state.settings.iconSizePercent / 100f)).coerceIn(24.dp, 80.dp)
+                val appLibRows = remember(items, appLibCols) { items.chunked(appLibCols) }
+                Column(verticalArrangement = Arrangement.spacedBy(appLibGap)) {
                     appLibRows.forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(appLibGap)
                         ) {
                             rowItems.forEach { tile ->
                                 SmartHubAppLibraryFolderTile(
@@ -450,7 +472,7 @@ internal fun SmartHubContainerCard(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            if (rowItems.size == 1) {
+                            repeat(appLibCols - rowItems.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
@@ -486,7 +508,11 @@ internal fun SmartHubContainerCard(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
+                                            .onGloballyPositioned { coords ->
+                                                tileBoundsHolder.coords = coords
+                                                tileBoundsHolder.rootPosition = coords.positionInRoot()
+                                                onPositionedTile(coords.boundsInRoot())
+                                            }
                                             .clip(RoundedCornerShape(12.dp))
                                             .then(
                                                 if (isDropHighlighted) {
@@ -497,13 +523,16 @@ internal fun SmartHubContainerCard(
                                                     Modifier
                                                 }
                                             )
-                                            .combinedClickable(
+                                            .smartHubTileClickAndDrag(
+                                                tileKey = "${container.id}_grid_${tile.uniqueKey}",
+                                                tile = tile,
+                                                bridge = bridge,
+                                                boundsHolder = tileBoundsHolder,
                                                 onClick = {
                                                     onTileActivated()
                                                     triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
                                                 },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onFallbackLongPress = {
                                                     triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                                 }
                                             )
@@ -593,7 +622,11 @@ private fun SmartHubAppLibraryFolderTile(
     }
     Column(
         modifier = modifier
-            .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
+            .onGloballyPositioned { coords ->
+                tileBoundsHolder.coords = coords
+                tileBoundsHolder.rootPosition = coords.positionInRoot()
+                onPositionedTile(coords.boundsInRoot())
+            }
             .clip(RoundedCornerShape(16.dp))
             .then(
                 if (isDropHighlighted) {
@@ -604,9 +637,13 @@ private fun SmartHubAppLibraryFolderTile(
                     Modifier
                 }
             )
-            .combinedClickable(
+            .smartHubTileClickAndDrag(
+                tileKey = "${boundsKeyPrefix}_applib_${folderTile.uniqueKey}",
+                tile = folderTile,
+                bridge = bridge,
+                boundsHolder = tileBoundsHolder,
                 onClick = onOpenThisFolder,
-                onLongClick = onLongPressThisFolder
+                onFallbackLongPress = onLongPressThisFolder
             )
             .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -722,7 +759,11 @@ private fun SmartHubCompactChipItem(
     }
     Row(
         modifier = modifier
-            .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
+            .onGloballyPositioned { coords ->
+                tileBoundsHolder.coords = coords
+                tileBoundsHolder.rootPosition = coords.positionInRoot()
+                onPositionedTile(coords.boundsInRoot())
+            }
             .clip(chipShape)
             .background(if (isDropHighlighted) palette.primaryContainer.copy(alpha = 0.78f) else chipBg)
             .border(
@@ -730,13 +771,16 @@ private fun SmartHubCompactChipItem(
                 color = if (isDropHighlighted) palette.primary else palette.borderSubtle,
                 shape = chipShape
             )
-            .combinedClickable(
+            .smartHubTileClickAndDrag(
+                tileKey = "${boundsKeyPrefix}_chip_${tile.uniqueKey}",
+                tile = tile,
+                bridge = bridge,
+                boundsHolder = tileBoundsHolder,
                 onClick = {
                     onAfterClick()
                     triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
                 },
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onFallbackLongPress = {
                     triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
                 }
             )
@@ -828,8 +872,87 @@ internal fun SmartHubTileIcon(
     }
 }
 
-private class SmartHubBoundsHolder {
+internal class SmartHubBoundsHolder {
     var rect: Rect? = null
+    var coords: LayoutCoordinates? = null
+    var rootPosition: Offset = Offset.Zero
+}
+
+internal fun smartHubTileToDragPayload(tile: SmartHubTileItem): DragPayload = when (tile) {
+    is SmartHubTileItem.AppTile -> DragPayload.DrawerApp(tile.app.key)
+    is SmartHubTileItem.ShortcutTile -> DragPayload.DrawerShortcut(tile.shortcut.id)
+    is SmartHubTileItem.ContactTile -> DragPayload.DrawerContact(tile.contact.lookupKey)
+    is SmartHubTileItem.FolderTile -> DragPayload.DrawerFolder(tile.folder.id)
+}
+
+@Composable
+internal fun Modifier.smartHubTileClickAndDrag(
+    tileKey: String,
+    tile: SmartHubTileItem,
+    bridge: SmartHubBridge,
+    boundsHolder: SmartHubBoundsHolder,
+    onClick: () -> Unit,
+    onFallbackLongPress: () -> Unit,
+    overrideShortLongPress: (() -> Unit)? = null
+): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val latestTile by rememberUpdatedState(tile)
+    val latestBridge by rememberUpdatedState(bridge)
+    val latestFallback by rememberUpdatedState(onFallbackLongPress)
+    val latestOverrideShort by rememberUpdatedState(overrideShortLongPress)
+
+    return this
+        .clickable(onClick = onClick)
+        .pointerInput(tileKey) {
+            var movedDistance = 0f
+            var lastRootPos = Offset.Zero
+            detectDragGesturesAfterLongPress(
+                onDragStart = { localOffset ->
+                    movedDistance = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val startCb = latestBridge.onStartDrag
+                    if (startCb != null) {
+                        val startRoot = boundsHolder.coords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(localOffset)
+                            ?: (boundsHolder.rootPosition + localOffset)
+                        lastRootPos = startRoot
+                        startCb(smartHubTileToDragPayload(latestTile), startRoot)
+                        latestOverrideShort?.invoke()
+                    } else {
+                        latestFallback()
+                    }
+                },
+                onDrag = { change, dragAmount ->
+                    if (latestBridge.onStartDrag != null) {
+                        change.consume()
+                        val curRoot = boundsHolder.coords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(change.position)
+                        val rootDelta = if (curRoot != null) {
+                            val d = curRoot - lastRootPos
+                            lastRootPos = curRoot
+                            d
+                        } else {
+                            dragAmount
+                        }
+                        movedDistance += rootDelta.getDistance()
+                        latestBridge.onDragDelta?.invoke(rootDelta)
+                    }
+                },
+                onDragEnd = {
+                    if (latestBridge.onStartDrag != null) {
+                        latestBridge.onEndDrag?.invoke(movedDistance < dragSlopPx)
+                    }
+                },
+                onDragCancel = {
+                    if (latestBridge.onStartDrag != null) {
+                        latestBridge.onCancelDrag?.invoke()
+                    }
+                }
+            )
+        }
 }
 
 @Composable

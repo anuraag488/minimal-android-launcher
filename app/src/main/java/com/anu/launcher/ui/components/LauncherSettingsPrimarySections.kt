@@ -854,7 +854,7 @@ internal fun FoldersSettingsSection(
             color = palette.textPrimary
         )
         Text(
-            text = "2×2 or 3×3 compact icons, or iPhone-style App Library (large 2-per-row cards in App Drawer & Smart Hub Folders with 3 direct-launch icons + mini folder cluster)",
+            text = "2×2 or 3×3 compact icons, or App Library cards in App Drawer & Smart Hub (plus resizable adaptive folder cards on Home pages)",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted
         )
@@ -865,6 +865,15 @@ internal fun FoldersSettingsSection(
             labelOf = { it.label },
             onSelect = { stateHolder.updateSettings { copy(folderPreviewStyle = it) } }
         )
+        if (settings.folderPreviewStyle == FolderPreviewStyle.APP_LIBRARY) {
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsSegmentedOptionRow(
+                options = listOf(2, 3),
+                selected = settings.appLibraryFolderColumns.coerceIn(2, 3),
+                labelOf = { "$it columns" },
+                onSelect = { cols -> stateHolder.updateSettings { copy(appLibraryFolderColumns = cols) } }
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 

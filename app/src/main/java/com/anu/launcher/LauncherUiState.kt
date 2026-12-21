@@ -54,7 +54,8 @@ internal data class FolderContextTarget(
     val parentFolderId: String? = null,
     val touchPosition: Offset? = null,
     val canvasContainerId: String? = null,
-    val canvasIconId: String? = null
+    val canvasIconId: String? = null,
+    val homeItemId: String? = null
 )
 
 internal data class AppMenuTarget(
@@ -507,6 +508,23 @@ internal class LauncherUiState {
                     FolderContextTarget(
                         folderId = payload.folderId,
                         location = FolderLocation.HOME,
+                        anchorRect = anchor,
+                        touchPosition = resolvedTouch,
+                        homeItemId = payload.itemId
+                    )
+                )
+            }
+            is DragPayload.SearchAppShortcut -> {
+                openDialog(LauncherDialog.PinSearchShortcutConfirm(payload.shortcut))
+            }
+            is DragPayload.SearchContact -> {
+                val cached = payload.contact.toCachedContact()
+                val live = stateHolder.state
+                val inDrawer = live.isContactInDrawer(cached.lookupKey)
+                activeContextMenu = ContextMenuTarget.Contact(
+                    ContactMenuTarget(
+                        contact = cached,
+                        isInDrawer = inDrawer,
                         anchorRect = anchor,
                         touchPosition = resolvedTouch
                     )

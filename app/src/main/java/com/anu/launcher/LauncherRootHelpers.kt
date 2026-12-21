@@ -63,6 +63,9 @@ import com.anu.launcher.model.ContactDefaultActionType
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.model.AppProfileType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anu.launcher.data.pruneEmptyPagesIfEnabled
+import com.anu.launcher.model.ActiveDrag
+import com.anu.launcher.model.DragPayload
 
 @Composable
 internal fun LauncherBackHandler(
@@ -213,6 +216,8 @@ internal fun rememberSmartHubBridge(
     onExecutePinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
     onRequestBackupLayout: () -> Unit,
+    resolveDragThresholdPx: (DragPayload) -> Float,
+    onEndDragAction: (Boolean) -> Unit,
     callbacks: LauncherActivityCallbacks
 ): SmartHubBridge {
     val smartHubSlice = stateHolder.smartHubBridgeSlice
@@ -220,6 +225,9 @@ internal fun rememberSmartHubBridge(
     val latestOnExecutePinnedShortcut by rememberUpdatedState(onExecutePinnedShortcut)
     val latestOnOpenContact by rememberUpdatedState(onOpenContact)
     val latestOnRequestBackupLayout by rememberUpdatedState(onRequestBackupLayout)
+    val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
+    val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
+    val latestAppsByKey by rememberUpdatedState(appsByKey)
     return remember(
         smartHubSlice,
         ui.allApps,
@@ -578,6 +586,42 @@ internal fun rememberSmartHubBridge(
         },
         onUnregisterFolderBounds = { key ->
             ui.layout.smartHubFolderBounds.remove(key)
+        },
+        onStartDrag = { payload, startPos ->
+            val locked = stateHolder.state.settings.lockLayoutEditing
+            if (!locked) {
+                ui.resizingWidgetId = null
+                ui.activeDrag = ActiveDrag(
+                    payload = payload,
+                    currentPosition = startPos,
+                    promotedToHome = true,
+                    dragThresholdPx = latestResolveDragThresholdPx(payload)
+                )
+            }
+            ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
+        },
+        onDragDelta = { delta ->
+            ui.activeDrag = ui.activeDrag?.let { current ->
+                val nextDist = current.totalDistancePx + delta.getDistance()
+                val next = current.copy(
+                    currentPosition = current.currentPosition + delta,
+                    totalDistancePx = nextDist,
+                    promotedToHome = true
+                )
+                if (next.hasEnteredDragMode) {
+                    ui.dismissImmediateOverlays()
+                }
+                next
+            }
+        },
+        onEndDrag = { wasShort -> latestOnEndDragAction(wasShort) },
+        onCancelDrag = {
+            val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
+            ui.activeDrag = null
+            if (wasDragging) {
+                ui.dismissImmediateOverlays()
+                stateHolder.pruneEmptyPagesIfEnabled()
+            }
         }
     )
     }

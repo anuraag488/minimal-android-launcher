@@ -73,6 +73,7 @@ import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
 import com.anu.launcher.model.HomeGridConfig
+import androidx.compose.ui.layout.positionInRoot
 
 private class CanvasItemBoundsHolder {
     var bounds: Rect? = null
@@ -947,18 +948,31 @@ internal fun SmartHubCanvasCard(
                                                     )
                                                 }
                                         } else {
-                                            Modifier.combinedClickable(
-                                                onClick = {
-                                                    if (hubWidget.autoCollapse && hubWidget.showHeader) {
-                                                        expanded = false
-                                                    }
-                                                    triggerSmartHubTileClick(resolvedTile, iconPosHolder.bounds, bridge)
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    onLongPressIcon(iconItem.id, resolvedTile, iconPosHolder.bounds)
+                                            val canvasDragBounds = remember(iconItem.id) { SmartHubBoundsHolder() }
+                                            Modifier
+                                                .onGloballyPositioned { coords ->
+                                                    canvasDragBounds.coords = coords
+                                                    canvasDragBounds.rootPosition = coords.positionInRoot()
+                                                    canvasDragBounds.rect = coords.boundsInRoot()
                                                 }
-                                            )
+                                                .smartHubTileClickAndDrag(
+                                                    tileKey = "canvas_${hubWidget.id}_${iconItem.id}",
+                                                    tile = resolvedTile,
+                                                    bridge = bridge,
+                                                    boundsHolder = canvasDragBounds,
+                                                    onClick = {
+                                                        if (hubWidget.autoCollapse && hubWidget.showHeader) {
+                                                            expanded = false
+                                                        }
+                                                        triggerSmartHubTileClick(resolvedTile, iconPosHolder.bounds, bridge)
+                                                    },
+                                                    onFallbackLongPress = {
+                                                        onLongPressIcon(iconItem.id, resolvedTile, iconPosHolder.bounds)
+                                                    },
+                                                    overrideShortLongPress = {
+                                                        onLongPressIcon(iconItem.id, resolvedTile, iconPosHolder.bounds)
+                                                    }
+                                                )
                                         }
                                     )
                                     .padding(horizontal = 2.dp, vertical = 2.dp),

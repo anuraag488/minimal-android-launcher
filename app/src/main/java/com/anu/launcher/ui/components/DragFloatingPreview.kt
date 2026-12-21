@@ -35,6 +35,7 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import androidx.compose.foundation.Image
 
 @Composable
 fun DragFloatingPreview(
@@ -69,6 +70,8 @@ fun DragFloatingPreview(
                 else -> "Drop to add to $name"
             }
         }
+        is HoverTarget.HomeSmartHubCard -> "Drop to add to Smart Hub"
+        is HoverTarget.HomeAppDrawerCard -> "Drop to add to App Drawer"
         is HoverTarget.HomeGridSlot -> {
             if (hoverTarget.canPlace) "Drop to place here" else "Space occupied"
         }
@@ -95,6 +98,8 @@ fun DragFloatingPreview(
             is DragPayload.HomeAppDrawerWidget -> "Drop on grid, or top to remove"
             is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.DrawerContact -> "Drop on folder, or drag up for Home"
+            is DragPayload.SearchAppShortcut -> "Drop on page, folder, Smart Hub, or Drawer"
+            is DragPayload.SearchContact -> "Drop on page, folder, Smart Hub, or Drawer"
             is DragPayload.HomeContact -> "Drop on grid, onto a folder, or top to remove"
             is DragPayload.FolderApp -> if (payload.fromLocation == FolderLocation.HOME) {
                 "Drop on Home grid, another folder, or top to remove"
@@ -124,7 +129,7 @@ fun DragFloatingPreview(
         HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> palette.danger
         is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) palette.primary else palette.danger
         is HoverTarget.TopPageDropZone, is HoverTarget.TopNewPageDropZone -> palette.primary
-        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder -> palette.secondary
+        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder, is HoverTarget.HomeSmartHubCard, is HoverTarget.HomeAppDrawerCard -> palette.secondary
         else -> palette.primary
     }
 
@@ -306,6 +311,46 @@ fun DragFloatingPreview(
                         Spacer(modifier = Modifier.width(10.dp))
                         DragPreviewLabels(contact.displayName, subtitle, accentColor)
                     }
+                }
+                is DragPayload.SearchAppShortcut -> {
+                    val sc = payload.shortcut
+                    val iconBmp = sc.icon
+                    if (iconBmp != null) {
+                        Image(
+                            bitmap = iconBmp,
+                            contentDescription = sc.label,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(iconComposeShape(iconShape))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(iconComposeShape(iconShape))
+                                .background(palette.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_shortcut),
+                                contentDescription = null,
+                                tint = palette.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels(sc.label, subtitle, accentColor)
+                }
+                is DragPayload.SearchContact -> {
+                    ContactAvatarIcon(
+                        displayName = payload.contact.displayName,
+                        photo = payload.contact.photo,
+                        size = 38.dp,
+                        iconShape = iconShape
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    DragPreviewLabels(payload.contact.displayName, subtitle, accentColor)
                 }
                 is DragPayload.HomeContact -> {
                     val contact = cachedContacts[payload.lookupKey]

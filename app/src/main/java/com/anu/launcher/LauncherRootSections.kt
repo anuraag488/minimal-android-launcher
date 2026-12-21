@@ -333,7 +333,9 @@ internal fun rememberAppDrawerWidgetBridge(
                 if (!stateHolder.state.settings.lockLayoutEditing) {
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
                 }
-                ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
+                if (payload !is DragPayload.SearchAppShortcut || stateHolder.state.settings.lockLayoutEditing) {
+                    ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
+                }
             },
             onDragDelta = { delta ->
                 ui.activeDrag = ui.activeDrag?.let { current ->
@@ -343,7 +345,9 @@ internal fun rememberAppDrawerWidgetBridge(
                         current.payload is DragPayload.DrawerFolder ||
                             current.payload is DragPayload.DrawerApp ||
                             current.payload is DragPayload.DrawerShortcut ||
-                            current.payload is DragPayload.DrawerContact
+                            current.payload is DragPayload.DrawerContact ||
+                            current.payload is DragPayload.SearchAppShortcut ||
+                            current.payload is DragPayload.SearchContact
                     val shouldPromote = current.promotedToHome ||
                         (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < latestGetDrawerHomeDropY())
                     val next = current.copy(
@@ -560,7 +564,9 @@ internal fun LauncherAppDrawerOverlayHost(
                 if (!latestIsEditLocked) {
                     ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
                 }
-                ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
+                if (payload !is DragPayload.SearchAppShortcut || latestIsEditLocked) {
+                    ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
+                }
             },
             onDragDelta = { delta ->
                 ui.activeDrag = ui.activeDrag?.let { current ->
@@ -570,7 +576,9 @@ internal fun LauncherAppDrawerOverlayHost(
                         current.payload is DragPayload.DrawerFolder ||
                             current.payload is DragPayload.DrawerApp ||
                             current.payload is DragPayload.DrawerShortcut ||
-                            current.payload is DragPayload.DrawerContact
+                            current.payload is DragPayload.DrawerContact ||
+                            current.payload is DragPayload.SearchAppShortcut ||
+                            current.payload is DragPayload.SearchContact
                     val shouldPromote = current.promotedToHome ||
                         (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < latestGetDrawerHomeDropY())
                     val next = current.copy(

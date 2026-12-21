@@ -487,6 +487,8 @@ internal fun LauncherRoot(
         onExecutePinnedShortcut = executePinnedShortcut,
         onOpenContact = handleContactTap,
         onRequestBackupLayout = requestBackupLayout,
+        resolveDragThresholdPx = resolveDragThresholdPx,
+        onEndDragAction = onEndDragAction,
         callbacks = callbacks
     )
 
