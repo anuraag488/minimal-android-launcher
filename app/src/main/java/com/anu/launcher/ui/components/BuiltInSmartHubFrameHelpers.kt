@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row

@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect

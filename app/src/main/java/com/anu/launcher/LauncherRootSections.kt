@@ -27,9 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
@@ -61,7 +59,6 @@ import com.anu.launcher.data.addHomePageAtLeft
 import com.anu.launcher.data.clearRecentlyUsedItems
 import com.anu.launcher.data.moveHomePage
 import com.anu.launcher.data.recordAppLaunch
-import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordRecentlyUsedItem
 import com.anu.launcher.data.removeHomePage
@@ -69,12 +66,10 @@ import com.anu.launcher.data.setPrimaryHomePage
 import com.anu.launcher.data.updatePopupWidgetShortcutHeight
 import androidx.compose.ui.geometry.Rect
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.ui.screens.AppDrawerActions
 import com.anu.launcher.ui.screens.AppDrawerData
 import com.anu.launcher.ui.screens.AppDrawerDragState
 import com.anu.launcher.ui.screens.AppDrawerEmbeddedHost
-import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.clearMostUsedHistory
 
 private fun openDrawerContactContextMenu(

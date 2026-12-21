@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.screens
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.anu.launcher.data.ContactsRepository

@@ -47,7 +47,6 @@ import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationRuleEngine

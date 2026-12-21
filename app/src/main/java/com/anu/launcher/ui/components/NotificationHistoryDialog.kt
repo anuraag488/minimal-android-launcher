@@ -292,6 +292,7 @@ fun NotificationHistoryDialog(
                     )
                 }
             } else {
+                val dialogNowMillis = remember(filteredEntries) { System.currentTimeMillis() }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -299,11 +300,11 @@ fun NotificationHistoryDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredEntries, key = { it.id }) { entry ->
-                        val relTime = remember(entry.postTime) {
+                        val relTime = remember(entry.postTime, dialogNowMillis) {
                             if (entry.postTime > 0L) {
                                 DateUtils.getRelativeTimeSpanString(
                                     entry.postTime,
-                                    System.currentTimeMillis(),
+                                    dialogNowMillis,
                                     DateUtils.MINUTE_IN_MILLIS,
                                     DateUtils.FORMAT_ABBREV_RELATIVE
                                 ).toString()

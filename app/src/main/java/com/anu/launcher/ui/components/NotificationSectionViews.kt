@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image

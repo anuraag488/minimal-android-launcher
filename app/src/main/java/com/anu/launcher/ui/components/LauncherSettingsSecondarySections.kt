@@ -578,7 +578,7 @@ internal fun NotificationsSettingsSection(
             val tags = buildList {
                 if (settings.notificationIncludePackages.isNotEmpty()) add("only ${settings.notificationIncludePackages.size}")
                 if (settings.notificationExcludePackages.isNotEmpty()) add("${settings.notificationExcludePackages.size} hidden")
-                if (settings.pinNotificationsInSmartHub) add("pinned")
+                if (stateHolder.state.smartHubBuiltins.any { it.enabled && it.type == com.anu.launcher.model.BuiltinWidgetType.NOTIFICATIONS && it.pinnedAtTop }) add("pinned")
             }
             if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
         }
@@ -634,7 +634,7 @@ internal fun NotificationsSettingsSection(
             val tags = buildList {
                 if (settings.showWeatherInSmartHub) add(if (settings.weatherUseFahrenheit) "°F" else "°C")
                 if (settings.showCalendarInSmartHub) add("${settings.calendarEventCount} events")
-                if (settings.pinWeatherCalendarInSmartHub) add("pinned")
+                if (stateHolder.state.smartHubBuiltins.any { it.enabled && it.type == com.anu.launcher.model.BuiltinWidgetType.WEATHER_CALENDAR && it.pinnedAtTop }) add("pinned")
             }
             if (tags.isNotEmpty()) append(" (${tags.joinToString(", ")})")
         }

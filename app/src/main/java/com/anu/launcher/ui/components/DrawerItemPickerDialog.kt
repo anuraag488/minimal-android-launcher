@@ -56,7 +56,6 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.model.HiddenFolderItemsInDrawer
-import com.anu.launcher.model.AppProfileType
 
 data class DrawerPickerSelection(
     val appKeys: List<String> = emptyList(),

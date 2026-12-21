@@ -104,7 +104,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.ui.components.LocalIsCurrentHomePage
-import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.ui.components.AppLibraryFolderCard

@@ -27,7 +27,6 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AllNotificationsSheetDialog
@@ -63,7 +62,6 @@ import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 
@@ -399,46 +397,7 @@ internal fun LauncherSmartHubContainersManagerHost(
     val scopedHubCard = containersDialog.targetHubId
         ?.let { targetId -> allHubCards.firstOrNull { it.id == targetId } }
         ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
-    val effShowWc = if (scopedHubCard != null) {
-        scopedHubCard.showWeatherCalendarOverride ?: launcherState.settings.showWeatherCalendarInSmartHub
-    } else {
-        launcherState.settings.showWeatherCalendarInSmartHub
-    }
-    val effShowNotif = if (scopedHubCard != null) {
-        scopedHubCard.showNotificationsOverride ?: launcherState.settings.showNotificationsInSmartHub
-    } else {
-        launcherState.settings.showNotificationsInSmartHub
-    }
-    val effShowAppDrawer = if (scopedHubCard != null) {
-        scopedHubCard.showAppDrawerOverride ?: launcherState.settings.showAppDrawerInSmartHub
-    } else {
-        launcherState.settings.showAppDrawerInSmartHub
-    }
-    val effPinWc = if (scopedHubCard != null) {
-        scopedHubCard.pinWeatherCalendarOverride ?: launcherState.settings.pinWeatherCalendarInSmartHub
-    } else {
-        launcherState.settings.pinWeatherCalendarInSmartHub
-    }
-    val effPinNotif = if (scopedHubCard != null) {
-        scopedHubCard.pinNotificationsOverride ?: launcherState.settings.pinNotificationsInSmartHub
-    } else {
-        launcherState.settings.pinNotificationsInSmartHub
-    }
-    val effShowHeader = if (scopedHubCard != null) {
-        scopedHubCard.showHeaderOverride ?: launcherState.settings.showNotificationsHeader
-    } else {
-        launcherState.settings.showNotificationsHeader
-    }
-    val effIncludeCount = if (scopedHubCard != null) {
-        (scopedHubCard.notificationIncludePackagesOverride ?: launcherState.settings.notificationIncludePackages).size
-    } else {
-        launcherState.settings.notificationIncludePackages.size
-    }
-    val effExcludeCount = if (scopedHubCard != null) {
-        (scopedHubCard.notificationExcludePackagesOverride ?: launcherState.settings.notificationExcludePackages).size
-    } else {
-        launcherState.settings.notificationExcludePackages.size
-    }
+    // Built-in widget visibility, pinning, and filters are managed directly by SmartHubBuiltinWidget entities.
     val effSectionOrder = if (scopedHubCard != null) {
         scopedHubCard.sectionOrderOverride ?: launcherState.settings.smartHubSectionOrder
     } else {
@@ -523,15 +482,6 @@ internal fun LauncherSmartHubContainersManagerHost(
         hubBuiltins = displayedBuiltins,
         useBuiltinEntities = true,
         sectionOrder = effSectionOrder,
-        showWeatherCalendar = effShowWc,
-        showNotifications = effShowNotif,
-        showAppDrawer = effShowAppDrawer,
-        appDrawerHeightDp = launcherState.settings.smartHubAppDrawerHeightDp,
-        pinWeatherCalendar = effPinWc,
-        pinNotifications = effPinNotif,
-        autoCollapseNotifications = launcherState.settings.autoCollapseEmptyNotifications && effShowHeader,
-        notificationIncludeCount = effIncludeCount,
-        notificationExcludeCount = effExcludeCount,
         sheetTitle = if (scopedHubCard != null) "This Smart Hub's Sections" else "Smart Hub Sections & Widgets",
         sheetSubtitle = if (scopedHubCard != null) {
             "Add, reorder & remove sections for this Smart Hub only"
@@ -594,31 +544,7 @@ internal fun LauncherSmartHubContainersManagerHost(
                 else "Built-in widget deleted"
             )
         },
-        onToggleWeatherCalendar = { show ->
-            if (scopedHubCard != null) {
-                stateHolder.applyPerHubOverrides(scopedHubCard, showWc = show)
-            } else {
-                stateHolder.updateSettings { copy(showWeatherCalendarInSmartHub = show) }
-            }
-        },
-        onToggleNotifications = { show ->
-            if (scopedHubCard != null) {
-                stateHolder.applyPerHubOverrides(scopedHubCard, showNotif = show)
-            } else {
-                stateHolder.updateSettings { copy(showNotificationsInSmartHub = show) }
-            }
-        },
-        onToggleAppDrawer = { show ->
-            if (scopedHubCard != null) {
-                stateHolder.applyPerHubOverrides(scopedHubCard, showAppDrawer = show)
-            } else {
-                stateHolder.updateSettings { copy(showAppDrawerInSmartHub = show) }
-            }
-        },
-        onChangeAppDrawerHeight = { stateHolder.setSmartHubAppDrawerHeightDp(it) },
-        onEditWeatherCalendar = { ui.openWeatherCalendarSectionSettings(scopedHubCard?.id) },
-        onEditNotifications = { ui.openNotificationsSectionSettings(scopedHubCard?.id) },
-        onEditAppDrawer = { ui.openAppDrawerSectionSettings(scopedHubCard?.id) },
+        // Legacy singleton callbacks omitted after built-in entity cutover
         onMoveSection = { token, delta ->
             if (scopedHubCard != null) {
                 val sanitized = SmartHubSectionKeys.sanitizeOrder(
@@ -1018,15 +944,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 allContainers = launcherState.smartHubContainers,
                 allHubWidgets = launcherState.smartHubWidgets,
                 allHubBuiltins = launcherState.smartHubBuiltins,
-                useBuiltinEntities = true,
-                onSaveBuiltinIdsOverride = { builtinIdsOv ->
-                    stateHolder.updateSmartHub(card.id) { currentCard ->
-                        currentCard.copy(enabledBuiltinIdsOverride = builtinIdsOv)
-                    }
-                },
-                globalShowNotifications = launcherState.settings.showNotificationsInSmartHub,
-                globalShowWeatherCalendar = launcherState.settings.showWeatherCalendarInSmartHub,
-                globalShowAppDrawer = launcherState.settings.showAppDrawerInSmartHub,
                 globalHideBackground = launcherState.settings.hideSmartHubBackground,
                 globalBlurBackground = launcherState.settings.blurSmartHubBackground,
                 globalSectionOrder = launcherState.settings.smartHubSectionOrder,
@@ -1034,20 +951,28 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
-                onSave = { showNotifOv, showWcOv, showAppDrawerOv, hideBgOv, blurBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
+                onSave = { hideBgOv, blurBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv ->
                     if (blurBgOv == true && !stateHolder.state.settings.widgetBlurEnabled) {
                         stateHolder.updateSettings { copy(widgetBlurEnabled = true) }
                     }
                     stateHolder.updateSmartHub(card.id) { currentCard ->
                         currentCard.copy(
-                            showNotificationsOverride = showNotifOv,
-                            showWeatherCalendarOverride = showWcOv,
-                            showAppDrawerOverride = showAppDrawerOv,
+                            showNotificationsOverride = null,
+                            pinNotificationsOverride = null,
+                            showHeaderOverride = null,
+                            showWeatherCalendarOverride = null,
+                            pinWeatherCalendarOverride = null,
+                            groupNotificationsOverride = null,
+                            maxVisibleCountOverride = null,
+                            notificationIncludePackagesOverride = null,
+                            notificationExcludePackagesOverride = null,
+                            showAppDrawerOverride = null,
                             hideBackgroundOverride = hideBgOv,
                             blurBackgroundOverride = blurBgOv,
                             searchPositionOverride = searchPosOv,
                             enabledContainerIdsOverride = containerIdsOv,
                             enabledHubWidgetIdsOverride = hubWidgetIdsOv,
+                            enabledBuiltinIdsOverride = builtinIdsOv,
                             sectionOrderOverride = sectionOrderOv
                         )
                     }

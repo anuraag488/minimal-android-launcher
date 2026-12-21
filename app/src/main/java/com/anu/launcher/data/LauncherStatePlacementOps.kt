@@ -972,21 +972,13 @@ fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
                     row = rect.row,
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
-                    showNotificationsOverride = false,
-                    pinNotificationsOverride = false,
-                    showHeaderOverride = true,
-                    showWeatherCalendarOverride = false,
-                    pinWeatherCalendarOverride = false,
                     hideBackgroundOverride = false,
                     searchPositionOverride = SmartHubSearchPosition.OFF,
                     enabledContainerIdsOverride = emptyList(),
                     enabledHubWidgetIdsOverride = emptyList(),
                     enabledBuiltinIdsOverride = emptyList(),
-                    sectionOrderOverride = null,
-                    notificationIncludePackagesOverride = emptyList(),
-                    notificationExcludePackagesOverride = emptyList(),
-                    showAppDrawerOverride = false
-                )
+                    sectionOrderOverride = null
+                ) /* clean_new_hub_v6 */
             } else {
                 HomeItem.SmartHub(
                     id = UUID.randomUUID().toString(),

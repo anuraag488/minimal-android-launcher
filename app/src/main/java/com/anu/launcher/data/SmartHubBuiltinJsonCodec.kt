@@ -19,23 +19,6 @@ internal data class LegacySmartHubBuiltinMigration(
     val settings: LauncherSettings
 )
 
-private fun JSONObject.optBuiltinBoolOrNull(key: String): Boolean? =
-    if (has(key) && !isNull(key)) optBoolean(key) else null
-
-private fun JSONObject.optBuiltinIntOrNull(key: String): Int? =
-    if (has(key) && !isNull(key)) optInt(key) else null
-
-private fun JSONObject.optBuiltinStringListOrNull(key: String): List<String>? {
-    if (!has(key) || isNull(key)) return null
-    val arr = optJSONArray(key) ?: return null
-    return buildList {
-        for (i in 0 until arr.length()) {
-            val v = arr.optString(i).trim()
-            if (v.isNotEmpty()) add(v)
-        }
-    }.distinct()
-}
-
 internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWidget> {
     if (arr == null) return emptyList()
     val seenIds = HashSet<String>()
@@ -49,21 +32,21 @@ internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWid
             val cfgObj = obj.optJSONObject("config")
             val config: BuiltinWidgetConfig = when (type) {
                 BuiltinWidgetType.WEATHER_CALENDAR -> BuiltinWidgetConfig.WeatherCalendar(
-                    showWeatherOverride = cfgObj?.optBuiltinBoolOrNull("showWeatherOverride"),
-                    showCalendarOverride = cfgObj?.optBuiltinBoolOrNull("showCalendarOverride")
+                    showWeatherOverride = cfgObj?.optBooleanOrNull("showWeatherOverride"),
+                    showCalendarOverride = cfgObj?.optBooleanOrNull("showCalendarOverride")
                 )
                 BuiltinWidgetType.NOTIFICATIONS -> BuiltinWidgetConfig.Notifications(
-                    showHeaderOverride = cfgObj?.optBuiltinBoolOrNull("showHeaderOverride"),
-                    groupNotificationsOverride = cfgObj?.optBuiltinBoolOrNull("groupNotificationsOverride"),
-                    maxVisibleCountOverride = cfgObj?.optBuiltinIntOrNull("maxVisibleCountOverride")?.coerceIn(
+                    showHeaderOverride = cfgObj?.optBooleanOrNull("showHeaderOverride"),
+                    groupNotificationsOverride = cfgObj?.optBooleanOrNull("groupNotificationsOverride"),
+                    maxVisibleCountOverride = cfgObj?.optIntOrNull("maxVisibleCountOverride")?.coerceIn(
                         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
                         NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
                     ),
-                    includePackagesOverride = cfgObj?.optBuiltinStringListOrNull("includePackagesOverride"),
-                    excludePackagesOverride = cfgObj?.optBuiltinStringListOrNull("excludePackagesOverride")
+                    includePackagesOverride = cfgObj?.optStringListOrNull("includePackagesOverride"),
+                    excludePackagesOverride = cfgObj?.optStringListOrNull("excludePackagesOverride")
                 )
                 BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer(
-                    heightDpOverride = cfgObj?.optBuiltinIntOrNull("heightDpOverride")?.coerceIn(
+                    heightDpOverride = cfgObj?.optIntOrNull("heightDpOverride")?.coerceIn(
                         NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
                         NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
                     )
@@ -326,6 +309,16 @@ internal fun migrateLegacySmartHubBuiltins(
                                 remapSectionOrder(ord, hubWcId, hubNotifId, hubDrawerId)
                             }
                             item.copy(
+                                showWeatherCalendarOverride = null,
+                                pinWeatherCalendarOverride = null,
+                                showNotificationsOverride = null,
+                                pinNotificationsOverride = null,
+                                showHeaderOverride = null,
+                                groupNotificationsOverride = null,
+                                maxVisibleCountOverride = null,
+                                notificationIncludePackagesOverride = null,
+                                notificationExcludePackagesOverride = null,
+                                showAppDrawerOverride = null,
                                 enabledBuiltinIdsOverride = hubBuiltinIds.distinct(),
                                 sectionOrderOverride = nextOrder
                             )

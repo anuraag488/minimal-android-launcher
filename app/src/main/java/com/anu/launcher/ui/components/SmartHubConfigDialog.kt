@@ -56,10 +56,9 @@ fun SmartHubConfigDialog(
     allContainers: List<SmartHubItemContainer>,
     allHubWidgets: List<SmartHubWidget> = emptyList(),
     allHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
-    useBuiltinEntities: Boolean = false,
-    onSaveBuiltinIdsOverride: ((List<String>?) -> Unit)? = null,
-    globalShowNotifications: Boolean,
-    globalShowWeatherCalendar: Boolean,
+    useBuiltinEntities: Boolean = true,
+    globalShowNotifications: Boolean = true,
+    globalShowWeatherCalendar: Boolean = true,
     globalShowAppDrawer: Boolean = false,
     globalHideBackground: Boolean = false,
     globalBlurBackground: Boolean = true,
@@ -69,14 +68,12 @@ fun SmartHubConfigDialog(
     onDismiss: () -> Unit,
     onManageGlobalContainers: () -> Unit,
     onSave: (
-        showNotificationsOverride: Boolean?,
-        showWeatherCalendarOverride: Boolean?,
-        showAppDrawerOverride: Boolean?,
         hideBackgroundOverride: Boolean?,
         blurBackgroundOverride: Boolean?,
         searchPositionOverride: SmartHubSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
         enabledHubWidgetIdsOverride: List<String>?,
+        enabledBuiltinIdsOverride: List<String>?,
         sectionOrderOverride: List<String>?
     ) -> Unit
 ) {
@@ -854,18 +851,13 @@ fun SmartHubConfigDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(
                         onClick = {
-                            if (useBuiltinEntities) {
-                                onSaveBuiltinIdsOverride?.invoke(if (useCustomBuiltins) selectedBuiltinIds else null)
-                            }
                             onSave(
-                                showNotifOv,
-                                showWcOv,
-                                showAppDrawerOv,
                                 hideBgOv,
                                 blurBgOv,
                                 searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,
                                 if (useCustomWidgets) selectedHubWidgetIds else null,
+                                if (useCustomBuiltins) selectedBuiltinIds else null,
                                 if (useCustomOrder) customSectionOrder else null
                             )
                         }

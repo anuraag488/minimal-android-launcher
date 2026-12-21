@@ -375,6 +375,9 @@ fun SmartHubBuiltinEditorDialog(
                     TextButton(
                         onClick = {
                             title = spec.displayName
+                            showHeader = spec.supportsHeaderToggle
+                            pinnedAtTop = false
+                            autoCollapse = false
                             showWeatherOv = null
                             showCalendarOv = null
                             groupNotifOv = null
@@ -405,7 +408,7 @@ fun SmartHubBuiltinEditorDialog(
                                     showCalendarOverride = showCalendarOv
                                 )
                                 BuiltinWidgetType.NOTIFICATIONS -> BuiltinWidgetConfig.Notifications(
-                                    showHeaderOverride = showHeader,
+                                    showHeaderOverride = null,
                                     groupNotificationsOverride = groupNotifOv,
                                     maxVisibleCountOverride = if (useCustomMaxVisible) customMaxVisible else null,
                                     includePackagesOverride = if (useCustomAppFilters) customIncludePkgs else null,

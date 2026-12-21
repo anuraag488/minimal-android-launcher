@@ -1,10 +1,7 @@
 name: Build Debug APK (Release Key)
 
+# Manual builds only (disabled automatic push/PR APK builds)
 on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:

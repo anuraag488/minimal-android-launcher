@@ -42,7 +42,6 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlin.math.roundToInt
-import com.anu.launcher.model.AppProfileType
 
 @Composable
 internal fun BoxScope.LauncherDragChromeOverlay(

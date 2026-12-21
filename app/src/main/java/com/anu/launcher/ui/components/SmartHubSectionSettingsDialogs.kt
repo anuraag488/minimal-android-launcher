@@ -35,10 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.data.setNotificationExcludePackages
 import com.anu.launcher.data.setNotificationIncludePackages

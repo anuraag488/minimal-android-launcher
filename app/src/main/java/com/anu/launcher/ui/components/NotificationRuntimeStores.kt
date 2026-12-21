@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.Immutable
+
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import android.content.Context

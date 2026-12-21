@@ -224,6 +224,7 @@ class LauncherStateHolder(
                 transformed.cachedContacts === previousState.cachedContacts &&
                 transformed.smartHubContainers === previousState.smartHubContainers &&
                 transformed.smartHubWidgets === previousState.smartHubWidgets &&
+                transformed.smartHubBuiltins === previousState.smartHubBuiltins &&
                 transformed.recentlyUsedItems === previousState.recentlyUsedItems &&
                 transformed.usageStats === previousState.usageStats &&
                 transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&

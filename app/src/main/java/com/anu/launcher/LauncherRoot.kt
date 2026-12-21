@@ -81,7 +81,6 @@ import kotlin.math.abs
 import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDynamicAction
-import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.ui.screens.LocalDeviceProfiles
 import com.anu.launcher.ui.screens.LocalOnLongPressProfileApp
 import com.anu.launcher.ui.screens.LocalOnOpenPrivateSpaceSettings

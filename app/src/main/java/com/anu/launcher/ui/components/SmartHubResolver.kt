@@ -16,7 +16,6 @@ import com.anu.launcher.ui.screens.DrawerAzPadCell
 import com.anu.launcher.ui.screens.buildAzPadGridRowsFromLabels
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
-import com.anu.launcher.model.AppProfileType
 
 internal fun resolveSmartHubItems(
     container: SmartHubItemContainer,

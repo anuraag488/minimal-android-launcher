@@ -20,7 +20,6 @@ import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.removeHomeItem
 import com.anu.launcher.data.toggleHomeWidgetPadding
 import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
-import com.anu.launcher.data.updateSmartHub
 import com.anu.launcher.data.updateNotificationsWidgetOverrides
 import com.anu.launcher.data.updateWeatherCalendarWidgetOverrides
 import com.anu.launcher.model.BuiltinWidgetType
@@ -29,7 +28,6 @@ import com.anu.launcher.data.removeSmartHubBuiltinForHub
 import com.anu.launcher.data.removeSmartHubContainerForHub
 import com.anu.launcher.data.removeSmartHubWidgetForHub
 import androidx.compose.runtime.LaunchedEffect
-import com.anu.launcher.service.AppLockSessionStore
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(
