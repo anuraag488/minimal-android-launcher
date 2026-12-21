@@ -46,6 +46,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.ui.components.SharedMainHandler
+import android.content.Context
+import androidx.compose.ui.unit.IntSize
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun buildLauncherShapes(cornerRadiusDp: Int): Shapes {
@@ -244,60 +246,15 @@ fun MinimalLauncherTheme(
     val context = LocalContext.current
     val containerSize = LocalWindowInfo.current.containerSize
     val systemDark = isSystemInDarkTheme()
-    var wallpaperTick by remember { mutableIntStateOf(0) }
-    var wallpaperColors by remember { mutableStateOf(cachedWallpaperColors) }
-
-    DisposableEffect(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
-            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
-                if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
-                    WallpaperBlurRepository.invalidateCache()
-                    if (colors != null) {
-                        cachedWallpaperColors = colors
-                        wallpaperColors = colors
-                    }
-                    wallpaperTick++
-                }
-            }
-            if (wm != null) {
-                runCatching {
-                    wm.addOnColorsChangedListener(listener, SharedMainHandler)
-                }
-            }
-            onDispose {
-                if (wm != null) {
-                    runCatching { wm.removeOnColorsChangedListener(listener) }
-                }
-            }
-        } else {
-            onDispose {}
-        }
-    }
-
+    val wallpaperColorState = rememberWallpaperColorState(
+        context = context,
+        themeRefreshTick = themeRefreshTick,
+        resumeTick = resumeTick
+    )
+    val wallpaperTick = wallpaperColorState.wallpaperTick
+    val extractedSwatches = wallpaperColorState.extractedSwatches
+    val wallpaperIsBright = wallpaperColorState.wallpaperIsBright
     val isTransparentTheme = transparentSurfaces
-    LaunchedEffect(context, wallpaperTick, themeRefreshTick) {
-        val loaded = readWallpaperColorsAsync(context)
-        if (loaded != null || wallpaperColors == null) {
-            wallpaperColors = loaded
-        }
-    }
-    val systemWallpaperSwatches = remember(wallpaperColors) {
-        extractWallpaperSwatchList(wallpaperColors)
-    }
-    var quantizedWallpaperSwatches by remember { mutableStateOf<List<Color>>(emptyList()) }
-    LaunchedEffect(context, wallpaperTick, themeRefreshTick, resumeTick) {
-        quantizedWallpaperSwatches = extractQuantizedWallpaperSwatches(context)
-    }
-    val extractedSwatches = remember(systemWallpaperSwatches, quantizedWallpaperSwatches) {
-        mergeWallpaperSwatches(
-            systemSwatches = systemWallpaperSwatches,
-            quantizedSwatches = quantizedWallpaperSwatches
-        )
-    }
-    val wallpaperIsBright = remember(wallpaperColors) {
-        doesWallpaperSupportDarkText(wallpaperColors)
-    }
     val isDark = when (themeMode) {
         ThemeModeOption.DARK -> true
         ThemeModeOption.LIGHT -> false
@@ -414,6 +371,170 @@ fun MinimalLauncherTheme(
         }
     }
 
+    val (blurRenderState, widgetBlurStatus) = rememberWallpaperBlurBackdropState(
+        context = context,
+        widgetBlurEnabled = widgetBlurEnabled,
+        widgetBlurRadiusDp = widgetBlurRadiusDp,
+        widgetBlurVibrancyPercent = widgetBlurVibrancyPercent,
+        widgetBlurGrainEnabled = widgetBlurGrainEnabled,
+        wallpaperTick = wallpaperTick,
+        themeRefreshTick = themeRefreshTick,
+        resumeTick = resumeTick,
+        containerSize = containerSize,
+        activeMotionScheme = activeMotionScheme
+    )
+
+    val safeCornerRadiusDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    val dynamicShapes = remember(safeCornerRadiusDp) { buildLauncherShapes(safeCornerRadiusDp) }
+    val dynamicTypography = remember(themeFontStyle) { buildLauncherTypography(themeFontStyle) }
+    val rippleConfiguration = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
+        val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
+            ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
+        } else {
+            palette.primary
+        }
+        RippleConfiguration(color = rippleColor)
+    }
+    val resolvedColorScheme = remember(colorScheme, palette) {
+        if (palette.isTransparentTheme) {
+            colorScheme.copy(
+                primary = palette.primary,
+                onPrimary = palette.onPrimary,
+                primaryContainer = palette.primaryContainer,
+                onPrimaryContainer = palette.onPrimaryContainer,
+                secondary = palette.secondary,
+                onSecondary = palette.onSecondary,
+                secondaryContainer = palette.secondaryContainer,
+                onSecondaryContainer = palette.onSecondaryContainer,
+                tertiary = palette.tertiary,
+                onTertiary = palette.onTertiary,
+                tertiaryContainer = palette.tertiaryContainer,
+                onTertiaryContainer = palette.onTertiaryContainer,
+                error = palette.danger,
+                onError = palette.onDanger,
+                errorContainer = palette.errorContainer,
+                onErrorContainer = palette.onErrorContainer,
+                onSurface = palette.textPrimary,
+                onSurfaceVariant = palette.textSecondary,
+                outline = palette.borderStrong,
+                outlineVariant = palette.borderSubtle
+            )
+        } else {
+            colorScheme
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalLauncherPalette provides palette,
+        LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
+        LocalLauncherIconShape provides iconShape,
+        LocalRippleConfiguration provides rippleConfiguration,
+        LocalWallpaperBlurRenderState provides blurRenderState,
+        LocalWallpaperBlurStatus provides widgetBlurStatus
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = resolvedColorScheme,
+            motionScheme = activeMotionScheme,
+            shapes = dynamicShapes,
+            typography = dynamicTypography,
+            content = content
+        )
+    }
+}
+
+private data class WallpaperColorThemeState(
+    val wallpaperTick: Int,
+    val extractedSwatches: List<Color>,
+    val wallpaperIsBright: Boolean
+)
+
+@Composable
+private fun rememberWallpaperColorState(
+    context: Context,
+    themeRefreshTick: Int,
+    resumeTick: Int
+): WallpaperColorThemeState {
+    var wallpaperTick by remember { mutableIntStateOf(0) }
+    var wallpaperColors by remember { mutableStateOf(cachedWallpaperColors) }
+
+    DisposableEffect(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
+            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
+                if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                    WallpaperBlurRepository.invalidateCache()
+                    invalidateQuantizedWallpaperSwatchCache()
+                    if (colors != null) {
+                        cachedWallpaperColors = colors
+                        wallpaperColors = colors
+                    }
+                    wallpaperTick++
+                }
+            }
+            if (wm != null) {
+                runCatching {
+                    wm.addOnColorsChangedListener(listener, SharedMainHandler)
+                }
+            }
+            onDispose {
+                if (wm != null) {
+                    runCatching { wm.removeOnColorsChangedListener(listener) }
+                }
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
+    LaunchedEffect(context, wallpaperTick, themeRefreshTick) {
+        val loaded = readWallpaperColorsAsync(context)
+        if (loaded != null || wallpaperColors == null) {
+            wallpaperColors = loaded
+        }
+    }
+    val systemWallpaperSwatches = remember(wallpaperColors) {
+        extractWallpaperSwatchList(wallpaperColors)
+    }
+    var quantizedWallpaperSwatches by remember { mutableStateOf<List<Color>>(emptyList()) }
+    LaunchedEffect(context, wallpaperTick, themeRefreshTick, resumeTick) {
+        quantizedWallpaperSwatches = extractQuantizedWallpaperSwatches(
+            context = context,
+            wallpaperVersionKey = wallpaperTick
+        )
+    }
+    val extractedSwatches = remember(systemWallpaperSwatches, quantizedWallpaperSwatches) {
+        mergeWallpaperSwatches(
+            systemSwatches = systemWallpaperSwatches,
+            quantizedSwatches = quantizedWallpaperSwatches
+        )
+    }
+    val wallpaperIsBright = remember(wallpaperColors) {
+        doesWallpaperSupportDarkText(wallpaperColors)
+    }
+    return WallpaperColorThemeState(
+        wallpaperTick = wallpaperTick,
+        extractedSwatches = extractedSwatches,
+        wallpaperIsBright = wallpaperIsBright
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberWallpaperBlurBackdropState(
+    context: Context,
+    widgetBlurEnabled: Boolean,
+    widgetBlurRadiusDp: Int,
+    widgetBlurVibrancyPercent: Int,
+    widgetBlurGrainEnabled: Boolean,
+    wallpaperTick: Int,
+    themeRefreshTick: Int,
+    resumeTick: Int,
+    containerSize: IntSize,
+    activeMotionScheme: MotionScheme
+): Pair<WallpaperBlurRenderState, WallpaperBlurStatus> {
     val blurCrossfade = remember { Animatable(1f) }
     val blurRenderState = remember {
         WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
@@ -483,64 +604,5 @@ fun MinimalLauncherTheme(
             blurCrossfade.snapTo(1f)
         }
     }
-
-    val safeCornerRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
-    val dynamicShapes = remember(safeCornerRadiusDp) { buildLauncherShapes(safeCornerRadiusDp) }
-    val dynamicTypography = remember(themeFontStyle) { buildLauncherTypography(themeFontStyle) }
-    val rippleConfiguration = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
-        val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
-            ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
-        } else {
-            palette.primary
-        }
-        RippleConfiguration(color = rippleColor)
-    }
-    val resolvedColorScheme = remember(colorScheme, palette) {
-        if (palette.isTransparentTheme) {
-            colorScheme.copy(
-                primary = palette.primary,
-                onPrimary = palette.onPrimary,
-                primaryContainer = palette.primaryContainer,
-                onPrimaryContainer = palette.onPrimaryContainer,
-                secondary = palette.secondary,
-                onSecondary = palette.onSecondary,
-                secondaryContainer = palette.secondaryContainer,
-                onSecondaryContainer = palette.onSecondaryContainer,
-                tertiary = palette.tertiary,
-                onTertiary = palette.onTertiary,
-                tertiaryContainer = palette.tertiaryContainer,
-                onTertiaryContainer = palette.onTertiaryContainer,
-                error = palette.danger,
-                onError = palette.onDanger,
-                errorContainer = palette.errorContainer,
-                onErrorContainer = palette.onErrorContainer,
-                onSurface = palette.textPrimary,
-                onSurfaceVariant = palette.textSecondary,
-                outline = palette.borderStrong,
-                outlineVariant = palette.borderSubtle
-            )
-        } else {
-            colorScheme
-        }
-    }
-
-    CompositionLocalProvider(
-        LocalLauncherPalette provides palette,
-        LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
-        LocalLauncherIconShape provides iconShape,
-        LocalRippleConfiguration provides rippleConfiguration,
-        LocalWallpaperBlurRenderState provides blurRenderState,
-        LocalWallpaperBlurStatus provides widgetBlurStatus
-    ) {
-        MaterialExpressiveTheme(
-            colorScheme = resolvedColorScheme,
-            motionScheme = activeMotionScheme,
-            shapes = dynamicShapes,
-            typography = dynamicTypography,
-            content = content
-        )
-    }
+    return blurRenderState to widgetBlurStatus
 }

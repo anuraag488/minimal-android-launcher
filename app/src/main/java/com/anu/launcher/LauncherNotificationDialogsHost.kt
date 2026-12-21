@@ -59,6 +59,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.ui.theme.WallpaperBlurRepository
 
 @Composable
 internal fun LauncherNotificationsAndRulesDialogsHost(
@@ -915,9 +916,13 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 globalBlurBackground = launcherState.settings.blurSmartHubBackground,
                 globalSectionOrder = launcherState.settings.smartHubSectionOrder,
                 onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
+                onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
                 onSave = { showNotifOv, showWcOv, showAppDrawerOv, hideBgOv, blurBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, sectionOrderOv ->
+                    if (blurBgOv == true && !stateHolder.state.settings.widgetBlurEnabled) {
+                        stateHolder.updateSettings { copy(widgetBlurEnabled = true) }
+                    }
                     stateHolder.updateSmartHub(card.id) { currentCard ->
                         currentCard.copy(
                             showNotificationsOverride = showNotifOv,
@@ -930,6 +935,9 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                             enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                             sectionOrderOverride = sectionOrderOv
                         )
+                    }
+                    if (blurBgOv == true && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
+                        callbacks.onRequestWallpaperBlurPermission()
                     }
                     ui.closeDialog<LauncherDialog.ConfiguringSmartHub>()
                     callbacks.onShowToast("Updated Smart Hub configuration")

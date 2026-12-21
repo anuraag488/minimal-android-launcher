@@ -104,6 +104,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.ui.components.LocalIsCurrentHomePage
+import com.anu.launcher.model.AppProfileType
+import com.anu.launcher.model.SmartFolders
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -749,9 +751,17 @@ fun HomeScreen(
                                     }
 
                                     is HomeItem.FolderRef -> {
+                                        val effectiveKeys = if (item.folderId == SmartFolders.OTHER_APPS_ID) {
+                                            appsByKey.values
+                                                .asSequence()
+                                                .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
+                                                .mapTo(LinkedHashSet()) { it.key }
+                                        } else {
+                                            appsByKey.keys
+                                        }
                                         val folder = state.resolveFolder(
                                             folderId = item.folderId,
-                                            availableAppKeys = appsByKey.keys,
+                                            availableAppKeys = effectiveKeys,
                                             notifiedAppKeys = notifiedAppKeys
                                         )
                                         if (folder != null) {

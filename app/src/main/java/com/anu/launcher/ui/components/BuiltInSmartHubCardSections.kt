@@ -585,6 +585,8 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
         isOnScrollableHomePage,
         isResizing,
         collapsedRowHeightPx,
+        trayItemGapPx,
+        trayBottomGapPx,
         trayMaxHeightPx,
         stickyHandoffBandPx,
         triggerSlopPx

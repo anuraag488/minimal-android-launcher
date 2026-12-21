@@ -547,12 +547,14 @@ internal fun rememberAppDrawerCatalogData(
         allNotifiedAppKeys,
         manuallyHiddenFolderIds,
         hiddenFoldersInDrawer,
+        allApps,
         appsByKey,
         searchQuery,
         nowMillis
     ) {
         resolveDrawerFolders(
             state = state,
+            allApps = allApps,
             appsByKey = appsByKey,
             allNotifiedAppKeys = allNotifiedAppKeys,
             showFoldersSection = showFoldersSection,
@@ -807,6 +809,7 @@ private fun filterAndRankTiles(
 
 private fun resolveDrawerFolders(
     state: LauncherState,
+    allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
     allNotifiedAppKeys: List<String>,
     showFoldersSection: Boolean,
@@ -817,6 +820,11 @@ private fun resolveDrawerFolders(
 ): List<LauncherFolder> {
     val q = searchQuery.trim()
     if (q.isEmpty() && !showFoldersSection) return emptyList()
+    val profileAppKeys = if (state.settings.showOtherAppsFolderInDrawer) {
+        allApps.mapTo(LinkedHashSet(allApps.size)) { it.key }
+    } else {
+        emptySet()
+    }
     return buildList {
         if (state.settings.showMostUsedFolderInDrawer) {
             state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys, nowMillis)?.let { smart ->
@@ -844,7 +852,7 @@ private fun resolveDrawerFolders(
                 .sortedBy { it.name.lowercase() }
                 .forEach { add(it) }
             if (state.settings.showOtherAppsFolderInDrawer) {
-                state.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys, nowMillis)?.let { add(it) }
+                state.resolveFolder(SmartFolders.OTHER_APPS_ID, profileAppKeys, nowMillis)?.let { add(it) }
             }
         } else {
             // Keep all non-manually-hidden folders (including nested subfolders) searchable with T9/acronym/fuzzy
@@ -857,7 +865,7 @@ private fun resolveDrawerFolders(
                 .sortedWith(compareBy<Pair<LauncherFolder, Int>> { it.second }.thenBy { it.first.name.lowercase() })
                 .forEach { add(it.first) }
             if (state.settings.showOtherAppsFolderInDrawer) {
-                state.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys, nowMillis)?.let { otherSmart ->
+                state.resolveFolder(SmartFolders.OTHER_APPS_ID, profileAppKeys, nowMillis)?.let { otherSmart ->
                     if (AppSearchMatcher.labelOrPackageMatchRank(otherSmart.name, "", q) >= 0) {
                         add(otherSmart)
                     }

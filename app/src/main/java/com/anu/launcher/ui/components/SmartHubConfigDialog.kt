@@ -45,6 +45,8 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.model.SmartHubWidget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.ui.theme.WallpaperBlurRepository
 
 @Composable
 fun SmartHubConfigDialog(
@@ -59,6 +61,7 @@ fun SmartHubConfigDialog(
     globalBlurBackground: Boolean = true,
     globalSectionOrder: List<String> = emptyList(),
     onOpenAllSmartHubSettings: (() -> Unit)? = null,
+    onRequestWallpaperBlurPermission: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onManageGlobalContainers: () -> Unit,
     onSave: (
@@ -74,6 +77,7 @@ fun SmartHubConfigDialog(
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
     val sharedSettings = stateHolder.state.settings
     var activeTab by remember(card.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
 
@@ -308,6 +312,9 @@ fun SmartHubConfigDialog(
                                 if (enabled) copy(blurSmartHubBackground = true, widgetBlurEnabled = true)
                                 else copy(blurSmartHubBackground = false)
                             }
+                            if (enabled && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
+                                onRequestWallpaperBlurPermission?.invoke()
+                            }
                         }
                     )
 
@@ -399,12 +406,7 @@ fun SmartHubConfigDialog(
                         trueLabel = "On",
                         falseLabel = "Off",
                         value = blurBgOv,
-                        onChange = { next ->
-                            blurBgOv = next
-                            if (next == true && !sharedSettings.widgetBlurEnabled) {
-                                stateHolder.updateSettings { copy(widgetBlurEnabled = true) }
-                            }
-                        }
+                        onChange = { next -> blurBgOv = next }
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

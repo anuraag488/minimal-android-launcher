@@ -42,6 +42,8 @@ import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.data.moveIconBadgeOrder
 import com.anu.launcher.data.resetIconBadgesToDefaults
 import com.anu.launcher.data.setBadgeCorner
+import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.ui.theme.WallpaperBlurRepository
 
 @Composable
 internal fun IconsAppearanceSettingsSection(
@@ -315,6 +317,7 @@ internal fun SmartHubSettingsSection(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
     val launcherState = stateHolder.state
     val settings = launcherState.settings
     val smartHubContainerCount = launcherState.smartHubContainers.count { it.enabled }
@@ -515,6 +518,9 @@ internal fun SmartHubSettingsSection(
                 stateHolder.updateSettings {
                     if (enabled) copy(blurSmartHubBackground = true, widgetBlurEnabled = true)
                     else copy(blurSmartHubBackground = false)
+                }
+                if (enabled && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
+                    uiCallbacks.onRequestWallpaperBlurPermission()
                 }
             }
         )

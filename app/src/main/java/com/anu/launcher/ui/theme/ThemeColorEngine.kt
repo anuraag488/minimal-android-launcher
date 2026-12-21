@@ -114,15 +114,44 @@ internal fun mergeWallpaperSwatches(
     return merged
 }
 
+@Volatile
+private var cachedQuantizedWallpaperKey: String? = null
+
+@Volatile
+private var cachedQuantizedWallpaperSwatches: List<Color> = emptyList()
+
+internal fun invalidateQuantizedWallpaperSwatchCache() {
+    cachedQuantizedWallpaperKey = null
+    cachedQuantizedWallpaperSwatches = emptyList()
+}
+
 @SuppressLint("MissingPermission")
-internal suspend fun extractQuantizedWallpaperSwatches(context: Context): List<Color> =
+internal suspend fun extractQuantizedWallpaperSwatches(
+    context: Context,
+    wallpaperVersionKey: Int = 0
+): List<Color> =
     withContext(Dispatchers.IO) {
         if (!WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
+            invalidateQuantizedWallpaperSwatchCache()
             return@withContext emptyList()
         }
         runCatching {
             val wm = WallpaperManager.getInstance(context)
-            if (wm.wallpaperInfo != null) return@runCatching emptyList()
+            if (wm.wallpaperInfo != null) {
+                invalidateQuantizedWallpaperSwatchCache()
+                return@runCatching emptyList()
+            }
+            val systemWallpaperId = runCatching {
+                wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+            }.getOrDefault(-1)
+            val cacheKey = if (systemWallpaperId >= 0) {
+                "id:$systemWallpaperId"
+            } else {
+                "ver:$wallpaperVersionKey"
+            }
+            if (cachedQuantizedWallpaperKey == cacheKey) {
+                return@runCatching cachedQuantizedWallpaperSwatches
+            }
             val drawable = wm.drawable ?: return@runCatching emptyList()
             val sampleSize = 64
             val bmp = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
@@ -136,7 +165,7 @@ internal suspend fun extractQuantizedWallpaperSwatches(context: Context): List<C
                 val hasChromaticPixels = quantized.keys.any { argb ->
                     ColorMath.toOklch(Color(argb or (0xFF shl 24))).c >= 0.025f
                 }
-                if (quantized.isEmpty() || !hasChromaticPixels) {
+                val result = if (quantized.isEmpty() || !hasChromaticPixels) {
                     emptyList()
                 } else {
                     Score.score(
@@ -144,6 +173,9 @@ internal suspend fun extractQuantizedWallpaperSwatches(context: Context): List<C
                         desired = ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT
                     ).map { argb -> Color(argb or (0xFF shl 24)) }
                 }
+                cachedQuantizedWallpaperKey = cacheKey
+                cachedQuantizedWallpaperSwatches = result
+                result
             } finally {
                 bmp.recycle()
             }

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.foundation.layout.size
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.LauncherState
@@ -17,6 +16,7 @@ import com.anu.launcher.ui.screens.DrawerAzPadCell
 import com.anu.launcher.ui.screens.buildAzPadGridRowsFromLabels
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
+import com.anu.launcher.model.AppProfileType
 
 internal fun resolveSmartHubItems(
     container: SmartHubItemContainer,
@@ -180,7 +180,11 @@ internal fun resolveSmartHubItems(
                         .sortedBy { it.name.lowercase() }
                         .forEach { add(it) }
                     if (container.includeSmartFolders && state.settings.showOtherAppsFolderInDrawer) {
-                        state.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys)?.let { add(it) }
+                        val personalKeys = appsByKey.values
+                            .asSequence()
+                            .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
+                            .mapTo(LinkedHashSet()) { it.key }
+                        state.resolveFolder(SmartFolders.OTHER_APPS_ID, personalKeys, nowMillis)?.let { add(it) }
                     }
                 }
                 for (folder in folderList) {

@@ -332,9 +332,15 @@ data class LauncherState(
         if (folderId == SmartFolders.OTHER_APPS_ID) {
             val folderAppKeySet = HashSet<String>()
             folders.values.forEach { folderAppKeySet.addAll(it.appKeys) }
-            val otherKeys = availableAppKeys
+            val rawOtherKeys = availableAppKeys
                 ?.filter { key -> key !in folderAppKeySet && !isAppHiddenInDrawer(key) }
                 .orEmpty()
+            val effectiveOtherSort = settings.otherAppsFolderSortMode ?: settings.folderSortMode
+            val otherKeys = if (effectiveOtherSort == FolderSortMode.USAGE && rawOtherKeys.size > 1) {
+                rawOtherKeys.sortedByDescending { key -> usageStats[key]?.effectiveScore(nowMillis) ?: 0.0 }
+            } else {
+                rawOtherKeys
+            }
             return LauncherFolder(
                 id = SmartFolders.OTHER_APPS_ID,
                 name = SmartFolders.OTHER_APPS_NAME,

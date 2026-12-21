@@ -284,76 +284,14 @@ internal fun SmartHubContainerCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     lazyRowItems(items, key = { "${container.id}_applib_${it.uniqueKey}" }) { tile ->
-                        val folderTile = tile as SmartHubTileItem.FolderTile
-                        val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                        val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
-                            tile = tile,
+                        SmartHubAppLibraryFolderTile(
+                            folderTile = tile as SmartHubTileItem.FolderTile,
                             boundsKeyPrefix = "$cardId:${container.id}",
                             bridge = bridge,
-                            boundsHolder = tileBoundsHolder
+                            iconShape = iconShape,
+                            onTileActivated = onTileActivated,
+                            modifier = Modifier.width(136.dp)
                         )
-                        val onOpenThisFolder: () -> Unit = {
-                            onTileActivated()
-                            bridge.onOpenFolder(folderTile.folder, tileBoundsHolder.rect)
-                        }
-                        val onLongPressThisFolder: () -> Unit = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            bridge.onLongPressFolder(folderTile.folder, tileBoundsHolder.rect)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .width(136.dp)
-                                .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
-                                .clip(RoundedCornerShape(20.dp))
-                                .then(
-                                    if (isDropHighlighted) {
-                                        Modifier
-                                            .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                            .border(1.5.dp, palette.primary, RoundedCornerShape(20.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .combinedClickable(
-                                    onClick = onOpenThisFolder,
-                                    onLongClick = onLongPressThisFolder
-                                )
-                                .padding(2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            AppLibraryFolderCard(
-                                folder = folderTile.folder,
-                                appsByKey = bridge.appsByKey,
-                                isLinked = folderTile.isLinked,
-                                iconShape = iconShape,
-                                pinnedShortcuts = bridge.launcherState.pinnedShortcuts,
-                                shortcutIcons = bridge.shortcutIcons,
-                                appIconByPackage = bridge.appIconByPackage,
-                                cachedContacts = bridge.launcherState.cachedContacts,
-                                cachedContactPhotos = bridge.cachedContactPhotos,
-                                showNotificationBadge = true,
-                                onOpenFolder = onOpenThisFolder,
-                                onLaunchApp = { app ->
-                                    onTileActivated()
-                                    bridge.onLaunchApp(app)
-                                },
-                                onLaunchShortcut = { sc ->
-                                    onTileActivated()
-                                    bridge.onLaunchShortcut(sc)
-                                },
-                                onOpenContact = { c ->
-                                    onTileActivated()
-                                    bridge.onOpenContact(c)
-                                },
-                                onOpenSubfolder = { child ->
-                                    onTileActivated()
-                                    bridge.onOpenFolder(child, tileBoundsHolder.rect)
-                                },
-                                onLongPressFolder = onLongPressThisFolder
-                            )
-                            Spacer(modifier = Modifier.height(5.dp))
-                            GridTileLabel(tile.label)
-                        }
                     }
                 }
             } else if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW) {
@@ -495,76 +433,14 @@ internal fun SmartHubContainerCard(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             rowItems.forEach { tile ->
-                                val folderTile = tile as SmartHubTileItem.FolderTile
-                                val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                                val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
-                                    tile = tile,
+                                SmartHubAppLibraryFolderTile(
+                                    folderTile = tile as SmartHubTileItem.FolderTile,
                                     boundsKeyPrefix = "$cardId:${container.id}",
                                     bridge = bridge,
-                                    boundsHolder = tileBoundsHolder
+                                    iconShape = iconShape,
+                                    onTileActivated = onTileActivated,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                val onOpenThisFolder: () -> Unit = {
-                                    onTileActivated()
-                                    bridge.onOpenFolder(folderTile.folder, tileBoundsHolder.rect)
-                                }
-                                val onLongPressThisFolder: () -> Unit = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    bridge.onLongPressFolder(folderTile.folder, tileBoundsHolder.rect)
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .then(
-                                            if (isDropHighlighted) {
-                                                Modifier
-                                                    .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                                    .border(1.5.dp, palette.primary, RoundedCornerShape(20.dp))
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .combinedClickable(
-                                            onClick = onOpenThisFolder,
-                                            onLongClick = onLongPressThisFolder
-                                        )
-                                        .padding(2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    AppLibraryFolderCard(
-                                        folder = folderTile.folder,
-                                        appsByKey = bridge.appsByKey,
-                                        isLinked = folderTile.isLinked,
-                                        iconShape = iconShape,
-                                        pinnedShortcuts = bridge.launcherState.pinnedShortcuts,
-                                        shortcutIcons = bridge.shortcutIcons,
-                                        appIconByPackage = bridge.appIconByPackage,
-                                        cachedContacts = bridge.launcherState.cachedContacts,
-                                        cachedContactPhotos = bridge.cachedContactPhotos,
-                                        showNotificationBadge = true,
-                                        onOpenFolder = onOpenThisFolder,
-                                        onLaunchApp = { app ->
-                                            onTileActivated()
-                                            bridge.onLaunchApp(app)
-                                        },
-                                        onLaunchShortcut = { sc ->
-                                            onTileActivated()
-                                            bridge.onLaunchShortcut(sc)
-                                        },
-                                        onOpenContact = { c ->
-                                            onTileActivated()
-                                            bridge.onOpenContact(c)
-                                        },
-                                        onOpenSubfolder = { child ->
-                                            onTileActivated()
-                                            bridge.onOpenFolder(child, tileBoundsHolder.rect)
-                                        },
-                                        onLongPressFolder = onLongPressThisFolder
-                                    )
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    GridTileLabel(tile.label)
-                                }
                             }
                             if (rowItems.size == 1) {
                                 Spacer(modifier = Modifier.weight(1f))
@@ -676,6 +552,88 @@ internal fun SmartHubContainerCard(
                 renderBody()
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SmartHubAppLibraryFolderTile(
+    folderTile: SmartHubTileItem.FolderTile,
+    boundsKeyPrefix: String,
+    bridge: SmartHubBridge,
+    iconShape: IconShapeOption,
+    onTileActivated: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val tileBoundsHolder = remember(folderTile.uniqueKey) { SmartHubBoundsHolder() }
+    val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+        tile = folderTile,
+        boundsKeyPrefix = boundsKeyPrefix,
+        bridge = bridge,
+        boundsHolder = tileBoundsHolder
+    )
+    val onOpenThisFolder: () -> Unit = {
+        onTileActivated()
+        bridge.onOpenFolder(folderTile.folder, tileBoundsHolder.rect)
+    }
+    val onLongPressThisFolder: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        bridge.onLongPressFolder(folderTile.folder, tileBoundsHolder.rect)
+    }
+    Column(
+        modifier = modifier
+            .onGloballyPositioned { onPositionedTile(it.boundsInRoot()) }
+            .clip(RoundedCornerShape(20.dp))
+            .then(
+                if (isDropHighlighted) {
+                    Modifier
+                        .background(palette.primaryContainer.copy(alpha = 0.72f))
+                        .border(1.5.dp, palette.primary, RoundedCornerShape(20.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(
+                onClick = onOpenThisFolder,
+                onLongClick = onLongPressThisFolder
+            )
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AppLibraryFolderCard(
+            folder = folderTile.folder,
+            appsByKey = bridge.appsByKey,
+            isLinked = folderTile.isLinked,
+            iconShape = iconShape,
+            pinnedShortcuts = bridge.launcherState.pinnedShortcuts,
+            shortcutIcons = bridge.shortcutIcons,
+            appIconByPackage = bridge.appIconByPackage,
+            cachedContacts = bridge.launcherState.cachedContacts,
+            cachedContactPhotos = bridge.cachedContactPhotos,
+            showNotificationBadge = true,
+            onOpenFolder = onOpenThisFolder,
+            onLaunchApp = { app ->
+                onTileActivated()
+                bridge.onLaunchApp(app)
+            },
+            onLaunchShortcut = { sc ->
+                onTileActivated()
+                bridge.onLaunchShortcut(sc)
+            },
+            onOpenContact = { c ->
+                onTileActivated()
+                bridge.onOpenContact(c)
+            },
+            onOpenSubfolder = { child ->
+                onTileActivated()
+                bridge.onOpenFolder(child, tileBoundsHolder.rect)
+            },
+            onLongPressFolder = onLongPressThisFolder
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        GridTileLabel(folderTile.label)
     }
 }
 

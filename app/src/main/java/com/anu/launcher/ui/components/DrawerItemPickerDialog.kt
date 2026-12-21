@@ -56,6 +56,7 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.model.HiddenFolderItemsInDrawer
+import com.anu.launcher.model.AppProfileType
 
 data class DrawerPickerSelection(
     val appKeys: List<String> = emptyList(),
@@ -510,9 +511,13 @@ private fun rememberDrawerPickerEntries(
                     )
                 )
             }
+            val personalKeys = appsByKey.values
+                .asSequence()
+                .filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
+                .mapTo(LinkedHashSet()) { it.key }
             launcherState.resolveFolder(
                 folderId = SmartFolders.OTHER_APPS_ID,
-                availableAppKeys = appsByKey.keys
+                availableAppKeys = personalKeys
             )?.let { otherSmart ->
                 val placed = otherSmart.id in alreadyPlacedFolderIds
                 entries.add(

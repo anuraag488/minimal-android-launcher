@@ -88,6 +88,7 @@ import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.model.NotificationWidgetConfig
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.anu.launcher.model.DeviceProfileInfo
+import com.anu.launcher.model.FolderPreviewStyle
 
 internal class DrawerGridRenderEnv(
     val palette: LauncherPalette,
@@ -305,7 +306,11 @@ internal fun AppDrawerGridViewport(
                 } else {
                     (drawerTilePadding * 1.5f + 6.dp).coerceIn(4.dp, 26.dp)
                 }
-                val useWholeRowViewport = !catalog.isSearching && state.settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS
+                val hasAppLibraryFolderRows = !isCompactChipsMode &&
+                    state.settings.folderPreviewStyle == FolderPreviewStyle.APP_LIBRARY &&
+                    catalog.drawerFolders.isNotEmpty() &&
+                    (filterMode == DrawerFilterMode.FOLDERS || (filterMode == DrawerFilterMode.ALL && sortMode == DrawerSortMode.SMART))
+                val useWholeRowViewport = !catalog.isSearching && !hasAppLibraryFolderRows && state.settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS
                 val gridTopPad = 4.dp
                 val gridBottomPad = if (useWholeRowViewport) 4.dp else if (isEmbeddedWidget) 6.dp else if (isBottomSearch) 12.dp else 24.dp
                 val availRowsHeightDp = (maxHeight - gridTopPad - gridBottomPad).coerceAtLeast(exactTileHeightDp)
@@ -389,7 +394,7 @@ internal fun AppDrawerGridViewport(
 
                 val drawerFlingBehavior = rememberDrawerGridFlingBehavior(
                     gridState = gridState,
-                    scrollMode = if (catalog.isSearching) DrawerScrollMode.CONTINUOUS else state.settings.drawerScrollMode,
+                    scrollMode = if (catalog.isSearching || hasAppLibraryFolderRows) DrawerScrollMode.CONTINUOUS else state.settings.drawerScrollMode,
                     exactRowPitchPx = exactRowPitchPx,
                     rowsPerPage = rowsPerPage
                 )
