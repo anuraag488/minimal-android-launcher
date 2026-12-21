@@ -158,7 +158,7 @@ internal fun SmartHubFloatingSearchCluster(
         Surface(
             shape = searchBtnShape,
             color = Color.Transparent,
-            shadowElevation = if (isConcaveIconShape(iconShape)) 0.dp else 8.dp
+            shadowElevation = if (isConvexIconShape(iconShape)) 8.dp else 0.dp
         ) {
             Box(
                 modifier = Modifier

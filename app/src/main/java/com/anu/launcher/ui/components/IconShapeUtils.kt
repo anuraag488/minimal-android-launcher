@@ -4,11 +4,14 @@ import android.graphics.Matrix
 import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
+import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.model.IconShapeOption
 import kotlin.math.PI
 import kotlin.math.abs
@@ -17,86 +20,103 @@ import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 
-private val materialShapeLock = Any()
-private val cachedUnitMaterialPaths = HashMap<IconShapeOption, AndroidPath>()
+private const val ICON_SHAPE_TAG = "IconShapeUtils"
+private val unitPathCacheLock = Any()
+private val unitPathCache = HashMap<IconShapeOption, AndroidPath>()
 
 /**
- * Returns true for non-convex icon shapes whose [androidx.compose.ui.graphics.Outline.Generic]
- * path cannot safely cast hardware elevation shadows on Android RenderNodes.
+ * Returns true when [iconComposeShape] produces a convex native Outline suitable for
+ * hardware shadow elevation across all supported Android versions.
  */
-fun isConcaveIconShape(shape: IconShapeOption): Boolean = when (shape) {
-    IconShapeOption.COOKIE,
-    IconShapeOption.CLOVER,
-    IconShapeOption.SOFT_BURST,
-    IconShapeOption.SUNNY -> true
+fun isConvexIconShape(shape: IconShapeOption): Boolean = when (shape) {
+    IconShapeOption.CIRCLE,
+    IconShapeOption.ROUNDED_SQUARE,
+    IconShapeOption.TEARDROP,
+    IconShapeOption.SQUARE -> true
     else -> false
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun resolveMaterialPolygon(shape: IconShapeOption): androidx.graphics.shapes.RoundedPolygon? = when (shape) {
-    IconShapeOption.COOKIE -> MaterialShapes.Cookie9Sided
-    IconShapeOption.CLOVER -> MaterialShapes.Clover4Leaf
-    IconShapeOption.SOFT_BURST -> MaterialShapes.SoftBurst
-    IconShapeOption.SUNNY -> MaterialShapes.Sunny
-    IconShapeOption.ARCH -> MaterialShapes.Arch
-    IconShapeOption.PENTAGON -> MaterialShapes.Pentagon
-    else -> null
+private fun buildRoundedSquareUnitPath(radiusFraction: Float = 0.24f): AndroidPath =
+    AndroidPath().apply {
+        addRoundRect(RectF(0f, 0f, 1f, 1f), radiusFraction, radiusFraction, AndroidPath.Direction.CW)
+    }
+
+private fun buildSquircleUnitPath(): AndroidPath = AndroidPath().apply {
+    val half = 0.5f
+    val exponent = 2.0 / 4.2
+    val steps = 72
+    for (i in 0..steps) {
+        val theta = (2.0 * PI * i) / steps
+        val ct = cos(theta)
+        val st = sin(theta)
+        val x = (half + half * sign(ct) * abs(ct).pow(exponent)).toFloat()
+        val y = (half + half * sign(st) * abs(st).pow(exponent)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
 }
 
-/**
- * Thread-safely builds and caches a normalized [0..1] [AndroidPath] for a Material3
- * [androidx.graphics.shapes.RoundedPolygon], then scales a fresh copy to [sizePx].
- * Falls back to a rounded square if shape construction fails on any device/runtime.
- */
-private fun fitMaterialShapePath(
-    shape: IconShapeOption,
-    sizePx: Float
+private fun fitPolygonToUnitPath(
+    polygon: androidx.graphics.shapes.RoundedPolygon
 ): AndroidPath {
-    val unitPath = synchronized(materialShapeLock) {
-        cachedUnitMaterialPaths[shape] ?: runCatching {
-            val polygon = resolveMaterialPolygon(shape) ?: return@runCatching null
-            val built = AndroidPath()
-            val cubics = polygon.cubics
-            if (cubics.isEmpty()) return@runCatching null
-            val first = cubics[0]
-            built.moveTo(first.anchor0X, first.anchor0Y)
-            for (i in cubics.indices) {
-                val c = cubics[i]
-                built.cubicTo(
-                    c.control0X, c.control0Y,
-                    c.control1X, c.control1Y,
-                    c.anchor1X, c.anchor1Y
-                )
-            }
-            built.close()
-            val bounds = RectF()
-            built.computeBounds(bounds, true)
-            val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 0.001f } ?: 1f
-            val scale = 1f / scaleBase
-            val scaledW = bounds.width() * scale
-            val scaledH = bounds.height() * scale
-            val normMatrix = Matrix().apply {
-                postTranslate(-bounds.left, -bounds.top)
-                postScale(scale, scale)
-                postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
-            }
-            built.transform(normMatrix)
-            cachedUnitMaterialPaths[shape] = built
-            built
-        }.getOrNull()
+    val copy = AndroidPath()
+    val cubics = polygon.cubics
+    if (cubics.isEmpty()) return buildRoundedSquareUnitPath()
+    val first = cubics[0]
+    copy.moveTo(first.anchor0X, first.anchor0Y)
+    for (i in cubics.indices) {
+        val c = cubics[i]
+        copy.cubicTo(
+            c.control0X, c.control0Y,
+            c.control1X, c.control1Y,
+            c.anchor1X, c.anchor1Y
+        )
     }
+    copy.close()
+    val bounds = RectF()
+    copy.computeBounds(bounds, true)
+    val w = bounds.width()
+    val h = bounds.height()
+    val scaleBase = maxOf(w, h)
+    if (!scaleBase.isFinite() || scaleBase <= 0.001f) {
+        return buildRoundedSquareUnitPath()
+    }
+    val scale = 1f / scaleBase
+    val scaledW = w * scale
+    val scaledH = h * scale
+    val matrix = Matrix().apply {
+        postTranslate(-bounds.left, -bounds.top)
+        postScale(scale, scale)
+        postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
+    }
+    copy.transform(matrix)
+    return copy
+}
 
-    if (unitPath == null) {
-        return AndroidPath().apply {
-            val r = sizePx * 0.24f
-            addRoundRect(RectF(0f, 0f, sizePx, sizePx), r, r, AndroidPath.Direction.CW)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun getOrBuildCachedUnitPathCopy(shape: IconShapeOption): AndroidPath {
+    synchronized(unitPathCacheLock) {
+        val cached = unitPathCache[shape]
+        if (cached != null) return AndroidPath(cached)
+        val built = runCatching {
+            when (shape) {
+                IconShapeOption.SQUIRCLE -> buildSquircleUnitPath()
+                IconShapeOption.COOKIE -> fitPolygonToUnitPath(MaterialShapes.Cookie9Sided)
+                IconShapeOption.CLOVER -> fitPolygonToUnitPath(MaterialShapes.Clover4Leaf)
+                IconShapeOption.SOFT_BURST -> fitPolygonToUnitPath(MaterialShapes.SoftBurst)
+                IconShapeOption.SUNNY -> fitPolygonToUnitPath(MaterialShapes.Sunny)
+                IconShapeOption.ARCH -> fitPolygonToUnitPath(MaterialShapes.Arch)
+                IconShapeOption.PENTAGON -> fitPolygonToUnitPath(MaterialShapes.Pentagon)
+                else -> buildRoundedSquareUnitPath()
+            }
+        }.onFailure { err ->
+            LauncherLogger.w(ICON_SHAPE_TAG, "Failed to build icon path for ${shape.storageKey}; falling back", err)
+        }.getOrElse {
+            buildRoundedSquareUnitPath()
         }
+        unitPathCache[shape] = built
+        return AndroidPath(built)
     }
-
-    val scaled = AndroidPath(unitPath)
-    val scaleMatrix = Matrix().apply { postScale(sizePx, sizePx) }
-    scaled.transform(scaleMatrix)
-    return scaled
 }
 
 /**
@@ -105,7 +125,7 @@ private fun fitMaterialShapePath(
  * and Compose [iconComposeShape] so folders, shortcuts, and app icons match cleanly.
  */
 fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
-    val s = sizePx.coerceAtLeast(1f)
+    val s = if (sizePx.isFinite()) sizePx.coerceAtLeast(1f) else 1f
     val path = AndroidPath()
 
     when (shape) {
@@ -116,7 +136,7 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
                     val copy = AndroidPath(mask)
                     val bounds = RectF()
                     copy.computeBounds(bounds, true)
-                    val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it > 1f } ?: 100f
+                    val scaleBase = maxOf(bounds.width(), bounds.height()).takeIf { it.isFinite() && it > 1f } ?: 100f
                     val scale = s / scaleBase
                     val scaledW = bounds.width() * scale
                     val scaledH = bounds.height() * scale
@@ -130,6 +150,8 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
                 } else {
                     null
                 }
+            }.onFailure { err ->
+                LauncherLogger.w(ICON_SHAPE_TAG, "Failed to read system icon mask", err)
             }.getOrNull()
 
             if (systemMask != null) {
@@ -141,21 +163,6 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
 
         IconShapeOption.CIRCLE -> {
             path.addOval(RectF(0f, 0f, s, s), AndroidPath.Direction.CW)
-        }
-
-        IconShapeOption.SQUIRCLE -> {
-            val half = s / 2f
-            val exponent = 2.0 / 4.2 // Smooth continuous superellipse
-            val steps = 72
-            for (i in 0..steps) {
-                val theta = (2.0 * PI * i) / steps
-                val ct = cos(theta)
-                val st = sin(theta)
-                val x = (half + half * sign(ct) * abs(ct).pow(exponent)).toFloat()
-                val y = (half + half * sign(st) * abs(st).pow(exponent)).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            path.close()
         }
 
         IconShapeOption.ROUNDED_SQUARE -> {
@@ -180,12 +187,18 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
             path.addRoundRect(RectF(0f, 0f, s, s), r, r, AndroidPath.Direction.CW)
         }
 
+        IconShapeOption.SQUIRCLE,
         IconShapeOption.COOKIE,
         IconShapeOption.CLOVER,
         IconShapeOption.SOFT_BURST,
         IconShapeOption.SUNNY,
         IconShapeOption.ARCH,
-        IconShapeOption.PENTAGON -> return fitMaterialShapePath(shape, s)
+        IconShapeOption.PENTAGON -> {
+            val scaled = getOrBuildCachedUnitPathCopy(shape)
+            val matrix = Matrix().apply { setScale(s, s) }
+            scaled.transform(matrix)
+            return scaled
+        }
     }
 
     return path
@@ -193,10 +206,22 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
 
 /**
  * Compose [Shape] corresponding to [IconShapeOption].
+ * Uses native [CircleShape] / [RoundedCornerShape] where possible to avoid offscreen
+ * GenericShape border bitmaps and hardware shadow outline issues.
  */
-fun iconComposeShape(shape: IconShapeOption): Shape {
-    return GenericShape { size, _ ->
-        val dim = minOf(size.width, size.height).coerceAtLeast(1f)
+fun iconComposeShape(shape: IconShapeOption): Shape = when (shape) {
+    IconShapeOption.CIRCLE -> CircleShape
+    IconShapeOption.ROUNDED_SQUARE -> RoundedCornerShape(percent = 24)
+    IconShapeOption.SQUARE -> RoundedCornerShape(percent = 8)
+    IconShapeOption.TEARDROP -> RoundedCornerShape(
+        topStartPercent = 50,
+        topEndPercent = 50,
+        bottomEndPercent = 14,
+        bottomStartPercent = 50
+    )
+    else -> GenericShape { size, _ ->
+        val dim = minOf(size.width, size.height)
+        if (!dim.isFinite() || dim <= 0.5f) return@GenericShape
         val dx = (size.width - dim) / 2f
         val dy = (size.height - dim) / 2f
         val androidPath = createIconMaskPath(shape, dim)

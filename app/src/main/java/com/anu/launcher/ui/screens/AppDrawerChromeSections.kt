@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.screens
 
+import com.anu.launcher.ui.components.isConvexIconShape
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -747,7 +749,7 @@ internal fun DrawerScrollToTopButton(
             onClick = onClick,
             shape = btnShape,
             color = palette.cardSurfaceElevated,
-            shadowElevation = if (isConcaveIconShape(iconShape)) 0.dp else 6.dp,
+            shadowElevation = if (isConvexIconShape(iconShape)) 6.dp else 0.dp,
             modifier = Modifier.size(btnSize)
         ) {
             Box(
