@@ -101,7 +101,6 @@ internal fun WidgetConfigEditorBottomBar(
 
 @Composable
 internal fun StandaloneTriStateRow(
-@Composable
     title: String,
     globalLabel: String,
     value: Boolean?,

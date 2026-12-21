@@ -58,7 +58,6 @@ import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.components.iconComposeShape
-import com.anu.launcher.ui.components.isConcaveIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay

@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
