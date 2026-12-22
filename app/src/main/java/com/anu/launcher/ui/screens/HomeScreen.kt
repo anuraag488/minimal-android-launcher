@@ -82,7 +82,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -160,8 +159,6 @@ fun HomeScreen(
     val onRegisterPageScrollProvider = bounds.onRegisterPageScrollProvider
     val onRegisterPageScrollController = bounds.onRegisterPageScrollController
     val onUnregisterPageScrollController = bounds.onUnregisterPageScrollController
-    val onRegisterTileBounds = bounds.onRegisterTileBounds
-    val onUnregisterTileBounds = bounds.onUnregisterTileBounds
     val onDoubleTapEmptySpace = interactions.onDoubleTapEmptySpace
     val onLongPressEmptySpace = interactions.onLongPressEmptySpace
     val onSwipeUpHome = interactions.onSwipeUpHome
@@ -783,17 +780,10 @@ fun HomeScreen(
                                                         appKey = item.appKey,
                                                         sourcePageIndex = pageIndex
                                                     ),
-                                                    dragKey = item.id,
-                                                    boundsKey = "$pageIndex:${item.id}",
+                                                    dragKey = item.id, /* clean_tile_app */
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = isHighlighted,
                                                     tilePadding = tilePadding,
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterTileBounds(pageIndex, item.id, rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterTileBounds(pageIndex, item.id)
-                                                    },
                                                     onClick = {
                                                         if (resizingWidgetId != null) {
                                                             onFinishResizeWidget()
@@ -843,7 +833,6 @@ fun HomeScreen(
                                                     colSpan = item.colSpan,
                                                     rowSpan = item.rowSpan
                                                 )
-                                                val homeFolderBoundsKey = "$pageIndex:${item.id}"
                                                 val onHomeFolderTap = {
                                                     if (resizingWidgetId != null) {
                                                         onFinishResizeWidget()
@@ -1008,16 +997,9 @@ fun HomeScreen(
                                                     DraggableHomeTile(
                                                         payload = homeFolderPayload,
                                                         dragKey = item.id,
-                                                        boundsKey = homeFolderBoundsKey,
                                                         isBeingDragged = draggedHomeItemId == item.id,
                                                         isMergeHighlighted = isHighlighted,
                                                         tilePadding = tilePadding,
-                                                        onBoundsChanged = { rect ->
-                                                            onRegisterTileBounds(pageIndex, item.id, rect)
-                                                        },
-                                                        onDisposeBounds = {
-                                                            onUnregisterTileBounds(pageIndex, item.id)
-                                                        },
                                                         onClick = onHomeFolderTap,
                                                         onStartDrag = onStartHomeDrag,
                                                         onDragDelta = onHomeDragDelta,
@@ -1250,16 +1232,9 @@ fun HomeScreen(
                                                         sourcePageIndex = pageIndex
                                                     ),
                                                     dragKey = item.id,
-                                                    boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = false,
                                                     tilePadding = tilePadding,
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterTileBounds(pageIndex, item.id, rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterTileBounds(pageIndex, item.id)
-                                                    },
                                                     onClick = {
                                                         if (resizingWidgetId != null) {
                                                             onFinishResizeWidget()
@@ -1300,16 +1275,9 @@ fun HomeScreen(
                                                         sourcePageIndex = pageIndex
                                                     ),
                                                     dragKey = item.id,
-                                                    boundsKey = "$pageIndex:${item.id}",
                                                     isBeingDragged = draggedHomeItemId == item.id,
                                                     isMergeHighlighted = false,
                                                     tilePadding = tilePadding,
-                                                    onBoundsChanged = { rect ->
-                                                        onRegisterTileBounds(pageIndex, item.id, rect)
-                                                    },
-                                                    onDisposeBounds = {
-                                                        onUnregisterTileBounds(pageIndex, item.id)
-                                                    },
                                                     onClick = {
                                                         if (resizingWidgetId != null) {
                                                             onFinishResizeWidget()
@@ -1407,22 +1375,17 @@ private class HomeViewportBoundsHolder {
 }
 
 private class HomeTilePositionHolder {
-    var rootPosition: Offset = Offset.Zero
-    var tileCoords: LayoutCoordinates? = null
-    var lastBounds: Rect? = null
+    var tileCoords: LayoutCoordinates? = null /* clean_tile_pos_holder */
 }
 
 @Composable
 private fun DraggableHomeTile(
     payload: DragPayload,
     dragKey: String,
-    boundsKey: String,
     isBeingDragged: Boolean,
     isMergeHighlighted: Boolean,
     tilePadding: Dp = 4.dp,
     fillMaxHeight: Boolean = false,
-    onBoundsChanged: (Rect) -> Unit,
-    onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
     onDragDelta: (Offset) -> Unit,
@@ -1469,7 +1432,7 @@ private fun DraggableHomeTile(
                         val startRoot = posHolder.tileCoords
                             ?.takeIf { it.isAttached }
                             ?.localToRoot(localOffset)
-                            ?: (posHolder.rootPosition + localOffset)
+                            ?: localOffset
                         lastRootPos = startRoot
                         latestStart(latestPayload, startRoot)
                     },
@@ -1538,7 +1501,7 @@ private fun Modifier.homeTileClickAndDrag(
                     val startRoot = posHolder.tileCoords
                         ?.takeIf { it.isAttached }
                         ?.localToRoot(localOffset)
-                        ?: (posHolder.rootPosition + localOffset)
+                        ?: localOffset
                     lastRootPos = startRoot
                     latestStart(latestPayload, startRoot)
                 },

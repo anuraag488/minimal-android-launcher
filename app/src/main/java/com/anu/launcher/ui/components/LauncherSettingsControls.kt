@@ -121,7 +121,7 @@ internal fun CollapsibleSettingsSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(rememberLauncherIconShape())
                     .background(if (expanded) palette.primaryContainer else palette.cardSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {

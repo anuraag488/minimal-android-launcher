@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.BuiltinWidgetType
+
+import com.anu.launcher.model.ThemeAppearanceConfig
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -515,8 +519,20 @@ internal fun SmartHubSettingsSection(
             checked = settings.blurSmartHubBackground && settings.widgetBlurEnabled,
             onCheckedChange = { enabled ->
                 stateHolder.updateSettings {
-                    if (enabled) copy(blurSmartHubBackground = true, widgetBlurEnabled = true)
-                    else copy(blurSmartHubBackground = false)
+                    if (enabled) {
+                        val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+                        } else {
+                            surfaceOpacityPercent
+                        }
+                        copy(
+                            blurSmartHubBackground = true,
+                            widgetBlurEnabled = true,
+                            surfaceOpacityPercent = nextOpacity
+                        )
+                    } else {
+                        copy(blurSmartHubBackground = false)
+                    }
                 }
                 if (enabled && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
                     uiCallbacks.onRequestWallpaperBlurPermission()

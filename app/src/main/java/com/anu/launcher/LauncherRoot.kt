@@ -591,18 +591,11 @@ internal fun LauncherRoot(
         val homeBoundsCallbacks = remember(ui) {
             HomeScreenBoundsCallbacks(
                 onRegisterGridBounds = { pageIdx, rect -> ui.layout.pageGridBounds[pageIdx] = rect },
-                onRegisterPageScrollY = { pageIdx, scrollY ->
-                    val prev = ui.layout.pageScrollOffsetsPx.put(pageIdx, scrollY)
-                    if (ui.activeDrag != null && prev != scrollY) {
-                        ui.layout.bumpDragLayoutVersion()
-                    }
-                },
                 onRegisterPageScrollProvider = { pageIdx, provider ->
                     if (provider != null) {
                         ui.layout.pageScrollOffsetProviders[pageIdx] = provider
                     } else {
                         ui.layout.pageScrollOffsetProviders.remove(pageIdx)
-                        ui.layout.pageScrollOffsetsPx.remove(pageIdx)
                     }
                 },
                 onRegisterPageScrollController = { pageId, isScrolled, scrollToTop ->
@@ -610,10 +603,8 @@ internal fun LauncherRoot(
                 },
                 onUnregisterPageScrollController = { pageId ->
                     ui.layout.pageScrollControllers.remove(pageId)
-                },
-                onRegisterTileBounds = { pageIdx, itemId, rect -> ui.layout.homeTileBounds["$pageIdx:$itemId"] = rect },
-                onUnregisterTileBounds = { pageIdx, itemId -> ui.layout.homeTileBounds.remove("$pageIdx:$itemId") }
-            )
+                }
+            ) /* clean_home_bounds_cb */
         }
         val homeInteractionCallbacks = remember(ui, stateHolder, callbacks, launchOrPreviewApp) {
             HomeScreenInteractionCallbacks(
@@ -628,9 +619,8 @@ internal fun LauncherRoot(
                         stateHolder.state.pages.getOrNull(pageIdx)?.items
                             ?.asReversed()
                             ?.firstOrNull { item ->
-                                item is HomeItem.Resizable &&
-                                    (ui.layout.homeTileBounds["$pageIdx:${item.id}"]
-                                        ?: ui.layout.resolveHomeItemBounds(stateHolder.state, pageIdx, item))
+                                item is HomeItem.Resizable && /* pure_math_empty_lp */
+                                    ui.layout.resolveHomeItemBounds(stateHolder.state, pageIdx, item)
                                         ?.contains(touch) == true
                             }
                     } else {

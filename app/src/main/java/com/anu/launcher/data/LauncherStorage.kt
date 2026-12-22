@@ -762,6 +762,6 @@ class LauncherStorage(context: Context) {
         private val ioLock = Any()
         private val telemetryLock = Any()
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 6
+        const val BACKUP_VERSION = 7
     }
 }

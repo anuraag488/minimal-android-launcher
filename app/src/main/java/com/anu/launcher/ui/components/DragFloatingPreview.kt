@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -181,7 +180,7 @@ fun DragFloatingPreview(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(iconComposeShape(iconShape)) /* drag_badge_shaped */
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -199,7 +198,7 @@ fun DragFloatingPreview(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(iconComposeShape(iconShape)) /* drag_badge_shaped */
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -218,7 +217,7 @@ fun DragFloatingPreview(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(iconComposeShape(iconShape)) /* drag_badge_shaped */
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {

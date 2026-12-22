@@ -100,7 +100,7 @@ fun ConfirmExternalPinDialog(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(rememberLauncherIconShape())
                                 .background(LocalLauncherPalette.current.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {

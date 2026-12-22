@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.data.updateSmartHubBuiltin
+
+import com.anu.launcher.model.BuiltinWidgetType
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,8 +61,11 @@ fun SmartHubWeatherCalendarSettingsDialog(
             else WidgetConfigEditorTab.SHARED_SETTINGS
         )
     }
+    val wcBuiltins = stateHolder.state.smartHubBuiltins.filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
     val effectivePinAtTop = if (onPinAtTopChange != null) {
-        pinAtTopOverride ?: settings.pinWeatherCalendarInSmartHub
+        pinAtTopOverride ?: (wcBuiltins.any { it.pinnedAtTop } || settings.pinWeatherCalendarInSmartHub)
+    } else if (wcBuiltins.isNotEmpty()) {
+        wcBuiltins.any { it.pinnedAtTop }
     } else {
         settings.pinWeatherCalendarInSmartHub
     }
@@ -80,7 +86,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(rememberLauncherIconShape())
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -174,6 +180,9 @@ fun SmartHubWeatherCalendarSettingsDialog(
                                 onPinAtTopChange(pinned)
                             } else {
                                 stateHolder.updateSettings { copy(pinWeatherCalendarInSmartHub = pinned) }
+                                stateHolder.state.smartHubBuiltins
+                                    .filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
+                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* sync_wc_pin */
                             }
                         }
                     )
@@ -233,8 +242,11 @@ fun SmartHubNotificationsSettingsDialog(
     var activeTab by remember(scopedHubCard?.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
     val activeScopedHub = if (onUpdateScopedHubNotifications != null) scopedHubCard else null
     val isHubScoped = activeScopedHub != null
+    val notifBuiltins = launcherState.smartHubBuiltins.filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
     val effPinNotif = if (activeScopedHub != null) {
-        activeScopedHub.pinNotificationsOverride ?: settings.pinNotificationsInSmartHub
+        activeScopedHub.pinNotificationsOverride ?: (notifBuiltins.any { it.pinnedAtTop } || settings.pinNotificationsInSmartHub)
+    } else if (notifBuiltins.isNotEmpty()) {
+        notifBuiltins.any { it.pinnedAtTop }
     } else {
         settings.pinNotificationsInSmartHub
     }
@@ -302,7 +314,7 @@ fun SmartHubNotificationsSettingsDialog(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(rememberLauncherIconShape())
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -455,8 +467,14 @@ fun SmartHubNotificationsSettingsDialog(
                         },
                         checked = effPinNotif,
                         onCheckedChange = { pinned ->
-                            if (isHubScoped) updateScoped(pinNotif = pinned)
-                            else stateHolder.updateSettings { copy(pinNotificationsInSmartHub = pinned) }
+                            if (isHubScoped) {
+                                updateScoped(pinNotif = pinned)
+                            } else {
+                                stateHolder.updateSettings { copy(pinNotificationsInSmartHub = pinned) }
+                                stateHolder.state.smartHubBuiltins
+                                    .filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
+                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* sync_notif_pin */
+                            }
                         }
                     )
 
@@ -659,7 +677,7 @@ fun SmartHubAppDrawerSettingsDialog(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(rememberLauncherIconShape())
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {

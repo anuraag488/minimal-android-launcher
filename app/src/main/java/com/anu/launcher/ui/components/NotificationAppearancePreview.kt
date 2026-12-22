@@ -1118,7 +1118,7 @@ internal fun NotificationAppearancePreviewStudioDialog(
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(rememberLauncherIconShape())
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {

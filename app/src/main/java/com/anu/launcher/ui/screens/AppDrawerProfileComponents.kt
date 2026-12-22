@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.screens
 
+import com.anu.launcher.ui.components.rememberLauncherIconShape
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -265,7 +267,7 @@ internal fun PrivateSpaceDrawerCard(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(rememberLauncherIconShape())
                     .background(if (isLocked) palette.cardSurfaceElevated else palette.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {

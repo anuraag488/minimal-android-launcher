@@ -148,7 +148,13 @@ enum class IconShapeOption(
     SQUIRCLE("squircle", "Squircle"),
     ROUNDED_SQUARE("rounded_square", "Rounded"),
     TEARDROP("teardrop", "Teardrop"),
-    SQUARE("square", "Square");
+    SQUARE("square", "Square"),
+    COOKIE("cookie", "Cookie"),
+    CLOVER("clover", "Clover"),
+    SOFT_BURST("soft_burst", "Burst"),
+    SUNNY("sunny", "Sunny"),
+    ARCH("arch", "Arch"),
+    PENTAGON("pentagon", "Pentagon");
 
     companion object {
         fun fromStorageKey(key: String?): IconShapeOption = enumFromStorageKey(key, SYSTEM)

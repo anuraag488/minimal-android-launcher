@@ -51,12 +51,9 @@ data class HomeScreenDragState(
 @Immutable
 data class HomeScreenBoundsCallbacks(
     val onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
-    val onRegisterPageScrollY: (pageIndex: Int, scrollY: Float) -> Unit = { _, _ -> },
     val onRegisterPageScrollProvider: (pageIndex: Int, provider: (() -> Float)?) -> Unit = { _, _ -> },
     val onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
-    val onUnregisterPageScrollController: (pageId: String) -> Unit = {},
-    val onRegisterTileBounds: (pageIndex: Int, itemId: String, rect: Rect) -> Unit,
-    val onUnregisterTileBounds: (pageIndex: Int, itemId: String) -> Unit
+    val onUnregisterPageScrollController: (pageId: String) -> Unit = {} /* clean_bounds_cb */
 )
 
 @Immutable

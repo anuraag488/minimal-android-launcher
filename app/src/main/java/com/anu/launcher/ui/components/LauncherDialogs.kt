@@ -804,7 +804,7 @@ fun ReorderPinnedDrawerItemsDialog(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(rememberLauncherIconShape())
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {

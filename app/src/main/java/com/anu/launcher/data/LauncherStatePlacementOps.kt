@@ -980,15 +980,7 @@ fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
                     enabledHubWidgetIdsOverride = emptyList(),
                     enabledBuiltinIdsOverride = emptyList(),
                     sectionOrderOverride = null
-                ) /* clean_new_hub_v6 */
-            } else {
-                HomeItem.SmartHub(
-                    id = UUID.randomUUID().toString(),
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan
-                )
+                ) /* clean_v6_empty_hub */
             }
         }
     }

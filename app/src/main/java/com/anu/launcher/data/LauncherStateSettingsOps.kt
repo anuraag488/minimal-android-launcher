@@ -5,10 +5,7 @@ import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
-import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerControlBarButton
-import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGestureSlot

@@ -551,6 +551,7 @@ private fun scaleSurfaceAlpha(
         ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
     )
+    if (clamped >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) return 1f
     if (clamped == 0 && minAlpha == 0f) return 0f
     val factor = clamped / ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT.toFloat()
     return (baseAlpha * factor).coerceIn(minAlpha, 1f)

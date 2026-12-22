@@ -65,10 +65,6 @@ import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.ThemeContrastOption
-import com.anu.launcher.model.ThemeSurfaceTintOption
-import com.anu.launcher.model.ThemeMotionStyleOption
-import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
@@ -81,8 +77,6 @@ import com.anu.launcher.model.MostUsedConfig
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.data.resetAllSettingsToDefaults
-import com.anu.launcher.model.ThemeAccentOption
-import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.model.FolderPreviewStyle
 
 enum class LauncherSettingsSection(val title: String) {
@@ -132,9 +126,9 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Transparent frosted glass & backdrop blur", "backdrop blur radius transparent frosted smoked glass"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Vibrant wallpaper blur, vibrancy & frost grain", "widget blur smart hub app drawer folder menu vibrancy saturation frost grain wallpaper permission"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer smart hub vibrancy saturation frost grain wallpaper permission"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette, custom color & wallpaper swatches", "material you dynamic colors wallpaper swatches custom hex hue indigo emerald crimson gold plum cobalt teal sage amber terracotta rose violet mono"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Scheme style (Tonal Spot, Expressive, Vibrant, CMF)", "palette style tonal spot expressive vibrant fidelity content neutral rainbow fruit salad cmf materialkolor"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Contrast level & surface tint intensity", "contrast wcag surface tint neutral subtle tinted rich"),
@@ -147,7 +141,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon size & label size", "font size sp scale"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
-    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system cookie clover burst sunny arch pentagon expressive"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "pin count link shortcut owner badge pill size scale order corner hide show"),
@@ -261,41 +255,26 @@ private fun buildLauncherSettingsSummaries(
 
     val themeSummary = buildString {
         append(settings.themeMode.label)
-        val qualifiers = buildList {
-            if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInDarkMode) {
-                add(if (settings.transparentSurfaces) "Smoked" else "AMOLED")
-            }
-            if (settings.transparentSurfaces) {
-                add(if (settings.glassBlurRadiusDp > 0) "Glass ${settings.glassBlurRadiusDp}dp" else "Glass")
-            }
+        val isSolidSurface = !settings.transparentSurfaces &&
+            settings.surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        val surfaceLabel = when {
+            settings.transparentSurfaces ->
+                if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInDarkMode) "Smoked glass" else "Frosted glass"
+            isSolidSurface ->
+                if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInDarkMode) "AMOLED solid" else "Solid"
+            else ->
+                if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInDarkMode) "AMOLED" else "Translucent"
         }
-        if (qualifiers.isNotEmpty()) {
-            append(" (${qualifiers.joinToString(", ")})")
-        }
+        append(" • $surfaceLabel")
         append(" • ${settings.themeAccent.label}")
-        if (
-            settings.themeAccent != ThemeAccentOption.MONO &&
-            settings.themeSchemeStyle != ThemeSchemeStyleOption.TONAL_SPOT
-        ) {
-            append(" (${settings.themeSchemeStyle.label})")
+        if (!isSolidSurface) {
+            append(" • ${settings.surfaceOpacityPercent}% ${if (settings.transparentSurfaces) "frost" else "opacity"}")
+            if (settings.widgetBlurEnabled) {
+                append(" • ${settings.widgetBlurRadiusDp}dp blur")
+            } else if (settings.transparentSurfaces && settings.glassBlurRadiusDp > 0) {
+                append(" • ${settings.glassBlurRadiusDp}dp popup blur")
+            }
         }
-        if (settings.themeContrast != ThemeContrastOption.STANDARD) {
-            append(" • ${settings.themeContrast.label} contrast")
-        }
-        if (settings.themeSurfaceTint != ThemeSurfaceTintOption.SUBTLE) {
-            append(" • ${settings.themeSurfaceTint.label} tint")
-        }
-        if (settings.themeMotionStyle != ThemeMotionStyleOption.EXPRESSIVE) {
-            append(" • ${settings.themeMotionStyle.label} motion")
-        }
-        if (settings.themeFontStyle != ThemeFontStyleOption.SYSTEM) {
-            append(" • ${settings.themeFontStyle.label} font")
-        }
-        append(" • ${settings.surfaceOpacityPercent}% ${if (settings.transparentSurfaces) "frost" else "opacity"}")
-        if (settings.widgetBlurEnabled) {
-            append(" • ${settings.widgetBlurRadiusDp}dp blur (${settings.widgetBlurVibrancyPercent}%)")
-        }
-        append(" • ${settings.cardCornerRadiusDp}dp cards")
     }
 
     val iconsSummary = buildString {
@@ -627,7 +606,7 @@ private fun LauncherSettingsHeaderBar(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(rememberLauncherIconShape())
                     .background(palette.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {

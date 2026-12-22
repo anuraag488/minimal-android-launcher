@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.ThemeAppearanceConfig
+
 import com.anu.launcher.model.SmartHubBuiltinWidget
 
 import com.anu.launcher.data.updateHomeBuiltinWidget
@@ -950,8 +952,19 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
                 onSave = { hideBgOv, blurBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv ->
-                    if (blurBgOv == true && !stateHolder.state.settings.widgetBlurEnabled) {
-                        stateHolder.updateSettings { copy(widgetBlurEnabled = true) }
+                    if (blurBgOv == true) { /* hub_blur_solid_step_v4 */
+                        stateHolder.updateSettings {
+                            val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                                ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+                            } else {
+                                surfaceOpacityPercent
+                            }
+                            if (!widgetBlurEnabled || nextOpacity != surfaceOpacityPercent) {
+                                copy(widgetBlurEnabled = true, surfaceOpacityPercent = nextOpacity)
+                            } else {
+                                this
+                            }
+                        }
                     }
                     stateHolder.updateSmartHub(card.id) { currentCard ->
                         currentCard.copy(

@@ -201,7 +201,6 @@ internal fun rememberLauncherDragSession(
                     drawerHomeDropY = dropY,
                     gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
                     pageScrollY = ui.layout.getPageScrollY(currentPageIndex),
-                    homeTileBounds = ui.layout.homeTileBounds,
                     drawerTileBounds = ui.layout.drawerTileBounds,
                     smartHubFolderBounds = ui.layout.smartHubFolderBounds,
                     isFullDrawerOpen = ui.isDrawerOpen,

@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.ThemeAppearanceConfig
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -212,7 +214,7 @@ fun SmartHubConfigDialog(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(rememberLauncherIconShape())
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -332,8 +334,20 @@ fun SmartHubConfigDialog(
                         checked = sharedSettings.blurSmartHubBackground && sharedSettings.widgetBlurEnabled,
                         onCheckedChange = { enabled ->
                             stateHolder.updateSettings {
-                                if (enabled) copy(blurSmartHubBackground = true, widgetBlurEnabled = true)
-                                else copy(blurSmartHubBackground = false)
+                                if (enabled) {
+                                    val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                                        ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+                                    } else {
+                                        surfaceOpacityPercent
+                                    }
+                                    copy(
+                                        blurSmartHubBackground = true,
+                                        widgetBlurEnabled = true,
+                                        surfaceOpacityPercent = nextOpacity
+                                    )
+                                } else {
+                                    copy(blurSmartHubBackground = false)
+                                }
                             }
                             if (enabled && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
                                 onRequestWallpaperBlurPermission?.invoke()
@@ -462,34 +476,7 @@ fun SmartHubConfigDialog(
                                 }
                             }
                         }
-                    } else {
-                        StandaloneTriStateRow(
-                            title = "Weather & Calendar widget",
-                            globalLabel = if (globalShowWeatherCalendar) "Global (On)" else "Global (Off)",
-                            trueLabel = "Show",
-                            falseLabel = "Hide",
-                            value = showWcOv,
-                            onChange = { showWcOv = it }
-                        )
-
-                        StandaloneTriStateRow(
-                            title = "Notifications widget",
-                            globalLabel = if (globalShowNotifications) "Global (On)" else "Global (Off)",
-                            trueLabel = "Show",
-                            falseLabel = "Hide",
-                            value = showNotifOv,
-                            onChange = { showNotifOv = it }
-                        )
-
-                        StandaloneTriStateRow(
-                            title = "App Drawer widget",
-                            globalLabel = if (globalShowAppDrawer) "Global (On)" else "Global (Off)",
-                            trueLabel = "Show",
-                            falseLabel = "Hide",
-                            value = showAppDrawerOv,
-                            onChange = { showAppDrawerOv = it }
-                        )
-                    }
+                    } /* legacy_tri_state_removed */
 
                     HorizontalDivider(color = palette.divider)
 

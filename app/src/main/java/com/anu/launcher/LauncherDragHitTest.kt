@@ -118,7 +118,6 @@ internal fun handleLauncherDragEnd(
         drawerHomeDropY = drawerHomeDropY,
         gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
         pageScrollY = ui.layout.getPageScrollY(currentPageIndex),
-        homeTileBounds = ui.layout.homeTileBounds,
         drawerTileBounds = ui.layout.drawerTileBounds,
         smartHubFolderBounds = ui.layout.smartHubFolderBounds,
         isFullDrawerOpen = ui.isDrawerOpen,
@@ -1023,7 +1022,6 @@ internal fun computeHoverTarget(
     drawerHomeDropY: Float,
     gridBounds: Rect?,
     pageScrollY: Float = 0f,
-    homeTileBounds: Map<String, Rect>,
     drawerTileBounds: Map<String, Rect>,
     smartHubFolderBounds: Map<String, Pair<String, Rect>> = emptyMap(),
     isFullDrawerOpen: Boolean = false,
@@ -1182,7 +1180,6 @@ internal fun computeHoverTarget(
     }
 
     fun resolveHomeTileRect(item: HomeItem): Rect? {
-        homeTileBounds["$currentPageIndex:${item.id}"]?.let { return it }
         val gb = gridBounds ?: return null
         if (gb.width < 1f || gb.height < 1f) return null
         val subCellW = gb.width / state.subColumns.coerceAtLeast(1)

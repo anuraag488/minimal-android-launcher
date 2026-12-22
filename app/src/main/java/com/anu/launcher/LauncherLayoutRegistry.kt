@@ -16,18 +16,16 @@ import androidx.compose.runtime.mutableIntStateOf
  */
 internal class LauncherLayoutRegistry {
     val pageGridBounds = HashMap<Int, Rect>()
-    val pageScrollOffsetsPx = HashMap<Int, Float>()
     val pageScrollOffsetProviders = HashMap<Int, () -> Float>()
 
     fun getPageScrollY(pageIndex: Int): Float =
-        pageScrollOffsetProviders[pageIndex]?.invoke() ?: pageScrollOffsetsPx[pageIndex] ?: 0f
+        pageScrollOffsetProviders[pageIndex]?.invoke() ?: 0f
     val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val drawerWidgetSearchOverlayClosers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     val smartHubScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     var fullDrawerScrollController: Pair<() -> Boolean, () -> Unit>? = null
     var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
-    val homeTileBounds = HashMap<String, Rect>()
     val drawerTileBounds = HashMap<String, Rect>()
     val smartHubFolderBounds = HashMap<String, Pair<String, Rect>>()
     var hoveredFolderDropId by mutableStateOf<String?>(null)
@@ -93,21 +91,17 @@ internal class LauncherLayoutRegistry {
     ): Rect? {
         val touchFallback = touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
         return when (payload) {
-            is DragPayload.HomeApp ->
-                homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"]
-                    ?: state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
+            is DragPayload.HomeApp -> /* pure_math_home_anchors */
+                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
                     ?: touchFallback
             is DragPayload.HomeFolder ->
-                homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"]
-                    ?: state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
+                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
                     ?: touchFallback
             is DragPayload.HomePinnedShortcut ->
-                homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"]
-                    ?: state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
+                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
                     ?: touchFallback
             is DragPayload.HomeContact ->
-                homeTileBounds["${payload.sourcePageIndex}:${payload.itemId}"]
-                    ?: state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
+                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
                     ?: touchFallback
             is DragPayload.DrawerFolder -> closestDrawerRect(
                 listOf(
@@ -158,6 +152,6 @@ internal class LauncherLayoutRegistry {
         val ref = state.pages.getOrNull(pageIndex)?.items
             ?.firstOrNull { it is HomeItem.FolderRef && it.folderId == folderId }
             ?: return null
-        return homeTileBounds["$pageIndex:${ref.id}"] ?: resolveHomeItemBounds(state, pageIndex, ref)
+        return resolveHomeItemBounds(state, pageIndex, ref)
     }
 }

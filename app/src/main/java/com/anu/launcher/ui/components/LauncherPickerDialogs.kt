@@ -280,7 +280,7 @@ fun WidgetPickerDialog(
                                         Box(
                                             modifier = Modifier
                                                 .size(54.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(rememberLauncherIconShape())
                                                 .background(palette.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -678,7 +678,7 @@ fun ShortcutPickerDialog(
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
+                                                .clip(rememberLauncherIconShape()) /* picker_sc_builtin */
                                                 .background(palette.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -771,13 +771,13 @@ fun ShortcutPickerDialog(
                                                         contentDescription = item.label,
                                                         modifier = Modifier
                                                             .size(34.dp)
-                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .clip(rememberLauncherIconShape()) /* picker_sc_row */
                                                     )
                                                 } else {
                                                     Box(
                                                         modifier = Modifier
                                                             .size(34.dp)
-                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .clip(rememberLauncherIconShape()) /* picker_sc_row */
                                                             .background(palette.borderSubtle),
                                                         contentAlignment = Alignment.Center
                                                     ) {
@@ -821,13 +821,13 @@ fun ShortcutPickerDialog(
                                                         contentDescription = item.label,
                                                         modifier = Modifier
                                                             .size(34.dp)
-                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .clip(rememberLauncherIconShape()) /* picker_sc_row */
                                                     )
                                                 } else {
                                                     Box(
                                                         modifier = Modifier
                                                             .size(34.dp)
-                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .clip(rememberLauncherIconShape()) /* picker_sc_row */
                                                             .background(palette.borderSubtle),
                                                         contentAlignment = Alignment.Center
                                                     ) {
@@ -899,13 +899,13 @@ internal fun PickerAppGroupHeader(
                 contentDescription = appName,
                 modifier = Modifier
                     .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(rememberLauncherIconShape()) /* picker_group_hdr */
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(rememberLauncherIconShape()) /* picker_group_hdr */
                     .background(palette.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
