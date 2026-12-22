@@ -794,7 +794,7 @@ fun BuiltInSmartHubCard(
                     0
                 }
                 val rawFitFrameHeightPx = when {
-                    isResizing || !outerCardHasFrame || pinnedBottomExtraPx < 0 -> Int.MAX_VALUE
+                    isResizing || !outerCardHasFrame || pinnedBottomBlockTokens.isNotEmpty() || pinnedBottomExtraPx < 0 -> Int.MAX_VALUE
                     visibleBuiltins.isEmpty() && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty() -> {
                         if (emptyPlaceholderHeightPx > 0) {
                             (outerPadPxInt * 2) + (innerPadPxInt * 2) + emptyPlaceholderHeightPx
