@@ -4,9 +4,17 @@ name: Build Debug APK (Release Key)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -57,4 +65,5 @@ jobs:
         with:
           name: anu-launcher-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
           if-no-files-found: error

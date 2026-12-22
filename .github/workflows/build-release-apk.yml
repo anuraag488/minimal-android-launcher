@@ -3,9 +3,17 @@ name: Build Release APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -64,4 +72,5 @@ jobs:
         with:
           name: anu-launcher-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
           if-no-files-found: error
