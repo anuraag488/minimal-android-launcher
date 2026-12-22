@@ -47,7 +47,6 @@ import java.util.UUID
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubSectionKeys
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubWidget
 
 @Composable
@@ -55,17 +54,7 @@ fun SmartHubContainersSheetDialog(
     containers: List<SmartHubItemContainer>,
     hubWidgets: List<SmartHubWidget> = emptyList(),
     hubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
-    useBuiltinEntities: Boolean = false,
     sectionOrder: List<String> = emptyList(),
-    showWeatherCalendar: Boolean = true,
-    showNotifications: Boolean = true,
-    showAppDrawer: Boolean = false,
-    appDrawerHeightDp: Int = NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP,
-    pinWeatherCalendar: Boolean = false,
-    pinNotifications: Boolean = false,
-    autoCollapseNotifications: Boolean = false,
-    notificationIncludeCount: Int = 0,
-    notificationExcludeCount: Int = 0,
     sheetTitle: String = "Smart Hub Sections & Widgets",
     sheetSubtitle: String = "Add & reorder built-in widgets, containers & 3rd-party canvases",
     perHubMode: Boolean = false,
@@ -79,13 +68,6 @@ fun SmartHubContainersSheetDialog(
     onEditBuiltin: (SmartHubBuiltinWidget) -> Unit = {},
     onToggleBuiltin: (String, Boolean) -> Unit = { _, _ -> },
     onDeleteBuiltin: (String) -> Unit = {},
-    onToggleWeatherCalendar: (Boolean) -> Unit = {},
-    onToggleNotifications: (Boolean) -> Unit = {},
-    onToggleAppDrawer: (Boolean) -> Unit = {},
-    onChangeAppDrawerHeight: (Int) -> Unit = {},
-    onEditWeatherCalendar: () -> Unit = {},
-    onEditNotifications: () -> Unit = {},
-    onEditAppDrawer: () -> Unit = {},
     onMoveSection: (String, Int) -> Unit = { _, _ -> },
     onResetSectionOrder: () -> Unit = {},
     onAddDirectWidgetToSmartHub: () -> Unit = {},
@@ -117,23 +99,21 @@ fun SmartHubContainersSheetDialog(
     val containersById = remember(containers) { containers.associateBy { it.id } }
     val widgetsById = remember(hubWidgets) { hubWidgets.associateBy { it.id } }
     val builtinsById = remember(hubBuiltins) { hubBuiltins.associateBy { it.id } }
-    val orderedTokens = remember(sectionOrder, containers, hubWidgets, hubBuiltins, useBuiltinEntities) {
+    val orderedTokens = remember(sectionOrder, containers, hubWidgets, hubBuiltins) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = sectionOrder,
             containerIds = containers.map { it.id },
             widgetIds = hubWidgets.map { it.id },
-            builtinIds = if (useBuiltinEntities) hubBuiltins.map { it.id } else emptyList(),
-            includeLegacyBuiltins = !useBuiltinEntities
+            builtinIds = hubBuiltins.map { it.id }
         )
     }
     val visibleTokens = orderedTokens
-    val defaultVisibleOrder = remember(containers, hubWidgets, hubBuiltins, useBuiltinEntities) {
+    val defaultVisibleOrder = remember(containers, hubWidgets, hubBuiltins) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = emptyList(),
             containerIds = containers.map { it.id },
             widgetIds = hubWidgets.map { it.id },
-            builtinIds = if (useBuiltinEntities) hubBuiltins.map { it.id } else emptyList(),
-            includeLegacyBuiltins = !useBuiltinEntities
+            builtinIds = hubBuiltins.map { it.id }
         )
     }
 
@@ -283,22 +263,19 @@ fun SmartHubContainersSheetDialog(
                     onDismiss()
                     onCreateSmartHubCanvas()
                 }
-                if (useBuiltinEntities) {
-                    QuickContainerPresetChip(
-                        label = if (showBuiltinPicker) "✕ Built-in" else "+ Built-in",
-                        highlighted = true
-                    ) {
-                        val next = !showBuiltinPicker
-                        showBuiltinPicker = next
-                        if (next) {
-                            showQuickFolderPicker = false
-                            showExistingPicker = false
-                        }
+                QuickContainerPresetChip(
+                    label = if (showBuiltinPicker) "✕ Built-in" else "+ Built-in",
+                    highlighted = true
+                ) {
+                    val next = !showBuiltinPicker
+                    showBuiltinPicker = next
+                    if (next) {
+                        showQuickFolderPicker = false
+                        showExistingPicker = false
                     }
                 }
                 QuickContainerPresetChip("+ Custom", highlighted = true, onClick = onCreateCustom)
-                val reusableCount = reusableContainers.size + reusableHubWidgets.size +
-                    if (useBuiltinEntities) reusableHubBuiltins.size else 0
+                val reusableCount = reusableContainers.size + reusableHubWidgets.size + reusableHubBuiltins.size
                 if (perHubMode && reusableCount > 0) {
                     QuickContainerPresetChip(
                         label = if (showExistingPicker) "✕ Existing" else "+ Existing ($reusableCount)",
@@ -314,7 +291,7 @@ fun SmartHubContainersSheetDialog(
                 }
             }
 
-            if (useBuiltinEntities && showBuiltinPicker) {
+            if (showBuiltinPicker) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Column(
                     modifier = Modifier
@@ -367,7 +344,7 @@ fun SmartHubContainersSheetDialog(
                 }
             }
 
-            if (perHubMode && showExistingPicker && (reusableContainers.isNotEmpty() || reusableHubWidgets.isNotEmpty() || (useBuiltinEntities && reusableHubBuiltins.isNotEmpty()))) {
+            if (perHubMode && showExistingPicker && (reusableContainers.isNotEmpty() || reusableHubWidgets.isNotEmpty() || reusableHubBuiltins.isNotEmpty())) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Column(
                     modifier = Modifier
@@ -398,11 +375,9 @@ fun SmartHubContainersSheetDialog(
                                 onAttachExistingHubWidget(hw.id)
                             }
                         }
-                        if (useBuiltinEntities) {
-                            reusableHubBuiltins.forEach { bw ->
-                                QuickContainerPresetChip("+ ${bw.title} (Built-in)", highlighted = true) {
-                                    onAttachExistingBuiltin(bw.id)
-                                }
+                        reusableHubBuiltins.forEach { bw -> /* clean_v7_reusable_builtins */
+                            QuickContainerPresetChip("+ ${bw.title} (Built-in)", highlighted = true) {
+                                onAttachExistingBuiltin(bw.id)
                             }
                         }
                     }

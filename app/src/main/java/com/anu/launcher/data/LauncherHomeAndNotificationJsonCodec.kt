@@ -177,29 +177,18 @@ private fun parseHomeItemsJson(
                     )
                 }
             }
-            "smart_hub" -> {
+            "smart_hub" -> { /* clean_v7_smarthub_parse */
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val showNotifOv = obj.optBooleanOrNull("showNotificationsOverride")
-                val showWcOv = obj.optBooleanOrNull("showWeatherCalendarOverride")
-                val pinWcOv = obj.optBooleanOrNull("pinWeatherCalendarOverride")
                 val searchPosOv = obj.optStringOrNull("searchPositionOverride")
                     ?.let { SmartHubSearchPosition.fromStorageKey(it) }
                 val containerIdsOv = obj.optStringListOrNull("enabledContainerIdsOverride")
-                val pinNotifOv = obj.optBooleanOrNull("pinNotificationsOverride")
-                val showHeaderOv = obj.optBooleanOrNull("showHeaderOverride")
                 val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
                 val blurBgOv = obj.optBooleanOrNull("blurBackgroundOverride")
                 val hubWidgetIdsOv = obj.optStringListOrNull("enabledHubWidgetIdsOverride")
                 val builtinIdsOv = obj.optStringListOrNull("enabledBuiltinIdsOverride")
                 val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
-                val includePkgsOv = obj.optStringListOrNull("notificationIncludePackagesOverride")
-                val excludePkgsOv = obj.optStringListOrNull("notificationExcludePackagesOverride")
-                val showAppDrawerOv = obj.optBooleanOrNull("showAppDrawerOverride")
-                val groupNotifOv = obj.optBooleanOrNull("groupNotificationsOverride")
-                val maxVisOv = obj.optIntOrNull("maxVisibleCountOverride")
-                    ?.coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT)
                 placed.add(
                     HomeItem.SmartHub(
                         id = id,
@@ -207,22 +196,12 @@ private fun parseHomeItemsJson(
                         row = rect.row,
                         colSpan = rect.colSpan,
                         rowSpan = rect.rowSpan,
-                        showNotificationsOverride = showNotifOv,
-                        pinNotificationsOverride = pinNotifOv,
-                        showHeaderOverride = showHeaderOv,
-                        showWeatherCalendarOverride = showWcOv,
-                        pinWeatherCalendarOverride = pinWcOv,
                         hideBackgroundOverride = hideBgOv,
                         blurBackgroundOverride = blurBgOv,
                         searchPositionOverride = searchPosOv,
                         enabledContainerIdsOverride = containerIdsOv,
                         enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                         sectionOrderOverride = sectionOrderOv,
-                        notificationIncludePackagesOverride = includePkgsOv,
-                        notificationExcludePackagesOverride = excludePkgsOv,
-                        showAppDrawerOverride = showAppDrawerOv,
-                        groupNotificationsOverride = groupNotifOv,
-                        maxVisibleCountOverride = maxVisOv,
                         enabledBuiltinIdsOverride = builtinIdsOv
                     )
                 )
@@ -388,15 +367,10 @@ internal fun homePagesToJson(
                         obj.put("removePadding", item.removePadding)
                     }
                 }
-                is HomeItem.SmartHub -> {
+                is HomeItem.SmartHub -> { /* clean_v7_smarthub_write */
                     obj.put("type", "smart_hub")
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)
-                    if (item.showNotificationsOverride != null) obj.put("showNotificationsOverride", item.showNotificationsOverride)
-                    if (item.pinNotificationsOverride != null) obj.put("pinNotificationsOverride", item.pinNotificationsOverride)
-                    if (item.showHeaderOverride != null) obj.put("showHeaderOverride", item.showHeaderOverride)
-                    if (item.showWeatherCalendarOverride != null) obj.put("showWeatherCalendarOverride", item.showWeatherCalendarOverride)
-                    if (item.pinWeatherCalendarOverride != null) obj.put("pinWeatherCalendarOverride", item.pinWeatherCalendarOverride)
                     if (item.hideBackgroundOverride != null) obj.put("hideBackgroundOverride", item.hideBackgroundOverride)
                     if (item.blurBackgroundOverride != null) obj.put("blurBackgroundOverride", item.blurBackgroundOverride)
                     if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
@@ -404,11 +378,6 @@ internal fun homePagesToJson(
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
                     if (item.enabledBuiltinIdsOverride != null) obj.put("enabledBuiltinIdsOverride", JSONArray(item.enabledBuiltinIdsOverride))
                     if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
-                    if (item.notificationIncludePackagesOverride != null) obj.put("notificationIncludePackagesOverride", JSONArray(item.notificationIncludePackagesOverride))
-                    if (item.notificationExcludePackagesOverride != null) obj.put("notificationExcludePackagesOverride", JSONArray(item.notificationExcludePackagesOverride))
-                    if (item.showAppDrawerOverride != null) obj.put("showAppDrawerOverride", item.showAppDrawerOverride)
-                    if (item.groupNotificationsOverride != null) obj.put("groupNotificationsOverride", item.groupNotificationsOverride)
-                    if (item.maxVisibleCountOverride != null) obj.put("maxVisibleCountOverride", item.maxVisibleCountOverride)
                 }
                 is HomeItem.BuiltinWidget -> {
                     obj.put("type", "builtin_widget")

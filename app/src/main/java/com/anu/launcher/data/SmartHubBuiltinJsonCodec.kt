@@ -145,11 +145,19 @@ internal fun smartHubBuiltinsToJson(builtins: List<SmartHubBuiltinWidget>): JSON
  */
 internal fun migrateLegacySmartHubBuiltins(
     pages: List<HomePage>,
-    settings: LauncherSettings
+    settings: LauncherSettings,
+    legacySettingsObj: JSONObject? = null,
+    legacyPagesArray: JSONArray? = null
 ): LegacySmartHubBuiltinMigration {
     val builtins = mutableListOf<SmartHubBuiltinWidget>()
 
-    val globalWcId = if (settings.showWeatherCalendarInSmartHub) {
+    val legacyShowWc = legacySettingsObj?.optBoolean("showWeatherCalendarInSmartHub", true) ?: true
+    val legacyPinWc = legacySettingsObj?.optBoolean("pinWeatherCalendarInSmartHub", false) ?: false
+    val legacyShowNotif = legacySettingsObj?.optBoolean("showNotificationsInSmartHub", true) ?: true
+    val legacyPinNotif = legacySettingsObj?.optBoolean("pinNotificationsInSmartHub", false) ?: false
+    val legacyShowDrawer = legacySettingsObj?.optBoolean("showAppDrawerInSmartHub", false) ?: false
+
+    val globalWcId = if (legacyShowWc) {
         SmartHubBuiltinDefaults.DEFAULT_WEATHER_CALENDAR_ID.also { id ->
             builtins.add(
                 SmartHubBuiltinWidget(
@@ -158,7 +166,7 @@ internal fun migrateLegacySmartHubBuiltins(
                     title = BuiltinWidgetType.WEATHER_CALENDAR.defaultTitle,
                     enabled = true,
                     showHeader = false,
-                    pinnedAtTop = settings.pinWeatherCalendarInSmartHub,
+                    pinnedAtTop = legacyPinWc,
                     autoCollapse = false,
                     config = BuiltinWidgetConfig.WeatherCalendar()
                 )
@@ -168,7 +176,7 @@ internal fun migrateLegacySmartHubBuiltins(
         null
     }
 
-    val globalNotifId = if (settings.showNotificationsInSmartHub) {
+    val globalNotifId = if (legacyShowNotif) {
         SmartHubBuiltinDefaults.DEFAULT_NOTIFICATIONS_ID.also { id ->
             builtins.add(
                 SmartHubBuiltinWidget(
@@ -177,7 +185,7 @@ internal fun migrateLegacySmartHubBuiltins(
                     title = BuiltinWidgetType.NOTIFICATIONS.defaultTitle,
                     enabled = true,
                     showHeader = settings.showNotificationsHeader,
-                    pinnedAtTop = settings.pinNotificationsInSmartHub,
+                    pinnedAtTop = legacyPinNotif,
                     autoCollapse = settings.autoCollapseEmptyNotifications && settings.showNotificationsHeader,
                     config = BuiltinWidgetConfig.Notifications()
                 )
@@ -187,7 +195,7 @@ internal fun migrateLegacySmartHubBuiltins(
         null
     }
 
-    val globalDrawerId = if (settings.showAppDrawerInSmartHub) {
+    val globalDrawerId = if (legacyShowDrawer) {
         SmartHubBuiltinDefaults.DEFAULT_APP_DRAWER_ID.also { id ->
             builtins.add(
                 SmartHubBuiltinWidget(
@@ -204,6 +212,20 @@ internal fun migrateLegacySmartHubBuiltins(
         }
     } else {
         null
+    }
+
+    val legacyHubJsonById = HashMap<String, JSONObject>()
+    if (legacyPagesArray != null) {
+        for (p in 0 until legacyPagesArray.length()) {
+            val itemsArr = legacyPagesArray.optJSONObject(p)?.optJSONArray("items") ?: continue
+            for (i in 0 until itemsArr.length()) {
+                val obj = itemsArr.optJSONObject(i) ?: continue
+                if (obj.optString("type") == "smart_hub") {
+                    val hubId = obj.optString("id")
+                    if (hubId.isNotBlank()) legacyHubJsonById[hubId] = obj
+                }
+            }
+        }
     }
 
     fun remapSectionOrder(
@@ -230,22 +252,30 @@ internal fun migrateLegacySmartHubBuiltins(
         } else {
             page.copy(
                 items = page.items.map { item ->
-                    if (item !is HomeItem.SmartHub) {
-                        item
-                    } else if (item.enabledBuiltinIdsOverride != null) {
+                    if (item !is HomeItem.SmartHub || item.enabledBuiltinIdsOverride != null) {
                         item
                     } else {
+                        val hubObj = legacyHubJsonById[item.id]
+                        val showWcOv = hubObj?.optBooleanOrNull("showWeatherCalendarOverride")
+                        val pinWcOv = hubObj?.optBooleanOrNull("pinWeatherCalendarOverride")
+                        val showNotifOv = hubObj?.optBooleanOrNull("showNotificationsOverride")
+                        val pinNotifOv = hubObj?.optBooleanOrNull("pinNotificationsOverride")
+                        val showHeaderOv = hubObj?.optBooleanOrNull("showHeaderOverride")
+                        val groupNotifOv = hubObj?.optBooleanOrNull("groupNotificationsOverride")
+                        val maxVisOv = hubObj?.optIntOrNull("maxVisibleCountOverride")?.coerceIn(
+                            NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
+                            NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
+                        )
+                        val includePkgsOv = hubObj?.optStringListOrNull("notificationIncludePackagesOverride")
+                        val excludePkgsOv = hubObj?.optStringListOrNull("notificationExcludePackagesOverride")
+                        val showDrawerOv = hubObj?.optBooleanOrNull("showAppDrawerOverride")
+
                         val hasCustomBuiltinSetup =
-                            item.showWeatherCalendarOverride != null ||
-                                item.pinWeatherCalendarOverride != null ||
-                                item.showNotificationsOverride != null ||
-                                item.pinNotificationsOverride != null ||
-                                item.showHeaderOverride != null ||
-                                item.groupNotificationsOverride != null ||
-                                item.maxVisibleCountOverride != null ||
-                                item.notificationIncludePackagesOverride != null ||
-                                item.notificationExcludePackagesOverride != null ||
-                                item.showAppDrawerOverride != null
+                            showWcOv != null || pinWcOv != null ||
+                                showNotifOv != null || pinNotifOv != null ||
+                                showHeaderOv != null || groupNotifOv != null ||
+                                maxVisOv != null || includePkgsOv != null ||
+                                excludePkgsOv != null || showDrawerOv != null
 
                         if (!hasCustomBuiltinSetup) {
                             val nextOrder = item.sectionOrderOverride?.let { ord ->
@@ -259,11 +289,10 @@ internal fun migrateLegacySmartHubBuiltins(
                             var hubNotifId: String? = null
                             var hubDrawerId: String? = null
 
-                            val showWc = item.showWeatherCalendarOverride ?: settings.showWeatherCalendarInSmartHub
+                            val showWc = showWcOv ?: legacyShowWc
                             if (showWc) {
                                 val needsDedicatedWc = globalWcId == null ||
-                                    (item.pinWeatherCalendarOverride != null &&
-                                        item.pinWeatherCalendarOverride != settings.pinWeatherCalendarInSmartHub)
+                                    (pinWcOv != null && pinWcOv != legacyPinWc)
                                 hubWcId = if (!needsDedicatedWc && globalWcId != null) {
                                     globalWcId
                                 } else {
@@ -275,7 +304,7 @@ internal fun migrateLegacySmartHubBuiltins(
                                                 title = BuiltinWidgetType.WEATHER_CALENDAR.defaultTitle,
                                                 enabled = false,
                                                 showHeader = false,
-                                                pinnedAtTop = item.pinWeatherCalendarOverride ?: settings.pinWeatherCalendarInSmartHub,
+                                                pinnedAtTop = pinWcOv ?: legacyPinWc,
                                                 autoCollapse = false,
                                                 config = BuiltinWidgetConfig.WeatherCalendar()
                                             )
@@ -285,20 +314,20 @@ internal fun migrateLegacySmartHubBuiltins(
                                 hubBuiltinIds.add(hubWcId)
                             }
 
-                            val showNotif = item.showNotificationsOverride ?: settings.showNotificationsInSmartHub
+                            val showNotif = showNotifOv ?: legacyShowNotif
                             if (showNotif) {
                                 val hasNotifConfigOverride =
-                                    (item.pinNotificationsOverride != null && item.pinNotificationsOverride != settings.pinNotificationsInSmartHub) ||
-                                        (item.showHeaderOverride != null && item.showHeaderOverride != settings.showNotificationsHeader) ||
-                                        item.groupNotificationsOverride != null ||
-                                        item.maxVisibleCountOverride != null ||
-                                        item.notificationIncludePackagesOverride != null ||
-                                        item.notificationExcludePackagesOverride != null
+                                    (pinNotifOv != null && pinNotifOv != legacyPinNotif) ||
+                                        (showHeaderOv != null && showHeaderOv != settings.showNotificationsHeader) ||
+                                        groupNotifOv != null ||
+                                        maxVisOv != null ||
+                                        includePkgsOv != null ||
+                                        excludePkgsOv != null
                                 hubNotifId = if (globalNotifId != null && !hasNotifConfigOverride) {
                                     globalNotifId
                                 } else {
                                     UUID.randomUUID().toString().also { newId ->
-                                        val effHeader = item.showHeaderOverride ?: settings.showNotificationsHeader
+                                        val effHeader = showHeaderOv ?: settings.showNotificationsHeader
                                         builtins.add(
                                             SmartHubBuiltinWidget(
                                                 id = newId,
@@ -306,14 +335,14 @@ internal fun migrateLegacySmartHubBuiltins(
                                                 title = BuiltinWidgetType.NOTIFICATIONS.defaultTitle,
                                                 enabled = false,
                                                 showHeader = effHeader,
-                                                pinnedAtTop = item.pinNotificationsOverride ?: settings.pinNotificationsInSmartHub,
+                                                pinnedAtTop = pinNotifOv ?: legacyPinNotif,
                                                 autoCollapse = settings.autoCollapseEmptyNotifications && effHeader,
                                                 config = BuiltinWidgetConfig.Notifications(
-                                                    showHeaderOverride = item.showHeaderOverride,
-                                                    groupNotificationsOverride = item.groupNotificationsOverride,
-                                                    maxVisibleCountOverride = item.maxVisibleCountOverride,
-                                                    includePackagesOverride = item.notificationIncludePackagesOverride,
-                                                    excludePackagesOverride = item.notificationExcludePackagesOverride
+                                                    showHeaderOverride = showHeaderOv,
+                                                    groupNotificationsOverride = groupNotifOv,
+                                                    maxVisibleCountOverride = maxVisOv,
+                                                    includePackagesOverride = includePkgsOv,
+                                                    excludePackagesOverride = excludePkgsOv
                                                 )
                                             )
                                         )
@@ -322,7 +351,7 @@ internal fun migrateLegacySmartHubBuiltins(
                                 hubBuiltinIds.add(hubNotifId)
                             }
 
-                            val showDrawer = item.showAppDrawerOverride ?: settings.showAppDrawerInSmartHub
+                            val showDrawer = showDrawerOv ?: legacyShowDrawer
                             if (showDrawer) {
                                 hubDrawerId = globalDrawerId ?: UUID.randomUUID().toString().also { newId ->
                                     builtins.add(
@@ -345,16 +374,6 @@ internal fun migrateLegacySmartHubBuiltins(
                                 remapSectionOrder(ord, hubWcId, hubNotifId, hubDrawerId)
                             }
                             item.copy(
-                                showWeatherCalendarOverride = null,
-                                pinWeatherCalendarOverride = null,
-                                showNotificationsOverride = null,
-                                pinNotificationsOverride = null,
-                                showHeaderOverride = null,
-                                groupNotificationsOverride = null,
-                                maxVisibleCountOverride = null,
-                                notificationIncludePackagesOverride = null,
-                                notificationExcludePackagesOverride = null,
-                                showAppDrawerOverride = null,
                                 enabledBuiltinIdsOverride = hubBuiltinIds.distinct(),
                                 sectionOrderOverride = nextOrder
                             )

@@ -482,7 +482,6 @@ internal fun LauncherSmartHubContainersManagerHost(
         containers = displayedContainers,
         hubWidgets = displayedHubWidgets,
         hubBuiltins = displayedBuiltins,
-        useBuiltinEntities = true,
         sectionOrder = effSectionOrder,
         sheetTitle = if (scopedHubCard != null) "This Smart Hub's Sections" else "Smart Hub Sections & Widgets",
         sheetSubtitle = if (scopedHubCard != null) {
@@ -553,8 +552,7 @@ internal fun LauncherSmartHubContainersManagerHost(
                     rawOrder = effSectionOrder,
                     containerIds = launcherState.smartHubContainers.map { it.id },
                     widgetIds = launcherState.smartHubWidgets.map { it.id },
-                    builtinIds = launcherState.smartHubBuiltins.map { it.id },
-                    includeLegacyBuiltins = false
+                    builtinIds = launcherState.smartHubBuiltins.map { it.id }
                 ).toMutableList()
                 fun isVisibleHere(tok: String): Boolean = when {
                     SmartHubSectionKeys.builtinIdFrom(tok) != null ->
@@ -763,55 +761,21 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             .firstOrNull { it.id == targetId }
     }
 
-    wcSectionDialog?.let { dlg ->
-        val sectionTargetHub = findHubCard(dlg.targetHubId)
+    if (wcSectionDialog != null) { /* clean_v7_section_dialogs */
         SmartHubWeatherCalendarSettingsDialog(
             stateHolder = stateHolder,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherCalendarSectionSettings>() },
-            onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) },
-            pinAtTopOverride = sectionTargetHub?.pinWeatherCalendarOverride,
-            onPinAtTopChange = if (sectionTargetHub != null) {
-                { pinned ->
-                    stateHolder.updateSmartHub(sectionTargetHub.id) { card ->
-                        card.copy(pinWeatherCalendarOverride = pinned)
-                    }
-                }
-            } else {
-                null
-            },
-            subtitle = if (sectionTargetHub != null) {
-                "Configure Weather, Calendar & Pin for this Smart Hub"
-            } else {
-                "Configure Weather, Calendar & Pin for Smart Hub"
-            }
+            onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) }
         )
     }
 
-    notifSectionDialog?.let { dlg ->
-        val sectionTargetHub = findHubCard(dlg.targetHubId)
+    if (notifSectionDialog != null) {
         SmartHubNotificationsSettingsDialog(
             stateHolder = stateHolder,
             allApps = ui.allApps,
             onDismiss = { ui.closeDialog<LauncherDialog.NotificationsSectionSettings>() },
             onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
-            onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
-            scopedHubCard = sectionTargetHub,
-            onUpdateScopedHubNotifications = if (sectionTargetHub != null) {
-                { pinNotif, showHeader, groupByApp, maxVisible, includePkgs, excludePkgs ->
-                    stateHolder.updateSmartHub(sectionTargetHub.id) { card ->
-                        card.copy(
-                            pinNotificationsOverride = pinNotif,
-                            showHeaderOverride = showHeader,
-                            groupNotificationsOverride = groupByApp,
-                            maxVisibleCountOverride = maxVisible,
-                            notificationIncludePackagesOverride = includePkgs,
-                            notificationExcludePackagesOverride = excludePkgs
-                        )
-                    }
-                }
-            } else {
-                null
-            }
+            onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) }
         )
     }
 
@@ -966,18 +930,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                             }
                         }
                     }
-                    stateHolder.updateSmartHub(card.id) { currentCard ->
+                    stateHolder.updateSmartHub(card.id) { currentCard -> /* clean_v7_save_hub_config */
                         currentCard.copy(
-                            showNotificationsOverride = null,
-                            pinNotificationsOverride = null,
-                            showHeaderOverride = null,
-                            showWeatherCalendarOverride = null,
-                            pinWeatherCalendarOverride = null,
-                            groupNotificationsOverride = null,
-                            maxVisibleCountOverride = null,
-                            notificationIncludePackagesOverride = null,
-                            notificationExcludePackagesOverride = null,
-                            showAppDrawerOverride = null,
                             hideBackgroundOverride = hideBgOv,
                             blurBackgroundOverride = blurBgOv,
                             searchPositionOverride = searchPosOv,
@@ -1111,19 +1065,13 @@ internal fun LauncherSmartHubEditorsDialogsHost(
 
 private fun LauncherStateHolder.applyPerHubOverrides(
     hub: HomeItem.SmartHub,
-    showNotif: Boolean? = hub.showNotificationsOverride,
-    showWc: Boolean? = hub.showWeatherCalendarOverride,
-    showAppDrawer: Boolean? = hub.showAppDrawerOverride,
     containerIds: List<String>? = hub.enabledContainerIdsOverride,
     hubWidgetIds: List<String>? = hub.enabledHubWidgetIdsOverride,
     builtinIds: List<String>? = hub.enabledBuiltinIdsOverride,
     sectionOrder: List<String>? = hub.sectionOrderOverride
-) {
+) { /* clean_v7_apply_per_hub */
     updateSmartHub(hub.id) { card ->
         card.copy(
-            showNotificationsOverride = showNotif,
-            showWeatherCalendarOverride = showWc,
-            showAppDrawerOverride = showAppDrawer,
             enabledContainerIdsOverride = containerIds,
             enabledHubWidgetIdsOverride = hubWidgetIds,
             enabledBuiltinIdsOverride = builtinIds,

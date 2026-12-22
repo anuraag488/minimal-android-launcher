@@ -1,29 +1,13 @@
 package com.anu.launcher.ui.screens
 
-import androidx.compose.runtime.derivedStateOf
-
-import androidx.compose.runtime.Immutable
-
-import androidx.compose.foundation.ScrollState
-
 import com.anu.launcher.ui.theme.WallpaperBlurScrollContext
-
 import com.anu.launcher.ui.theme.LocalWallpaperBlurScrollContext
-
 import androidx.compose.ui.platform.LocalView
-
-import androidx.compose.ui.layout.onPlaced
-
-import com.anu.launcher.ui.components.BuiltInHomeWidgetCard
-
-import com.anu.launcher.model.BuiltinWidgetType
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -79,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -88,42 +71,20 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
-import com.anu.launcher.ui.components.BuiltInSmartHubCard
-import com.anu.launcher.ui.components.LocalNotifiedAppKeys
-import com.anu.launcher.ui.components.PinnedShortcutIcon
-import com.anu.launcher.ui.components.ContactAvatarIcon
-import com.anu.launcher.ui.components.FolderPreviewIcon
-import com.anu.launcher.ui.components.GridTileLabel
-import com.anu.launcher.ui.components.GridWidgetCard
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.anu.launcher.model.SmartHubSearchPosition
-import com.anu.launcher.ui.components.LocalSmartHubBridge
-import com.anu.launcher.ui.components.SmartHubFloatingSearchCluster
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.ui.components.LocalIsCurrentHomePage
-import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.model.FolderLocation
-import com.anu.launcher.ui.components.AppLibraryFolderCard
-import com.anu.launcher.ui.components.HomeWidgetResizeFrame
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -138,16 +99,6 @@ fun HomeScreen(
 ) {
     val allApps = data.allApps
     val appsByKey = data.appsByKey
-    val shortcutIcons = data.shortcutIcons
-    val cachedContactPhotos = data.cachedContactPhotos
-    val appWidgetHost = data.appWidgetHost
-    val appWidgetManager = data.appWidgetManager
-    val notifications = data.notifications
-    val hiddenOngoingCount = data.hiddenOngoingCount
-    val hasNotificationAccess = data.hasNotificationAccess
-    val weatherState = data.weatherState
-    val hasCalendarPermission = data.hasCalendarPermission
-    val upcomingCalendarEvents = data.upcomingCalendarEvents
     val resizingWidgetId = drag.resizingWidgetId
     val isEditingSmartHubCanvas = drag.isEditingSmartHubCanvas
     val draggedHomeItemId = drag.draggedHomeItemId
@@ -163,39 +114,13 @@ fun HomeScreen(
     val onLongPressEmptySpace = interactions.onLongPressEmptySpace
     val onSwipeUpHome = interactions.onSwipeUpHome
     val onSwipeDownHome = interactions.onSwipeDownHome
-    val onLaunchApp = interactions.onLaunchApp
-    val onLaunchPinnedShortcut = interactions.onLaunchPinnedShortcut
-    val onOpenContact = interactions.onOpenContact
-    val onFolderClick = interactions.onFolderClick
-    val onStartHomeDrag = interactions.onStartHomeDrag
-    val onHomeDragDelta = interactions.onHomeDragDelta
-    val onEndHomeDrag = interactions.onEndHomeDrag
-    val onCancelHomeDrag = interactions.onCancelHomeDrag
     val onLongPressWidget = interactions.onLongPressWidget
     val onFinishResizeWidget = interactions.onFinishResizeWidget
-    val onResizeWidgetRect = interactions.onResizeWidgetRect
-    val onRebindHomeWidgetClick = interactions.onRebindHomeWidgetClick
-    val onClickFolderInWidget = interactions.onClickFolderInWidget
     val onOpenPagesOverview = interactions.onOpenPagesOverview
-    val onRefreshWeather = feeds.onRefreshWeather
-    val onConfigureWeather = feeds.onConfigureWeather
-    val onRequestLocationPermission = feeds.onRequestLocationPermission
-    val onOpenWeatherDetails = feeds.onOpenWeatherDetails
-    val onRequestCalendarPermission = feeds.onRequestCalendarPermission
-    val onOpenCalendarEvent = feeds.onOpenCalendarEvent
-    val onOpenCalendarApp = feeds.onOpenCalendarApp
-    val onRequestNotificationAccess = feeds.onRequestNotificationAccess
-    val onOpenNotification = feeds.onOpenNotification
-    val onTriggerNotificationAction = feeds.onTriggerNotificationAction
-    val onSendDirectReply = feeds.onSendDirectReply
-    val onDismissNotification = feeds.onDismissNotification
-    val onCreateRuleFromNotification = feeds.onCreateRuleFromNotification
-    val onClearAllClearableNotifications = feeds.onClearAllClearableNotifications
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val palette = LocalLauncherPalette.current
-    val notifiedAppKeys = LocalNotifiedAppKeys.current
     val appIconByPackage = remember(data.appIconByPackage, allApps) {
         data.appIconByPackage.ifEmpty { allApps.associate { it.packageName to it.icon } }
     }
@@ -539,7 +464,6 @@ fun HomeScreen(
                         ).coerceAtLeast(24.dp)
                         val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
                             .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
-                        val iconShape = state.settings.iconShape
 
                         Box(
                             modifier = Modifier
@@ -715,596 +639,31 @@ fun HomeScreen(
                             draggedHomeItemId = draggedHomeItemId,
                             isEditingSmartHubCanvas = isEditingSmartHubCanvas
                         ) { item ->
-                            key(item.id) {
-                                val itemModifier = Modifier
-                                    .offset(x = subCellWidthDp * item.col, y = subCellHeightDp * item.row)
-                                    .width(subCellWidthDp * item.colSpan)
-                                    .height(subCellHeightDp * item.rowSpan)
-
-                                when (item) {
-                                    is HomeItem.Widget -> {
-                                        val isWidgetResizing = resizingWidgetId == item.id
-                                        Box(
-                                            modifier = itemModifier
-                                                .zIndex(if (isWidgetResizing) 10f else 0f)
-                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                        ) { /* math_bounds_widget */
-                                            GridWidgetCard(
-                                                widgetItem = item,
-                                                pageIndex = pageIndex,
-                                                appWidgetHost = appWidgetHost,
-                                                appWidgetManager = appWidgetManager,
-                                                isResizing = isWidgetResizing,
-                                                paddingDp = when (item.removePadding) {
-                                                    true -> 0
-                                                    false -> state.settings.widgetPaddingDp.takeIf { it > 0 } ?: LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-                                                    null -> state.settings.widgetPaddingDp
-                                                },
-                                                maxSubColumns = state.subColumns,
-                                                maxSubRows = canvasSubRows,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
-                                                suppressLongPress = isPageWidgetLongPressSuppressed,
-                                                onLongPressWidget = {
-                                                    if (!isPageWidgetLongPressSuppressed()) {
-                                                        onLongPressWidget(item.id)
-                                                    }
-                                                },
-                                                onFinishResize = onFinishResizeWidget,
-                                                onResizeRect = { newRect ->
-                                                    onResizeWidgetRect(item.id, newRect)
-                                                },
-                                                onRebindWidgetClick = { onRebindHomeWidgetClick(item) },
-                                                onStartWidgetDrag = { payload, startPos ->
-                                                    onStartHomeDrag(payload, startPos)
-                                                },
-                                                onWidgetDragDelta = onHomeDragDelta,
-                                                onEndWidgetDrag = { onEndHomeDrag(false) },
-                                                onCancelWidgetDrag = onCancelHomeDrag
-                                            )
-                                        }
-                                    }
-
-                                    is HomeItem.AppShortcut -> {
-                                        val app = appsByKey[item.appKey]
-                                        if (app != null) {
-                                            val isHighlighted =
-                                                hoverTarget is HoverTarget.HomeApp && hoverTarget.itemId == item.id
-                                            Box(
-                                                modifier = itemModifier,
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                DraggableHomeTile(
-                                                    payload = DragPayload.HomeApp(
-                                                        itemId = item.id,
-                                                        appKey = item.appKey,
-                                                        sourcePageIndex = pageIndex
-                                                    ),
-                                                    dragKey = item.id, /* clean_tile_app */
-                                                    isBeingDragged = draggedHomeItemId == item.id,
-                                                    isMergeHighlighted = isHighlighted,
-                                                    tilePadding = tilePadding,
-                                                    onClick = {
-                                                        if (resizingWidgetId != null) {
-                                                            onFinishResizeWidget()
-                                                        } else {
-                                                            onLaunchApp(app)
-                                                        }
-                                                    },
-                                                    onStartDrag = onStartHomeDrag,
-                                                    onDragDelta = onHomeDragDelta,
-                                                    onEndDrag = onEndHomeDrag,
-                                                    onCancelDrag = onCancelHomeDrag
-                                                ) {
-                                                    AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape, showNotificationBadge = true)
-                                                    Spacer(modifier = Modifier.height(tileLabelGap))
-                                                    GridTileLabel(app.label, onWallpaper = true)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    is HomeItem.FolderRef -> {
-                                        val effectiveKeys = if (item.folderId == SmartFolders.OTHER_APPS_ID) {
-                                            SmartFolders.personalAndCloneAppKeys(appsByKey)
-                                        } else {
-                                            appsByKey.keys
-                                        }
-                                        val folder = state.resolveFolder(
-                                            folderId = item.folderId,
-                                            availableAppKeys = effectiveKeys,
-                                            notifiedAppKeys = notifiedAppKeys
-                                        )
-                                        if (folder != null) {
-                                            val isHighlighted =
-                                                hoverTarget is HoverTarget.HomeFolder && hoverTarget.itemId == item.id
-                                            val isFolderResizing = resizingWidgetId == item.id
-                                            val isEnlargedCard = item.isEnlargedCard
-                                            val isSmartFolder = SmartFolders.isSmartFolder(folder.id)
-                                            Box(
-                                                modifier = itemModifier
-                                                    .zIndex(if (isFolderResizing) 10f else 0f),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                val homeFolderPayload = DragPayload.HomeFolder(
-                                                    itemId = item.id,
-                                                    folderId = folder.id,
-                                                    sourcePageIndex = pageIndex,
-                                                    colSpan = item.colSpan,
-                                                    rowSpan = item.rowSpan
-                                                )
-                                                val onHomeFolderTap = {
-                                                    if (resizingWidgetId != null) {
-                                                        onFinishResizeWidget()
-                                                    } else {
-                                                        onFolderClick(folder)
-                                                    }
-                                                }
-                                                if (isEnlargedCard) {
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                            .clip(RoundedCornerShape(16.dp)) /* math_bounds_folder */
-                                                            .then(
-                                                                if (isHighlighted) {
-                                                                    Modifier
-                                                                        .background(palette.secondary.copy(alpha = 0.28f))
-                                                                        .border(2.dp, palette.secondary, RoundedCornerShape(16.dp))
-                                                                } else {
-                                                                    Modifier
-                                                                }
-                                                            )
-                                                            .padding(4.dp),
-                                                        horizontalAlignment = Alignment.CenterHorizontally
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .fillMaxWidth(),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            AppLibraryFolderCard(
-                                                                folder = folder,
-                                                                appsByKey = appsByKey,
-                                                                isLinked = state.isFolderLinked(folder.id),
-                                                                iconShape = iconShape,
-                                                                targetIconSize = adaptiveIconSize,
-                                                                fillContainer = true,
-                                                                pinnedShortcuts = state.pinnedShortcuts,
-                                                                shortcutIcons = shortcutIcons,
-                                                                appIconByPackage = appIconByPackage,
-                                                                cachedContacts = state.cachedContacts,
-                                                                cachedContactPhotos = cachedContactPhotos,
-                                                                showNotificationBadge = true,
-                                                                onOpenFolder = {
-                                                                    if (resizingWidgetId != null) {
-                                                                        onFinishResizeWidget()
-                                                                    } else {
-                                                                        onFolderClick(folder)
-                                                                    }
-                                                                },
-                                                                onLaunchApp = { app ->
-                                                                    if (resizingWidgetId != null) {
-                                                                        onFinishResizeWidget()
-                                                                    } else {
-                                                                        onLaunchApp(app)
-                                                                    }
-                                                                },
-                                                                onLaunchShortcut = { sc ->
-                                                                    if (resizingWidgetId != null) {
-                                                                        onFinishResizeWidget()
-                                                                    } else {
-                                                                        onLaunchPinnedShortcut(sc)
-                                                                    }
-                                                                },
-                                                                onOpenContact = { c ->
-                                                                    if (resizingWidgetId != null) {
-                                                                        onFinishResizeWidget()
-                                                                    } else {
-                                                                        onOpenContact(c)
-                                                                    }
-                                                                },
-                                                                onOpenSubfolder = { child ->
-                                                                    if (resizingWidgetId != null) {
-                                                                        onFinishResizeWidget()
-                                                                    } else {
-                                                                        onFolderClick(child)
-                                                                    }
-                                                                },
-                                                                onLongPressApp = { app, rect ->
-                                                                    val center = rect?.center ?: Offset.Zero
-                                                                    onStartHomeDrag(
-                                                                        DragPayload.FolderApp(
-                                                                            folderId = folder.id,
-                                                                            appKey = app.key,
-                                                                            fromLocation = FolderLocation.HOME,
-                                                                            isSmartFolder = isSmartFolder
-                                                                        ),
-                                                                        center
-                                                                    )
-                                                                    onEndHomeDrag(true)
-                                                                },
-                                                                onLongPressShortcut = { sc, rect ->
-                                                                    val center = rect?.center ?: Offset.Zero
-                                                                    onStartHomeDrag(
-                                                                        DragPayload.FolderShortcut(
-                                                                            folderId = folder.id,
-                                                                            shortcutId = sc.id,
-                                                                            fromLocation = FolderLocation.HOME,
-                                                                            isSmartFolder = isSmartFolder
-                                                                        ),
-                                                                        center
-                                                                    )
-                                                                    onEndHomeDrag(true)
-                                                                },
-                                                                onLongPressContact = { c, rect ->
-                                                                    val center = rect?.center ?: Offset.Zero
-                                                                    onStartHomeDrag(
-                                                                        DragPayload.FolderContact(
-                                                                            folderId = folder.id,
-                                                                            lookupKey = c.lookupKey,
-                                                                            fromLocation = FolderLocation.HOME,
-                                                                            isSmartFolder = isSmartFolder
-                                                                        ),
-                                                                        center
-                                                                    )
-                                                                    onEndHomeDrag(true)
-                                                                },
-                                                                onLongPressSubfolder = { child, rect ->
-                                                                    val center = rect?.center ?: Offset.Zero
-                                                                    onStartHomeDrag(
-                                                                        DragPayload.FolderSubfolder(
-                                                                            parentFolderId = folder.id,
-                                                                            childFolderId = child.id,
-                                                                            fromLocation = FolderLocation.HOME
-                                                                        ),
-                                                                        center
-                                                                    )
-                                                                    onEndHomeDrag(true)
-                                                                },
-                                                                folderSurfaceModifier = Modifier.homeTileClickAndDrag(
-                                                                    dragKey = "${item.id}:card",
-                                                                    payload = homeFolderPayload,
-                                                                    onClick = onHomeFolderTap,
-                                                                    onStartDrag = onStartHomeDrag,
-                                                                    onDragDelta = onHomeDragDelta,
-                                                                    onEndDrag = onEndHomeDrag,
-                                                                    onCancelDrag = onCancelHomeDrag
-                                                                )
-                                                            )
-                                                        }
-                                                        Spacer(modifier = Modifier.height(tileLabelGap))
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .clip(RoundedCornerShape(8.dp))
-                                                                .homeTileClickAndDrag(
-                                                                    dragKey = "${item.id}:label",
-                                                                    payload = homeFolderPayload,
-                                                                    onClick = onHomeFolderTap,
-                                                                    onStartDrag = onStartHomeDrag,
-                                                                    onDragDelta = onHomeDragDelta,
-                                                                    onEndDrag = onEndHomeDrag,
-                                                                    onCancelDrag = onCancelHomeDrag
-                                                                ),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            GridTileLabel(folder.name, onWallpaper = true)
-                                                        }
-                                                    }
-                                                } else {
-                                                    DraggableHomeTile(
-                                                        payload = homeFolderPayload,
-                                                        dragKey = item.id,
-                                                        isBeingDragged = draggedHomeItemId == item.id,
-                                                        isMergeHighlighted = isHighlighted,
-                                                        tilePadding = tilePadding,
-                                                        onClick = onHomeFolderTap,
-                                                        onStartDrag = onStartHomeDrag,
-                                                        onDragDelta = onHomeDragDelta,
-                                                        onEndDrag = onEndHomeDrag,
-                                                        onCancelDrag = onCancelHomeDrag
-                                                    ) {
-                                                        FolderPreviewIcon(
-                                                            folder = folder,
-                                                            appsByKey = appsByKey,
-                                                            isLinked = state.isFolderLinked(folder.id),
-                                                            size = adaptiveIconSize,
-                                                            iconShape = iconShape,
-                                                            pinnedShortcuts = state.pinnedShortcuts,
-                                                            shortcutIcons = shortcutIcons,
-                                                            cachedContacts = state.cachedContacts,
-                                                            cachedContactPhotos = cachedContactPhotos,
-                                                            showNotificationBadge = true
-                                                        )
-                                                        Spacer(modifier = Modifier.height(tileLabelGap))
-                                                        GridTileLabel(folder.name, onWallpaper = true)
-                                                    }
-                                                }
-                                                if (isFolderResizing) {
-                                                    HomeWidgetResizeFrame(
-                                                        itemId = item.id,
-                                                        currentRect = item.gridRect(),
-                                                        minColSpan = HomeGridConfig.SUBGRID_SCALE,
-                                                        minRowSpan = HomeGridConfig.SUBGRID_SCALE,
-                                                        maxSubColumns = state.subColumns,
-                                                        maxSubRows = canvasSubRows,
-                                                        subCellWidthPx = subCellWidthPx,
-                                                        subCellHeightPx = subCellHeightPx,
-                                                        onFinishResize = onFinishResizeWidget,
-                                                        onResizeRect = { newRect ->
-                                                            onResizeWidgetRect(item.id, newRect)
-                                                        },
-                                                        onStartDrag = { startRoot ->
-                                                            onStartHomeDrag(
-                                                                DragPayload.HomeFolder(
-                                                                    itemId = item.id,
-                                                                    folderId = folder.id,
-                                                                    sourcePageIndex = pageIndex,
-                                                                    colSpan = item.colSpan,
-                                                                    rowSpan = item.rowSpan
-                                                                ),
-                                                                startRoot
-                                                            )
-                                                        },
-                                                        onDragDelta = onHomeDragDelta,
-                                                        onEndDrag = { onEndHomeDrag(false) },
-                                                        onCancelDrag = onCancelHomeDrag
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    is HomeItem.SmartHub -> {
-                                        val isCardResizing = resizingWidgetId == item.id
-                                        val isHubDropHighlighted = hoverTarget is HoverTarget.HomeSmartHubCard && hoverTarget.cardId == item.id
-                                        val cardTopPx = with(density) { (subCellHeightDp * item.row).toPx() }
-                                        Box(
-                                            modifier = itemModifier
-                                                .zIndex(if (isCardResizing) 10f else 0f)
-                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                .then(
-                                                    if (isHubDropHighlighted) {
-                                                        Modifier
-                                                            .clip(RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
-                                                            .border(2.dp, palette.primary, RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                )
-                                        ) { /* math_bounds_smarthub */
-                                            BuiltInSmartHubCard(
-                                                item = item,
-                                                pageIndex = pageIndex,
-                                                appWidgetHost = appWidgetHost,
-                                                appWidgetManager = appWidgetManager,
-                                                notifications = notifications,
-                                                hiddenOngoingCount = hiddenOngoingCount,
-                                                hasNotificationAccess = hasNotificationAccess,
-                                                isResizing = isCardResizing,
-                                                isOnScrollableHomePage = effectiveVerticalScroll,
-                                                visibleViewportHeightDp = gridViewportHeightDp,
-                                                pageScrollOffsetFromCardTopPx = {
-                                                    if (effectiveVerticalScroll) {
-                                                        pageScrollState.value.toFloat() - cardTopPx
-                                                    } else {
-                                                        0f
-                                                    }
-                                                },
-                                                showCloseButton = state.settings.showNotificationCloseButton,
-                                                closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
-                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
-                                                outerPaddingDp = state.settings.widgetPaddingDp,
-                                                showWeather = state.settings.showWeatherInSmartHub,
-                                                weatherState = weatherState,
-                                                showCalendar = state.settings.showCalendarInSmartHub,
-                                                hasCalendarPermission = hasCalendarPermission,
-                                                upcomingEvents = upcomingCalendarEvents,
-                                                maxSubColumns = state.subColumns,
-                                                maxSubRows = canvasSubRows,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
-                                                onRefreshWeather = onRefreshWeather,
-                                                onConfigureWeather = onConfigureWeather,
-                                                onRequestLocationPermission = onRequestLocationPermission,
-                                                onOpenWeatherDetails = onOpenWeatherDetails,
-                                                onRequestCalendarPermission = onRequestCalendarPermission,
-                                                onOpenCalendarEvent = onOpenCalendarEvent,
-                                                onOpenCalendarApp = onOpenCalendarApp,
-                                                onRequestNotificationAccess = onRequestNotificationAccess,
-                                                onOpenNotification = onOpenNotification,
-                                                onTriggerAction = onTriggerNotificationAction,
-                                                onSendDirectReply = onSendDirectReply,
-                                                onDismissNotification = onDismissNotification,
-                                                onCreateRuleFromNotification = onCreateRuleFromNotification,
-                                                onClearAllClearable = onClearAllClearableNotifications,
-                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
-                                                onFinishResize = onFinishResizeWidget,
-                                                onResizeRect = { newRect ->
-                                                    onResizeWidgetRect(item.id, newRect)
-                                                },
-                                                onStartDrag = { payload, startPos ->
-                                                    onStartHomeDrag(payload, startPos)
-                                                },
-                                                onDragDelta = onHomeDragDelta,
-                                                onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag
-                                            )
-                                        }
-                                    }
-
-                                    is HomeItem.BuiltinWidget -> {
-                                        val isBuiltinResizing = resizingWidgetId == item.id
-                                        val isDrawerDropHighlighted = item.type == BuiltinWidgetType.APP_DRAWER &&
-                                            hoverTarget is HoverTarget.HomeAppDrawerCard &&
-                                            hoverTarget.widgetId == item.id
-                                        Box(
-                                            modifier = itemModifier
-                                                .zIndex(if (isBuiltinResizing) 10f else 0f)
-                                                .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                                .then(
-                                                    if (isDrawerDropHighlighted) {
-                                                        Modifier
-                                                            .clip(RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
-                                                            .border(2.dp, palette.primary, RoundedCornerShape(state.settings.cardCornerRadiusDp.dp))
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                )
-                                        ) { /* math_bounds_builtin */
-                                            BuiltInHomeWidgetCard(
-                                                item = item,
-                                                pageIndex = pageIndex,
-                                                state = state,
-                                                allApps = allApps,
-                                                appsByKey = appsByKey,
-                                                shortcutIcons = shortcutIcons,
-                                                cachedContactPhotos = cachedContactPhotos,
-                                                notifications = notifications,
-                                                hiddenOngoingCount = hiddenOngoingCount,
-                                                hasNotificationAccess = hasNotificationAccess,
-                                                showWeather = state.settings.showWeatherInSmartHub,
-                                                weatherState = weatherState,
-                                                showCalendar = state.settings.showCalendarInSmartHub,
-                                                hasCalendarPermission = hasCalendarPermission,
-                                                upcomingEvents = upcomingCalendarEvents,
-                                                isResizing = isBuiltinResizing,
-                                                isOnScrollableHomePage = effectiveVerticalScroll,
-                                                showCloseButton = state.settings.showNotificationCloseButton,
-                                                closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
-                                                cornerRadiusDp = state.settings.cardCornerRadiusDp,
-                                                outerPaddingDp = state.settings.widgetPaddingDp,
-                                                maxSubColumns = state.subColumns,
-                                                maxSubRows = canvasSubRows,
-                                                subCellWidthPx = subCellWidthPx,
-                                                subCellHeightPx = subCellHeightPx,
-                                                onRefreshWeather = onRefreshWeather,
-                                                onConfigureWeather = onConfigureWeather,
-                                                onRequestLocationPermission = onRequestLocationPermission,
-                                                onOpenWeatherDetails = onOpenWeatherDetails,
-                                                onRequestCalendarPermission = onRequestCalendarPermission,
-                                                onOpenCalendarEvent = onOpenCalendarEvent,
-                                                onOpenCalendarApp = onOpenCalendarApp,
-                                                onRequestNotificationAccess = onRequestNotificationAccess,
-                                                onOpenNotification = onOpenNotification,
-                                                onTriggerAction = onTriggerNotificationAction,
-                                                onSendDirectReply = onSendDirectReply,
-                                                onDismissNotification = onDismissNotification,
-                                                onCreateRuleFromNotification = onCreateRuleFromNotification,
-                                                onClearAllClearable = onClearAllClearableNotifications,
-                                                onLaunchApp = { app ->
-                                                    if (resizingWidgetId != null) {
-                                                        onFinishResizeWidget()
-                                                    } else {
-                                                        onLaunchApp(app)
-                                                    }
-                                                },
-                                                onFolderClick = onClickFolderInWidget,
-                                                onLongPressCard = { guardedOnLongPressWidget(item.id) },
-                                                onFinishResize = onFinishResizeWidget,
-                                                onResizeRect = { newRect ->
-                                                    onResizeWidgetRect(item.id, newRect)
-                                                },
-                                                onStartDrag = { payload, startPos ->
-                                                    onStartHomeDrag(payload, startPos)
-                                                },
-                                                onDragDelta = onHomeDragDelta,
-                                                onEndDrag = { onEndHomeDrag(false) },
-                                                onCancelDrag = onCancelHomeDrag
-                                            )
-                                        }
-                                    }
-
-                                    is HomeItem.PinnedShortcutRef -> {
-                                        val sc = state.pinnedShortcuts[item.shortcutId]
-                                        if (sc != null) {
-                                            val parentIcon = appIconByPackage[sc.packageName]
-                                            Box(
-                                                modifier = itemModifier,
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                DraggableHomeTile(
-                                                    payload = DragPayload.HomePinnedShortcut(
-                                                        itemId = item.id,
-                                                        shortcutId = sc.id,
-                                                        sourcePageIndex = pageIndex
-                                                    ),
-                                                    dragKey = item.id,
-                                                    isBeingDragged = draggedHomeItemId == item.id,
-                                                    isMergeHighlighted = false,
-                                                    tilePadding = tilePadding,
-                                                    onClick = {
-                                                        if (resizingWidgetId != null) {
-                                                            onFinishResizeWidget()
-                                                        } else {
-                                                            onLaunchPinnedShortcut(sc)
-                                                        }
-                                                    },
-                                                    onStartDrag = onStartHomeDrag,
-                                                    onDragDelta = onHomeDragDelta,
-                                                    onEndDrag = onEndHomeDrag,
-                                                    onCancelDrag = onCancelHomeDrag
-                                                ) {
-                                                    PinnedShortcutIcon(
-                                                        shortcut = sc,
-                                                        icon = shortcutIcons[sc.id],
-                                                        parentAppIcon = parentIcon,
-                                                        size = adaptiveIconSize,
-                                                        iconShape = iconShape
-                                                    )
-                                                    Spacer(modifier = Modifier.height(tileLabelGap))
-                                                    GridTileLabel(sc.label, onWallpaper = true)
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    is HomeItem.ContactRef -> {
-                                        val contact = state.cachedContacts[item.lookupKey]
-                                        if (contact != null) {
-                                            Box(
-                                                modifier = itemModifier,
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                DraggableHomeTile(
-                                                    payload = DragPayload.HomeContact(
-                                                        itemId = item.id,
-                                                        lookupKey = contact.lookupKey,
-                                                        sourcePageIndex = pageIndex
-                                                    ),
-                                                    dragKey = item.id,
-                                                    isBeingDragged = draggedHomeItemId == item.id,
-                                                    isMergeHighlighted = false,
-                                                    tilePadding = tilePadding,
-                                                    onClick = {
-                                                        if (resizingWidgetId != null) {
-                                                            onFinishResizeWidget()
-                                                        } else {
-                                                            onOpenContact(contact)
-                                                        }
-                                                    },
-                                                    onStartDrag = onStartHomeDrag,
-                                                    onDragDelta = onHomeDragDelta,
-                                                    onEndDrag = onEndHomeDrag,
-                                                    onCancelDrag = onCancelHomeDrag
-                                                ) {
-                                                    ContactAvatarIcon(
-                                                        displayName = contact.displayName,
-                                                        photo = cachedContactPhotos[contact.lookupKey],
-                                                        size = adaptiveIconSize,
-                                                        iconShape = iconShape,
-                                                        contactLookupKey = contact.lookupKey
-                                                    )
-                                                    Spacer(modifier = Modifier.height(tileLabelGap))
-                                                    GridTileLabel(contact.displayName, onWallpaper = true)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            HomePlacedItem(
+                                item = item,
+                                state = state,
+                                data = data,
+                                drag = drag,
+                                interactions = interactions,
+                                feeds = feeds,
+                                metrics = HomePageRenderMetrics(
+                                    pageIndex = pageIndex,
+                                    canvasSubRows = canvasSubRows,
+                                    gridViewportHeightDp = gridViewportHeightDp,
+                                    subCellWidthDp = subCellWidthDp,
+                                    subCellHeightDp = subCellHeightDp,
+                                    subCellWidthPx = subCellWidthPx,
+                                    subCellHeightPx = subCellHeightPx,
+                                    adaptiveIconSize = adaptiveIconSize,
+                                    tilePadding = tilePadding,
+                                    tileLabelGap = tileLabelGap,
+                                    effectiveVerticalScroll = effectiveVerticalScroll
+                                ),
+                                pageScrollState = pageScrollState,
+                                appIconByPackage = appIconByPackage,
+                                isPageWidgetLongPressSuppressed = isPageWidgetLongPressSuppressed,
+                                guardedOnLongPressWidget = guardedOnLongPressWidget
+                            )
                         }
                         } /* end_home_blur_scroll_ctx */
                         }
@@ -1370,291 +729,3 @@ fun HomeScreen(
     }
 }
 
-private class HomeViewportBoundsHolder {
-    var rect: Rect? = null
-}
-
-private class HomeTilePositionHolder {
-    var tileCoords: LayoutCoordinates? = null /* clean_tile_pos_holder */
-}
-
-@Composable
-private fun DraggableHomeTile(
-    payload: DragPayload,
-    dragKey: String,
-    isBeingDragged: Boolean,
-    isMergeHighlighted: Boolean,
-    tilePadding: Dp = 4.dp,
-    fillMaxHeight: Boolean = false,
-    onClick: () -> Unit,
-    onStartDrag: (DragPayload, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelDrag: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
-    val posHolder = remember(dragKey) { HomeTilePositionHolder() }
-    val latestPayload by rememberUpdatedState(payload)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
-    val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
-    // Bounds are resolved mathematically from gridBounds + pageScrollY on demand,
-    // so DraggableHomeTile only tracks its LayoutCoordinates via onPlaced (zero scroll hot-path callbacks).
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-            .alpha(if (isBeingDragged) 0.28f else 1f)
-            .onPlaced { coords ->
-                posHolder.tileCoords = coords
-            }
-            .clip(RoundedCornerShape(16.dp))
-            .then(
-                if (isMergeHighlighted) {
-                    Modifier
-                        .background(LocalLauncherPalette.current.secondary.copy(alpha = 0.28f))
-                        .border(2.dp, LocalLauncherPalette.current.secondary, RoundedCornerShape(16.dp))
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(onClick = onClick)
-            .pointerInput(dragKey) {
-                var movedDistance = 0f
-                var lastRootPos = Offset.Zero
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                        movedDistance = 0f
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val startRoot = posHolder.tileCoords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(localOffset)
-                            ?: localOffset
-                        lastRootPos = startRoot
-                        latestStart(latestPayload, startRoot)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val curRoot = posHolder.tileCoords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(change.position)
-                        val rootDelta = if (curRoot != null) {
-                            val d = curRoot - lastRootPos
-                            lastRootPos = curRoot
-                            d
-                        } else {
-                            dragAmount
-                        }
-                        movedDistance += rootDelta.getDistance()
-                        latestDelta(rootDelta)
-                    },
-                    onDragEnd = {
-                        latestEnd(movedDistance < dragSlopPx)
-                    },
-                    onDragCancel = {
-                        latestCancel()
-                    }
-                )
-            }
-            .padding(tilePadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun Modifier.homeTileClickAndDrag(
-    dragKey: String,
-    payload: DragPayload,
-    onClick: () -> Unit,
-    onStartDrag: (DragPayload, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelDrag: () -> Unit
-): Modifier {
-    val haptic = LocalHapticFeedback.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
-    val posHolder = remember(dragKey) { HomeTilePositionHolder() }
-    val latestPayload by rememberUpdatedState(payload)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
-    val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
-
-    return this
-        .onPlaced { coords -> /* tile_click_drag_on_placed */
-            posHolder.tileCoords = coords
-        }
-        .clickable(onClick = onClick)
-        .pointerInput(dragKey) {
-            var movedDistance = 0f
-            var lastRootPos = Offset.Zero
-            detectDragGesturesAfterLongPress(
-                onDragStart = { localOffset ->
-                    movedDistance = 0f
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val startRoot = posHolder.tileCoords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(localOffset)
-                        ?: localOffset
-                    lastRootPos = startRoot
-                    latestStart(latestPayload, startRoot)
-                },
-                onDrag = { change, dragAmount ->
-                    change.consume()
-                    val curRoot = posHolder.tileCoords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(change.position)
-                    val rootDelta = if (curRoot != null) {
-                        val d = curRoot - lastRootPos
-                        lastRootPos = curRoot
-                        d
-                    } else {
-                        dragAmount
-                    }
-                    movedDistance += rootDelta.getDistance()
-                    latestDelta(rootDelta)
-                },
-                onDragEnd = {
-                    latestEnd(movedDistance < dragSlopPx)
-                },
-                onDragCancel = {
-                    latestCancel()
-                }
-            )
-        }
-}
-
-@Composable
-private fun BoxScope.HomePageFloatingSearchOverlay(
-    smartHubCardsOnPage: List<HomeItem.SmartHub>,
-    isCurrentPage: Boolean,
-    onWidgetOptionsClick: (String) -> Unit
-) {
-    val smartHubBridge = LocalSmartHubBridge.current
-    val pinnedSearchCards = remember(smartHubCardsOnPage, smartHubBridge.searchPosition) {
-        val seenPos = LinkedHashSet<SmartHubSearchPosition>()
-        smartHubCardsOnPage.mapNotNull { card ->
-            val pos = card.searchPositionOverride ?: smartHubBridge.searchPosition
-            if (pos != SmartHubSearchPosition.OFF && seenPos.add(pos)) {
-                card to pos
-            } else {
-                null
-            }
-        }
-    }
-    pinnedSearchCards.forEach { (card, pos) ->
-        val searchAlign = when (pos) {
-            SmartHubSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
-            SmartHubSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-            SmartHubSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-            SmartHubSearchPosition.OFF -> Alignment.BottomEnd
-        }
-        SmartHubFloatingSearchCluster(
-            bridge = smartHubBridge,
-            position = pos,
-            onWidgetOptionsClick = { onWidgetOptionsClick(card.id) },
-            isCurrentPage = isCurrentPage,
-            modifier = Modifier
-                .align(searchAlign)
-                .zIndex(20f)
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Immutable
-private data class HomeVisibleSubRowWindow(
-    val standardMinSubRow: Int,
-    val standardMaxSubRow: Int,
-    val heavyMinSubRow: Int,
-    val heavyMaxSubRow: Int
-) {
-    fun isItemVisible(
-        item: HomeItem,
-        keepAliveItemId: String?,
-        resizingWidgetId: String?,
-        draggedHomeItemId: String?,
-        isEditingSmartHubCanvas: Boolean
-    ): Boolean {
-        if (item.id == resizingWidgetId || item.id == draggedHomeItemId || item.id == keepAliveItemId) {
-            return true
-        }
-        if (item is HomeItem.SmartHub && isEditingSmartHubCanvas) {
-            return true
-        }
-        val itemTop = item.row
-        val itemBottom = item.row + item.rowSpan
-        return if (item is HomeItem.Resizable) {
-            itemBottom > heavyMinSubRow && itemTop < heavyMaxSubRow
-        } else {
-            itemBottom > standardMinSubRow && itemTop < standardMaxSubRow
-        }
-    }
-}
-
-/**
- * Isolates row-quantized scroll window observation into its own recomposition scope so the outer
- * Home page BoxWithConstraints never recomposes during vertical scrolling, and this host only
- * recomposes when crossing a 2-full-row scroll band boundary.
- */
-@Composable
-private fun HomeVirtualizedItemsHost(
-    items: List<HomeItem>,
-    effectiveVerticalScroll: Boolean,
-    canvasSubRows: Int,
-    viewportSubRows: Int,
-    subCellHeightPx: Float,
-    pageScrollState: ScrollState,
-    keepAliveItemId: String?,
-    resizingWidgetId: String?,
-    draggedHomeItemId: String?,
-    isEditingSmartHubCanvas: Boolean,
-    renderItem: @Composable (HomeItem) -> Unit
-) {
-    val safeViewportSubRows = viewportSubRows.coerceAtLeast(HomeGridConfig.SUBGRID_SCALE)
-    if (!effectiveVerticalScroll || canvasSubRows <= safeViewportSubRows || subCellHeightPx <= 1f) {
-        items.forEach { item -> renderItem(item) }
-        return
-    }
-
-    val visibleWindow by remember(
-        pageScrollState,
-        canvasSubRows,
-        safeViewportSubRows,
-        subCellHeightPx
-    ) {
-        val bandStep = (2 * HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(2)
-        val stdBuffer = ((safeViewportSubRows * 3) / 4).coerceAtLeast(bandStep)
-        val heavyBuffer = ((safeViewportSubRows * 3) / 2).coerceAtLeast(bandStep * 2)
-        derivedStateOf {
-            val scrollSubRow = (pageScrollState.value / subCellHeightPx).toInt().coerceAtLeast(0)
-            val quantizedTop = (scrollSubRow / bandStep) * bandStep
-            HomeVisibleSubRowWindow(
-                standardMinSubRow = (quantizedTop - stdBuffer).coerceAtLeast(0),
-                standardMaxSubRow = (quantizedTop + safeViewportSubRows + stdBuffer + bandStep).coerceAtMost(canvasSubRows),
-                heavyMinSubRow = (quantizedTop - heavyBuffer).coerceAtLeast(0),
-                heavyMaxSubRow = (quantizedTop + safeViewportSubRows + heavyBuffer + bandStep).coerceAtMost(canvasSubRows)
-            )
-        }
-    }
-
-    items.forEach { item ->
-        if (
-            visibleWindow.isItemVisible(
-                item = item,
-                keepAliveItemId = keepAliveItemId,
-                resizingWidgetId = resizingWidgetId,
-                draggedHomeItemId = draggedHomeItemId,
-                isEditingSmartHubCanvas = isEditingSmartHubCanvas
-            )
-        ) {
-            renderItem(item)
-        }
-    }
-}

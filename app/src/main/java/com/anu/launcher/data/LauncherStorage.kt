@@ -422,7 +422,12 @@ class LauncherStorage(context: Context) {
                 settings = settings
             )
         } else {
-            migrateLegacySmartHubBuiltins(pages = pages, settings = settings)
+            migrateLegacySmartHubBuiltins(
+                pages = pages,
+                settings = settings,
+                legacySettingsObj = root.optJSONObject("settings"),
+                legacyPagesArray = root.optJSONArray("pages")
+            )
         }
         val finalPages = builtinMigration.pages
         val finalSettings = builtinMigration.settings

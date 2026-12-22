@@ -183,8 +183,7 @@ fun LauncherStateHolder.createSmartHubCanvas(
                 rawOrder = current.settings.smartHubSectionOrder,
                 containerIds = current.smartHubContainers.map { it.id },
                 widgetIds = nextWidgets.map { it.id },
-                builtinIds = current.smartHubBuiltins.map { it.id },
-                includeLegacyBuiltins = false
+                builtinIds = current.smartHubBuiltins.map { it.id }
             )
         } else {
             current.settings.smartHubSectionOrder
@@ -327,7 +326,8 @@ fun LauncherStateHolder.addDirectWidgetToSmartHub(
             SmartHubSectionKeys.sanitizeOrder(
                 rawOrder = current.settings.smartHubSectionOrder,
                 containerIds = current.smartHubContainers.map { it.id },
-                widgetIds = nextWidgets.map { it.id }
+                widgetIds = nextWidgets.map { it.id },
+                builtinIds = current.smartHubBuiltins.map { it.id }
             )
         } else {
             current.settings.smartHubSectionOrder

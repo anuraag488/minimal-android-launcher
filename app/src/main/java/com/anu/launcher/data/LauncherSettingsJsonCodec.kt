@@ -185,9 +185,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         resetDrawerSortOnBack = settingsObj?.optBoolean("resetDrawerSortOnBack", true) ?: true,
         subGridPositioning = settingsObj?.optBoolean("subGridPositioning", true) ?: true,
         lockLayoutEditing = settingsObj?.optBoolean("lockLayoutEditing", false) ?: false,
-        showNotificationsInSmartHub = settingsObj?.optBoolean("showNotificationsInSmartHub", true) ?: true,
-        showWeatherCalendarInSmartHub = settingsObj?.optBoolean("showWeatherCalendarInSmartHub", true) ?: true,
-        showAppDrawerInSmartHub = settingsObj?.optBoolean("showAppDrawerInSmartHub", false) ?: false,
         smartHubAppDrawerHeightDp = (
             settingsObj?.optInt("smartHubAppDrawerHeightDp", NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP)
                 ?: NotificationWidgetConfig.DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP
@@ -195,7 +192,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
             NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
         ),
-        pinWeatherCalendarInSmartHub = settingsObj?.optBoolean("pinWeatherCalendarInSmartHub", false) ?: false,
         showNotificationBadges = settingsObj?.optBoolean("showNotificationBadges", true) ?: true,
         openNotificationDialogOnAppTap = settingsObj?.optBoolean("openNotificationDialogOnAppTap", false) ?: false,
         hideOngoingNotifications = settingsObj?.optBoolean("hideOngoingNotifications", false) ?: false,
@@ -326,7 +322,6 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
         collapseAutoCollapseContainersOnBack = settingsObj?.optBoolean("collapseAutoCollapseContainersOnBack", true) ?: true,
         smartHubStickyContainerHeaders = settingsObj?.optBoolean("smartHubStickyContainerHeaders", true) ?: true,
         smartHubPinCollapsedScrolledHeaders = settingsObj?.optBoolean("smartHubPinCollapsedScrolledHeaders", false) ?: false,
-        pinNotificationsInSmartHub = settingsObj?.optBoolean("pinNotificationsInSmartHub", false) ?: false,
         notificationIncludePackages = settingsObj?.optNonBlankStringList("notificationIncludePackages").orEmpty(),
         notificationExcludePackages = settingsObj?.optNonBlankStringList("notificationExcludePackages").orEmpty(),
         showMostUsedFolderInDrawer = settingsObj?.optBoolean("showMostUsedFolderInDrawer", true) ?: true,
@@ -578,11 +573,7 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("resetDrawerSortOnBack", settings.resetDrawerSortOnBack)
         put("subGridPositioning", settings.subGridPositioning)
         put("lockLayoutEditing", settings.lockLayoutEditing)
-        put("showNotificationsInSmartHub", settings.showNotificationsInSmartHub)
-        put("showWeatherCalendarInSmartHub", settings.showWeatherCalendarInSmartHub)
-        put("showAppDrawerInSmartHub", settings.showAppDrawerInSmartHub)
         put("smartHubAppDrawerHeightDp", settings.smartHubAppDrawerHeightDp)
-        put("pinWeatherCalendarInSmartHub", settings.pinWeatherCalendarInSmartHub)
         put("showNotificationBadges", settings.showNotificationBadges)
         put("openNotificationDialogOnAppTap", settings.openNotificationDialogOnAppTap)
         put("hideOngoingNotifications", settings.hideOngoingNotifications)
@@ -629,7 +620,6 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("collapseAutoCollapseContainersOnBack", settings.collapseAutoCollapseContainersOnBack)
         put("smartHubStickyContainerHeaders", settings.smartHubStickyContainerHeaders)
         put("smartHubPinCollapsedScrolledHeaders", settings.smartHubPinCollapsedScrolledHeaders)
-        put("pinNotificationsInSmartHub", settings.pinNotificationsInSmartHub)
         if (settings.notificationIncludePackages.isNotEmpty()) {
             put("notificationIncludePackages", JSONArray(settings.notificationIncludePackages.distinct()))
         }

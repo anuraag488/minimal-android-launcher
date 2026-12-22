@@ -195,8 +195,7 @@ fun BuiltInSmartHubCard(
             rawOrder = rawSectionOrder,
             containerIds = rawActiveQuickContainers.map { it.id },
             widgetIds = activeHubWidgets.map { it.id },
-            builtinIds = visibleBuiltins.map { it.id },
-            includeLegacyBuiltins = false
+            builtinIds = visibleBuiltins.map { it.id }
         )
     }
     val activeQuickContainers = remember(rawActiveQuickContainers, orderedHubSectionTokens) {

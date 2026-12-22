@@ -482,27 +482,18 @@ object SmartHubSectionKeys {
         rawOrder: List<String>,
         containerIds: List<String>,
         widgetIds: List<String>,
-        builtinIds: List<String> = emptyList(),
-        includeLegacyBuiltins: Boolean = true
-    ): List<String> {
+        builtinIds: List<String> = emptyList()
+    ): List<String> { /* clean_v7_sanitize_order */
         val validBuiltins = builtinIds.toSet()
         val validContainers = containerIds.toSet()
         val validWidgets = widgetIds.toSet()
         val result = LinkedHashSet<String>()
         rawOrder.forEach { token ->
             when {
-                includeLegacyBuiltins && token == WEATHER_CALENDAR -> result.add(token)
-                includeLegacyBuiltins && token == NOTIFICATIONS -> result.add(token)
-                includeLegacyBuiltins && token == APP_DRAWER -> result.add(token)
                 builtinIdFrom(token)?.let { it in validBuiltins } == true -> result.add(token)
                 containerIdFrom(token)?.let { it in validContainers } == true -> result.add(token)
                 widgetIdFrom(token)?.let { it in validWidgets } == true -> result.add(token)
             }
-        }
-        if (includeLegacyBuiltins) {
-            result.add(WEATHER_CALENDAR)
-            result.add(NOTIFICATIONS)
-            result.add(APP_DRAWER)
         }
         builtinIds.forEach { result.add(forBuiltin(it)) }
         containerIds.forEach { result.add(forContainer(it)) }

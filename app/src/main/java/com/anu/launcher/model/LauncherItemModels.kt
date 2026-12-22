@@ -558,42 +558,22 @@ sealed interface HomeItem {
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
-        val showNotificationsOverride: Boolean? = null,
-        val pinNotificationsOverride: Boolean? = null,
-        val showHeaderOverride: Boolean? = null,
-        val showWeatherCalendarOverride: Boolean? = null,
-        val pinWeatherCalendarOverride: Boolean? = null,
         val hideBackgroundOverride: Boolean? = null,
         val blurBackgroundOverride: Boolean? = null,
         val searchPositionOverride: SmartHubSearchPosition? = null,
         val enabledContainerIdsOverride: List<String>? = null,
         val enabledHubWidgetIdsOverride: List<String>? = null,
         val sectionOrderOverride: List<String>? = null,
-        val notificationIncludePackagesOverride: List<String>? = null,
-        val notificationExcludePackagesOverride: List<String>? = null,
-        val showAppDrawerOverride: Boolean? = null,
-        val groupNotificationsOverride: Boolean? = null,
-        val maxVisibleCountOverride: Int? = null,
         val enabledBuiltinIdsOverride: List<String>? = null
-    ) : Resizable {
+    ) : Resizable { /* clean_v7_smarthub_model */
         val hasCustomOverrides: Boolean
-            get() = showNotificationsOverride != null ||
-                pinNotificationsOverride != null ||
-                showHeaderOverride != null ||
-                showWeatherCalendarOverride != null ||
-                pinWeatherCalendarOverride != null ||
-                hideBackgroundOverride != null ||
+            get() = hideBackgroundOverride != null ||
                 blurBackgroundOverride != null ||
                 searchPositionOverride != null ||
                 enabledContainerIdsOverride != null ||
                 enabledHubWidgetIdsOverride != null ||
                 enabledBuiltinIdsOverride != null ||
-                sectionOrderOverride != null ||
-                notificationIncludePackagesOverride != null ||
-                notificationExcludePackagesOverride != null ||
-                showAppDrawerOverride != null ||
-                groupNotificationsOverride != null ||
-                maxVisibleCountOverride != null
+                sectionOrderOverride != null
     }
 
     @Immutable

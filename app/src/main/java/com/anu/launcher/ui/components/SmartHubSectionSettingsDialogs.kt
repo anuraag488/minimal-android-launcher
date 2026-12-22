@@ -63,12 +63,10 @@ fun SmartHubWeatherCalendarSettingsDialog(
     }
     val wcBuiltins = stateHolder.state.smartHubBuiltins.filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
     val effectivePinAtTop = if (onPinAtTopChange != null) {
-        pinAtTopOverride ?: (wcBuiltins.any { it.pinnedAtTop } || settings.pinWeatherCalendarInSmartHub)
-    } else if (wcBuiltins.isNotEmpty()) {
-        wcBuiltins.any { it.pinnedAtTop }
+        pinAtTopOverride ?: wcBuiltins.any { it.pinnedAtTop }
     } else {
-        settings.pinWeatherCalendarInSmartHub
-    }
+        wcBuiltins.any { it.pinnedAtTop }
+    } /* clean_v7_wc_pin */
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -149,15 +147,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         calendarSubtitle = "Display your next upcoming calendar events inside the container"
                     )
 
-                    if (onPinAtTopChange != null) {
-                        HorizontalDivider(color = palette.divider)
-                        SettingToggleRow(
-                            title = "Pin at top (default)",
-                            subtitle = "Global default for Smart Hub cards that do not override Pin",
-                            checked = settings.pinWeatherCalendarInSmartHub,
-                            onCheckedChange = { stateHolder.updateSettings { copy(pinWeatherCalendarInSmartHub = it) } }
-                        )
-                    }
+                    /* clean_v7_wc_pin_default_removed */
                 }
             } else {
                 Column(
@@ -179,10 +169,9 @@ fun SmartHubWeatherCalendarSettingsDialog(
                             if (onPinAtTopChange != null) {
                                 onPinAtTopChange(pinned)
                             } else {
-                                stateHolder.updateSettings { copy(pinWeatherCalendarInSmartHub = pinned) }
                                 stateHolder.state.smartHubBuiltins
                                     .filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
-                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* sync_wc_pin */
+                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* clean_v7_sync_wc_pin */
                             }
                         }
                     )
@@ -240,48 +229,21 @@ fun SmartHubNotificationsSettingsDialog(
     val launcherState = stateHolder.state
     val settings = launcherState.settings
     var activeTab by remember(scopedHubCard?.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
-    val activeScopedHub = if (onUpdateScopedHubNotifications != null) scopedHubCard else null
-    val isHubScoped = activeScopedHub != null
+    val isHubScoped = false /* clean_v7_notif_settings_dialog */
     val notifBuiltins = launcherState.smartHubBuiltins.filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
-    val effPinNotif = if (activeScopedHub != null) {
-        activeScopedHub.pinNotificationsOverride ?: (notifBuiltins.any { it.pinnedAtTop } || settings.pinNotificationsInSmartHub)
-    } else if (notifBuiltins.isNotEmpty()) {
-        notifBuiltins.any { it.pinnedAtTop }
-    } else {
-        settings.pinNotificationsInSmartHub
-    }
-    val effIncludePackages = if (activeScopedHub != null) {
-        activeScopedHub.notificationIncludePackagesOverride ?: settings.notificationIncludePackages
-    } else {
-        settings.notificationIncludePackages
-    }
-    val effExcludePackages = if (activeScopedHub != null) {
-        activeScopedHub.notificationExcludePackagesOverride ?: settings.notificationExcludePackages
-    } else {
-        settings.notificationExcludePackages
-    }
-    val effMaxVisible = if (activeScopedHub != null) {
-        activeScopedHub.maxVisibleCountOverride ?: settings.notificationMaxVisibleCount
-    } else {
-        settings.notificationMaxVisibleCount
-    }
-    val effShowHeader = if (activeScopedHub != null) {
-        activeScopedHub.showHeaderOverride ?: settings.showNotificationsHeader
-    } else {
-        settings.showNotificationsHeader
-    }
-    val effGroupByApp = if (activeScopedHub != null) {
-        activeScopedHub.groupNotificationsOverride ?: settings.groupNotificationsByApp
-    } else {
-        settings.groupNotificationsByApp
-    }
+    val effPinNotif = notifBuiltins.any { it.pinnedAtTop }
+    val effIncludePackages = settings.notificationIncludePackages
+    val effExcludePackages = settings.notificationExcludePackages
+    val effMaxVisible = settings.notificationMaxVisibleCount
+    val effShowHeader = settings.showNotificationsHeader
+    val effGroupByApp = settings.groupNotificationsByApp
     fun updateScoped(
-        pinNotif: Boolean? = scopedHubCard?.pinNotificationsOverride,
-        showHeader: Boolean? = scopedHubCard?.showHeaderOverride,
-        groupByApp: Boolean? = scopedHubCard?.groupNotificationsOverride,
-        maxVisible: Int? = scopedHubCard?.maxVisibleCountOverride,
-        includePkgs: List<String>? = scopedHubCard?.notificationIncludePackagesOverride,
-        excludePkgs: List<String>? = scopedHubCard?.notificationExcludePackagesOverride
+        pinNotif: Boolean? = null,
+        showHeader: Boolean? = null,
+        groupByApp: Boolean? = null,
+        maxVisible: Int? = null,
+        includePkgs: List<String>? = null,
+        excludePkgs: List<String>? = null
     ) {
         onUpdateScopedHubNotifications?.invoke(pinNotif, showHeader, groupByApp, maxVisible, includePkgs, excludePkgs)
     }
@@ -395,12 +357,7 @@ fun SmartHubNotificationsSettingsDialog(
 
                     if (isHubScoped) {
                         HorizontalDivider(color = palette.divider)
-                        SettingToggleRow(
-                            title = "Pin Notifications at top (default)",
-                            subtitle = "Global default for Smart Hub cards that do not override Pin",
-                            checked = settings.pinNotificationsInSmartHub,
-                            onCheckedChange = { stateHolder.updateSettings { copy(pinNotificationsInSmartHub = it) } }
-                        )
+                        /* clean_v7_notif_pin_default_removed */
                         SettingToggleRow(
                             title = "Show Notifications header bar (default)",
                             subtitle = "Global default when a widget does not override it",
@@ -470,10 +427,9 @@ fun SmartHubNotificationsSettingsDialog(
                             if (isHubScoped) {
                                 updateScoped(pinNotif = pinned)
                             } else {
-                                stateHolder.updateSettings { copy(pinNotificationsInSmartHub = pinned) }
                                 stateHolder.state.smartHubBuiltins
                                     .filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
-                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* sync_notif_pin */
+                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* clean_v7_sync_notif_pin */
                             }
                         }
                     )
@@ -546,7 +502,7 @@ fun SmartHubNotificationsSettingsDialog(
                                 val nextExclude = if (adding && pkg in effExcludePackages) {
                                     effExcludePackages - pkg
                                 } else {
-                                    scopedHubCard?.notificationExcludePackagesOverride
+                                    null
                                 }
                                 updateScoped(includePkgs = next, excludePkgs = nextExclude)
                             } else {
@@ -584,7 +540,7 @@ fun SmartHubNotificationsSettingsDialog(
                                 val nextInclude = if (adding && pkg in effIncludePackages) {
                                     effIncludePackages - pkg
                                 } else {
-                                    scopedHubCard?.notificationIncludePackagesOverride
+                                    null
                                 }
                                 updateScoped(excludePkgs = next, includePkgs = nextInclude)
                             } else {

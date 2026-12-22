@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.runtime.Immutable
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +28,7 @@ internal fun resolveNotificationWidgetState(
     baseBehavior: SmartHubBehaviorConfig,
     showHeader: Boolean,
     hideBackground: Boolean = baseBehavior.hideBackground,
-    pinAtTop: Boolean = baseBehavior.pinNotificationsAtTop,
+    @Suppress("UNUSED_PARAMETER") pinAtTop: Boolean = false,
     groupByApp: Boolean,
     maxVisibleCount: Int,
     includePackages: List<String>,
@@ -68,7 +67,6 @@ internal fun resolveNotificationWidgetState(
     }
     val effectiveBehavior = baseBehavior.copy(
         showNotifications = true,
-        pinNotificationsAtTop = pinAtTop,
         showNotificationsHeader = showHeader,
         hideBackground = hideBackground,
         includePackages = includePackages,

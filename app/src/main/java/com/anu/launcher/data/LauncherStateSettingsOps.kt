@@ -164,14 +164,8 @@ fun LauncherStateHolder.updateSmartHub(
                             enabledContainerIdsOverride = next.enabledContainerIdsOverride?.distinct(),
                             enabledHubWidgetIdsOverride = next.enabledHubWidgetIdsOverride?.distinct(),
                             enabledBuiltinIdsOverride = next.enabledBuiltinIdsOverride?.distinct(),
-                            sectionOrderOverride = next.sectionOrderOverride?.distinct(),
-                            notificationIncludePackagesOverride = next.notificationIncludePackagesOverride?.distinct(),
-                            notificationExcludePackagesOverride = next.notificationExcludePackagesOverride?.distinct(),
-                            maxVisibleCountOverride = next.maxVisibleCountOverride?.coerceIn(
-                                NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                                NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-                            )
-                        )
+                            sectionOrderOverride = next.sectionOrderOverride?.distinct()
+                        ) /* clean_v7_update_hub */
                     } else {
                         item
                     }
@@ -359,8 +353,7 @@ fun LauncherStateHolder.addOrUpdateSmartHubContainer(container: SmartHubItemCont
                 rawOrder = current.settings.smartHubSectionOrder,
                 containerIds = next.map { it.id },
                 widgetIds = current.smartHubWidgets.map { it.id },
-                builtinIds = current.smartHubBuiltins.map { it.id },
-                includeLegacyBuiltins = false
+                builtinIds = current.smartHubBuiltins.map { it.id }
             )
         } else {
             current.settings.smartHubSectionOrder
@@ -439,8 +432,7 @@ fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
             rawOrder = current.settings.smartHubSectionOrder,
             containerIds = current.smartHubContainers.map { it.id },
             widgetIds = current.smartHubWidgets.map { it.id },
-            builtinIds = current.smartHubBuiltins.map { it.id },
-            includeLegacyBuiltins = false /* move_section_builtins_cutover_v6 */
+            builtinIds = current.smartHubBuiltins.map { it.id }
         ).toMutableList()
         val idx = sanitized.indexOf(token)
         if (idx < 0 || delta == 0) return@update current

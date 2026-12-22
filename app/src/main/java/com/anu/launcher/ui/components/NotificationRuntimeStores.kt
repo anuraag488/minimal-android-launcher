@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.runtime.Immutable
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
@@ -560,9 +559,6 @@ fun computeNotifiedAppKeys(
 @Stable
 data class SmartHubBehaviorConfig(
     val showNotifications: Boolean = true,
-    val showWeatherCalendarInSmartHub: Boolean = true,
-    val pinWeatherCalendarAtTop: Boolean = false,
-    val pinNotificationsAtTop: Boolean = false,
     val includePackages: List<String> = emptyList(),
     val excludePackages: List<String> = emptyList(),
     val swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,

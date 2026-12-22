@@ -45,8 +45,7 @@ fun LauncherStateHolder.createSmartHubBuiltin(
                 rawOrder = current.settings.smartHubSectionOrder,
                 containerIds = current.smartHubContainers.map { it.id },
                 widgetIds = current.smartHubWidgets.map { it.id },
-                builtinIds = nextBuiltins.map { it.id },
-                includeLegacyBuiltins = false
+                builtinIds = nextBuiltins.map { it.id }
             )
         } else {
             current.settings.smartHubSectionOrder

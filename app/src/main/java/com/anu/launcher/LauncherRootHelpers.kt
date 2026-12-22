@@ -1041,10 +1041,6 @@ internal fun rememberLauncherNotificationUiState(
     val hasHomeSwipeDown = homeSwipeDownCallback != null
 
     val smartHubBehavior = remember(
-        launcherState.settings.showNotificationsInSmartHub,
-        launcherState.settings.showWeatherCalendarInSmartHub,
-        launcherState.settings.pinWeatherCalendarInSmartHub,
-        launcherState.settings.pinNotificationsInSmartHub,
         launcherState.settings.notificationIncludePackages,
         launcherState.settings.notificationExcludePackages,
         launcherState.settings.notificationSwipeLeftAction,
@@ -1079,10 +1075,6 @@ internal fun rememberLauncherNotificationUiState(
         NotificationSnoozeStore.entries.size
     ) {
         SmartHubBehaviorConfig(
-            showNotifications = launcherState.settings.showNotificationsInSmartHub,
-            showWeatherCalendarInSmartHub = launcherState.settings.showWeatherCalendarInSmartHub,
-            pinWeatherCalendarAtTop = launcherState.settings.pinWeatherCalendarInSmartHub,
-            pinNotificationsAtTop = launcherState.settings.pinNotificationsInSmartHub,
             includePackages = launcherState.settings.notificationIncludePackages,
             excludePackages = launcherState.settings.notificationExcludePackages,
             swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,

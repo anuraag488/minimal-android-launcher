@@ -58,10 +58,6 @@ fun SmartHubConfigDialog(
     allContainers: List<SmartHubItemContainer>,
     allHubWidgets: List<SmartHubWidget> = emptyList(),
     allHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
-    useBuiltinEntities: Boolean = true,
-    globalShowNotifications: Boolean = true,
-    globalShowWeatherCalendar: Boolean = true,
-    globalShowAppDrawer: Boolean = false,
     globalHideBackground: Boolean = false,
     globalBlurBackground: Boolean = true,
     globalSectionOrder: List<String> = emptyList(),
@@ -84,9 +80,6 @@ fun SmartHubConfigDialog(
     val sharedSettings = stateHolder.state.settings
     var activeTab by remember(card.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
 
-    var showNotifOv by remember(card.id) { mutableStateOf(card.showNotificationsOverride) }
-    var showWcOv by remember(card.id) { mutableStateOf(card.showWeatherCalendarOverride) }
-    var showAppDrawerOv by remember(card.id) { mutableStateOf(card.showAppDrawerOverride) }
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideBackgroundOverride) }
     var blurBgOv by remember(card.id) { mutableStateOf(card.blurBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
@@ -115,8 +108,7 @@ fun SmartHubConfigDialog(
                 rawOrder = card.sectionOrderOverride ?: globalSectionOrder,
                 containerIds = allContainers.map { it.id },
                 widgetIds = allHubWidgets.map { it.id },
-                builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
-                includeLegacyBuiltins = !useBuiltinEntities
+                builtinIds = allHubBuiltins.map { it.id }
             )
         )
     }
@@ -137,36 +129,25 @@ fun SmartHubConfigDialog(
         if (useCustomBuiltins) selectedBuiltinIds.toSet()
         else allHubBuiltins.filter { it.enabled }.mapTo(HashSet()) { it.id }
     }
-    val effectiveShowNotif = showNotifOv ?: globalShowNotifications
-    val effectiveShowWc = showWcOv ?: globalShowWeatherCalendar
-    val effectiveShowAppDrawer = showAppDrawerOv ?: globalShowAppDrawer
 
     val visibleOrderedTokens = remember(
         customSectionOrder,
         allContainers,
         allHubWidgets,
         allHubBuiltins,
-        useBuiltinEntities,
         activeContainerIds,
         activeWidgetIds,
-        activeBuiltinIds,
-        effectiveShowNotif,
-        effectiveShowWc,
-        effectiveShowAppDrawer
-    ) {
+        activeBuiltinIds
+    ) { /* clean_v7_config_visible_tokens */
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = customSectionOrder,
             containerIds = allContainers.map { it.id },
             widgetIds = allHubWidgets.map { it.id },
-            builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
-            includeLegacyBuiltins = !useBuiltinEntities
+            builtinIds = allHubBuiltins.map { it.id }
         ).filter { tok ->
             when {
-                useBuiltinEntities && SmartHubSectionKeys.builtinIdFrom(tok) != null ->
+                SmartHubSectionKeys.builtinIdFrom(tok) != null ->
                     SmartHubSectionKeys.builtinIdFrom(tok) in activeBuiltinIds
-                !useBuiltinEntities && tok == SmartHubSectionKeys.WEATHER_CALENDAR -> effectiveShowWc
-                !useBuiltinEntities && tok == SmartHubSectionKeys.NOTIFICATIONS -> effectiveShowNotif
-                !useBuiltinEntities && tok == SmartHubSectionKeys.APP_DRAWER -> effectiveShowAppDrawer
                 SmartHubSectionKeys.containerIdFrom(tok) != null ->
                     SmartHubSectionKeys.containerIdFrom(tok) in activeContainerIds
                 SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -186,8 +167,7 @@ fun SmartHubConfigDialog(
             rawOrder = customSectionOrder,
             containerIds = allContainers.map { it.id },
             widgetIds = allHubWidgets.map { it.id },
-            builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
-            includeLegacyBuiltins = !useBuiltinEntities
+            builtinIds = allHubBuiltins.map { it.id }
         ).toMutableList()
         val idxA = full.indexOf(token)
         val idxB = full.indexOf(neighborToken)
@@ -399,7 +379,6 @@ fun SmartHubConfigDialog(
                         onManageGlobalContainers()
                     }
 
-                    if (useBuiltinEntities) {
                         SettingToggleRow(
                             title = "Custom Built-in Widgets",
                             subtitle = if (useCustomBuiltins) {
@@ -476,7 +455,6 @@ fun SmartHubConfigDialog(
                                 }
                             }
                         }
-                    } /* legacy_tri_state_removed */
 
                     HorizontalDivider(color = palette.divider)
 
@@ -561,8 +539,7 @@ fun SmartHubConfigDialog(
                                     rawOrder = customSectionOrder,
                                     containerIds = allContainers.map { it.id },
                                     widgetIds = allHubWidgets.map { it.id },
-                                    builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(), /* config_order_toggle_builtins_v6 */
-                                    includeLegacyBuiltins = !useBuiltinEntities
+                                    builtinIds = allHubBuiltins.map { it.id }
                                 )
                             }
                         }
@@ -581,9 +558,6 @@ fun SmartHubConfigDialog(
                                 val rowTitle = when {
                                     SmartHubSectionKeys.builtinIdFrom(tok) != null ->
                                         builtinsById[SmartHubSectionKeys.builtinIdFrom(tok)]?.title ?: "Built-in"
-                                    tok == SmartHubSectionKeys.WEATHER_CALENDAR -> "Weather & Calendar"
-                                    tok == SmartHubSectionKeys.NOTIFICATIONS -> "Notifications"
-                                    tok == SmartHubSectionKeys.APP_DRAWER -> "App Drawer"
                                     SmartHubSectionKeys.containerIdFrom(tok) != null ->
                                         containersById[SmartHubSectionKeys.containerIdFrom(tok)]?.title ?: "Container"
                                     SmartHubSectionKeys.widgetIdFrom(tok) != null ->
@@ -804,9 +778,6 @@ fun SmartHubConfigDialog(
                 if (activeTab == WidgetConfigEditorTab.THIS_WIDGET) {
                     TextButton(
                         onClick = {
-                            showNotifOv = null
-                            showWcOv = null
-                            showAppDrawerOv = null
                             hideBgOv = null
                             blurBgOv = null
                             searchPosOv = null
@@ -821,8 +792,7 @@ fun SmartHubConfigDialog(
                                 rawOrder = globalSectionOrder,
                                 containerIds = allContainers.map { it.id },
                                 widgetIds = allHubWidgets.map { it.id },
-                                builtinIds = if (useBuiltinEntities) allHubBuiltins.map { it.id } else emptyList(),
-                                includeLegacyBuiltins = !useBuiltinEntities
+                                builtinIds = allHubBuiltins.map { it.id }
                             )
                         }
                     ) {

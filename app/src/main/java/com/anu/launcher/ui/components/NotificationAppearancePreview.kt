@@ -436,9 +436,6 @@ internal fun NotificationAppearanceLivePreviewCard(
 
     val previewBehavior = remember(settings) {
         SmartHubBehaviorConfig(
-            showNotifications = settings.showNotificationsInSmartHub,
-            showWeatherCalendarInSmartHub = settings.showWeatherCalendarInSmartHub,
-            pinWeatherCalendarAtTop = settings.pinWeatherCalendarInSmartHub,
             swipeLeftAction = settings.notificationSwipeLeftAction,
             swipeRightAction = settings.notificationSwipeRightAction,
             defaultSnoozeMinutes = settings.notificationSnoozeMinutes,
