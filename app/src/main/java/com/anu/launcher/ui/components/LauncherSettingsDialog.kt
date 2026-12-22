@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.FloatingSearchPageScope
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,6 +85,7 @@ enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),
     ICONS("Icons, Chips & Badges"),
     HOME("Home Screen"),
+    FLOATING_SEARCH("Floating Search"),
     APP_DRAWER("App Drawer"),
     FOLDERS("Folders & Smart Lists"),
     SMART_HUB("Smart Hub"),
@@ -97,6 +100,7 @@ class LauncherSettingsUiCallbacks(
     val onOpenNotificationRules: () -> Unit,
     val onOpenSmartHubSectionsForCard: (String?) -> Unit,
     val onCustomizeSmartHubCard: (String) -> Unit = {},
+    val onMoveFloatingSearch: () -> Unit = {},
     val onOpenNotificationsContainerSettings: () -> Unit = {},
     val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
     val onPickGestureShortcut: (HomeGestureSlot) -> Unit = {},
@@ -182,7 +186,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Stick container headers & pin collapsed scrolled headers", "smart hub sticky header pin collapsed scroll container notification group"),
     SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub container spacing, padding & hide background", "0dp gap space between containers transparent background"),
-    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Floating Search button, gestures & button order", "bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Floating Search button, page scope, move mode & gestures", "floating search pin all pages selected pages move anywhere free float bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
 
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification widget, filters, swipe & snooze settings", "notifications include exclude filter apps pin swipe snooze preview text scale group"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification rules & auto-OTP", "rules filter highlight pin auto copy otp dismiss snooze"),
@@ -347,7 +351,7 @@ private fun buildLauncherSettingsSummaries(
         if (activeContainers > 0) add("$activeContainers container${if (activeContainers == 1) "" else "s"}")
         if (activeWidgets > 0) add("$activeWidgets canvas${if (activeWidgets == 1) "" else "es"}")
         if (settings.hideSmartHubBackground) add("No bg")
-    }.joinToString(" • ").ifEmpty { "Built-in widgets, containers & Floating Search" }
+    }.joinToString(" • ").ifEmpty { "Built-in widgets, containers & canvases" }
 
     val notifSummary = buildList {
         if (notificationRuleCount > 0) {
@@ -881,6 +885,35 @@ private fun LauncherSettingsSectionsList(
                     summary = effectiveSummary(LauncherSettingsSection.HOME, summaries.home),
                     expanded = isSectionExpanded(LauncherSettingsSection.HOME),
                     onToggle = { onToggleSection(LauncherSettingsSection.HOME) }
+                )
+            }
+        }
+
+        if (isSectionVisible(LauncherSettingsSection.FLOATING_SEARCH)) {
+            val fsSettings = stateHolder.state.settings
+            val fsBaseSummary = if (!fsSettings.floatingSearchEnabled) {
+                "Off"
+            } else {
+                val scopeText = when (fsSettings.floatingSearchPageScope) {
+                    FloatingSearchPageScope.ALL_PAGES -> "All pages"
+                    FloatingSearchPageScope.PRIMARY_PAGE -> "Main page"
+                    FloatingSearchPageScope.SELECTED_PAGES -> "${fsSettings.floatingSearchPageIds.size} selected page${if (fsSettings.floatingSearchPageIds.size == 1) "" else "s"}"
+                }
+                "On • $scopeText • Tap ${fsSettings.floatingSearchTapAction.shortLabel}"
+            }
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    sectionOffsetsY[LauncherSettingsSection.FLOATING_SEARCH] = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                FloatingSearchSettingsSection(
+                    stateHolder = stateHolder,
+                    uiCallbacks = uiCallbacks,
+                    hasLockAccessibility = hasLockAccessibility,
+                    summary = effectiveSummary(LauncherSettingsSection.FLOATING_SEARCH, fsBaseSummary),
+                    expanded = isSectionExpanded(LauncherSettingsSection.FLOATING_SEARCH),
+                    onToggle = { onToggleSection(LauncherSettingsSection.FLOATING_SEARCH) },
+                    onDismiss = onDismiss
                 )
             }
         }

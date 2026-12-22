@@ -1,5 +1,10 @@
 package com.anu.launcher.ui.components
 
+
+import androidx.compose.foundation.gestures.detectDragGestures
+
+import androidx.compose.foundation.border
+
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -43,7 +48,6 @@ import com.anu.launcher.model.DrawerFilterMode
 import androidx.compose.ui.geometry.Offset
 import com.anu.launcher.model.FloatingSearchExtraButton
 import com.anu.launcher.model.FloatingSearchGestureAction
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.ui.screens.AZ_PAD_ALL_SENTINEL
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.AzPadHitResult
@@ -82,11 +86,15 @@ private enum class FloatingSearchActiveGestureMode {
 @Composable
 internal fun SmartHubFloatingSearchCluster(
     bridge: SmartHubBridge,
-    position: SmartHubSearchPosition,
+    expandLeft: Boolean,
+    isNearTop: Boolean = false,
+    isMoveMode: Boolean = false,
+    onMoveDrag: (Offset) -> Unit = {},
+    onMoveDragEnd: () -> Unit = {},
     onWidgetOptionsClick: () -> Unit,
     isCurrentPage: Boolean = true,
     modifier: Modifier = Modifier
-) {
+) { /* standalone_floating_search_cluster */
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -118,6 +126,8 @@ internal fun SmartHubFloatingSearchCluster(
     val latestSwipeUpAction by rememberUpdatedState(settings.floatingSearchSwipeUpAction)
     val latestSlideAction by rememberUpdatedState(settings.floatingSearchSlideAction)
     val latestButtonOrder by rememberUpdatedState(buttonOrder)
+    val latestOnMoveDrag by rememberUpdatedState(onMoveDrag)
+    val latestOnMoveDragEnd by rememberUpdatedState(onMoveDragEnd)
 
     fun collapseSearchCluster() {
         showExtraButtons = false
@@ -140,8 +150,8 @@ internal fun SmartHubFloatingSearchCluster(
     }
 
     val isLauncherStarted = LocalIsLauncherStarted.current
-    LaunchedEffect(isLauncherStarted, isCurrentPage) {
-        if (!isLauncherStarted || !isCurrentPage) {
+    LaunchedEffect(isLauncherStarted, isCurrentPage, isMoveMode) {
+        if (!isLauncherStarted || !isCurrentPage || isMoveMode) {
             collapseSearchCluster()
         }
     }
@@ -152,7 +162,7 @@ internal fun SmartHubFloatingSearchCluster(
 
     @Composable
     fun SearchCircleButton() {
-        val highlighted = isAzPadActive || showExtraButtons
+        val highlighted = isAzPadActive || showExtraButtons || isMoveMode
         val iconShape = LocalLauncherIconShape.current
         val searchBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
         Surface(
@@ -172,14 +182,31 @@ internal fun SmartHubFloatingSearchCluster(
                         palette = palette,
                         shape = searchBtnShape,
                         surfaceColor = if (highlighted) palette.primaryContainer else palette.dialogSurface,
-                        borderWidth = if (highlighted) 1.5.dp else 1.dp,
+                        borderWidth = if (isMoveMode) 2.dp else if (highlighted) 1.5.dp else 1.dp,
                         elevatedSheen = true
+                    )
+                    .then(
+                        if (isMoveMode) Modifier.border(2.dp, palette.primary, searchBtnShape)
+                        else Modifier
                     )
                     .onGloballyPositioned { coords ->
                         buttonCoordsHolder.coords = coords
                         buttonCoordsHolder.lastRect = coords.boundsInRoot()
                     }
-                    .pointerInput(swipeUpTriggerPx, slideTriggerPx, azPadGapSlopPx) {
+                    .then(
+                        if (isMoveMode) {
+                            Modifier.pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragEnd = { latestOnMoveDragEnd() },
+                                    onDragCancel = { latestOnMoveDragEnd() },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        latestOnMoveDrag(dragAmount)
+                                    }
+                                )
+                            }
+                        } else {
+                            Modifier.pointerInput(swipeUpTriggerPx, slideTriggerPx, azPadGapSlopPx) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
@@ -495,7 +522,9 @@ internal fun SmartHubFloatingSearchCluster(
                                 }
                             }
                         }
-                    },
+                    }
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -523,7 +552,7 @@ internal fun SmartHubFloatingSearchCluster(
                     FloatingSearchExtraButton.SORT -> {
                         DrawerSortButton(
                             sortMode = bridge.launcherState.settings.drawerSortMode,
-                            isAtTop = false,
+                            isAtTop = isNearTop,
                             expandedOverride = sortMenuExpanded,
                             onExpandedChange = { open ->
                                 sortMenuExpanded = open
@@ -544,7 +573,7 @@ internal fun SmartHubFloatingSearchCluster(
                             foldersCount = bridge.foldersCount,
                             addedItemsCount = bridge.addedItemsCount,
                             hiddenItemsCount = bridge.hiddenItemsCount,
-                            isAtTop = false,
+                            isAtTop = isNearTop,
                             expandedOverride = filterMenuExpanded,
                             onExpandedChange = { open ->
                                 filterMenuExpanded = open
@@ -596,7 +625,7 @@ internal fun SmartHubFloatingSearchCluster(
                             onOpenSettings = {
                                 overflowMenuExpanded = false
                                 showExtraButtons = false
-                                bridge.onOpenSettings()
+                                bridge.onOpenFloatingSearchSettings()
                             },
                             onBackupLayout = {
                                 overflowMenuExpanded = false
@@ -613,7 +642,7 @@ internal fun SmartHubFloatingSearchCluster(
                                 showExtraButtons = false
                                 onWidgetOptionsClick()
                             },
-                            isAtTop = false,
+                            isAtTop = isNearTop,
                             highlighted = isBtnHovered,
                             modifier = trackModifier
                         )
@@ -658,7 +687,7 @@ internal fun SmartHubFloatingSearchCluster(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (position == SmartHubSearchPosition.BOTTOM_RIGHT) {
+        if (expandLeft) {
             AnimatedVisibility(
                 visible = showExtraButtons,
                 enter = clusterEnter,

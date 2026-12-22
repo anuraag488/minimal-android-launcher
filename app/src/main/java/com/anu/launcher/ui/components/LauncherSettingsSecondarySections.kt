@@ -314,7 +314,7 @@ internal fun IconsAppearanceSettingsSection(
 internal fun SmartHubSettingsSection(
     stateHolder: LauncherStateHolder,
     uiCallbacks: LauncherSettingsUiCallbacks,
-    hasLockAccessibility: Boolean,
+    @Suppress("UNUSED_PARAMETER") hasLockAccessibility: Boolean = false,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -540,18 +540,27 @@ internal fun SmartHubSettingsSection(
             }
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Floating Search button in Smart Hub",
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textPrimary
-        )
-        Text(
-            text = "Customize tap, long-press, swipe-up & slide gestures plus action button order",
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textMuted
-        )
-        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+internal fun FloatingSearchSettingsSection(
+    stateHolder: LauncherStateHolder,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    hasLockAccessibility: Boolean,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDismiss: () -> Unit
+) { /* standalone_floating_search_section */
+    val settings = stateHolder.state.settings
+    CollapsibleSettingsSection(
+        iconRes = R.drawable.ic_search,
+        title = "Floating Search",
+        summary = summary,
+        expanded = expanded,
+        onToggle = onToggle
+    ) {
         SharedFloatingSearchControls(
             settings = settings,
             stateHolder = stateHolder,
@@ -561,9 +570,12 @@ internal fun SmartHubSettingsSection(
                 onDismiss()
                 uiCallbacks.onOpenAccessibilitySettings()
             },
+            onEnterMoveMode = {
+                onDismiss()
+                uiCallbacks.onMoveFloatingSearch()
+            },
             showSlideTip = true
         )
-
     }
 }
 

@@ -147,6 +147,7 @@ internal fun LauncherBackHandler(
             ui.activeContextMenu != null -> ui.activeContextMenu = null
             ui.openFolderStack.size > 1 -> ui.popFolder()
             ui.openFolderTarget != null -> ui.openFolderTarget = null
+            ui.isMovingFloatingSearch -> ui.isMovingFloatingSearch = false
             ui.editingSmartHubWidgetId != null -> ui.editingSmartHubWidgetId = null
             ui.resizingWidgetId != null -> ui.resizingWidgetId = null
             ui.drawerSearchQuery.isNotEmpty() -> {
@@ -250,7 +251,6 @@ internal fun rememberSmartHubBridge(
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             notifiedAppKeys = notifiedAppKeys,
-            searchPosition = smartHubSlice.searchPosition,
             containers = smartHubSlice.smartHubContainers,
             smartHubWidgets = smartHubSlice.smartHubWidgets,
             smartHubBuiltins = smartHubSlice.smartHubBuiltins,
@@ -442,6 +442,16 @@ internal fun rememberSmartHubBridge(
         onAddDrawerContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
         onCreateContact = { callbacks.onRequestCreateContact(null) },
         onOpenSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
+        onOpenFloatingSearchSettings = { ui.openSettings(LauncherSettingsSection.FLOATING_SEARCH) },
+        onEnterMoveFloatingSearch = {
+            if (stateHolder.state.settings.lockLayoutEditing) {
+                callbacks.onShowToast("Layout editing is locked")
+            } else {
+                ui.resizingWidgetId = null
+                ui.editingSmartHubWidgetId = null
+                ui.isMovingFloatingSearch = true
+            }
+        },
         onBackupLayout = { latestOnRequestBackupLayout() },
         onRestoreLayout = callbacks.onRestoreLayout,
         onSetEditingSmartHubWidgetId = { tok -> ui.editingSmartHubWidgetId = tok },

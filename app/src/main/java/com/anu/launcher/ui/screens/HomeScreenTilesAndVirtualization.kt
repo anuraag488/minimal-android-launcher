@@ -1,5 +1,53 @@
 package com.anu.launcher.ui.screens
 
+import kotlin.math.roundToInt
+
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+
+import com.anu.launcher.ui.theme.frostedGlassSurface
+
+import com.anu.launcher.R
+
+import androidx.compose.ui.unit.IntSize
+
+import androidx.compose.ui.unit.IntOffset
+
+import androidx.compose.ui.text.font.FontWeight
+
+import androidx.compose.ui.res.painterResource
+
+import androidx.compose.ui.layout.onSizeChanged
+
+import androidx.compose.runtime.setValue
+
+import androidx.compose.runtime.mutableStateOf
+
+import androidx.compose.runtime.mutableFloatStateOf
+
+import androidx.compose.runtime.LaunchedEffect
+
+import androidx.compose.material3.TextButton
+
+import androidx.compose.material3.Text
+
+import androidx.compose.material3.MaterialTheme
+
+import androidx.compose.material3.Icon
+
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.layout.offset
+
+import androidx.compose.foundation.layout.fillMaxSize
+
+import androidx.compose.foundation.layout.Spacer
+
+import androidx.compose.foundation.layout.Row
+
+import androidx.compose.foundation.layout.Box
+
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.ScrollState
@@ -35,11 +83,9 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.ui.components.LocalSmartHubBridge
 import com.anu.launcher.ui.components.SmartHubFloatingSearchCluster
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 
@@ -204,39 +250,127 @@ internal fun Modifier.homeTileClickAndDrag(
 }
 
 @Composable
-internal fun BoxScope.HomePageFloatingSearchOverlay(
-    smartHubCardsOnPage: List<HomeItem.SmartHub>,
-    isCurrentPage: Boolean,
-    onWidgetOptionsClick: (String) -> Unit
-) {
+internal fun HomeStandaloneFloatingSearchOverlay(
+    posXFraction: Float,
+    posYFraction: Float,
+    isMoveMode: Boolean,
+    onEnterMoveMode: () -> Unit,
+    onCommitPositionFraction: (xFraction: Float, yFraction: Float) -> Unit,
+    onOpenSettings: () -> Unit,
+    onFinishMoveMode: () -> Unit,
+    modifier: Modifier = Modifier
+) { /* standalone_home_floating_search */
     val smartHubBridge = LocalSmartHubBridge.current
-    val pinnedSearchCards = remember(smartHubCardsOnPage, smartHubBridge.searchPosition) {
-        val seenPos = LinkedHashSet<SmartHubSearchPosition>()
-        smartHubCardsOnPage.mapNotNull { card ->
-            val pos = card.searchPositionOverride ?: smartHubBridge.searchPosition
-            if (pos != SmartHubSearchPosition.OFF && seenPos.add(pos)) {
-                card to pos
-            } else {
-                null
-            }
+    val palette = LocalLauncherPalette.current
+    val density = LocalDensity.current
+    var liveXFrac by remember { mutableFloatStateOf(posXFraction.coerceIn(0f, 1f)) }
+    var liveYFrac by remember { mutableFloatStateOf(posYFraction.coerceIn(0f, 1f)) }
+    LaunchedEffect(posXFraction, posYFraction, isMoveMode) {
+        if (!isMoveMode) {
+            liveXFrac = posXFraction.coerceIn(0f, 1f)
+            liveYFrac = posYFraction.coerceIn(0f, 1f)
         }
     }
-    pinnedSearchCards.forEach { (card, pos) ->
-        val searchAlign = when (pos) {
-            SmartHubSearchPosition.BOTTOM_LEFT -> Alignment.BottomStart
-            SmartHubSearchPosition.BOTTOM_CENTER -> Alignment.BottomCenter
-            SmartHubSearchPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-            SmartHubSearchPosition.OFF -> Alignment.BottomEnd
+    var clusterSizePx by remember { mutableStateOf(IntSize.Zero) }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val maxWPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val maxHPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val safePadXPx = with(density) { 10.dp.toPx() }
+        val safePadYPx = with(density) { 8.dp.toPx() }
+        val btnSizePx = with(density) { 44.dp.toPx() }
+        val availW = (maxWPx - safePadXPx * 2f - btnSizePx).coerceAtLeast(1f)
+        val availH = (maxHPx - safePadYPx * 2f - btnSizePx).coerceAtLeast(1f)
+
+        val effectiveXFrac = if (isMoveMode) liveXFrac else posXFraction.coerceIn(0f, 1f)
+        val effectiveYFrac = if (isMoveMode) liveYFrac else posYFraction.coerceIn(0f, 1f)
+        val expandLeft = effectiveXFrac > 0.5f
+        val isNearTop = effectiveYFrac < 0.35f
+
+        val anchorLeftPx = safePadXPx + effectiveXFrac * availW
+        val anchorTopPx = safePadYPx + effectiveYFrac * availH
+        val cW = if (clusterSizePx.width > 0) clusterSizePx.width.toFloat() else btnSizePx
+        val cH = if (clusterSizePx.height > 0) clusterSizePx.height.toFloat() else btnSizePx
+        val maxLeftPx = (maxWPx - safePadXPx - cW).coerceAtLeast(safePadXPx)
+        val maxTopPx = (maxHPx - safePadYPx - cH).coerceAtLeast(safePadYPx)
+
+        val offsetXPx = if (expandLeft) {
+            (anchorLeftPx + btnSizePx - cW).coerceIn(safePadXPx, maxLeftPx)
+        } else {
+            anchorLeftPx.coerceIn(safePadXPx, maxLeftPx)
         }
+        val offsetYPx = anchorTopPx.coerceIn(safePadYPx, maxTopPx)
+
+        if (isMoveMode) {
+            val pillShape = RoundedCornerShape(999.dp)
+            Row(
+                modifier = Modifier
+                    .align(if (isNearTop) Alignment.BottomCenter else Alignment.TopCenter)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .zIndex(25f)
+                    .wallpaperBlurBackdrop(shape = pillShape, enabled = true, ignoreParentBlur = true)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = pillShape,
+                        surfaceColor = palette.dialogSurface.copy(alpha = 0.94f),
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
+                    .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = "Drag button anywhere",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                TextButton(
+                    onClick = {
+                        liveXFrac = 0.50f
+                        liveYFrac = 0.95f
+                        onCommitPositionFraction(0.50f, 0.95f)
+                    }
+                ) {
+                    Text("Center", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                }
+                TextButton(onClick = onOpenSettings) {
+                    Text("Settings", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                }
+                TextButton(onClick = onFinishMoveMode) {
+                    Text("Done", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = palette.primary)
+                }
+            }
+        }
+
         SmartHubFloatingSearchCluster(
             bridge = smartHubBridge,
-            position = pos,
-            onWidgetOptionsClick = { onWidgetOptionsClick(card.id) },
-            isCurrentPage = isCurrentPage,
+            expandLeft = expandLeft,
+            isNearTop = isNearTop,
+            isMoveMode = isMoveMode,
+            onMoveDrag = { delta ->
+                liveXFrac = (liveXFrac + delta.x / availW).coerceIn(0f, 1f)
+                liveYFrac = (liveYFrac + delta.y / availH).coerceIn(0f, 1f)
+            },
+            onMoveDragEnd = {
+                onCommitPositionFraction(liveXFrac, liveYFrac)
+            },
+            onWidgetOptionsClick = onEnterMoveMode,
+            isCurrentPage = true,
             modifier = Modifier
-                .align(searchAlign)
-                .zIndex(20f)
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .offset { IntOffset(offsetXPx.roundToInt(), offsetYPx.roundToInt()) }
+                .zIndex(22f)
+                .onSizeChanged { sz ->
+                    if (clusterSizePx != sz) clusterSizePx = sz
+                }
         )
     }
 }

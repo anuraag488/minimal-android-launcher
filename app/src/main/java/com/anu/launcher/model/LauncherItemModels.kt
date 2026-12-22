@@ -560,7 +560,6 @@ sealed interface HomeItem {
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val hideBackgroundOverride: Boolean? = null,
         val blurBackgroundOverride: Boolean? = null,
-        val searchPositionOverride: SmartHubSearchPosition? = null,
         val enabledContainerIdsOverride: List<String>? = null,
         val enabledHubWidgetIdsOverride: List<String>? = null,
         val sectionOrderOverride: List<String>? = null,
@@ -571,7 +570,6 @@ sealed interface HomeItem {
         val hasCustomOverrides: Boolean
             get() = hideBackgroundOverride != null ||
                 blurBackgroundOverride != null ||
-                searchPositionOverride != null ||
                 enabledContainerIdsOverride != null ||
                 enabledHubWidgetIdsOverride != null ||
                 enabledBuiltinIdsOverride != null ||

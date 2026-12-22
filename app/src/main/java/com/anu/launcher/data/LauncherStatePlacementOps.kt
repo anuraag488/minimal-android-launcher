@@ -9,7 +9,6 @@ import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerSearchBarPosition
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
@@ -975,7 +974,6 @@ fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
                     colSpan = rect.colSpan,
                     rowSpan = rect.rowSpan,
                     hideBackgroundOverride = false,
-                    searchPositionOverride = SmartHubSearchPosition.OFF,
                     enabledContainerIdsOverride = emptyList(),
                     enabledHubWidgetIdsOverride = emptyList(),
                     enabledBuiltinIdsOverride = emptyList(),

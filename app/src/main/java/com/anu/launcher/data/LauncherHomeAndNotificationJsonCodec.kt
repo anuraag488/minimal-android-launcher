@@ -19,7 +19,6 @@ import com.anu.launcher.model.SmartHubContainerSource
 import com.anu.launcher.model.SmartHubContainerSortMode
 import com.anu.launcher.model.SmartHubContainerStyle
 import com.anu.launcher.model.SmartHubItemContainer
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationCategoryFilter
 import com.anu.launcher.model.NotificationFlagFilter
 import com.anu.launcher.model.NotificationRule
@@ -181,8 +180,6 @@ private fun parseHomeItemsJson(
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
-                val searchPosOv = obj.optStringOrNull("searchPositionOverride")
-                    ?.let { SmartHubSearchPosition.fromStorageKey(it) }
                 val containerIdsOv = obj.optStringListOrNull("enabledContainerIdsOverride")
                 val hideBgOv = obj.optBooleanOrNull("hideBackgroundOverride")
                 val blurBgOv = obj.optBooleanOrNull("blurBackgroundOverride")
@@ -200,7 +197,6 @@ private fun parseHomeItemsJson(
                         rowSpan = rect.rowSpan,
                         hideBackgroundOverride = hideBgOv,
                         blurBackgroundOverride = blurBgOv,
-                        searchPositionOverride = searchPosOv,
                         enabledContainerIdsOverride = containerIdsOv,
                         enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                         sectionOrderOverride = sectionOrderOv,
@@ -377,7 +373,6 @@ internal fun homePagesToJson(
                     obj.put("rowSpan", item.rowSpan)
                     if (item.hideBackgroundOverride != null) obj.put("hideBackgroundOverride", item.hideBackgroundOverride)
                     if (item.blurBackgroundOverride != null) obj.put("blurBackgroundOverride", item.blurBackgroundOverride)
-                    if (item.searchPositionOverride != null) obj.put("searchPositionOverride", item.searchPositionOverride.storageKey)
                     if (item.enabledContainerIdsOverride != null) obj.put("enabledContainerIdsOverride", JSONArray(item.enabledContainerIdsOverride))
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
                     if (item.enabledBuiltinIdsOverride != null) obj.put("enabledBuiltinIdsOverride", JSONArray(item.enabledBuiltinIdsOverride))

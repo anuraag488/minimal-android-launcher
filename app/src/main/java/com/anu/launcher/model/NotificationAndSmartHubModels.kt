@@ -246,6 +246,19 @@ enum class SmartHubSearchPosition(
     }
 }
 
+enum class FloatingSearchPageScope(
+    override val storageKey: String,
+    val label: String
+) : StorageKeyEnum {
+    ALL_PAGES("all_pages", "All pages"),
+    PRIMARY_PAGE("primary_page", "Main page"),
+    SELECTED_PAGES("selected_pages", "Selected pages");
+
+    companion object {
+        fun fromStorageKey(key: String?): FloatingSearchPageScope = enumFromStorageKey(key, ALL_PAGES)
+    }
+}
+
 enum class FloatingSearchGestureAction(
     override val storageKey: String,
     val label: String,

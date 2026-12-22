@@ -101,6 +101,7 @@ fun HomeScreen(
     val appsByKey = data.appsByKey
     val resizingWidgetId = drag.resizingWidgetId
     val isEditingSmartHubCanvas = drag.isEditingSmartHubCanvas
+    val isMovingFloatingSearch = drag.isMovingFloatingSearch
     val draggedHomeItemId = drag.draggedHomeItemId
     val hoverTarget = drag.hoverTarget
     val isDropTargetActive = drag.isDropTargetActive
@@ -117,6 +118,10 @@ fun HomeScreen(
     val onLongPressWidget = interactions.onLongPressWidget
     val onFinishResizeWidget = interactions.onFinishResizeWidget
     val onOpenPagesOverview = interactions.onOpenPagesOverview
+    val onOpenFloatingSearchSettings = interactions.onOpenFloatingSearchSettings
+    val onEnterMoveFloatingSearch = interactions.onEnterMoveFloatingSearch
+    val onMoveFloatingSearchFraction = interactions.onMoveFloatingSearchFraction
+    val onFinishMoveFloatingSearch = interactions.onFinishMoveFloatingSearch
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -133,6 +138,7 @@ fun HomeScreen(
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
     val latestOnOpenPagesOverview by rememberUpdatedState(onOpenPagesOverview)
+    val latestOnFinishMoveFloatingSearch by rememberUpdatedState(onFinishMoveFloatingSearch)
     val latestGetDragPosY by rememberUpdatedState(getDragPositionY)
     val pinchHaptic = LocalHapticFeedback.current
     var lastPagerScrollEndMs by remember { mutableLongStateOf(0L) }
@@ -207,9 +213,9 @@ fun HomeScreen(
                     }
                 }
             }
-            .pointerInput(resizingWidgetId, isDragActive, isEditingSmartHubCanvas, isDoubleTapEnabled) {
+            .pointerInput(resizingWidgetId, isDragActive, isEditingSmartHubCanvas, isMovingFloatingSearch, isDoubleTapEnabled) {
                 detectTapGestures(
-                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive && !isEditingSmartHubCanvas) {
+                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive && !isEditingSmartHubCanvas && !isMovingFloatingSearch) {
                         { latestOnDoubleTap() }
                     } else {
                         null
@@ -217,12 +223,16 @@ fun HomeScreen(
                     onTap = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
-                        if (resizingWidgetId != null) {
+                        if (isMovingFloatingSearch) {
+                            latestOnFinishMoveFloatingSearch()
+                        } else if (resizingWidgetId != null) {
                             latestOnFinishResize()
                         }
                     },
                     onLongPress = {
-                        if (resizingWidgetId != null) {
+                        if (isMovingFloatingSearch) {
+                            latestOnFinishMoveFloatingSearch()
+                        } else if (resizingWidgetId != null) {
                             latestOnFinishResize()
                         } else if (!isDragActive && !isEditingSmartHubCanvas) {
                             latestOnLongPressEmpty()
@@ -283,7 +293,7 @@ fun HomeScreen(
                     state.pages.size > 1 -> 1
                     else -> 0
                 },
-                userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas,
+                userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && !isMovingFloatingSearch,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -670,14 +680,7 @@ fun HomeScreen(
                         }
                         }
 
-                        // Viewport-pinned Floating Search cluster: isolated so SmartHub bridge updates don't recompose HomeScreen
-                        if (!isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && smartHubCardsOnPage.isNotEmpty()) {
-                            HomePageFloatingSearchOverlay(
-                                smartHubCardsOnPage = smartHubCardsOnPage,
-                                isCurrentPage = pagerState.currentPage == pageIndex,
-                                onWidgetOptionsClick = guardedOnLongPressWidget
-                            )
-                        }
+                        /* floating_search_moved_to_home_overlay */
                     }
                 }
                 }
@@ -727,6 +730,24 @@ fun HomeScreen(
             }
         }
 
+        // Standalone Floating Search overlay pinned across pages & freely draggable in Move Mode
+        if (
+            state.settings.floatingSearchEnabled &&
+            !isDragActive &&
+            resizingWidgetId == null &&
+            !isEditingSmartHubCanvas &&
+            (isMovingFloatingSearch || state.isFloatingSearchVisibleOnPage(pagerState.currentPage))
+        ) {
+            HomeStandaloneFloatingSearchOverlay(
+                posXFraction = state.settings.floatingSearchPosXFraction,
+                posYFraction = state.settings.floatingSearchPosYFraction,
+                isMoveMode = isMovingFloatingSearch,
+                onEnterMoveMode = onEnterMoveFloatingSearch,
+                onCommitPositionFraction = onMoveFloatingSearchFraction,
+                onOpenSettings = onOpenFloatingSearchSettings,
+                onFinishMoveMode = onFinishMoveFloatingSearch
+            )
+        }
     }
 }
 

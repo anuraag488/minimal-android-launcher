@@ -810,6 +810,16 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
                 onOpenSmartHubSectionsForCard = { cardId -> ui.openSmartHubContainers(cardId) },
                 onCustomizeSmartHubCard = { cardId -> ui.openDialog(LauncherDialog.ConfiguringSmartHub(cardId)) },
+                onMoveFloatingSearch = {
+                    if (stateHolder.state.settings.lockLayoutEditing) {
+                        callbacks.onShowToast("Layout editing is locked")
+                    } else {
+                        ui.resizingWidgetId = null
+                        ui.editingSmartHubWidgetId = null
+                        ui.isMovingFloatingSearch = true
+                        callbacks.onShowToast("Drag Floating Search anywhere on screen")
+                    }
+                },
                 onOpenNotificationsContainerSettings = { ui.openNotificationsSectionSettings(null) },
                 onOpenWeatherCalendarContainerSettings = { ui.openWeatherCalendarSectionSettings(null) },
                 onPickGestureShortcut = { slot -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.GestureTarget(slot))) },

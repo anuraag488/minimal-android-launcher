@@ -82,10 +82,12 @@ internal fun BoxScope.SmartHubOuterFrameBox(
     stickyFrameOuterPadPx: Float,
     baseDensity: Density,
     pageScrollOffsetFromCardTopPx: () -> Float,
+    contentHeightPxProvider: () -> Int = { Int.MAX_VALUE },
     onSwipeUpHome: (() -> Unit)?,
     onSwipeDownHome: (() -> Unit)?
-) {
+) { /* fit_content_outer_frame */
     val latestPageScrollOffsetFromCardTopPx by rememberUpdatedState(pageScrollOffsetFromCardTopPx)
+    val latestContentHeightPxProvider by rememberUpdatedState(contentHeightPxProvider)
     val latestSwipeUpHome by rememberUpdatedState(onSwipeUpHome)
     val latestSwipeDownHome by rememberUpdatedState(onSwipeDownHome)
     val vpPxInt = stickyFrameVpPx.roundToInt()
@@ -94,10 +96,18 @@ internal fun BoxScope.SmartHubOuterFrameBox(
         modifier = Modifier
             .matchParentSize()
             .layout { measurable, constraints ->
-                val totalH = constraints.maxHeight
+                val slotH = constraints.maxHeight
+                val rawDesiredH = if (isResizing) slotH else latestContentHeightPxProvider()
+                val totalH = if (rawDesiredH in 1 until slotH) {
+                    rawDesiredH.coerceAtLeast(minFrameHeightPx.coerceAtMost(slotH))
+                } else {
+                    slotH
+                }
                 if (!isOnScrollableHomePage || isResizing || totalH <= vpPxInt) {
-                    val placeable = measurable.measure(constraints)
-                    layout(constraints.maxWidth, totalH) {
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = totalH, maxHeight = totalH)
+                    )
+                    layout(constraints.maxWidth, slotH) {
                         placeable.placeRelative(0, 0)
                     }
                 } else {
@@ -106,12 +116,12 @@ internal fun BoxScope.SmartHubOuterFrameBox(
                     val visBottom = (scrollPast + vpPxInt).roundToInt().coerceIn(visTop, totalH)
                     val visH = (visBottom - visTop).coerceAtLeast(0)
                     if (visH <= minFrameHeightPx) {
-                        layout(constraints.maxWidth, totalH) {}
+                        layout(constraints.maxWidth, slotH) {}
                     } else {
                         val placeable = measurable.measure(
                             constraints.copy(minHeight = visH, maxHeight = visH)
                         )
-                        layout(constraints.maxWidth, totalH) {
+                        layout(constraints.maxWidth, slotH) {
                             placeable.placeRelative(0, visTop)
                         }
                     }

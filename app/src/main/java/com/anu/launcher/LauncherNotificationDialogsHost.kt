@@ -915,7 +915,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
-                onSave = { hideBgOv, blurBgOv, searchPosOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv, hideHomeItems, excludeEarlierHubs ->
+                onSave = { hideBgOv, blurBgOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv, hideHomeItems, excludeEarlierHubs ->
                     if (blurBgOv == true) { /* hub_blur_solid_step_v4 */
                         stateHolder.updateSettings {
                             val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
@@ -934,7 +934,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                         currentCard.copy(
                             hideBackgroundOverride = hideBgOv,
                             blurBackgroundOverride = blurBgOv,
-                            searchPositionOverride = searchPosOv,
                             enabledContainerIdsOverride = containerIdsOv,
                             enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                             enabledBuiltinIdsOverride = builtinIdsOv,

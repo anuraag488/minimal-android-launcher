@@ -323,6 +323,7 @@ internal class LauncherUiState {
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
     var editingSmartHubWidgetId by mutableStateOf<String?>(null)
+    var isMovingFloatingSearch by mutableStateOf(false)
 
     var activeContextMenu by mutableStateOf<ContextMenuTarget?>(null)
     val activeAppMenuTarget: AppMenuTarget?
@@ -465,6 +466,7 @@ internal class LauncherUiState {
             activeDrag != null ||
             resizingWidgetId != null ||
             editingSmartHubWidgetId != null ||
+            isMovingFloatingSearch ||
             activeContextMenu != null ||
             pendingReorderFolderId != null
 
@@ -476,6 +478,7 @@ internal class LauncherUiState {
         activePopupWidgetShortcutId = null
         resizingWidgetId = null
         editingSmartHubWidgetId = null
+        isMovingFloatingSearch = false
         activeWidgetAzPadOverlay = null
         pendingReorderFolderId = null
         activeDialogs = emptyList()

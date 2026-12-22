@@ -1,5 +1,7 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.FloatingSearchPageScope
+
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.DrawerAzPadPosition
 import com.anu.launcher.model.DrawerAzRailPosition
@@ -289,9 +291,31 @@ internal fun parseLauncherSettingsJson(settingsObj: JSONObject?): LauncherSettin
             settingsObj?.optInt("notificationHistoryLimit", NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT)
                 ?: NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT
             ).coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
-        smartHubSearchPosition = SmartHubSearchPosition.fromStorageKey(
-            settingsObj?.optString("smartHubSearchPosition")
+        floatingSearchEnabled = run {
+            if (settingsObj != null && settingsObj.has("floatingSearchEnabled")) {
+                settingsObj.optBoolean("floatingSearchEnabled", false)
+            } else {
+                SmartHubSearchPosition.fromStorageKey(settingsObj?.optString("smartHubSearchPosition")) != SmartHubSearchPosition.OFF
+            }
+        },
+        floatingSearchPageScope = FloatingSearchPageScope.fromStorageKey(
+            settingsObj?.optString("floatingSearchPageScope")
         ),
+        floatingSearchPageIds = settingsObj?.optNonBlankStringList("floatingSearchPageIds")?.toSet().orEmpty(),
+        floatingSearchPosXFraction = run {
+            if (settingsObj != null && settingsObj.has("floatingSearchPosXFraction")) {
+                settingsObj.optDouble("floatingSearchPosXFraction", 0.94).toFloat().coerceIn(0f, 1f)
+            } else {
+                when (SmartHubSearchPosition.fromStorageKey(settingsObj?.optString("smartHubSearchPosition"))) {
+                    SmartHubSearchPosition.BOTTOM_LEFT -> 0.06f
+                    SmartHubSearchPosition.BOTTOM_CENTER -> 0.50f
+                    else -> 0.94f
+                }
+            }
+        },
+        floatingSearchPosYFraction = (
+            settingsObj?.optDouble("floatingSearchPosYFraction", 0.95)?.toFloat() ?: 0.95f
+            ).coerceIn(0f, 1f),
         floatingSearchTapAction = FloatingSearchGestureAction.fromStorageKey(
             settingsObj?.optString("floatingSearchTapAction"),
             FloatingSearchGestureAction.OPEN_DRAWER
@@ -605,7 +629,13 @@ internal fun launcherSettingsToJson(settings: LauncherSettings): JSONObject {
         put("groupNotificationsByApp", settings.groupNotificationsByApp)
         put("notificationHistoryEnabled", settings.notificationHistoryEnabled)
         put("notificationHistoryLimit", settings.notificationHistoryLimit)
-        put("smartHubSearchPosition", settings.smartHubSearchPosition.storageKey)
+        put("floatingSearchEnabled", settings.floatingSearchEnabled)
+        put("floatingSearchPageScope", settings.floatingSearchPageScope.storageKey)
+        if (settings.floatingSearchPageIds.isNotEmpty()) {
+            put("floatingSearchPageIds", JSONArray(settings.floatingSearchPageIds.toList()))
+        }
+        put("floatingSearchPosXFraction", settings.floatingSearchPosXFraction.coerceIn(0f, 1f).toDouble())
+        put("floatingSearchPosYFraction", settings.floatingSearchPosYFraction.coerceIn(0f, 1f).toDouble())
         put("floatingSearchTapAction", settings.floatingSearchTapAction.storageKey)
         put("floatingSearchLongPressAction", settings.floatingSearchLongPressAction.storageKey)
         put("floatingSearchSwipeUpAction", settings.floatingSearchSwipeUpAction.storageKey)

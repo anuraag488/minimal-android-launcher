@@ -1,5 +1,7 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.FloatingSearchPageScope
+
 import com.anu.launcher.model.HomeScreenPlacedItems
 
 import androidx.compose.runtime.Immutable
@@ -32,7 +34,6 @@ import com.anu.launcher.model.FloatingSearchGestureAction
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.SmartHubItemContainer
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.BuiltinWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
@@ -158,7 +159,11 @@ data class SmartHubBridgeSlice(
     val smartHubContainers: List<SmartHubItemContainer>,
     val smartHubWidgets: List<SmartHubWidget>,
     val smartHubBuiltins: List<SmartHubBuiltinWidget>,
-    val searchPosition: SmartHubSearchPosition,
+    val floatingSearchEnabled: Boolean,
+    val floatingSearchPageScope: FloatingSearchPageScope,
+    val floatingSearchPageIds: Set<String>,
+    val floatingSearchPosXFraction: Float,
+    val floatingSearchPosYFraction: Float,
     val smartHubAppDrawerHeightDp: Int,
     val smartHubSectionOrder: List<String>,
     val widgetPaddingDp: Int,
@@ -356,7 +361,11 @@ internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
         smartHubContainers = smartHubContainers,
         smartHubWidgets = smartHubWidgets,
         smartHubBuiltins = smartHubBuiltins,
-        searchPosition = s.smartHubSearchPosition,
+        floatingSearchEnabled = s.floatingSearchEnabled,
+        floatingSearchPageScope = s.floatingSearchPageScope,
+        floatingSearchPageIds = s.floatingSearchPageIds,
+        floatingSearchPosXFraction = s.floatingSearchPosXFraction,
+        floatingSearchPosYFraction = s.floatingSearchPosYFraction,
         smartHubAppDrawerHeightDp = s.smartHubAppDrawerHeightDp,
         smartHubSectionOrder = s.smartHubSectionOrder,
         widgetPaddingDp = s.widgetPaddingDp,

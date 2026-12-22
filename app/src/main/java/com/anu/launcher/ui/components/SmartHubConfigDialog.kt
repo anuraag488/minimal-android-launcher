@@ -42,7 +42,6 @@ import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.SmartHubItemContainer
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SmartHubBuiltinWidget
 import com.anu.launcher.model.SmartHubSectionKeys
@@ -68,7 +67,6 @@ fun SmartHubConfigDialog(
     onSave: (
         hideBackgroundOverride: Boolean?,
         blurBackgroundOverride: Boolean?,
-        searchPositionOverride: SmartHubSearchPosition?,
         enabledContainerIdsOverride: List<String>?,
         enabledHubWidgetIdsOverride: List<String>?,
         enabledBuiltinIdsOverride: List<String>?,
@@ -84,7 +82,6 @@ fun SmartHubConfigDialog(
 
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideBackgroundOverride) }
     var blurBgOv by remember(card.id) { mutableStateOf(card.blurBackgroundOverride) }
-    var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
     var hideHomeItems by remember(card.id) { mutableStateOf(card.hideHomeItems) }
     var excludeEarlierHubs by remember(card.id) { mutableStateOf(card.excludeItemsFromEarlierHubs) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
@@ -339,20 +336,7 @@ fun SmartHubConfigDialog(
                         }
                     )
 
-                    HorizontalDivider(color = palette.divider)
-
-                    Text(
-                        text = "Floating Search button (default)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
-                    )
-                    SharedFloatingSearchControls(
-                        settings = sharedSettings,
-                        stateHolder = stateHolder,
-                        forceShowGestures = searchPosOv != null && searchPosOv != SmartHubSearchPosition.OFF,
-                        compactPositionButtons = true
-                    )
+                    /* floating_search_moved_out_of_hub_shared */
 
                     if (onOpenAllSmartHubSettings != null) {
                         HorizontalDivider(color = palette.divider)
@@ -494,52 +478,7 @@ fun SmartHubConfigDialog(
                         onCheckedChange = { excludeEarlierHubs = it }
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Floating Search button",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        val posOptions: List<Pair<SmartHubSearchPosition?, String>> = listOf(
-                            null to "Global",
-                            SmartHubSearchPosition.OFF to "Off",
-                            SmartHubSearchPosition.BOTTOM_LEFT to "Left",
-                            SmartHubSearchPosition.BOTTOM_CENTER to "Center",
-                            SmartHubSearchPosition.BOTTOM_RIGHT to "Right"
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            posOptions.forEach { (opt, lbl) ->
-                                val sel = searchPosOv == opt
-                                Box(
-                                    modifier = Modifier
-                                        .weight(if (opt == null) 1.5f else 1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                        .border(
-                                            width = if (sel) 1.5.dp else 1.dp,
-                                            color = if (sel) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-                                        .clickable { searchPosOv = opt }
-                                        .padding(vertical = 7.dp, horizontal = 3.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = lbl,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    /* floating_search_moved_out_of_hub_widget */
 
                     HorizontalDivider(color = palette.divider)
                     SettingToggleRow(
@@ -798,7 +737,6 @@ fun SmartHubConfigDialog(
                         onClick = {
                             hideBgOv = null
                             blurBgOv = null
-                            searchPosOv = null
                             hideHomeItems = false
                             excludeEarlierHubs = false
                             useCustomContainers = false
@@ -831,7 +769,6 @@ fun SmartHubConfigDialog(
                             onSave(
                                 hideBgOv,
                                 blurBgOv,
-                                searchPosOv,
                                 if (useCustomContainers) selectedContainerIds else null,
                                 if (useCustomWidgets) selectedHubWidgetIds else null,
                                 if (useCustomBuiltins) selectedBuiltinIds else null,

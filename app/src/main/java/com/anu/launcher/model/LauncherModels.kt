@@ -73,7 +73,11 @@ data class LauncherSettings(
     val groupNotificationsByApp: Boolean = false,
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = NotificationWidgetConfig.DEFAULT_HISTORY_LIMIT,
-    val smartHubSearchPosition: SmartHubSearchPosition = SmartHubSearchPosition.OFF,
+    val floatingSearchEnabled: Boolean = false,
+    val floatingSearchPageScope: FloatingSearchPageScope = FloatingSearchPageScope.ALL_PAGES,
+    val floatingSearchPageIds: Set<String> = emptySet(),
+    val floatingSearchPosXFraction: Float = 0.94f,
+    val floatingSearchPosYFraction: Float = 0.95f,
     val floatingSearchTapAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_DRAWER,
     val floatingSearchLongPressAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_SEARCH,
     val floatingSearchSwipeUpAction: FloatingSearchGestureAction = FloatingSearchGestureAction.OPEN_AZ_PAD,
@@ -232,6 +236,16 @@ data class LauncherState(
     }
     val subRows: Int get() = settings.subRows
     val safePrimaryPageIndex: Int get() = primaryPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+
+    fun isFloatingSearchVisibleOnPage(pageIndex: Int): Boolean {
+        if (!settings.floatingSearchEnabled) return false
+        val page = pages.getOrNull(pageIndex) ?: return false
+        return when (settings.floatingSearchPageScope) {
+            FloatingSearchPageScope.ALL_PAGES -> true
+            FloatingSearchPageScope.PRIMARY_PAGE -> pageIndex == safePrimaryPageIndex
+            FloatingSearchPageScope.SELECTED_PAGES -> page.id in settings.floatingSearchPageIds
+        }
+    }
 
     fun pageMaxSubRows(page: HomePage): Int =
         if (page.verticalScrollEnabled) maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS) else subRows

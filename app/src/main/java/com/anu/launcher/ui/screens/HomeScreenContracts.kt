@@ -41,6 +41,7 @@ data class HomeScreenData(
 data class HomeScreenDragState(
     val resizingWidgetId: String?,
     val isEditingSmartHubCanvas: Boolean = false,
+    val isMovingFloatingSearch: Boolean = false,
     val draggedHomeItemId: String?,
     val hoverTarget: HoverTarget?,
     val isDropTargetActive: Boolean,
@@ -75,7 +76,11 @@ data class HomeScreenInteractionCallbacks(
     val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
     val onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
     val onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
-    val onOpenPagesOverview: () -> Unit = {}
+    val onOpenPagesOverview: () -> Unit = {},
+    val onOpenFloatingSearchSettings: () -> Unit = {},
+    val onEnterMoveFloatingSearch: () -> Unit = {},
+    val onMoveFloatingSearchFraction: (xFraction: Float, yFraction: Float) -> Unit = { _, _ -> },
+    val onFinishMoveFloatingSearch: () -> Unit = {}
 )
 
 @Immutable

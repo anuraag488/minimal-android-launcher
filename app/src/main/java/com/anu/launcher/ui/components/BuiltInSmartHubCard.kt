@@ -1,5 +1,11 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.runtime.SideEffect
+
+import androidx.compose.foundation.layout.fillMaxWidth
+
+import androidx.compose.foundation.layout.Box
+
 import com.anu.launcher.ui.theme.WallpaperBlurScrollContext
 
 import com.anu.launcher.ui.theme.LocalWallpaperBlurScrollContext
@@ -48,7 +54,6 @@ import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.SmartHubSectionKeys
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
@@ -125,7 +130,6 @@ fun BuiltInSmartHubCard(
     val smartHubAppDrawerHeightDp = smartHub.launcherState.settings.smartHubAppDrawerHeightDp
     val effectiveHideOuterBackground = item.hideBackgroundOverride ?: behavior.hideBackground
     val effectiveBlurBackground = item.blurBackgroundOverride ?: behavior.blurBackground
-    val effectiveSearchPosition = item.searchPositionOverride ?: smartHub.searchPosition
 
     val effectiveBehavior = remember(
         behavior,
@@ -292,8 +296,8 @@ fun BuiltInSmartHubCard(
     val onLongPressSection: (String) -> Unit = { sectionToken ->
         smartHub.onLongPressSmartHubContainer(item.id, sectionToken)
     }
-    val hasFloatingSearch = effectiveSearchPosition != SmartHubSearchPosition.OFF && !isResizing
-    val floatingBottomPad = if (hasFloatingSearch) 54.dp else 4.dp
+    val hasFloatingSearch = false
+    val floatingBottomPad = 4.dp
     val hideOuterBackground = effectiveHideOuterBackground
     val showFrostedFrame = !hideOuterBackground && palette.isTransparentTheme && behavior.showWidgetBorders
     val showWidgetBorder = !hideOuterBackground &&
@@ -371,6 +375,8 @@ fun BuiltInSmartHubCard(
     val outerCardBlurred = outerCardHasFrame && effectiveBlurBackground && smartHubBlurRenderState.current != null
     var cardInnerHeightPx by remember(item.id) { mutableIntStateOf(0) }
     var pinnedBlockHeightPx by remember(item.id) { mutableIntStateOf(0) }
+    var emptyPlaceholderHeightPx by remember(item.id) { mutableIntStateOf(0) }
+    val fitOuterHeightPxState = remember(item.id) { mutableIntStateOf(Int.MAX_VALUE) }
     val latestPageScrollOffsetFromCardTopPx by rememberUpdatedState(pageScrollOffsetFromCardTopPx)
 
     BoxWithConstraints(modifier = outerSizeModifier) {
@@ -412,6 +418,7 @@ fun BuiltInSmartHubCard(
                     stickyFrameOuterPadPx = stickyFrameOuterPadPx,
                     baseDensity = baseDensity,
                     pageScrollOffsetFromCardTopPx = pageScrollOffsetFromCardTopPx,
+                    contentHeightPxProvider = { fitOuterHeightPxState.intValue },
                     onSwipeUpHome = behavior.onSwipeUpHome,
                     onSwipeDownHome = behavior.onSwipeDownHome
                 )
@@ -426,28 +433,41 @@ fun BuiltInSmartHubCard(
                             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
                         ).dp
                     )
-                    .graphicsLayer {
+                    .graphicsLayer { /* fit_content_clip */
                         if (!showOuterFrameBox) {
                             clip = false
-                        } else if (!isOnScrollableHomePage || isResizing || (size.height + stickyFrameOuterPadPx * 2f) <= stickyFrameVpPx) {
-                            clip = true
-                            shape = outerShape
                         } else {
-                            val totalCardH = size.height + stickyFrameOuterPadPx * 2f
-                            val scrollPast = latestPageScrollOffsetFromCardTopPx()
-                            val visTop = scrollPast.coerceIn(0f, totalCardH)
-                            val visBottom = (scrollPast + stickyFrameVpPx).coerceIn(visTop, totalCardH)
-                            val clipTop = visTop.coerceIn(0f, size.height)
-                            val clipBottom = (visBottom - stickyFrameOuterPadPx * 2f).coerceIn(clipTop, size.height)
-                            clip = true
-                            shape = if (clipTop <= 0.5f && clipBottom >= size.height - 0.5f) {
-                                outerShape
+                            val slotTotalH = size.height + stickyFrameOuterPadPx * 2f
+                            val fitH = if (isResizing) slotTotalH else fitOuterHeightPxState.intValue.toFloat()
+                            val effectiveTotalH = if (fitH > 0f && fitH < slotTotalH) fitH else slotTotalH
+                            val effectiveContentBottom = (effectiveTotalH - stickyFrameOuterPadPx * 2f).coerceIn(0f, size.height)
+                            if (!isOnScrollableHomePage || isResizing || effectiveTotalH <= stickyFrameVpPx) {
+                                clip = true
+                                shape = if (effectiveContentBottom >= size.height - 0.5f) {
+                                    outerShape
+                                } else {
+                                    outerClipCache.get(
+                                        topPx = 0f,
+                                        bottomPx = effectiveContentBottom,
+                                        cornerRadiusPx = outerRadiusPx
+                                    )
+                                }
                             } else {
-                                outerClipCache.get(
-                                    topPx = clipTop,
-                                    bottomPx = clipBottom,
-                                    cornerRadiusPx = outerRadiusPx
-                                )
+                                val scrollPast = latestPageScrollOffsetFromCardTopPx()
+                                val visTop = scrollPast.coerceIn(0f, effectiveTotalH)
+                                val visBottom = (scrollPast + stickyFrameVpPx).coerceIn(visTop, effectiveTotalH)
+                                val clipTop = visTop.coerceIn(0f, effectiveContentBottom)
+                                val clipBottom = (visBottom - stickyFrameOuterPadPx * 2f).coerceIn(clipTop, effectiveContentBottom)
+                                clip = true
+                                shape = if (clipTop <= 0.5f && clipBottom >= size.height - 0.5f) {
+                                    outerShape
+                                } else {
+                                    outerClipCache.get(
+                                        topPx = clipTop,
+                                        bottomPx = clipBottom,
+                                        cornerRadiusPx = outerRadiusPx
+                                    )
+                                }
                             }
                         }
                     }
@@ -705,6 +725,58 @@ fun BuiltInSmartHubCard(
                     (availableInViewportDp - effectiveBottomReserve).coerceAtLeast(0.dp)
                 }
 
+                val outerPadPxInt = with(baseDensity) { outerPadDpVal.toPx() }.roundToInt()
+                val innerPadPxInt = with(baseDensity) { innerPadDp.toPx() }.roundToInt()
+                val containerSpacingPxInt = with(baseDensity) { containerSpacingDp.toPx() }.roundToInt()
+                val rawFitFrameHeightPx = when {
+                    isResizing || !outerCardHasFrame -> Int.MAX_VALUE
+                    visibleBuiltins.isEmpty() && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty() -> {
+                        if (emptyPlaceholderHeightPx > 0) {
+                            (outerPadPxInt * 2) + (innerPadPxInt * 2) + emptyPlaceholderHeightPx
+                        } else {
+                            Int.MAX_VALUE
+                        }
+                    }
+                    hasLazyListItems -> {
+                        if (bottomNaturalHeightPx == Int.MAX_VALUE || bottomNaturalHeightPx <= 0) {
+                            Int.MAX_VALUE
+                        } else if (pinnedTopBlockTokens.isNotEmpty()) {
+                            if (pinnedBlockHeightPx <= 0) {
+                                Int.MAX_VALUE
+                            } else {
+                                (outerPadPxInt * 2) + (innerPadPxInt * 2) +
+                                    pinnedBlockHeightPx + containerSpacingPxInt + bottomNaturalHeightPx
+                            }
+                        } else {
+                            (outerPadPxInt * 2) + (innerPadPxInt * 2) + bottomNaturalHeightPx
+                        }
+                    }
+                    pinnedTopBlockTokens.isNotEmpty() -> {
+                        val hasExpandedPinnedNotif = pinnedNotifBuiltins.any { isNotifExpanded(it) }
+                        val hasPinnedAppDrawer = pinnedTopBlockTokens.any { tok ->
+                            SmartHubSectionKeys.builtinIdFrom(tok)?.let {
+                                visibleBuiltinsById[it]?.type == BuiltinWidgetType.APP_DRAWER
+                            } == true
+                        }
+                        if (hasExpandedPinnedNotif || hasPinnedAppDrawer) {
+                            Int.MAX_VALUE
+                        } else {
+                            val measuredSum = otherPinnedSumPx + pinnedNotifHeaderSumPx
+                            if (measuredSum > 0) {
+                                with(baseDensity) { fixedAboveListsDp.toPx() }.roundToInt()
+                            } else {
+                                Int.MAX_VALUE
+                            }
+                        }
+                    }
+                    else -> Int.MAX_VALUE
+                }
+                SideEffect {
+                    if (fitOuterHeightPxState.intValue != rawFitFrameHeightPx) {
+                        fitOuterHeightPxState.intValue = rawFitFrameHeightPx
+                    }
+                }
+
                 val notifCardShape = RoundedCornerShape(innerRadius)
                 val notifCardProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurRenderState.current.current != null
                 val notifPadVPx = with(baseDensity) { notifContainerPadV.toPx() }.roundToInt()
@@ -884,16 +956,22 @@ fun BuiltInSmartHubCard(
                     )
                     } /* end_blur_scroll_ctx */
                 } else if (visibleBuiltins.isEmpty() && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty()) {
-                    SmartHubEmptyPlaceholderCard(
-                        innerRadius = innerRadius,
-                        hideOuterBackground = hideOuterBackground,
-                        hasFloatingSearch = hasFloatingSearch,
-                        palette = palette,
-                        hubPalette = hubPalette,
-                        onLongPressCard = onLongPressCard
-                    )
-                } else if (hasFloatingSearch && !pinnedNotifsExpanded) {
-                    Spacer(modifier = Modifier.height(50.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { sz ->
+                                if (emptyPlaceholderHeightPx != sz.height) emptyPlaceholderHeightPx = sz.height
+                            }
+                    ) {
+                        SmartHubEmptyPlaceholderCard(
+                            innerRadius = innerRadius,
+                            hideOuterBackground = hideOuterBackground,
+                            hasFloatingSearch = hasFloatingSearch,
+                            palette = palette,
+                            hubPalette = hubPalette,
+                            onLongPressCard = onLongPressCard
+                        )
+                    }
                 }
 
                 menuNotification?.let { selected ->

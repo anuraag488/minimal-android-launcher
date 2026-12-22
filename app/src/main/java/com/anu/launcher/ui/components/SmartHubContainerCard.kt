@@ -58,7 +58,6 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.SmartHubContainerConfig
 import com.anu.launcher.model.SmartHubContainerStyle
 import com.anu.launcher.model.SmartHubItemContainer
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.DrawerAzPadCell
@@ -97,7 +96,6 @@ class SmartHubBridge(
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     val notifiedAppKeys: List<String> = emptyList(),
-    val searchPosition: SmartHubSearchPosition = SmartHubSearchPosition.OFF,
     val containers: List<SmartHubItemContainer> = emptyList(),
     val smartHubWidgets: List<SmartHubWidget> = emptyList(),
     val smartHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
@@ -129,6 +127,8 @@ class SmartHubBridge(
     val onAddDrawerContact: () -> Unit = {},
     val onCreateContact: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
+    val onOpenFloatingSearchSettings: () -> Unit = {},
+    val onEnterMoveFloatingSearch: () -> Unit = {},
     val onBackupLayout: () -> Unit = {},
     val onRestoreLayout: () -> Unit = {},
     val onSetEditingSmartHubWidgetId: (String?) -> Unit = {},

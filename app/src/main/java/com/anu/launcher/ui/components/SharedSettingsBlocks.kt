@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import kotlin.math.roundToInt
+
+import com.anu.launcher.model.FloatingSearchPageScope
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +46,6 @@ import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherSettings
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.WeatherConfig
 import androidx.compose.runtime.getValue
@@ -266,57 +269,191 @@ internal fun SharedAppDrawerDefaultControls(
 internal fun SharedFloatingSearchControls(
     settings: LauncherSettings,
     stateHolder: LauncherStateHolder,
-    forceShowGestures: Boolean = false,
-    compactPositionButtons: Boolean = false,
     showLockAccessibilityStatus: Boolean = false,
     hasLockAccessibility: Boolean = false,
     onOpenAccessibilitySettings: (() -> Unit)? = null,
+    onEnterMoveMode: (() -> Unit)? = null,
     showSlideTip: Boolean = false
-) {
+) { /* standalone_floating_search_controls */
     val palette = LocalLauncherPalette.current
-    val posCorner = if (compactPositionButtons) 10.dp else 12.dp
-    val posTextStyle = if (compactPositionButtons) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
+    val launcherState = stateHolder.state
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        SmartHubSearchPosition.entries.forEach { pos ->
-            val isSelected = pos == settings.smartHubSearchPosition
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(posCorner))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(posCorner)
+    SettingToggleRow(
+        title = "Enable Floating Search",
+        subtitle = "Pin a floating search & quick-actions button anywhere on your Home screen",
+        checked = settings.floatingSearchEnabled,
+        onCheckedChange = { enabled ->
+            stateHolder.updateSettings { copy(floatingSearchEnabled = enabled) }
+        }
+    )
+
+    if (settings.floatingSearchEnabled) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Show on pages",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.primary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FloatingSearchPageScope.entries.forEach { scopeOpt ->
+                val isSelected = scopeOpt == settings.floatingSearchPageScope
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            stateHolder.updateSettings {
+                                val nextIds = if (
+                                    scopeOpt == FloatingSearchPageScope.SELECTED_PAGES &&
+                                    floatingSearchPageIds.isEmpty()
+                                ) {
+                                    launcherState.pages
+                                        .getOrNull(launcherState.safePrimaryPageIndex)
+                                        ?.id
+                                        ?.let { setOf(it) }
+                                        ?: emptySet()
+                                } else {
+                                    floatingSearchPageIds
+                                }
+                                copy(
+                                    floatingSearchPageScope = scopeOpt,
+                                    floatingSearchPageIds = nextIds
+                                )
+                            }
+                        }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = scopeOpt.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
                     )
-                    .clickable { stateHolder.updateSettings { copy(smartHubSearchPosition = pos) } }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = when (pos) {
-                        SmartHubSearchPosition.OFF -> "Off"
-                        SmartHubSearchPosition.BOTTOM_LEFT -> "Left"
-                        SmartHubSearchPosition.BOTTOM_CENTER -> "Center"
-                        SmartHubSearchPosition.BOTTOM_RIGHT -> "Right"
-                    },
-                    style = posTextStyle,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
+                }
             }
         }
-    }
 
-    if (settings.smartHubSearchPosition != SmartHubSearchPosition.OFF || forceShowGestures) {
-        if (!compactPositionButtons) {
+        if (settings.floatingSearchPageScope == FloatingSearchPageScope.SELECTED_PAGES) {
             Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                launcherState.pages.forEachIndexed { idx, page ->
+                    val isChecked = page.id in settings.floatingSearchPageIds
+                    val label = if (idx == launcherState.safePrimaryPageIndex) {
+                        "Page ${idx + 1} (Main)"
+                    } else {
+                        "Page ${idx + 1}"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isChecked) palette.primaryContainer else palette.cardSurfaceSubtle)
+                            .border(
+                                width = if (isChecked) 1.5.dp else 1.dp,
+                                color = if (isChecked) palette.primary else palette.borderSubtle,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .clickable {
+                                stateHolder.updateSettings {
+                                    val next = if (page.id in floatingSearchPageIds) {
+                                        floatingSearchPageIds - page.id
+                                    } else {
+                                        floatingSearchPageIds + page.id
+                                    }
+                                    copy(floatingSearchPageIds = next)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isChecked) palette.onPrimaryContainer else palette.textPrimary
+                        )
+                    }
+                }
+            }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Position (X ${(settings.floatingSearchPosXFraction * 100f).roundToInt()}% • Y ${(settings.floatingSearchPosYFraction * 100f).roundToInt()}%)",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.primary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        val presets = listOf(
+            Triple("Bottom left", 0.06f, 0.95f),
+            Triple("Bottom center", 0.50f, 0.95f),
+            Triple("Bottom right", 0.94f, 0.95f)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            presets.forEach { (lbl, px, py) ->
+                val isSelected = kotlin.math.abs(settings.floatingSearchPosXFraction - px) < 0.04f &&
+                    kotlin.math.abs(settings.floatingSearchPosYFraction - py) < 0.04f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                        .border(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) palette.primary else palette.borderSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            stateHolder.updateSettings {
+                                copy(
+                                    floatingSearchPosXFraction = px,
+                                    floatingSearchPosYFraction = py
+                                )
+                            }
+                        }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = lbl,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        if (onEnterMoveMode != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            ActionMenuRow(
+                iconRes = R.drawable.ic_search,
+                label = "Move freely on screen",
+                tint = palette.primary,
+                onClick = onEnterMoveMode
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        /* compact_spacer_removed */
         Column(
             modifier = Modifier
                 .fillMaxWidth()

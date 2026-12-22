@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.ui.components.LauncherSettingsSection
+
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
 import android.os.Build
@@ -52,7 +54,6 @@ import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
-import com.anu.launcher.model.SmartHubSearchPosition
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
 import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
 import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
@@ -135,6 +136,7 @@ internal fun LauncherRoot(
         if (isEditLocked) {
             ui.resizingWidgetId = null
             ui.editingSmartHubWidgetId = null
+            ui.isMovingFloatingSearch = false
             ui.activeContextMenu = null
             ui.activeDrag = null
         }
@@ -143,6 +145,7 @@ internal fun LauncherRoot(
     LaunchedEffect(isActivityStarted) {
         if (!isActivityStarted) {
             ui.editingSmartHubWidgetId = null
+            ui.isMovingFloatingSearch = false
             if (stateHolder.state.settings.lockHiddenItemsVault) {
                 ui.widgetFilterModes.entries
                     .filter { it.value == DrawerFilterMode.HIDDEN }
@@ -435,16 +438,7 @@ internal fun LauncherRoot(
         launcherState.settings.glassBlurRadiusDp > 0
     val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 
-    val anySmartHubHasSearch = remember(launcherState.settings.smartHubSearchPosition, launcherState.pages) {
-        launcherState.settings.smartHubSearchPosition != SmartHubSearchPosition.OFF ||
-            launcherState.pages.any { p ->
-                p.items.any {
-                    it is HomeItem.SmartHub &&
-                        it.searchPositionOverride != null &&
-                        it.searchPositionOverride != SmartHubSearchPosition.OFF
-                }
-            }
-    }
+    val anySmartHubHasSearch = launcherState.settings.floatingSearchEnabled /* standalone_floating_search_az */
     val smartHubAzPadRows = remember(
         anySmartHubHasSearch,
         ui.allApps,
@@ -716,8 +710,31 @@ internal fun LauncherRoot(
                     ui.dismissImmediateOverlays()
                     ui.resizingWidgetId = null
                     ui.editingSmartHubWidgetId = null
+                    ui.isMovingFloatingSearch = false
                     ui.isPagesOverviewOpen = true
-                }
+                },
+                onOpenFloatingSearchSettings = {
+                    ui.isMovingFloatingSearch = false
+                    ui.openSettings(LauncherSettingsSection.FLOATING_SEARCH)
+                },
+                onEnterMoveFloatingSearch = {
+                    if (latestHomeGridLocked) {
+                        callbacks.onShowToast("Layout editing is locked")
+                    } else {
+                        ui.resizingWidgetId = null
+                        ui.editingSmartHubWidgetId = null
+                        ui.isMovingFloatingSearch = true
+                    }
+                },
+                onMoveFloatingSearchFraction = { xFrac, yFrac ->
+                    stateHolder.updateSettings {
+                        copy(
+                            floatingSearchPosXFraction = xFrac.coerceIn(0f, 1f),
+                            floatingSearchPosYFraction = yFrac.coerceIn(0f, 1f)
+                        )
+                    }
+                },
+                onFinishMoveFloatingSearch = { ui.isMovingFloatingSearch = false }
             )
         }
         val homeFeedCallbacks = remember(ui, callbacks) {
@@ -770,6 +787,7 @@ internal fun LauncherRoot(
             drag = HomeScreenDragState(
                 resizingWidgetId = ui.resizingWidgetId,
                 isEditingSmartHubCanvas = !ui.editingSmartHubWidgetId.isNullOrBlank(),
+                isMovingFloatingSearch = ui.isMovingFloatingSearch,
                 draggedHomeItemId = draggedHomeItemId,
                 hoverTarget = hoverTarget,
                 isDropTargetActive = activeDragFlags.isOverHomeCanvas && hoverTarget != HoverTarget.BottomCancelZone,
