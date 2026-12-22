@@ -509,6 +509,20 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                             BuiltinWidgetType.WEATHER_CALENDAR -> {
                                 idx++
                             }
+                            BuiltinWidgetType.MEDIA_PLAYER -> {
+                                if (bw.showHeader) {
+                                    add(
+                                        SmartHubScrolledCollapsedHeader(
+                                            lazyIndex = idx,
+                                            sectionToken = tok,
+                                            title = bw.title.ifBlank { "Media Player" },
+                                            iconRes = R.drawable.ic_media_play,
+                                            iconSizeDp = 14
+                                        )
+                                    )
+                                }
+                                idx++
+                            }
                             BuiltinWidgetType.APP_DRAWER -> {
                                 if (bw.showHeader) {
                                     add(
