@@ -2,7 +2,6 @@ package com.anu.launcher.ui.screens
 
 import com.anu.launcher.model.HomeScreenPlacedItems
 
-import androidx.compose.runtime.Immutable
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember

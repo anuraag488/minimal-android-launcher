@@ -165,7 +165,7 @@ fun LauncherStateHolder.updateSmartHub(
                             enabledHubWidgetIdsOverride = next.enabledHubWidgetIdsOverride?.distinct(),
                             enabledBuiltinIdsOverride = next.enabledBuiltinIdsOverride?.distinct(),
                             sectionOrderOverride = next.sectionOrderOverride?.distinct()
-                        ) /* clean_v7_update_hub */
+                        )
                     } else {
                         item
                     }
@@ -1000,6 +1000,7 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
             blurBehindFolder = defaults.blurBehindFolder,
             blurBehindAppDrawer = defaults.blurBehindAppDrawer,
+            blurSmartHubBackground = defaults.blurSmartHubBackground,
             cardCornerRadiusDp = defaults.cardCornerRadiusDp,
             showWidgetBorders = defaults.showWidgetBorders,
             widgetBlurEnabled = defaults.widgetBlurEnabled,

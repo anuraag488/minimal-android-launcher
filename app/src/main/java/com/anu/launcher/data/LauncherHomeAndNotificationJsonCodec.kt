@@ -176,7 +176,7 @@ private fun parseHomeItemsJson(
                     )
                 }
             }
-            "smart_hub" -> { /* clean_v7_smarthub_parse */
+            "smart_hub" -> {
                 val colSpan = obj.optInt("colSpan", subCols).coerceIn(3, subCols)
                 val rowSpan = obj.optInt("rowSpan", 2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, subRows)
                 val rect = allocateRect(reqCol, reqRow, colSpan, rowSpan)
@@ -367,7 +367,7 @@ internal fun homePagesToJson(
                         obj.put("removePadding", item.removePadding)
                     }
                 }
-                is HomeItem.SmartHub -> { /* clean_v7_smarthub_write */
+                is HomeItem.SmartHub -> {
                     obj.put("type", "smart_hub")
                     obj.put("colSpan", item.colSpan)
                     obj.put("rowSpan", item.rowSpan)

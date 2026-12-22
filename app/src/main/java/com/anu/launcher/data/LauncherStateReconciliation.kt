@@ -33,9 +33,18 @@ internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
     val nextPrimary = primaryId
         ?.let { pid -> keptPages.indexOfFirst { it.id == pid }.takeIf { it >= 0 } }
         ?: current.safePrimaryPageIndex.coerceIn(0, (keptPages.size - 1).coerceAtLeast(0))
+    val keptIds = keptPages.mapTo(HashSet(keptPages.size)) { it.id }
+    val nextSettings = if (current.settings.floatingSearchPageIds.any { it !in keptIds }) {
+        current.settings.copy(
+            floatingSearchPageIds = current.settings.floatingSearchPageIds.filterTo(LinkedHashSet()) { it in keptIds }
+        )
+    } else {
+        current.settings
+    }
     return current.copy(
         pages = keptPages,
-        primaryPageIndex = nextPrimary
+        primaryPageIndex = nextPrimary,
+        settings = nextSettings
     )
 }
 

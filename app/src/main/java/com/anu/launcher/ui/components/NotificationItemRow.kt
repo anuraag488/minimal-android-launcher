@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.runtime.Immutable
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi

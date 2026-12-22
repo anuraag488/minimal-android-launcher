@@ -322,7 +322,7 @@ fun BuiltInSmartHubCard(
     )
     val outerRadius = safeRadiusDp.dp
     val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
-    val outerShape = RoundedCornerShape(outerRadius)
+    val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, behavior.textScalePercent) {
         val factor = behavior.textScalePercent.coerceIn(
@@ -433,7 +433,7 @@ fun BuiltInSmartHubCard(
                             LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
                         ).dp
                     )
-                    .graphicsLayer { /* fit_content_clip */
+                    .graphicsLayer {
                         if (!showOuterFrameBox) {
                             clip = false
                         } else {
@@ -688,12 +688,13 @@ fun BuiltInSmartHubCard(
                         SmartHubSectionKeys.builtinIdFrom(tok)?.let { resolvedNotifsById[it] }
                     }
                 }
-                val otherPinnedSumPx = pinnedTopBlockTokens
-                    .filter { tok ->
-                        val bid = SmartHubSectionKeys.builtinIdFrom(tok)
-                        bid == null || bid !in resolvedNotifsById
+                var otherPinnedSumPx = 0
+                for (tok in pinnedTopBlockTokens) {
+                    val bid = SmartHubSectionKeys.builtinIdFrom(tok)
+                    if (bid == null || bid !in resolvedNotifsById) {
+                        otherPinnedSumPx += otherPinnedHeightsPx[tok] ?: 0
                     }
-                    .sumOf { otherPinnedHeightsPx[it] ?: 0 }
+                }
                 val pinnedNotifHeaderSumPx = pinnedNotifBuiltins.sumOf { r ->
                     if (r.showHeader) pinnedNotifHeaderHeightsPx[r.widget.id] ?: 0 else 0
                 }
@@ -777,7 +778,7 @@ fun BuiltInSmartHubCard(
                     }
                 }
 
-                val notifCardShape = RoundedCornerShape(innerRadius)
+                val notifCardShape = remember(innerRadius) { RoundedCornerShape(innerRadius) }
                 val notifCardProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurRenderState.current.current != null
                 val notifPadVPx = with(baseDensity) { notifContainerPadV.toPx() }.roundToInt()
 
@@ -954,7 +955,7 @@ fun BuiltInSmartHubCard(
                         onSelectMenuNotification = { menuNotification = it },
                         onLongPressSection = onLongPressSection
                     )
-                    } /* end_blur_scroll_ctx */
+                    }
                 } else if (visibleBuiltins.isEmpty() && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty()) {
                     Box(
                         modifier = Modifier

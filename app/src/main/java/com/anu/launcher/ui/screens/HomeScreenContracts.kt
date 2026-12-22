@@ -54,7 +54,7 @@ data class HomeScreenBoundsCallbacks(
     val onRegisterGridBounds: (pageIndex: Int, rect: Rect) -> Unit,
     val onRegisterPageScrollProvider: (pageIndex: Int, provider: (() -> Float)?) -> Unit = { _, _ -> },
     val onRegisterPageScrollController: (pageId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit = { _, _, _ -> },
-    val onUnregisterPageScrollController: (pageId: String) -> Unit = {} /* clean_bounds_cb */
+    val onUnregisterPageScrollController: (pageId: String) -> Unit = {}
 )
 
 @Immutable

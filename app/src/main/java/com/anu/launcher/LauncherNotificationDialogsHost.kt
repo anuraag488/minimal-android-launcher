@@ -43,7 +43,6 @@ import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.components.NotificationHistoryDialog
 import com.anu.launcher.ui.components.NotificationRulesSheetDialog
-import com.anu.launcher.ui.components.SmartHubAppDrawerSettingsDialog
 import com.anu.launcher.ui.components.SmartHubNotificationsSettingsDialog
 import com.anu.launcher.ui.components.SmartHubWeatherCalendarSettingsDialog
 import com.anu.launcher.data.addIconsToSmartHubCanvas
@@ -351,7 +350,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
                 rawSnoozed
             } else {
                 rawSnoozed.map { entry ->
-                    if (launcherState.shouldRedactPackageNotification(entry.packageName)) { /* snoozed_redact_v5 */
+                    if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
                         entry.copy(
                             title = entry.appName.ifBlank { "Locked app" },
                             text = "Content hidden — unlock app to view"
@@ -733,7 +732,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             ui.activeDialogs.any {
                 it is LauncherDialog.WeatherCalendarSectionSettings ||
                     it is LauncherDialog.NotificationsSectionSettings ||
-                    it is LauncherDialog.AppDrawerSectionSettings ||
                     it is LauncherDialog.SmartHubContainerEditor ||
                     it is LauncherDialog.SmartHubBuiltinEditor ||
                     it is LauncherDialog.ConfiguringSmartHub ||
@@ -745,7 +743,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
     if (!hasOwnDialog) return
     val wcSectionDialog = ui.findDialog<LauncherDialog.WeatherCalendarSectionSettings>()
     val notifSectionDialog = ui.findDialog<LauncherDialog.NotificationsSectionSettings>()
-    val drawerSectionDialog = ui.findDialog<LauncherDialog.AppDrawerSectionSettings>()
     val containerEditorDialog = ui.findDialog<LauncherDialog.SmartHubContainerEditor>()
     val builtinEditorDialog = ui.findDialog<LauncherDialog.SmartHubBuiltinEditor>()
     val configHubDialog = ui.findDialog<LauncherDialog.ConfiguringSmartHub>()
@@ -761,7 +758,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             .firstOrNull { it.id == targetId }
     }
 
-    if (wcSectionDialog != null) { /* clean_v7_section_dialogs */
+    if (wcSectionDialog != null) {
         SmartHubWeatherCalendarSettingsDialog(
             stateHolder = stateHolder,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherCalendarSectionSettings>() },
@@ -779,16 +776,6 @@ internal fun LauncherSmartHubEditorsDialogsHost(
         )
     }
 
-    if (drawerSectionDialog != null) {
-        SmartHubAppDrawerSettingsDialog(
-            stateHolder = stateHolder,
-            onDismiss = { ui.closeDialog<LauncherDialog.AppDrawerSectionSettings>() },
-            onOpenAllDrawerSettings = {
-                ui.closeDialog<LauncherDialog.SmartHubContainers>()
-                ui.openSettings(LauncherSettingsSection.APP_DRAWER)
-            }
-        )
-    }
 
     containerEditorDialog?.let { editorDlg ->
         SmartHubContainerEditorDialog(
@@ -916,7 +903,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
                 onSave = { hideBgOv, blurBgOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv, hideHomeItems, excludeEarlierHubs ->
-                    if (blurBgOv == true) { /* hub_blur_solid_step_v4 */
+                    if (blurBgOv == true) {
                         stateHolder.updateSettings {
                             val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
                                 ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
@@ -930,7 +917,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                             }
                         }
                     }
-                    stateHolder.updateSmartHub(card.id) { currentCard -> /* clean_v7_save_hub_config */
+                    stateHolder.updateSmartHub(card.id) { currentCard ->
                         currentCard.copy(
                             hideBackgroundOverride = hideBgOv,
                             blurBackgroundOverride = blurBgOv,
@@ -1070,7 +1057,7 @@ private fun LauncherStateHolder.applyPerHubOverrides(
     hubWidgetIds: List<String>? = hub.enabledHubWidgetIdsOverride,
     builtinIds: List<String>? = hub.enabledBuiltinIdsOverride,
     sectionOrder: List<String>? = hub.sectionOrderOverride
-) { /* clean_v7_apply_per_hub */
+) {
     updateSmartHub(hub.id) { card ->
         card.copy(
             enabledContainerIdsOverride = containerIds,

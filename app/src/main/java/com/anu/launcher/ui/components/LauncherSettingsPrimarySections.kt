@@ -640,8 +640,8 @@ internal fun AppDrawerSettingsSection(
 
         SettingsGroupSubheader("Content & Sections")
         SettingToggleRow(
-            title = "Hide Home screen apps",
-            subtitle = "Hide apps placed on Home pages (and Home folders) from App Drawer, Most Used, and Recently Used (they remain searchable)",
+            title = "Hide Home screen items",
+            subtitle = "Hide apps, shortcuts & contacts placed on Home pages (and Home folders) from App Drawer, Most Used, and Recently Used (they remain searchable)",
             checked = settings.hideHomeAppsInDrawer,
             onCheckedChange = { stateHolder.updateSettings { copy(hideHomeAppsInDrawer = it) } }
         )

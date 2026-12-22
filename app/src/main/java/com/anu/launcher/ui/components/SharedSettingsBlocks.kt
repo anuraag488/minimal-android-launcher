@@ -274,7 +274,7 @@ internal fun SharedFloatingSearchControls(
     onOpenAccessibilitySettings: (() -> Unit)? = null,
     onEnterMoveMode: (() -> Unit)? = null,
     showSlideTip: Boolean = false
-) { /* standalone_floating_search_controls */
+) {
     val palette = LocalLauncherPalette.current
     val launcherState = stateHolder.state
 
@@ -453,7 +453,6 @@ internal fun SharedFloatingSearchControls(
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        /* compact_spacer_removed */
         Column(
             modifier = Modifier
                 .fillMaxWidth()

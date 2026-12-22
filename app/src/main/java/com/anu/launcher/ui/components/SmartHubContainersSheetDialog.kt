@@ -375,7 +375,7 @@ fun SmartHubContainersSheetDialog(
                                 onAttachExistingHubWidget(hw.id)
                             }
                         }
-                        reusableHubBuiltins.forEach { bw -> /* clean_v7_reusable_builtins */
+                        reusableHubBuiltins.forEach { bw ->
                             QuickContainerPresetChip("+ ${bw.title} (Built-in)", highlighted = true) {
                                 onAttachExistingBuiltin(bw.id)
                             }

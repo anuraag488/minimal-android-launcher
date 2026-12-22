@@ -126,7 +126,6 @@ internal sealed interface LauncherDialog {
     data class SmartHubContainers(val targetHubId: String? = null) : LauncherDialog
     data class WeatherCalendarSectionSettings(val targetHubId: String? = null) : LauncherDialog
     data class NotificationsSectionSettings(val targetHubId: String? = null) : LauncherDialog
-    data class AppDrawerSectionSettings(val targetHubId: String? = null) : LauncherDialog
     data class SmartHubContainerEditor(
         val existing: SmartHubItemContainer? = null,
         val targetHubId: String? = null
@@ -376,9 +375,6 @@ internal class LauncherUiState {
         openDialog(LauncherDialog.NotificationsSectionSettings(cardId))
     }
 
-    fun openAppDrawerSectionSettings(cardId: String? = null) {
-        openDialog(LauncherDialog.AppDrawerSectionSettings(cardId))
-    }
 
     fun openSmartHubBuiltinEditor(widgetId: String, cardId: String? = null) {
         openDialog(LauncherDialog.SmartHubBuiltinEditor(widgetId, cardId))

@@ -251,6 +251,7 @@ internal fun rememberSmartHubBridge(
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
             notifiedAppKeys = notifiedAppKeys,
+            homeScreenPlacedItems = smartHubSlice.homeScreenPlacedItems,
             containers = smartHubSlice.smartHubContainers,
             smartHubWidgets = smartHubSlice.smartHubWidgets,
             smartHubBuiltins = smartHubSlice.smartHubBuiltins,

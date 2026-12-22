@@ -496,7 +496,7 @@ object SmartHubSectionKeys {
         containerIds: List<String>,
         widgetIds: List<String>,
         builtinIds: List<String> = emptyList()
-    ): List<String> { /* clean_v7_sanitize_order */
+    ): List<String> {
         val validBuiltins = builtinIds.toSet()
         val validContainers = containerIds.toSet()
         val validWidgets = widgetIds.toSet()

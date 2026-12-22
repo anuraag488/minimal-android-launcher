@@ -147,12 +147,15 @@ fun HomeScreen(
             lastPagerScrollEndMs = SystemClock.uptimeMillis()
         }
     }
-    val isWidgetLongPressSuppressed: () -> Boolean = {
-        pagerState.isScrollInProgress || (SystemClock.uptimeMillis() - lastPagerScrollEndMs) < 250L
+    val latestOnLongPressWidget by rememberUpdatedState(onLongPressWidget)
+    val isWidgetLongPressSuppressed: () -> Boolean = remember(pagerState) {
+        { pagerState.isScrollInProgress || (SystemClock.uptimeMillis() - lastPagerScrollEndMs) < 250L }
     }
-    val guardedOnLongPressWidget: (String) -> Unit = { widgetId ->
-        if (!isWidgetLongPressSuppressed()) {
-            onLongPressWidget(widgetId)
+    val guardedOnLongPressWidget: (String) -> Unit = remember(isWidgetLongPressSuppressed) {
+        { widgetId ->
+            if (!isWidgetLongPressSuppressed()) {
+                latestOnLongPressWidget(widgetId)
+            }
         }
     }
 
@@ -635,6 +638,33 @@ fun HomeScreen(
                             is HoverTarget.HomeAppDrawerCard -> hoverTarget.widgetId
                             else -> null
                         }
+                        val pageRenderMetrics = remember(
+                            pageIndex,
+                            canvasSubRows,
+                            gridViewportHeightDp,
+                            subCellWidthDp,
+                            subCellHeightDp,
+                            subCellWidthPx,
+                            subCellHeightPx,
+                            adaptiveIconSize,
+                            tilePadding,
+                            tileLabelGap,
+                            effectiveVerticalScroll
+                        ) {
+                            HomePageRenderMetrics(
+                                pageIndex = pageIndex,
+                                canvasSubRows = canvasSubRows,
+                                gridViewportHeightDp = gridViewportHeightDp,
+                                subCellWidthDp = subCellWidthDp,
+                                subCellHeightDp = subCellHeightDp,
+                                subCellWidthPx = subCellWidthPx,
+                                subCellHeightPx = subCellHeightPx,
+                                adaptiveIconSize = adaptiveIconSize,
+                                tilePadding = tilePadding,
+                                tileLabelGap = tileLabelGap,
+                                effectiveVerticalScroll = effectiveVerticalScroll
+                            )
+                        }
                         // Render placed items at their exact (col, row, colSpan, rowSpan),
                         // virtualized to a row-quantized viewport buffer on tall scrolling pages
                         HomeVirtualizedItemsHost(
@@ -656,19 +686,7 @@ fun HomeScreen(
                                 drag = drag,
                                 interactions = interactions,
                                 feeds = feeds,
-                                metrics = HomePageRenderMetrics(
-                                    pageIndex = pageIndex,
-                                    canvasSubRows = canvasSubRows,
-                                    gridViewportHeightDp = gridViewportHeightDp,
-                                    subCellWidthDp = subCellWidthDp,
-                                    subCellHeightDp = subCellHeightDp,
-                                    subCellWidthPx = subCellWidthPx,
-                                    subCellHeightPx = subCellHeightPx,
-                                    adaptiveIconSize = adaptiveIconSize,
-                                    tilePadding = tilePadding,
-                                    tileLabelGap = tileLabelGap,
-                                    effectiveVerticalScroll = effectiveVerticalScroll
-                                ),
+                                metrics = pageRenderMetrics,
                                 pageScrollState = pageScrollState,
                                 appIconByPackage = appIconByPackage,
                                 pageSmartHubs = smartHubCardsOnPage,
@@ -676,11 +694,10 @@ fun HomeScreen(
                                 guardedOnLongPressWidget = guardedOnLongPressWidget
                             )
                         }
-                        } /* end_home_blur_scroll_ctx */
+                        }
                         }
                         }
 
-                        /* floating_search_moved_to_home_overlay */
                     }
                 }
                 }

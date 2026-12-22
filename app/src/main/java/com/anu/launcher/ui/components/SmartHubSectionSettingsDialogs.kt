@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.data.setNotificationExcludePackages
@@ -49,24 +48,13 @@ fun SmartHubWeatherCalendarSettingsDialog(
     stateHolder: LauncherStateHolder,
     onDismiss: () -> Unit,
     onConfigureWeatherClick: () -> Unit,
-    pinAtTopOverride: Boolean? = null,
-    onPinAtTopChange: ((Boolean) -> Unit)? = null,
     subtitle: String = "Configure Weather, Calendar & Pin for Smart Hub"
 ) {
     val palette = LocalLauncherPalette.current
     val settings = stateHolder.state.settings
-    var activeTab by remember(onPinAtTopChange != null) {
-        mutableStateOf(
-            if (onPinAtTopChange != null) WidgetConfigEditorTab.THIS_WIDGET
-            else WidgetConfigEditorTab.SHARED_SETTINGS
-        )
-    }
+    var activeTab by remember { mutableStateOf(WidgetConfigEditorTab.SHARED_SETTINGS) }
     val wcBuiltins = stateHolder.state.smartHubBuiltins.filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
-    val effectivePinAtTop = if (onPinAtTopChange != null) {
-        pinAtTopOverride ?: wcBuiltins.any { it.pinnedAtTop }
-    } else {
-        wcBuiltins.any { it.pinnedAtTop }
-    } /* clean_v7_wc_pin */
+    val effectivePinAtTop = wcBuiltins.any { it.pinnedAtTop }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -147,7 +135,6 @@ fun SmartHubWeatherCalendarSettingsDialog(
                         calendarSubtitle = "Display your next upcoming calendar events inside the container"
                     )
 
-                    /* clean_v7_wc_pin_default_removed */
                 }
             } else {
                 Column(
@@ -159,20 +146,12 @@ fun SmartHubWeatherCalendarSettingsDialog(
                 ) {
                     SettingToggleRow(
                         title = "Pin at top",
-                        subtitle = if (onPinAtTopChange != null) {
-                            "Keep Weather & Calendar fixed at the top of this Smart Hub while scrolling"
-                        } else {
-                            "Keep Weather & Calendar fixed at the top while scrolling other Smart Hub sections"
-                        },
+                        subtitle = "Keep Weather & Calendar fixed at the top while scrolling other Smart Hub sections",
                         checked = effectivePinAtTop,
                         onCheckedChange = { pinned ->
-                            if (onPinAtTopChange != null) {
-                                onPinAtTopChange(pinned)
-                            } else {
-                                stateHolder.state.smartHubBuiltins
-                                    .filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
-                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* clean_v7_sync_wc_pin */
-                            }
+                            stateHolder.state.smartHubBuiltins
+                                .filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
+                                .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) }
                         }
                     )
 
@@ -214,22 +193,12 @@ fun SmartHubNotificationsSettingsDialog(
     allApps: List<AppInfo>,
     onDismiss: () -> Unit,
     onOpenNotificationHistory: () -> Unit,
-    onOpenNotificationRules: () -> Unit,
-    scopedHubCard: HomeItem.SmartHub? = null,
-    onUpdateScopedHubNotifications: ((
-        pinNotifications: Boolean?,
-        showHeader: Boolean?,
-        groupByApp: Boolean?,
-        maxVisible: Int?,
-        includePackages: List<String>?,
-        excludePackages: List<String>?
-    ) -> Unit)? = null
+    onOpenNotificationRules: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val launcherState = stateHolder.state
     val settings = launcherState.settings
-    var activeTab by remember(scopedHubCard?.id) { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
-    val isHubScoped = false /* clean_v7_notif_settings_dialog */
+    var activeTab by remember { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
     val notifBuiltins = launcherState.smartHubBuiltins.filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
     val effPinNotif = notifBuiltins.any { it.pinnedAtTop }
     val effIncludePackages = settings.notificationIncludePackages
@@ -237,16 +206,6 @@ fun SmartHubNotificationsSettingsDialog(
     val effMaxVisible = settings.notificationMaxVisibleCount
     val effShowHeader = settings.showNotificationsHeader
     val effGroupByApp = settings.groupNotificationsByApp
-    fun updateScoped(
-        pinNotif: Boolean? = null,
-        showHeader: Boolean? = null,
-        groupByApp: Boolean? = null,
-        maxVisible: Int? = null,
-        includePkgs: List<String>? = null,
-        excludePkgs: List<String>? = null
-    ) {
-        onUpdateScopedHubNotifications?.invoke(pinNotif, showHeader, groupByApp, maxVisible, includePkgs, excludePkgs)
-    }
     val notificationRuleCount = launcherState.notificationRules.count { it.enabled }
     var showIncludeAppsPicker by remember { mutableStateOf(false) }
     var includeAppSearch by remember { mutableStateOf("") }
@@ -298,8 +257,6 @@ fun SmartHubNotificationsSettingsDialog(
                         Text(
                             text = if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
                                 "Shared swipe, snooze, appearance, history & rules"
-                            } else if (isHubScoped) {
-                                "Per-hub pin, header, grouping, limit & app filters"
                             } else {
                                 "Pin, header, grouping, limit & app filters"
                             },
@@ -349,38 +306,8 @@ fun SmartHubNotificationsSettingsDialog(
                         checked = settings.autoCollapseEmptyNotifications && effShowHeader,
                         onCheckedChange = { enabled ->
                             stateHolder.setAutoCollapseEmptyNotifications(enabled)
-                            if (enabled && isHubScoped && !effShowHeader) {
-                                updateScoped(showHeader = true)
-                            }
                         }
                     )
-
-                    if (isHubScoped) {
-                        HorizontalDivider(color = palette.divider)
-                        /* clean_v7_notif_pin_default_removed */
-                        SettingToggleRow(
-                            title = "Show Notifications header bar (default)",
-                            subtitle = "Global default when a widget does not override it",
-                            checked = settings.showNotificationsHeader,
-                            onCheckedChange = { stateHolder.setShowNotificationsHeader(it) }
-                        )
-                        SettingToggleRow(
-                            title = "Group notifications by app (default)",
-                            subtitle = "Global default when a widget does not override it",
-                            checked = settings.groupNotificationsByApp,
-                            onCheckedChange = { stateHolder.updateSettings { copy(groupNotificationsByApp = it) } }
-                        )
-                        SettingSliderRow(
-                            title = "Max visible notifications (default)",
-                            subtitle = "0 = unlimited; extra items show a View all button",
-                            value = settings.notificationMaxVisibleCount,
-                            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-                            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-                            step = 1,
-                            valueSuffix = "",
-                            onValueChange = { stateHolder.setNotificationMaxVisibleCount(it) }
-                        )
-                    }
 
                     HorizontalDivider(color = palette.divider)
 
@@ -417,20 +344,12 @@ fun SmartHubNotificationsSettingsDialog(
                 ) {
                     SettingToggleRow(
                         title = "Pin at top",
-                        subtitle = if (isHubScoped) {
-                            "Keep Notifications pinned at the top of this Smart Hub while scrolling"
-                        } else {
-                            "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections"
-                        },
+                        subtitle = "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections",
                         checked = effPinNotif,
                         onCheckedChange = { pinned ->
-                            if (isHubScoped) {
-                                updateScoped(pinNotif = pinned)
-                            } else {
-                                stateHolder.state.smartHubBuiltins
-                                    .filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
-                                    .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) } /* clean_v7_sync_notif_pin */
-                            }
+                            stateHolder.state.smartHubBuiltins
+                                .filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
+                                .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) }
                         }
                     )
 
@@ -438,20 +357,14 @@ fun SmartHubNotificationsSettingsDialog(
                         title = "Show Notifications header bar",
                         subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
                         checked = effShowHeader,
-                        onCheckedChange = { show ->
-                            if (isHubScoped) updateScoped(showHeader = show)
-                            else stateHolder.setShowNotificationsHeader(show)
-                        }
+                        onCheckedChange = { show -> stateHolder.setShowNotificationsHeader(show) }
                     )
 
                     SettingToggleRow(
                         title = "Group notifications by app",
                         subtitle = "Combine multiple alerts from the same app into an expandable group card",
                         checked = effGroupByApp,
-                        onCheckedChange = { grouped ->
-                            if (isHubScoped) updateScoped(groupByApp = grouped)
-                            else stateHolder.updateSettings { copy(groupNotificationsByApp = grouped) }
-                        }
+                        onCheckedChange = { grouped -> stateHolder.updateSettings { copy(groupNotificationsByApp = grouped) } }
                     )
 
                     SettingSliderRow(
@@ -462,16 +375,13 @@ fun SmartHubNotificationsSettingsDialog(
                         max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
                         step = 1,
                         valueSuffix = "",
-                        onValueChange = { limit ->
-                            if (isHubScoped) updateScoped(maxVisible = limit)
-                            else stateHolder.setNotificationMaxVisibleCount(limit)
-                        }
+                        onValueChange = { limit -> stateHolder.setNotificationMaxVisibleCount(limit) }
                     )
 
                     HorizontalDivider(color = palette.divider)
 
                     Text(
-                        text = if (isHubScoped) "App filter for this Smart Hub" else "App filter (Include / Exclude apps)",
+                        text = "App filter (Include / Exclude apps)",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary
@@ -498,20 +408,10 @@ fun SmartHubNotificationsSettingsDialog(
                             } else {
                                 effIncludePackages - pkg
                             }
-                            if (isHubScoped) {
-                                val nextExclude = if (adding && pkg in effExcludePackages) {
-                                    effExcludePackages - pkg
-                                } else {
-                                    null
-                                }
-                                updateScoped(includePkgs = next, excludePkgs = nextExclude)
-                            } else {
-                                stateHolder.setNotificationIncludePackages(next)
-                            }
+                            stateHolder.setNotificationIncludePackages(next)
                         },
                         onClear = {
-                            if (isHubScoped) updateScoped(includePkgs = emptyList())
-                            else stateHolder.setNotificationIncludePackages(emptyList())
+                            stateHolder.setNotificationIncludePackages(emptyList())
                         }
                     )
 
@@ -536,20 +436,10 @@ fun SmartHubNotificationsSettingsDialog(
                             } else {
                                 effExcludePackages - pkg
                             }
-                            if (isHubScoped) {
-                                val nextInclude = if (adding && pkg in effIncludePackages) {
-                                    effIncludePackages - pkg
-                                } else {
-                                    null
-                                }
-                                updateScoped(excludePkgs = next, includePkgs = nextInclude)
-                            } else {
-                                stateHolder.setNotificationExcludePackages(next)
-                            }
+                            stateHolder.setNotificationExcludePackages(next)
                         },
                         onClear = {
-                            if (isHubScoped) updateScoped(excludePkgs = emptyList())
-                            else stateHolder.setNotificationExcludePackages(emptyList())
+                            stateHolder.setNotificationExcludePackages(emptyList())
                         }
                     )
                 }
@@ -563,24 +453,7 @@ fun SmartHubNotificationsSettingsDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isHubScoped && activeTab == WidgetConfigEditorTab.THIS_WIDGET) {
-                    TextButton(
-                        onClick = {
-                            updateScoped(
-                                pinNotif = null,
-                                showHeader = null,
-                                groupByApp = null,
-                                maxVisible = null,
-                                includePkgs = null,
-                                excludePkgs = null
-                            )
-                        }
-                    ) {
-                        Text("Reset to global", color = palette.textSecondary)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
+                Spacer(modifier = Modifier.width(1.dp))
                 TextButton(onClick = onDismiss) {
                     Text(
                         text = stringResource(R.string.done),
@@ -607,147 +480,3 @@ fun SmartHubNotificationsSettingsDialog(
     }
 }
 
-@Composable
-fun SmartHubAppDrawerSettingsDialog(
-    stateHolder: LauncherStateHolder,
-    onDismiss: () -> Unit,
-    onOpenAllDrawerSettings: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val settings = stateHolder.state.settings
-    var activeTab by remember { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
-
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(rememberLauncherIconShape())
-                            .background(palette.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_apps),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "App Drawer Settings",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
-                                "Shared across main App Drawer, Smart Hub & App Drawer widgets"
-                            } else {
-                                "Configure height for the embedded App Drawer inside Smart Hub"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                    }
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.done),
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SharedAppDrawerDefaultControls(
-                        settings = settings,
-                        stateHolder = stateHolder
-                    )
-
-                    HorizontalDivider(color = palette.divider)
-
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_settings,
-                        label = "All App Drawer settings",
-                        tint = palette.primary
-                    ) {
-                        onDismiss()
-                        onOpenAllDrawerSettings()
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SettingSliderRow(
-                        title = "Smart Hub App Drawer height",
-                        subtitle = "Height of the embedded App Drawer section inside Smart Hub",
-                        value = settings.smartHubAppDrawerHeightDp,
-                        min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-                        max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
-                        step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
-                        valueSuffix = "dp",
-                        onValueChange = { stateHolder.setSmartHubAppDrawerHeightDp(it) }
-                    )
-
-                    Text(
-                        text = "Switch to Shared Settings below to configure layout style, grid columns, control bar, A–Z rail/pad, and sections.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(
-                        text = stringResource(R.string.done),
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            WidgetConfigEditorBottomBar(
-                selectedTab = activeTab,
-                onSelectTab = { activeTab = it }
-            )
-        }
-    }
-}

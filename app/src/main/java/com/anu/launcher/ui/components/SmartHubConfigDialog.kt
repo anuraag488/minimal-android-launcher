@@ -139,7 +139,7 @@ fun SmartHubConfigDialog(
         activeContainerIds,
         activeWidgetIds,
         activeBuiltinIds
-    ) { /* clean_v7_config_visible_tokens */
+    ) {
         SmartHubSectionKeys.sanitizeOrder(
             rawOrder = customSectionOrder,
             containerIds = allContainers.map { it.id },
@@ -336,7 +336,6 @@ fun SmartHubConfigDialog(
                         }
                     )
 
-                    /* floating_search_moved_out_of_hub_shared */
 
                     if (onOpenAllSmartHubSettings != null) {
                         HorizontalDivider(color = palette.divider)
@@ -478,7 +477,6 @@ fun SmartHubConfigDialog(
                         onCheckedChange = { excludeEarlierHubs = it }
                     )
 
-                    /* floating_search_moved_out_of_hub_widget */
 
                     HorizontalDivider(color = palette.divider)
                     SettingToggleRow(
@@ -774,7 +772,7 @@ fun SmartHubConfigDialog(
                                 if (useCustomBuiltins) selectedBuiltinIds else null,
                                 if (useCustomOrder) customSectionOrder else null,
                                 hideHomeItems,
-                                excludeEarlierHubs /* save_hub_home_dedup */
+                                excludeEarlierHubs
                             )
                         }
                     ) {

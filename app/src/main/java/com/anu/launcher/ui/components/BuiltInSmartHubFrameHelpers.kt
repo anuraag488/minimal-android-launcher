@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.runtime.Immutable
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -85,7 +84,7 @@ internal fun BoxScope.SmartHubOuterFrameBox(
     contentHeightPxProvider: () -> Int = { Int.MAX_VALUE },
     onSwipeUpHome: (() -> Unit)?,
     onSwipeDownHome: (() -> Unit)?
-) { /* fit_content_outer_frame */
+) {
     val latestPageScrollOffsetFromCardTopPx by rememberUpdatedState(pageScrollOffsetFromCardTopPx)
     val latestContentHeightPxProvider by rememberUpdatedState(contentHeightPxProvider)
     val latestSwipeUpHome by rememberUpdatedState(onSwipeUpHome)

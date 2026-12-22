@@ -269,11 +269,11 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
             when (item) {
                 is HomeItem.BuiltinWidget -> item.type == BuiltinWidgetType.WEATHER_CALENDAR &&
                     ((item.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride
-                        ?: s.showCalendarInSmartHub) /* standalone_cal_builtin_v7 */
+                        ?: s.showCalendarInSmartHub)
                 is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
                     bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
                         ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride
-                            ?: s.showCalendarInSmartHub) /* cal_builtins_only_v6 */
+                            ?: s.showCalendarInSmartHub)
                 }
                 else -> false
             }

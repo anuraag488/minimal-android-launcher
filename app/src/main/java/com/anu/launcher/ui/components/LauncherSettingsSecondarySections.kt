@@ -552,7 +552,7 @@ internal fun FloatingSearchSettingsSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     onDismiss: () -> Unit
-) { /* standalone_floating_search_section */
+) {
     val settings = stateHolder.state.settings
     CollapsibleSettingsSection(
         iconRes = R.drawable.ic_search,

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.runtime.Immutable
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown

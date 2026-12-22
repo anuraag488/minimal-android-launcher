@@ -180,7 +180,7 @@ fun DragFloatingPreview(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(iconComposeShape(iconShape)) /* drag_badge_shaped */
+                            .clip(iconComposeShape(iconShape))
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -198,7 +198,7 @@ fun DragFloatingPreview(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(iconComposeShape(iconShape)) /* drag_badge_shaped */
+                            .clip(iconComposeShape(iconShape))
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -217,7 +217,7 @@ fun DragFloatingPreview(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(iconComposeShape(iconShape)) /* drag_badge_shaped */
+                            .clip(iconComposeShape(iconShape))
                             .background(palette.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {

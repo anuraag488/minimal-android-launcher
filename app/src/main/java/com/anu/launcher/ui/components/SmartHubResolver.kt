@@ -35,7 +35,12 @@ internal fun resolveSmartHubItems(
         excludedKeys.addAll(container.excludedItemTokens)
     }
     if (container.excludeHomeApps) {
-        excludedKeys.addAll(state.homeScreenPlacedItems().toSmartHubTokens())
+        val homePlaced = if (!bridge.homeScreenPlacedItems.isEmpty) {
+            bridge.homeScreenPlacedItems
+        } else {
+            state.homeScreenPlacedItems()
+        }
+        excludedKeys.addAll(homePlaced.toSmartHubTokens())
     }
     if (container.excludeFolderItems) {
         val includedFolderSet = if (SmartHubContainerSource.FOLDER_CONTENTS in container.sources) {
@@ -492,8 +497,13 @@ internal fun resolveAllSmartHubContainers(
     val resolvedCache = LinkedHashMap<String, List<SmartHubTileItem>>()
     val shownAboveKeys = LinkedHashSet<String>()
     val hubLevelExcluded = if (alwaysExcludeHomeItems) {
+        val homePlaced = if (!bridge.homeScreenPlacedItems.isEmpty) {
+            bridge.homeScreenPlacedItems
+        } else {
+            bridge.launcherState.homeScreenPlacedItems()
+        }
         HashSet<String>(baseExcludedKeys).apply {
-            addAll(bridge.launcherState.homeScreenPlacedItems().toSmartHubTokens())
+            addAll(homePlaced.toSmartHubTokens())
         }
     } else {
         baseExcludedKeys
@@ -503,7 +513,7 @@ internal fun resolveAllSmartHubContainers(
         resolvedCache[containerId]?.let { return it }
         if (!visiting.add(containerId)) return emptyList()
         val target = allById[containerId] ?: return emptyList()
-        val extExcluded = HashSet<String>()
+        val extExcluded = HashSet<String>(hubLevelExcluded)
         target.excludedContainerIds.forEach { refId ->
             if (refId != containerId) {
                 resolveForReference(refId, visiting).forEach { extExcluded.add(it.uniqueKey) }

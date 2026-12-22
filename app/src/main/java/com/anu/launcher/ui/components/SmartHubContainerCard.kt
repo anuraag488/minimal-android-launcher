@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.runtime.Immutable
+import com.anu.launcher.model.HomeScreenPlacedItems
+
 
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -96,6 +97,7 @@ class SmartHubBridge(
     val shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     val notifiedAppKeys: List<String> = emptyList(),
+    val homeScreenPlacedItems: HomeScreenPlacedItems = HomeScreenPlacedItems(),
     val containers: List<SmartHubItemContainer> = emptyList(),
     val smartHubWidgets: List<SmartHubWidget> = emptyList(),
     val smartHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),

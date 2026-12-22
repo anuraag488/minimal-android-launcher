@@ -269,7 +269,7 @@ private fun StandaloneWeatherCalendarContent(
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
     val outerRadius = safeRadiusDp.dp
-    val outerShape = RoundedCornerShape(outerRadius)
+    val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
     val padDp = if (isResizing) {
         9.dp
     } else {
@@ -417,7 +417,7 @@ private fun StandaloneNotificationsContent(
     )
     val outerRadius = safeRadiusDp.dp
     val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
-    val outerShape = RoundedCornerShape(outerRadius)
+    val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
     val itemSpacingDp = behavior.itemSpacingDp.coerceIn(
         NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
@@ -742,7 +742,7 @@ private fun StandaloneAppDrawerContent(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
-    val outerShape = RoundedCornerShape(safeRadiusDp.dp)
+    val outerShape = remember(safeRadiusDp) { RoundedCornerShape(safeRadiusDp.dp) }
     val drawerCardHasWallpaperBlur = !isResizing && !isClearWidgetBg && LocalWallpaperBlurRenderState.current.current != null
 
     CompositionLocalProvider(LocalParentHasWallpaperBlur provides drawerCardHasWallpaperBlur) {
@@ -867,7 +867,7 @@ internal fun SmartHubEmbeddedAppDrawerSection(
     } else {
         safeHeightDp
     }
-    val sectionShape = RoundedCornerShape(cardCornerRadius)
+    val sectionShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val sectionProvidesBlur = LocalParentHasWallpaperBlur.current || LocalWallpaperBlurRenderState.current.current != null
 
     Column(

@@ -782,7 +782,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                 title = bw.title,
                                 showHeader = bw.showHeader,
                                 autoCollapse = bw.autoCollapse,
-                                drawerConfig = effectiveDrawerCfg /* scrollable_drawer_cfg_fix */
+                                drawerConfig = effectiveDrawerCfg
                             )
                         }
                     }

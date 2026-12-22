@@ -80,10 +80,18 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
             pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
             else -> current.safePrimaryPageIndex.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
         }
+        val nextSettings = if (targetPage.id in current.settings.floatingSearchPageIds) {
+            current.settings.copy(
+                floatingSearchPageIds = current.settings.floatingSearchPageIds - targetPage.id
+            )
+        } else {
+            current.settings
+        }
         if (removeContents) {
             var cleaned = current.copy(
                 pages = nextPages,
-                primaryPageIndex = nextPrimary
+                primaryPageIndex = nextPrimary,
+                settings = nextSettings
             )
             if (foldersToDelete.isNotEmpty()) {
                 val deletedFolderHiddenTokens = foldersToDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
@@ -129,7 +137,8 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
         } else {
             var mergedState = current.copy(
                 pages = nextPages,
-                primaryPageIndex = nextPrimary
+                primaryPageIndex = nextPrimary,
+                settings = nextSettings
             )
             val destinationIndex = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
             val destItems = mergedState.pages.getOrNull(destinationIndex)?.items.orEmpty()

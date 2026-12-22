@@ -94,7 +94,7 @@ internal fun SmartHubFloatingSearchCluster(
     onWidgetOptionsClick: () -> Unit,
     isCurrentPage: Boolean = true,
     modifier: Modifier = Modifier
-) { /* standalone_floating_search_cluster */
+) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current

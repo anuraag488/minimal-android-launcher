@@ -383,7 +383,7 @@ internal fun LauncherAppDrawerOverlayHost(
         AppDrawerActions(
             onSelectFilterMode = { mode ->
                 if (mode == DrawerFilterMode.HIDDEN && ui.drawerFilterMode != DrawerFilterMode.HIDDEN) {
-                    stateHolder.runWithHiddenVaultUnlock(callbacks) { /* full_drawer_vault_v5 */
+                    stateHolder.runWithHiddenVaultUnlock(callbacks) {
                         ui.drawerAzFilterLetter = null
                         ui.drawerFilterMode = DrawerFilterMode.HIDDEN
                     }

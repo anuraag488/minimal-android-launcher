@@ -601,7 +601,7 @@ private fun DragDropContext.handleHomePayloadDrop(payload: DragPayload) {
             val itemId = payload.itemId
             val (removedToast, clearNotifRuntime) = when (payload) {
                 is DragPayload.HomeWidget -> "Widget removed" to false
-                is DragPayload.HomeSmartHub -> "Notification widget removed" to true
+                is DragPayload.HomeSmartHub -> "Smart Hub removed" to true
                 is DragPayload.HomeBuiltinWidget ->
                     "${payload.type.defaultTitle} widget removed" to (payload.type == BuiltinWidgetType.NOTIFICATIONS)
             }
@@ -1249,7 +1249,7 @@ internal fun computeHoverTarget(
     // 3c. Hit-test Home Smart Hub & App Drawer widgets for dropping search shortcuts/contacts
     if (!isFullDrawerOpen && (p is DragPayload.SearchAppShortcut || p is DragPayload.SearchContact)) {
         for (item in page.items) {
-            val rect = resolveHomeTileRect(item) ?: continue /* hit_test_math_3c */
+            val rect = resolveHomeTileRect(item) ?: continue
             if (!rect.contains(pos)) continue
             when (item) {
                 is HomeItem.SmartHub -> return HoverTarget.HomeSmartHubCard(item.id)

@@ -91,7 +91,7 @@ internal class LauncherLayoutRegistry {
     ): Rect? {
         val touchFallback = touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
         return when (payload) {
-            is DragPayload.HomeApp -> /* pure_math_home_anchors */
+            is DragPayload.HomeApp ->
                 state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
                     ?: touchFallback
             is DragPayload.HomeFolder ->

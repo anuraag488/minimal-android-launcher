@@ -438,7 +438,7 @@ internal fun LauncherRoot(
         launcherState.settings.glassBlurRadiusDp > 0
     val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 
-    val anySmartHubHasSearch = launcherState.settings.floatingSearchEnabled /* standalone_floating_search_az */
+    val anySmartHubHasSearch = launcherState.settings.floatingSearchEnabled
     val smartHubAzPadRows = remember(
         anySmartHubHasSearch,
         ui.allApps,
@@ -598,7 +598,7 @@ internal fun LauncherRoot(
                 onUnregisterPageScrollController = { pageId ->
                     ui.layout.pageScrollControllers.remove(pageId)
                 }
-            ) /* clean_home_bounds_cb */
+            )
         }
         val homeInteractionCallbacks = remember(ui, stateHolder, callbacks, launchOrPreviewApp) {
             HomeScreenInteractionCallbacks(
@@ -613,7 +613,7 @@ internal fun LauncherRoot(
                         stateHolder.state.pages.getOrNull(pageIdx)?.items
                             ?.asReversed()
                             ?.firstOrNull { item ->
-                                item is HomeItem.Resizable && /* pure_math_empty_lp */
+                                item is HomeItem.Resizable &&
                                     ui.layout.resolveHomeItemBounds(stateHolder.state, pageIdx, item)
                                         ?.contains(touch) == true
                             }

@@ -566,7 +566,7 @@ sealed interface HomeItem {
         val enabledBuiltinIdsOverride: List<String>? = null,
         val hideHomeItems: Boolean = false,
         val excludeItemsFromEarlierHubs: Boolean = false
-    ) : Resizable { /* clean_v7_smarthub_model */
+    ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = hideBackgroundOverride != null ||
                 blurBackgroundOverride != null ||

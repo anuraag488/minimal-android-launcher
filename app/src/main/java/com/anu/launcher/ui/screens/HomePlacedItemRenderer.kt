@@ -150,7 +150,7 @@ internal fun HomePlacedItem(
                     modifier = itemModifier
                         .zIndex(if (isWidgetResizing) 10f else 0f)
                         .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                ) { /* math_bounds_widget */
+                ) {
                     GridWidgetCard(
                         widgetItem = item,
                         pageIndex = pageIndex,
@@ -202,7 +202,7 @@ internal fun HomePlacedItem(
                                 appKey = item.appKey,
                                 sourcePageIndex = pageIndex
                             ),
-                            dragKey = item.id, /* clean_tile_app */
+                            dragKey = item.id,
                             isBeingDragged = draggedHomeItemId == item.id,
                             isMergeHighlighted = isHighlighted,
                             tilePadding = tilePadding,
@@ -267,7 +267,7 @@ internal fun HomePlacedItem(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .alpha(if (draggedHomeItemId == item.id) 0.28f else 1f)
-                                    .clip(RoundedCornerShape(16.dp)) /* math_bounds_folder */
+                                    .clip(RoundedCornerShape(16.dp))
                                     .then(
                                         if (isHighlighted) {
                                             Modifier
@@ -496,7 +496,7 @@ internal fun HomePlacedItem(
                                 Modifier
                             }
                         )
-                ) { /* math_bounds_smarthub */
+                ) {
                     BuiltInSmartHubCard(
                         item = item,
                         pageIndex = pageIndex,
@@ -576,7 +576,7 @@ internal fun HomePlacedItem(
                                 Modifier
                             }
                         )
-                ) { /* math_bounds_builtin */
+                ) {
                     BuiltInHomeWidgetCard(
                         item = item,
                         pageIndex = pageIndex,

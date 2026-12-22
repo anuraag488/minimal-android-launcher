@@ -94,7 +94,7 @@ internal class HomeViewportBoundsHolder {
 }
 
 private class HomeTilePositionHolder {
-    var tileCoords: LayoutCoordinates? = null /* clean_tile_pos_holder */
+    var tileCoords: LayoutCoordinates? = null
 }
 
 @Composable
@@ -206,7 +206,7 @@ internal fun Modifier.homeTileClickAndDrag(
     val latestCancel by rememberUpdatedState(onCancelDrag)
 
     return this
-        .onPlaced { coords -> /* tile_click_drag_on_placed */
+        .onPlaced { coords ->
             posHolder.tileCoords = coords
         }
         .clickable(onClick = onClick)
