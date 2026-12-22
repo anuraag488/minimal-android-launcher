@@ -75,6 +75,7 @@ internal fun HomePlacedItem(
     metrics: HomePageRenderMetrics,
     pageScrollState: ScrollState,
     appIconByPackage: Map<String, ImageBitmap?>,
+    pageSmartHubs: List<HomeItem.SmartHub> = emptyList(),
     isPageWidgetLongPressSuppressed: () -> Boolean,
     guardedOnLongPressWidget: (String) -> Unit
 ) {
@@ -499,6 +500,7 @@ internal fun HomePlacedItem(
                     BuiltInSmartHubCard(
                         item = item,
                         pageIndex = pageIndex,
+                        pageSmartHubs = pageSmartHubs,
                         appWidgetHost = appWidgetHost,
                         appWidgetManager = appWidgetManager,
                         notifications = notifications,

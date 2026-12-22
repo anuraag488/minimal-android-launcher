@@ -1,5 +1,7 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.HomeScreenPlacedItems
+
 import androidx.compose.runtime.Immutable
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconShapeOption
@@ -152,6 +154,7 @@ data class SmartHubBridgeSlice(
     val usageStats: Map<String, ItemUsageStats>,
     val recentlyUsedItems: List<RecentlyUsedItem>,
     val homeScreenAppKeys: Set<String>,
+    val homeScreenPlacedItems: HomeScreenPlacedItems,
     val smartHubContainers: List<SmartHubItemContainer>,
     val smartHubWidgets: List<SmartHubWidget>,
     val smartHubBuiltins: List<SmartHubBuiltinWidget>,
@@ -336,6 +339,7 @@ internal fun LauncherState.toHomeGridSettingsSlice(): HomeGridSettingsSlice {
 
 internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
     val s = settings
+    val homePlaced = homeScreenPlacedItems()
     return SmartHubBridgeSlice(
         folders = folders,
         pinnedShortcuts = pinnedShortcuts,
@@ -347,7 +351,8 @@ internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
         hiddenDrawerItemKeys = hiddenDrawerItemKeys,
         usageStats = usageStats,
         recentlyUsedItems = recentlyUsedItems,
-        homeScreenAppKeys = homeScreenAppKeys(),
+        homeScreenAppKeys = homePlaced.appKeys,
+        homeScreenPlacedItems = homePlaced,
         smartHubContainers = smartHubContainers,
         smartHubWidgets = smartHubWidgets,
         smartHubBuiltins = smartHubBuiltins,

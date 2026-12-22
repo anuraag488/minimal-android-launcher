@@ -661,6 +661,7 @@ fun HomeScreen(
                                 ),
                                 pageScrollState = pageScrollState,
                                 appIconByPackage = appIconByPackage,
+                                pageSmartHubs = smartHubCardsOnPage,
                                 isPageWidgetLongPressSuppressed = isPageWidgetLongPressSuppressed,
                                 guardedOnLongPressWidget = guardedOnLongPressWidget
                             )

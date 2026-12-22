@@ -72,7 +72,9 @@ fun SmartHubConfigDialog(
         enabledContainerIdsOverride: List<String>?,
         enabledHubWidgetIdsOverride: List<String>?,
         enabledBuiltinIdsOverride: List<String>?,
-        sectionOrderOverride: List<String>?
+        sectionOrderOverride: List<String>?,
+        hideHomeItems: Boolean,
+        excludeItemsFromEarlierHubs: Boolean
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -83,6 +85,8 @@ fun SmartHubConfigDialog(
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideBackgroundOverride) }
     var blurBgOv by remember(card.id) { mutableStateOf(card.blurBackgroundOverride) }
     var searchPosOv by remember(card.id) { mutableStateOf(card.searchPositionOverride) }
+    var hideHomeItems by remember(card.id) { mutableStateOf(card.hideHomeItems) }
+    var excludeEarlierHubs by remember(card.id) { mutableStateOf(card.excludeItemsFromEarlierHubs) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
     var selectedContainerIds by remember(card.id) {
         mutableStateOf(
@@ -476,6 +480,20 @@ fun SmartHubConfigDialog(
                         onChange = { next -> blurBgOv = next }
                     )
 
+                    SettingToggleRow(
+                        title = "Hide Home screen items",
+                        subtitle = "Hide apps, shortcuts & contacts already placed on Home from containers & embedded App Drawer in this Smart Hub",
+                        checked = hideHomeItems,
+                        onCheckedChange = { hideHomeItems = it }
+                    )
+
+                    SettingToggleRow(
+                        title = "Deduplicate across Smart Hubs",
+                        subtitle = "Hide items already shown in Smart Hubs placed above or left of this one on the same page",
+                        checked = excludeEarlierHubs,
+                        onCheckedChange = { excludeEarlierHubs = it }
+                    )
+
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "Floating Search button",
@@ -781,6 +799,8 @@ fun SmartHubConfigDialog(
                             hideBgOv = null
                             blurBgOv = null
                             searchPosOv = null
+                            hideHomeItems = false
+                            excludeEarlierHubs = false
                             useCustomContainers = false
                             selectedContainerIds = allContainers.filter { it.enabled }.map { it.id }
                             useCustomWidgets = false
@@ -815,7 +835,9 @@ fun SmartHubConfigDialog(
                                 if (useCustomContainers) selectedContainerIds else null,
                                 if (useCustomWidgets) selectedHubWidgetIds else null,
                                 if (useCustomBuiltins) selectedBuiltinIds else null,
-                                if (useCustomOrder) customSectionOrder else null
+                                if (useCustomOrder) customSectionOrder else null,
+                                hideHomeItems,
+                                excludeEarlierHubs /* save_hub_home_dedup */
                             )
                         }
                     ) {

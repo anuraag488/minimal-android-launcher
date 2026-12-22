@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.screens
 
+import com.anu.launcher.model.HomeScreenPlacedItems
+
 import androidx.compose.runtime.Immutable
 
 import androidx.compose.runtime.Composable
@@ -335,12 +337,12 @@ internal fun rememberAppDrawerCatalogData(
             .mapTo(HashSet()) { it.contact.lookupKey }
     }
 
-    val hiddenHomeAppsInDrawer = remember(
+    val hiddenHomeItemsInDrawer = remember(
         state.pages,
         state.folders,
         state.settings.hideHomeAppsInDrawer
     ) {
-        if (state.settings.hideHomeAppsInDrawer) state.homeScreenAppKeys() else emptySet()
+        if (state.settings.hideHomeAppsInDrawer) state.homeScreenPlacedItems() else HomeScreenPlacedItems()
     }
     val hiddenFolderItemsInDrawer = remember(
         state.drawerFolderIds,
@@ -349,21 +351,23 @@ internal fun rememberAppDrawerCatalogData(
     ) {
         state.folderItemsHiddenInDrawer()
     }
-    val hiddenAppsInDrawer = remember(hiddenHomeAppsInDrawer, hiddenFolderItemsInDrawer, manuallyHiddenAppKeys) {
+    val hiddenAppsInDrawer = remember(hiddenHomeItemsInDrawer, hiddenFolderItemsInDrawer, manuallyHiddenAppKeys) {
         buildSet {
-            addAll(hiddenHomeAppsInDrawer)
+            addAll(hiddenHomeItemsInDrawer.appKeys)
             addAll(hiddenFolderItemsInDrawer.appKeys)
             addAll(manuallyHiddenAppKeys)
         }
     }
-    val hiddenShortcutsInDrawer = remember(hiddenFolderItemsInDrawer, manuallyHiddenShortcutIds) {
+    val hiddenShortcutsInDrawer = remember(hiddenHomeItemsInDrawer, hiddenFolderItemsInDrawer, manuallyHiddenShortcutIds) {
         buildSet {
+            addAll(hiddenHomeItemsInDrawer.shortcutIds)
             addAll(hiddenFolderItemsInDrawer.shortcutIds)
             addAll(manuallyHiddenShortcutIds)
         }
     }
-    val hiddenContactsInDrawer = remember(hiddenFolderItemsInDrawer, manuallyHiddenContactKeys) {
+    val hiddenContactsInDrawer = remember(hiddenHomeItemsInDrawer, hiddenFolderItemsInDrawer, manuallyHiddenContactKeys) {
         buildSet {
+            addAll(hiddenHomeItemsInDrawer.contactLookupKeys)
             addAll(hiddenFolderItemsInDrawer.contactLookupKeys)
             addAll(manuallyHiddenContactKeys)
         }
@@ -375,38 +379,42 @@ internal fun rememberAppDrawerCatalogData(
         }
     }
     val hiddenAppsInHighlights = remember(
-        hiddenHomeAppsInDrawer,
+        hiddenHomeItemsInDrawer,
         hiddenFolderItemsInDrawer,
         manuallyHiddenAppKeys,
         state.settings.hideFolderAppsInDrawerHighlights
     ) {
         buildSet {
             addAll(manuallyHiddenAppKeys)
-            addAll(hiddenHomeAppsInDrawer)
+            addAll(hiddenHomeItemsInDrawer.appKeys)
             if (state.settings.hideFolderAppsInDrawerHighlights) {
                 addAll(hiddenFolderItemsInDrawer.appKeys)
             }
         }
     }
     val hiddenShortcutsInHighlights = remember(
+        hiddenHomeItemsInDrawer,
         hiddenFolderItemsInDrawer,
         manuallyHiddenShortcutIds,
         state.settings.hideFolderAppsInDrawerHighlights
     ) {
         buildSet {
             addAll(manuallyHiddenShortcutIds)
+            addAll(hiddenHomeItemsInDrawer.shortcutIds)
             if (state.settings.hideFolderAppsInDrawerHighlights) {
                 addAll(hiddenFolderItemsInDrawer.shortcutIds)
             }
         }
     }
     val hiddenContactsInHighlights = remember(
+        hiddenHomeItemsInDrawer,
         hiddenFolderItemsInDrawer,
         manuallyHiddenContactKeys,
         state.settings.hideFolderAppsInDrawerHighlights
     ) {
         buildSet {
             addAll(manuallyHiddenContactKeys)
+            addAll(hiddenHomeItemsInDrawer.contactLookupKeys)
             if (state.settings.hideFolderAppsInDrawerHighlights) {
                 addAll(hiddenFolderItemsInDrawer.contactLookupKeys)
             }

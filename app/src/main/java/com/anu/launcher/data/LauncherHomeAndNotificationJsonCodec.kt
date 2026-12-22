@@ -189,6 +189,8 @@ private fun parseHomeItemsJson(
                 val hubWidgetIdsOv = obj.optStringListOrNull("enabledHubWidgetIdsOverride")
                 val builtinIdsOv = obj.optStringListOrNull("enabledBuiltinIdsOverride")
                 val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
+                val hideHomeItems = obj.optBoolean("hideHomeItems", false)
+                val excludeEarlierHubs = obj.optBoolean("excludeItemsFromEarlierHubs", false)
                 placed.add(
                     HomeItem.SmartHub(
                         id = id,
@@ -202,7 +204,9 @@ private fun parseHomeItemsJson(
                         enabledContainerIdsOverride = containerIdsOv,
                         enabledHubWidgetIdsOverride = hubWidgetIdsOv,
                         sectionOrderOverride = sectionOrderOv,
-                        enabledBuiltinIdsOverride = builtinIdsOv
+                        enabledBuiltinIdsOverride = builtinIdsOv,
+                        hideHomeItems = hideHomeItems,
+                        excludeItemsFromEarlierHubs = excludeEarlierHubs
                     )
                 )
             }
@@ -378,6 +382,8 @@ internal fun homePagesToJson(
                     if (item.enabledHubWidgetIdsOverride != null) obj.put("enabledHubWidgetIdsOverride", JSONArray(item.enabledHubWidgetIdsOverride))
                     if (item.enabledBuiltinIdsOverride != null) obj.put("enabledBuiltinIdsOverride", JSONArray(item.enabledBuiltinIdsOverride))
                     if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
+                    if (item.hideHomeItems) obj.put("hideHomeItems", true)
+                    if (item.excludeItemsFromEarlierHubs) obj.put("excludeItemsFromEarlierHubs", true)
                 }
                 is HomeItem.BuiltinWidget -> {
                     obj.put("type", "builtin_widget")

@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubSectionKeys
+
+import com.anu.launcher.model.HomeItem
+
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.LauncherState
@@ -31,7 +35,7 @@ internal fun resolveSmartHubItems(
         excludedKeys.addAll(container.excludedItemTokens)
     }
     if (container.excludeHomeApps) {
-        state.homeScreenAppKeys().forEach { ak -> excludedKeys.add("app:$ak") }
+        excludedKeys.addAll(state.homeScreenPlacedItems().toSmartHubTokens())
     }
     if (container.excludeFolderItems) {
         val includedFolderSet = if (SmartHubContainerSource.FOLDER_CONTENTS in container.sources) {
@@ -479,12 +483,21 @@ private fun smartHubTileUsageScore(
 internal fun resolveAllSmartHubContainers(
     activeContainers: List<SmartHubItemContainer>,
     bridge: SmartHubBridge,
-    nowMillis: Long = System.currentTimeMillis()
+    nowMillis: Long = System.currentTimeMillis(),
+    baseExcludedKeys: Set<String> = emptySet(),
+    alwaysExcludeHomeItems: Boolean = false
 ): Map<String, List<SmartHubTileItem>> {
     if (activeContainers.isEmpty()) return emptyMap()
     val allById = bridge.containers.associateBy { it.id }
     val resolvedCache = LinkedHashMap<String, List<SmartHubTileItem>>()
     val shownAboveKeys = LinkedHashSet<String>()
+    val hubLevelExcluded = if (alwaysExcludeHomeItems) {
+        HashSet<String>(baseExcludedKeys).apply {
+            addAll(bridge.launcherState.homeScreenPlacedItems().toSmartHubTokens())
+        }
+    } else {
+        baseExcludedKeys
+    }
 
     fun resolveForReference(containerId: String, visiting: MutableSet<String>): List<SmartHubTileItem> {
         resolvedCache[containerId]?.let { return it }
@@ -508,7 +521,7 @@ internal fun resolveAllSmartHubContainers(
     }
 
     activeContainers.forEach { container ->
-        val extExcluded = HashSet<String>()
+        val extExcluded = HashSet<String>(hubLevelExcluded)
         if (container.excludeShownAbove) {
             extExcluded.addAll(shownAboveKeys)
         }
@@ -532,6 +545,66 @@ internal fun resolveAllSmartHubContainers(
         items.forEach { shownAboveKeys.add(it.uniqueKey) }
     }
     return resolvedCache
+}
+
+/**
+ * Resolves the set of item tokens (`app:...`, `shortcut:...`, `contact:...`, `folder:...`)
+ * already shown in Smart Hubs positioned earlier in reading order (row, then col) on the same page.
+ */
+internal fun resolveEarlierHubExcludedTokens(
+    targetHub: HomeItem.SmartHub,
+    pageSmartHubs: List<HomeItem.SmartHub>,
+    bridge: SmartHubBridge,
+    nowMillis: Long = System.currentTimeMillis()
+): Set<String> {
+    if (!targetHub.excludeItemsFromEarlierHubs || pageSmartHubs.size < 2) return emptySet()
+    val orderedHubs = pageSmartHubs.sortedWith(
+        compareBy<HomeItem.SmartHub> { it.row }
+            .thenBy { it.col }
+            .thenBy { it.id }
+    )
+    val accumulated = LinkedHashSet<String>()
+    val globalOrder = bridge.launcherState.settings.smartHubSectionOrder
+    for (hub in orderedHubs) {
+        if (hub.id == targetHub.id) break
+        val rawContainers = hub.enabledContainerIdsOverride?.let { ids ->
+            val idSet = ids.toSet()
+            bridge.containers.filter { it.id in idSet }
+        } ?: bridge.containers.filter { it.enabled }
+        val rawWidgets = hub.enabledHubWidgetIdsOverride?.let { ids ->
+            val idSet = ids.toSet()
+            bridge.smartHubWidgets.filter { it.id in idSet }
+        } ?: bridge.smartHubWidgets.filter { it.enabled }
+        val rawBuiltins = hub.enabledBuiltinIdsOverride?.let { ids ->
+            val idSet = ids.toSet()
+            bridge.smartHubBuiltins.filter { it.id in idSet }
+        } ?: bridge.smartHubBuiltins.filter { it.enabled }
+        val sectionTokens = SmartHubSectionKeys.sanitizeOrder(
+            rawOrder = hub.sectionOrderOverride ?: globalOrder,
+            containerIds = rawContainers.map { it.id },
+            widgetIds = rawWidgets.map { it.id },
+            builtinIds = rawBuiltins.map { it.id }
+        )
+        val containersById = rawContainers.associateBy { it.id }
+        val activeContainers = sectionTokens.mapNotNull { tok ->
+            SmartHubSectionKeys.containerIdFrom(tok)?.let { containersById[it] }
+        }
+        val hubBaseExcluded = if (hub.excludeItemsFromEarlierHubs) accumulated.toSet() else emptySet()
+        val resolved = resolveAllSmartHubContainers(
+            activeContainers = activeContainers,
+            bridge = bridge,
+            nowMillis = nowMillis,
+            baseExcludedKeys = hubBaseExcluded,
+            alwaysExcludeHomeItems = hub.hideHomeItems
+        )
+        resolved.values.forEach { tiles ->
+            tiles.forEach { tile -> accumulated.add(tile.uniqueKey) }
+        }
+        rawWidgets.forEach { hw ->
+            hw.canvasIcons.forEach { icon -> accumulated.add(icon.token) }
+        }
+    }
+    return accumulated
 }
 
 internal fun buildSmartHubAzPadRows(

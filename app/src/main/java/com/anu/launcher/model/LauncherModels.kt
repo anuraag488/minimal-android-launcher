@@ -520,21 +520,48 @@ data class LauncherState(
     fun countAddedShortcutsAndContacts(): Int =
         collectAddedShortcuts().size + collectAddedContacts().size
 
-    fun homeScreenAppKeys(): Set<String> = buildSet {
+    fun homeScreenPlacedItems(): HomeScreenPlacedItems {
+        val appKeys = LinkedHashSet<String>()
+        val shortcutIds = LinkedHashSet<String>()
+        val contactKeys = LinkedHashSet<String>()
+        val visitedFolders = HashSet<String>()
+        val queue = ArrayDeque<String>()
+
         pages.forEach { page ->
             page.items.forEach { item ->
                 when (item) {
-                    is HomeItem.AppShortcut -> add(item.appKey)
+                    is HomeItem.AppShortcut -> appKeys.add(item.appKey)
+                    is HomeItem.PinnedShortcutRef -> shortcutIds.add(item.shortcutId)
+                    is HomeItem.ContactRef -> contactKeys.add(item.lookupKey)
                     is HomeItem.FolderRef -> {
-                        if (!SmartFolders.isSmartFolder(item.folderId)) {
-                            addAll(collectFolderAppKeysRecursive(item.folderId))
+                        if (!SmartFolders.isSmartFolder(item.folderId) && visitedFolders.add(item.folderId)) {
+                            queue.addLast(item.folderId)
                         }
                     }
                     else -> Unit
                 }
             }
         }
+        while (queue.isNotEmpty()) {
+            val curId = queue.removeFirst()
+            val f = folders[curId] ?: continue
+            appKeys.addAll(f.appKeys)
+            shortcutIds.addAll(f.shortcutIds)
+            contactKeys.addAll(f.contactLookupKeys)
+            for (childId in f.childFolderIds) {
+                if (!SmartFolders.isSmartFolder(childId) && visitedFolders.add(childId)) {
+                    queue.addLast(childId)
+                }
+            }
+        }
+        return HomeScreenPlacedItems(
+            appKeys = appKeys,
+            shortcutIds = shortcutIds,
+            contactLookupKeys = contactKeys
+        )
     }
+
+    fun homeScreenAppKeys(): Set<String> = homeScreenPlacedItems().appKeys
 
     fun isAppLocked(appKey: String): Boolean = appKey in lockedAppKeys
 
@@ -590,4 +617,20 @@ data class LauncherState(
         )
     }
 
+}
+
+@Immutable
+data class HomeScreenPlacedItems(
+    val appKeys: Set<String> = emptySet(),
+    val shortcutIds: Set<String> = emptySet(),
+    val contactLookupKeys: Set<String> = emptySet()
+) {
+    val isEmpty: Boolean
+        get() = appKeys.isEmpty() && shortcutIds.isEmpty() && contactLookupKeys.isEmpty()
+
+    fun toSmartHubTokens(): Set<String> = buildSet(appKeys.size + shortcutIds.size + contactLookupKeys.size) {
+        appKeys.forEach { add("app:$it") }
+        shortcutIds.forEach { add("shortcut:$it") }
+        contactLookupKeys.forEach { add("contact:$it") }
+    }
 }

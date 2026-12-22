@@ -564,7 +564,9 @@ sealed interface HomeItem {
         val enabledContainerIdsOverride: List<String>? = null,
         val enabledHubWidgetIdsOverride: List<String>? = null,
         val sectionOrderOverride: List<String>? = null,
-        val enabledBuiltinIdsOverride: List<String>? = null
+        val enabledBuiltinIdsOverride: List<String>? = null,
+        val hideHomeItems: Boolean = false,
+        val excludeItemsFromEarlierHubs: Boolean = false
     ) : Resizable { /* clean_v7_smarthub_model */
         val hasCustomOverrides: Boolean
             get() = hideBackgroundOverride != null ||
@@ -573,7 +575,9 @@ sealed interface HomeItem {
                 enabledContainerIdsOverride != null ||
                 enabledHubWidgetIdsOverride != null ||
                 enabledBuiltinIdsOverride != null ||
-                sectionOrderOverride != null
+                sectionOrderOverride != null ||
+                hideHomeItems ||
+                excludeItemsFromEarlierHubs
     }
 
     @Immutable

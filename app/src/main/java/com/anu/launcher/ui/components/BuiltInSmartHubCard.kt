@@ -73,6 +73,7 @@ import kotlin.math.roundToInt
 fun BuiltInSmartHubCard(
     item: HomeItem.SmartHub,
     pageIndex: Int,
+    pageSmartHubs: List<HomeItem.SmartHub> = emptyList(),
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     notifications: List<ActiveNotificationItem>,
@@ -218,15 +219,41 @@ fun BuiltInSmartHubCard(
             smartHubNowMillis = System.currentTimeMillis()
         }
     }
+    val earlierHubExcludedKeys = remember(
+        item,
+        pageSmartHubs,
+        smartHub.containers,
+        smartHub.smartHubWidgets,
+        smartHub.smartHubBuiltins,
+        smartHub.launcherState,
+        smartHub.allApps,
+        smartHub.notifiedAppKeys,
+        smartHubNowMillis
+    ) {
+        resolveEarlierHubExcludedTokens(
+            targetHub = item,
+            pageSmartHubs = pageSmartHubs,
+            bridge = smartHub,
+            nowMillis = smartHubNowMillis
+        )
+    }
     val resolvedQuickContainerItems = remember(
         activeQuickContainers,
         smartHub.containers,
         smartHub.launcherState,
         smartHub.allApps,
         smartHub.notifiedAppKeys,
+        earlierHubExcludedKeys,
+        item.hideHomeItems,
         smartHubNowMillis
     ) {
-        resolveAllSmartHubContainers(activeQuickContainers, smartHub, nowMillis = smartHubNowMillis)
+        resolveAllSmartHubContainers(
+            activeContainers = activeQuickContainers,
+            bridge = smartHub,
+            nowMillis = smartHubNowMillis,
+            baseExcludedKeys = earlierHubExcludedKeys,
+            alwaysExcludeHomeItems = item.hideHomeItems
+        )
     }
     val visibleQuickContainersById = remember(activeQuickContainers, resolvedQuickContainerItems) {
         activeQuickContainers

@@ -245,7 +245,12 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                 bw != null && bw.type == BuiltinWidgetType.APP_DRAWER -> {
                     val dCfg = bw.config as? BuiltinWidgetConfig.AppDrawer
                         ?: BuiltinWidgetConfig.AppDrawer()
-                    val drawerH = dCfg.heightDpOverride ?: smartHubAppDrawerHeightDp
+                    val effectiveDrawerCfg = if (item.hideHomeItems && dCfg.hideHomeAppsOverride == null) {
+                        dCfg.copy(hideHomeAppsOverride = true)
+                    } else {
+                        dCfg
+                    }
+                    val drawerH = effectiveDrawerCfg.heightDpOverride ?: smartHubAppDrawerHeightDp
                     val maxPinnedDrawerH = if (!hasLazyListItems && pinnedTopBlockTokens.size == 1) {
                         (effectiveViewportDp - floatingBottomPad).coerceAtLeast(132.dp)
                     } else {
@@ -272,7 +277,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                             title = bw.title,
                             showHeader = bw.showHeader,
                             autoCollapse = bw.autoCollapse,
-                            drawerConfig = dCfg
+                            drawerConfig = effectiveDrawerCfg
                         )
                     }
                 }
@@ -752,7 +757,12 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                     bw != null && bw.type == BuiltinWidgetType.APP_DRAWER -> {
                         val dCfg = bw.config as? BuiltinWidgetConfig.AppDrawer
                             ?: BuiltinWidgetConfig.AppDrawer()
-                        val drawerH = dCfg.heightDpOverride ?: smartHubAppDrawerHeightDp
+                        val effectiveDrawerCfg = if (item.hideHomeItems && dCfg.hideHomeAppsOverride == null) {
+                            dCfg.copy(hideHomeAppsOverride = true)
+                        } else {
+                            dCfg
+                        }
+                        val drawerH = effectiveDrawerCfg.heightDpOverride ?: smartHubAppDrawerHeightDp
                         lazyItemIdx++
                         item(key = "builtin_drawer_${bw.id}") {
                             val soleDrawerMaxH = if (scrollableSectionTokens.size == 1 && pinnedTopBlockTokens.isEmpty()) {
@@ -771,7 +781,8 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                 sectionKey = "hub_drawer_${item.id}_${bw.id}",
                                 title = bw.title,
                                 showHeader = bw.showHeader,
-                                autoCollapse = bw.autoCollapse
+                                autoCollapse = bw.autoCollapse,
+                                drawerConfig = effectiveDrawerCfg /* scrollable_drawer_cfg_fix */
                             )
                         }
                     }
