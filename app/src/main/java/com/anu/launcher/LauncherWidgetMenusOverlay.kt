@@ -340,7 +340,8 @@ internal fun LauncherWidgetMenusOverlay(
                         },
                         onWidgetSettings = when (item.type) {
                             BuiltinWidgetType.WEATHER_CALENDAR -> { { ui.openDialog(LauncherDialog.WeatherCalendarSectionSettings()) } }
-                            BuiltinWidgetType.NOTIFICATIONS -> { { ui.openDialog(LauncherDialog.NotificationsSectionSettings()) } }
+                            BuiltinWidgetType.NOTIFICATIONS,
+                            BuiltinWidgetType.MEDIA_PLAYER -> { { ui.openDialog(LauncherDialog.NotificationsSectionSettings()) } }
                             BuiltinWidgetType.APP_DRAWER -> { { ui.openSettings(LauncherSettingsSection.APP_DRAWER) } }
                         },
                         widgetSettingsLabel = "${spec.displayName} settings",

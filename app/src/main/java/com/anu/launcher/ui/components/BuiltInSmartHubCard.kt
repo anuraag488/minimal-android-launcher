@@ -159,7 +159,16 @@ fun BuiltInSmartHubCard(
         if (item.disabledSectionTokens.isEmpty()) base
         else base.filterNot { SmartHubSectionKeys.forBuiltin(it.id) in item.disabledSectionTokens }
     }
-    val visibleBuiltins = remember(activeHubBuiltins, showWeather, showCalendar) {
+    val mediaNotifications = remember(notifications) {
+        notifications.filter { it.isMedia }
+    }
+    val hasActiveMediaPlayerOnPage = remember(activeHubBuiltins, smartHub.launcherState.pages, pageIndex) {
+        activeHubBuiltins.any { it.type == BuiltinWidgetType.MEDIA_PLAYER } ||
+            smartHub.launcherState.pages.getOrNull(pageIndex)?.items?.any {
+                it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.MEDIA_PLAYER
+            } == true
+    }
+    val visibleBuiltins = remember(activeHubBuiltins, showWeather, showCalendar, mediaNotifications.isNotEmpty(), isResizing) {
         activeHubBuiltins.filter { bw ->
             when (bw.type) {
                 BuiltinWidgetType.WEATHER_CALENDAR -> {
@@ -169,6 +178,11 @@ fun BuiltInSmartHubCard(
                 }
                 BuiltinWidgetType.NOTIFICATIONS -> true
                 BuiltinWidgetType.APP_DRAWER -> true
+                BuiltinWidgetType.MEDIA_PLAYER -> {
+                    val cfg = bw.config as? BuiltinWidgetConfig.MediaPlayer
+                        ?: BuiltinWidgetConfig.MediaPlayer()
+                    mediaNotifications.isNotEmpty() || cfg.showWhenIdle || isResizing
+                }
             }
         }
     }
@@ -245,6 +259,7 @@ fun BuiltInSmartHubCard(
     }
     val earlierHubExcludedKeys = remember(
         item,
+        pageIndex,
         pageSmartHubs,
         smartHub.containers,
         smartHub.smartHubWidgets,
@@ -258,7 +273,9 @@ fun BuiltInSmartHubCard(
             targetHub = item,
             pageSmartHubs = pageSmartHubs,
             bridge = smartHub,
-            nowMillis = smartHubNowMillis
+            nowMillis = smartHubNowMillis,
+            allPages = smartHub.launcherState.pages,
+            targetPageIndex = pageIndex
         )
     }
     val resolvedQuickContainerItems = remember(
@@ -293,6 +310,7 @@ fun BuiltInSmartHubCard(
         visibleBuiltins,
         effectiveBehavior,
         notifications,
+        hasActiveMediaPlayerOnPage,
         onDismissNotification,
         onClearAllClearable
     ) {
@@ -304,6 +322,7 @@ fun BuiltInSmartHubCard(
                     widget = bw,
                     baseBehavior = effectiveBehavior,
                     notifications = notifications,
+                    hasSiblingMediaPlayer = hasActiveMediaPlayerOnPage,
                     onDismissNotification = onDismissNotification,
                     onClearAllClearable = onClearAllClearable
                 )
@@ -874,6 +893,7 @@ fun BuiltInSmartHubCard(
                         onOpenCalendarApp = onOpenCalendarApp,
                         visibleBuiltinsById = visibleBuiltinsById,
                         resolvedNotifsById = resolvedNotifsById,
+                        mediaNotifications = mediaNotifications,
                         visibleQuickContainersById = visibleQuickContainersById,
                         resolvedQuickContainerItems = resolvedQuickContainerItems,
                         activeHubWidgetsById = activeHubWidgetsById,
@@ -942,6 +962,7 @@ fun BuiltInSmartHubCard(
                         pinnedTopBlockTokens = pinnedTopBlockTokens,
                         visibleBuiltinsById = visibleBuiltinsById,
                         resolvedNotifsById = resolvedNotifsById,
+                        mediaNotifications = mediaNotifications,
                         visibleQuickContainersById = visibleQuickContainersById,
                         resolvedQuickContainerItems = resolvedQuickContainerItems,
                         activeHubWidgetsById = activeHubWidgetsById,

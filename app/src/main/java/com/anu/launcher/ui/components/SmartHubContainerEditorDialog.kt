@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.NewlyInstalledConfig
+
 import com.anu.launcher.model.SmartHubPinPosition
 
 import androidx.compose.foundation.background
@@ -330,6 +332,16 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
+                    if (SmartHubContainerSource.NEWLY_INSTALLED in selectedSources) {
+                        GridStepperRow(
+                            title = "Newly installed window (days)",
+                            value = newlyInstalledDays,
+                            min = NewlyInstalledConfig.MIN_WINDOW_DAYS,
+                            max = NewlyInstalledConfig.MAX_WINDOW_DAYS,
+                            onChange = { newlyInstalledDays = it }
+                        )
+                    }
+
                     if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {
                         FolderContentsSourceSection(
                             launcherState = launcherState,
@@ -507,6 +519,16 @@ fun SmartHubContainerEditorDialog(
                             min = SmartHubContainerConfig.MIN_COLUMNS,
                             max = SmartHubContainerConfig.MAX_COLUMNS,
                             onChange = { columns = it }
+                        )
+                    }
+
+                    if (style == SmartHubContainerStyle.HORIZONTAL_ROW) {
+                        GridStepperRow(
+                            title = "Horizontal rows",
+                            value = stripRows,
+                            min = SmartHubContainerConfig.MIN_STRIP_ROWS,
+                            max = SmartHubContainerConfig.MAX_STRIP_ROWS,
+                            onChange = { stripRows = it }
                         )
                     }
 
@@ -718,6 +740,15 @@ fun SmartHubContainerEditorDialog(
                                     autoCollapse = autoCollapse && showHeader,
                                     pinnedAtTop = pinPosition == SmartHubPinPosition.TOP,
                                     pinPosition = pinPosition,
+                                    stripRows = if (style == SmartHubContainerStyle.HORIZONTAL_ROW) {
+                                        stripRows.coerceIn(SmartHubContainerConfig.MIN_STRIP_ROWS, SmartHubContainerConfig.MAX_STRIP_ROWS)
+                                    } else {
+                                        SmartHubContainerConfig.DEFAULT_STRIP_ROWS
+                                    },
+                                    newlyInstalledDays = newlyInstalledDays.coerceIn(
+                                        NewlyInstalledConfig.MIN_WINDOW_DAYS,
+                                        NewlyInstalledConfig.MAX_WINDOW_DAYS
+                                    ),
                                     includeApps = includeApps,
                                     includeShortcuts = includeShortcuts,
                                     includeContacts = includeContacts,

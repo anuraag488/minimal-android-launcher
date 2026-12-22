@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubDedupPriority
+
+import com.anu.launcher.model.SmartHubDedupScope
+
 import com.anu.launcher.model.ThemeAppearanceConfig
 
 import androidx.compose.foundation.background
@@ -72,7 +76,8 @@ fun SmartHubConfigDialog(
         enabledBuiltinIdsOverride: List<String>?,
         sectionOrderOverride: List<String>?,
         hideHomeItems: Boolean,
-        excludeItemsFromEarlierHubs: Boolean
+        dedupScope: SmartHubDedupScope,
+        dedupPriority: SmartHubDedupPriority
     ) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -83,7 +88,8 @@ fun SmartHubConfigDialog(
     var hideBgOv by remember(card.id) { mutableStateOf(card.hideBackgroundOverride) }
     var blurBgOv by remember(card.id) { mutableStateOf(card.blurBackgroundOverride) }
     var hideHomeItems by remember(card.id) { mutableStateOf(card.hideHomeItems) }
-    var excludeEarlierHubs by remember(card.id) { mutableStateOf(card.excludeItemsFromEarlierHubs) }
+    var dedupScope by remember(card.id) { mutableStateOf(card.effectiveDedupScope) }
+    var dedupPriority by remember(card.id) { mutableStateOf(card.dedupPriority) }
     var useCustomContainers by remember(card.id) { mutableStateOf(card.enabledContainerIdsOverride != null) }
     var selectedContainerIds by remember(card.id) {
         mutableStateOf(
@@ -470,12 +476,97 @@ fun SmartHubConfigDialog(
                         onCheckedChange = { hideHomeItems = it }
                     )
 
-                    SettingToggleRow(
-                        title = "Deduplicate across Smart Hubs",
-                        subtitle = "Hide items already shown in Smart Hubs placed above or left of this one on the same page",
-                        checked = excludeEarlierHubs,
-                        onCheckedChange = { excludeEarlierHubs = it }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Cross-Hub deduplication",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = when (dedupScope) {
+                                SmartHubDedupScope.OFF -> "Show all items independently of other Smart Hubs"
+                                SmartHubDedupScope.SAME_PAGE -> "Hide items shown in higher-priority or earlier Smart Hubs on this page"
+                                SmartHubDedupScope.ALL_PAGES -> "Hide items shown in higher-priority or earlier Smart Hubs across all pages"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SmartHubDedupScope.entries.forEach { opt ->
+                                val sel = dedupScope == opt
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                        .border(
+                                            width = if (sel) 1.5.dp else 1.dp,
+                                            color = if (sel) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { dedupScope = opt }
+                                        .padding(vertical = 7.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Deduplication priority",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Higher-priority Smart Hubs keep shared items; lower-priority hubs hide them regardless of screen position",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SmartHubDedupPriority.entries.forEach { prio ->
+                                val sel = dedupPriority == prio
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (sel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                        .border(
+                                            width = if (sel) 1.5.dp else 1.dp,
+                                            color = if (sel) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { dedupPriority = prio }
+                                        .padding(vertical = 7.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = prio.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (sel) palette.onPrimaryContainer else palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
 
 
                     HorizontalDivider(color = palette.divider)
@@ -736,7 +827,8 @@ fun SmartHubConfigDialog(
                             hideBgOv = null
                             blurBgOv = null
                             hideHomeItems = false
-                            excludeEarlierHubs = false
+                            dedupScope = SmartHubDedupScope.OFF
+                            dedupPriority = SmartHubDedupPriority.NORMAL
                             useCustomContainers = false
                             selectedContainerIds = allContainers.filter { it.enabled }.map { it.id }
                             useCustomWidgets = false
@@ -772,7 +864,8 @@ fun SmartHubConfigDialog(
                                 if (useCustomBuiltins) selectedBuiltinIds else null,
                                 if (useCustomOrder) customSectionOrder else null,
                                 hideHomeItems,
-                                excludeEarlierHubs
+                                dedupScope,
+                                dedupPriority
                             )
                         }
                     ) {

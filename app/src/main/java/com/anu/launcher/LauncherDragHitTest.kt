@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.SmartHubSectionKeys
+
 import com.anu.launcher.model.SmartHubContainerSource
 
 import com.anu.launcher.data.addTokenToSmartHubContainer
@@ -189,6 +191,8 @@ internal fun handleLauncherDragEnd(
     )
     if (finalHover is HoverTarget.SmartHubContainer) {
         dropCtx.handleSmartHubContainerDrop(effectivePayload, finalHover)
+    } else if (finalHover is HoverTarget.HomeSmartHubCard) {
+        dropCtx.handleSmartHubCardDrop(effectivePayload, finalHover)
     } else when (val payload = effectivePayload) {
         is DragPayload.DrawerFolder,
         is DragPayload.DrawerApp,
@@ -306,6 +310,52 @@ private fun DragDropContext.handleSmartHubContainerDrop(
     val (token, itemLabel) = resolved
     val (added, targetName) = stateHolder.addTokenToSmartHubContainer(
         containerId = target.containerId,
+        token = token
+    )
+    callbacks.onShowToast(
+        if (added) "Added '$itemLabel' to $targetName"
+        else "'$itemLabel' is already in $targetName"
+    )
+}
+
+private fun DragDropContext.handleSmartHubCardDrop(
+    payload: DragPayload,
+    target: HoverTarget.HomeSmartHubCard
+) {
+    ui.openFolderTarget = null
+    closeDrawerAfterDrop()
+    val resolved: Pair<String, String>? = when (payload) {
+        is DragPayload.DrawerApp -> "app:${payload.appKey}" to (appsByKey[payload.appKey]?.label ?: "App")
+        is DragPayload.HomeApp -> "app:${payload.appKey}" to (appsByKey[payload.appKey]?.label ?: "App")
+        is DragPayload.FolderApp -> "app:${payload.appKey}" to (appsByKey[payload.appKey]?.label ?: "App")
+        is DragPayload.DrawerShortcut -> "shortcut:${payload.shortcutId}" to (liveState.pinnedShortcuts[payload.shortcutId]?.label ?: "Shortcut")
+        is DragPayload.HomePinnedShortcut -> "shortcut:${payload.shortcutId}" to (liveState.pinnedShortcuts[payload.shortcutId]?.label ?: "Shortcut")
+        is DragPayload.FolderShortcut -> "shortcut:${payload.shortcutId}" to (liveState.pinnedShortcuts[payload.shortcutId]?.label ?: "Shortcut")
+        is DragPayload.DrawerContact -> "contact:${payload.lookupKey}" to (liveState.cachedContacts[payload.lookupKey]?.displayName ?: "Contact")
+        is DragPayload.HomeContact -> "contact:${payload.lookupKey}" to (liveState.cachedContacts[payload.lookupKey]?.displayName ?: "Contact")
+        is DragPayload.FolderContact -> "contact:${payload.lookupKey}" to (liveState.cachedContacts[payload.lookupKey]?.displayName ?: "Contact")
+        is DragPayload.DrawerFolder -> "folder:${payload.folderId}" to (liveState.resolveFolder(payload.folderId, appsByKey.keys)?.name ?: "Folder")
+        is DragPayload.HomeFolder -> "folder:${payload.folderId}" to (liveState.resolveFolder(payload.folderId, appsByKey.keys)?.name ?: "Folder")
+        is DragPayload.FolderSubfolder -> "folder:${payload.childFolderId}" to (liveState.folders[payload.childFolderId]?.name ?: "Folder")
+        is DragPayload.SearchAppShortcut -> {
+            val scItem = payload.shortcut
+            val built = AppRepository.buildPinnedShortcutFromShortcutInfo(context, scItem.shortcutInfo)
+            val (resolvedId, _) = stateHolder.addPinnedShortcutToDrawerReturningId(built)
+            stateHolder.hydrateShortcutIconAsync(context, scItem.shortcutInfo)
+            syncPinnedShortcutsForPkg(context, stateHolder, built.packageName)
+            "shortcut:$resolvedId" to built.label
+        }
+        is DragPayload.SearchContact -> {
+            val cached = payload.contact.toCachedContact()
+            val (resolvedKey, _) = stateHolder.addContactToDrawerReturningKey(cached)
+            "contact:$resolvedKey" to cached.displayName
+        }
+        else -> null
+    }
+    if (resolved == null) return
+    val (token, itemLabel) = resolved
+    val (added, targetName) = stateHolder.addTokenToSmartHubCard(
+        cardId = target.cardId,
         token = token
     )
     callbacks.onShowToast(
@@ -1366,14 +1416,59 @@ internal fun computeHoverTarget(
         }
     }
 
-    // 3c. Hit-test Home Smart Hub & App Drawer widgets for dropping search shortcuts/contacts
-    if (!isFullDrawerOpen && (p is DragPayload.SearchAppShortcut || p is DragPayload.SearchContact)) {
+    // 3c. Hit-test Home Smart Hub & App Drawer cards (covers empty Manual picks, card padding & gaps
+    //     so the page grid does not hijack Smart Hub-to-Smart Hub drops)
+    if (!isFullDrawerOpen && p !is DragPayload.HomeResizable) {
+        val isSearchItem = p is DragPayload.SearchAppShortcut || p is DragPayload.SearchContact
+        val hubDragToken: String? = when (p) {
+            is DragPayload.DrawerApp -> "app:${p.appKey}"
+            is DragPayload.HomeApp -> "app:${p.appKey}"
+            is DragPayload.FolderApp -> "app:${p.appKey}"
+            is DragPayload.DrawerShortcut -> "shortcut:${p.shortcutId}"
+            is DragPayload.HomePinnedShortcut -> "shortcut:${p.shortcutId}"
+            is DragPayload.FolderShortcut -> "shortcut:${p.shortcutId}"
+            is DragPayload.DrawerContact -> "contact:${p.lookupKey}"
+            is DragPayload.HomeContact -> "contact:${p.lookupKey}"
+            is DragPayload.FolderContact -> "contact:${p.lookupKey}"
+            is DragPayload.DrawerFolder -> "folder:${p.folderId}"
+            is DragPayload.HomeFolder -> "folder:${p.folderId}"
+            is DragPayload.FolderSubfolder -> "folder:${p.childFolderId}"
+            else -> null
+        }
+        val isFolderPayload = hubDragToken?.startsWith("folder:") == true
         for (item in page.items) {
             val rect = resolveHomeTileRect(item) ?: continue
             if (!rect.contains(pos)) continue
             when (item) {
-                is HomeItem.SmartHub -> return HoverTarget.HomeSmartHubCard(item.id)
-                is HomeItem.BuiltinWidget -> if (item.type == BuiltinWidgetType.APP_DRAWER) {
+                is HomeItem.SmartHub -> {
+                    if (isSearchItem) {
+                        return HoverTarget.HomeSmartHubCard(item.id)
+                    }
+                    if (hubDragToken != null) {
+                        val hubContainers = (if (item.enabledContainerIdsOverride != null) {
+                            val allowed = item.enabledContainerIdsOverride.toSet()
+                            state.smartHubContainers.filter { it.id in allowed }
+                        } else {
+                            state.smartHubContainers.filter { it.enabled }
+                        }).filterNot { SmartHubSectionKeys.forContainer(it.id) in item.disabledSectionTokens }
+                        val manualTarget = hubContainers.firstOrNull { SmartHubContainerSource.MANUAL in it.sources }
+                        val pinnedTarget = hubContainers.firstOrNull { SmartHubContainerSource.PINNED in it.sources }
+                        val hubAccepts = when {
+                            manualTarget != null -> hubDragToken !in manualTarget.manualItemTokens
+                            pinnedTarget != null && !isFolderPayload -> when {
+                                hubDragToken.startsWith("app:") -> !state.isAppPinnedInDrawer(hubDragToken.removePrefix("app:"))
+                                hubDragToken.startsWith("shortcut:") -> !state.isShortcutPinnedInDrawer(hubDragToken.removePrefix("shortcut:"))
+                                hubDragToken.startsWith("contact:") -> !state.isContactPinnedInDrawer(hubDragToken.removePrefix("contact:"))
+                                else -> false
+                            }
+                            else -> false
+                        }
+                        if (hubAccepts) {
+                            return HoverTarget.HomeSmartHubCard(item.id)
+                        }
+                    }
+                }
+                is HomeItem.BuiltinWidget -> if (isSearchItem && item.type == BuiltinWidgetType.APP_DRAWER) {
                     return HoverTarget.HomeAppDrawerCard(item.id)
                 }
                 else -> Unit

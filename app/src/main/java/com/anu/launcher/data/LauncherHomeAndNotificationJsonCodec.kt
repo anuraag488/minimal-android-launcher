@@ -1,5 +1,11 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.NewlyInstalledConfig
+
+import com.anu.launcher.model.SmartHubDedupPriority
+
+import com.anu.launcher.model.SmartHubDedupScope
+
 import com.anu.launcher.model.SmartHubPinPosition
 
 import com.anu.launcher.model.BuiltinWidgetType
@@ -206,6 +212,12 @@ private fun parseHomeItemsJson(
                         enabledBuiltinIdsOverride = builtinIdsOv,
                         hideHomeItems = hideHomeItems,
                         excludeItemsFromEarlierHubs = excludeEarlierHubs,
+                        dedupScope = obj.optStringOrNull("dedupScope")
+                            ?.let { SmartHubDedupScope.fromStorageKey(it) }
+                            ?: if (excludeEarlierHubs) SmartHubDedupScope.SAME_PAGE else SmartHubDedupScope.OFF,
+                        dedupPriority = obj.optStringOrNull("dedupPriority")
+                            ?.let { SmartHubDedupPriority.fromStorageKey(it) }
+                            ?: SmartHubDedupPriority.NORMAL,
                         disabledSectionTokens = disabledSectionTokens
                     )
                 )
@@ -382,7 +394,14 @@ internal fun homePagesToJson(
                     if (item.enabledBuiltinIdsOverride != null) obj.put("enabledBuiltinIdsOverride", JSONArray(item.enabledBuiltinIdsOverride))
                     if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
                     if (item.hideHomeItems) obj.put("hideHomeItems", true)
-                    if (item.excludeItemsFromEarlierHubs) obj.put("excludeItemsFromEarlierHubs", true)
+                    val effDedupScope = item.effectiveDedupScope
+                    if (effDedupScope != SmartHubDedupScope.OFF) {
+                        obj.put("excludeItemsFromEarlierHubs", true)
+                        obj.put("dedupScope", effDedupScope.storageKey)
+                    }
+                    if (item.dedupPriority != SmartHubDedupPriority.NORMAL) {
+                        obj.put("dedupPriority", item.dedupPriority.storageKey)
+                    }
                     if (item.disabledSectionTokens.isNotEmpty()) {
                         obj.put("disabledSectionTokens", JSONArray(item.disabledSectionTokens.toList()))
                     }
@@ -576,6 +595,10 @@ internal fun parseSmartHubContainersJson(arr: JSONArray?): List<SmartHubItemCont
                     pinPosition = obj.optStringOrNull("pinPosition")
                         ?.let { SmartHubPinPosition.fromStorageKey(it) }
                         ?: if (obj.optBoolean("pinnedAtTop", false)) SmartHubPinPosition.TOP else SmartHubPinPosition.NONE,
+                    stripRows = obj.optInt("stripRows", SmartHubContainerConfig.DEFAULT_STRIP_ROWS)
+                        .coerceIn(SmartHubContainerConfig.MIN_STRIP_ROWS, SmartHubContainerConfig.MAX_STRIP_ROWS),
+                    newlyInstalledDays = obj.optInt("newlyInstalledDays", NewlyInstalledConfig.DEFAULT_WINDOW_DAYS)
+                        .coerceIn(NewlyInstalledConfig.MIN_WINDOW_DAYS, NewlyInstalledConfig.MAX_WINDOW_DAYS),
                     includeApps = obj.optBoolean("includeApps", true),
                     includeShortcuts = obj.optBoolean("includeShortcuts", true),
                     includeContacts = obj.optBoolean("includeContacts", true),
@@ -659,6 +682,12 @@ internal fun smartHubContainersToJson(containers: List<SmartHubItemContainer>): 
             }
             if (effPin != SmartHubPinPosition.NONE) {
                 put("pinPosition", effPin.storageKey)
+            }
+            if (container.stripRows != SmartHubContainerConfig.DEFAULT_STRIP_ROWS) {
+                put("stripRows", container.stripRows.coerceIn(SmartHubContainerConfig.MIN_STRIP_ROWS, SmartHubContainerConfig.MAX_STRIP_ROWS))
+            }
+            if (container.newlyInstalledDays != NewlyInstalledConfig.DEFAULT_WINDOW_DAYS) {
+                put("newlyInstalledDays", container.newlyInstalledDays.coerceIn(NewlyInstalledConfig.MIN_WINDOW_DAYS, NewlyInstalledConfig.MAX_WINDOW_DAYS))
             }
             if (!container.includeApps) {
                 put("includeApps", false)

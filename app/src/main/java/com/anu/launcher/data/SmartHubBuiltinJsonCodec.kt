@@ -1,5 +1,7 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.NotificationMediaDisplayMode
+
 import com.anu.launcher.model.BuiltinWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.DrawerAzRailPosition
@@ -40,7 +42,8 @@ internal fun parseBuiltinWidgetConfigJson(
             NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
         ),
         includePackagesOverride = cfgObj?.optStringListOrNull("includePackagesOverride"),
-        excludePackagesOverride = cfgObj?.optStringListOrNull("excludePackagesOverride")
+        excludePackagesOverride = cfgObj?.optStringListOrNull("excludePackagesOverride"),
+        mediaDisplayMode = NotificationMediaDisplayMode.fromStorageKey(cfgObj?.optStringOrNull("mediaDisplayMode"))
     )
     BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer(
         heightDpOverride = cfgObj?.optIntOrNull("heightDpOverride")?.coerceIn(
@@ -61,6 +64,9 @@ internal fun parseBuiltinWidgetConfigJson(
         azRailPositionOverride = cfgObj?.optStringOrNull("azRailPositionOverride")
             ?.let { DrawerAzRailPosition.fromStorageKey(it) }
     )
+    BuiltinWidgetType.MEDIA_PLAYER -> BuiltinWidgetConfig.MediaPlayer(
+        showWhenIdle = cfgObj?.optBoolean("showWhenIdle", false) ?: false
+    )
 }
 
 internal fun builtinWidgetConfigToJson(config: BuiltinWidgetConfig): JSONObject {
@@ -76,6 +82,9 @@ internal fun builtinWidgetConfigToJson(config: BuiltinWidgetConfig): JSONObject 
             if (config.maxVisibleCountOverride != null) cfgObj.put("maxVisibleCountOverride", config.maxVisibleCountOverride)
             if (config.includePackagesOverride != null) cfgObj.put("includePackagesOverride", JSONArray(config.includePackagesOverride))
             if (config.excludePackagesOverride != null) cfgObj.put("excludePackagesOverride", JSONArray(config.excludePackagesOverride))
+            if (config.mediaDisplayMode != NotificationMediaDisplayMode.AUTO) {
+                cfgObj.put("mediaDisplayMode", config.mediaDisplayMode.storageKey)
+            }
         }
         is BuiltinWidgetConfig.AppDrawer -> {
             if (config.heightDpOverride != null) cfgObj.put("heightDpOverride", config.heightDpOverride)
@@ -89,6 +98,9 @@ internal fun builtinWidgetConfigToJson(config: BuiltinWidgetConfig): JSONObject 
             }
             if (config.hideHomeAppsOverride != null) cfgObj.put("hideHomeAppsOverride", config.hideHomeAppsOverride)
             if (config.azRailPositionOverride != null) cfgObj.put("azRailPositionOverride", config.azRailPositionOverride.storageKey)
+        }
+        is BuiltinWidgetConfig.MediaPlayer -> {
+            if (config.showWhenIdle) cfgObj.put("showWhenIdle", true)
         }
     }
     return cfgObj
@@ -110,7 +122,7 @@ internal fun parseSmartHubBuiltinsJson(arr: JSONArray?): List<SmartHubBuiltinWid
                     type = type,
                     title = title,
                     enabled = obj.optBoolean("enabled", true),
-                    showHeader = obj.optBoolean("showHeader", type != BuiltinWidgetType.WEATHER_CALENDAR),
+                    showHeader = obj.optBoolean("showHeader", type != BuiltinWidgetType.WEATHER_CALENDAR && type != BuiltinWidgetType.MEDIA_PLAYER),
                     pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
                     config = parseBuiltinWidgetConfigJson(type, obj.optJSONObject("config"))

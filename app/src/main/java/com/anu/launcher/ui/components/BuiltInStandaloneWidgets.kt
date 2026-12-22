@@ -163,9 +163,17 @@ fun BuiltInHomeWidgetCard(
             }
 
             BuiltinWidgetType.NOTIFICATIONS -> {
+                val pageHasMediaPlayer = remember(state.pages, pageIndex, state.smartHubBuiltins) {
+                    val pageItems = state.pages.getOrNull(pageIndex)?.items.orEmpty()
+                    pageItems.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.MEDIA_PLAYER } ||
+                        pageItems.filterIsInstance<HomeItem.SmartHub>().any { hub ->
+                            state.activeBuiltinsForHub(hub).any { it.type == BuiltinWidgetType.MEDIA_PLAYER }
+                        }
+                }
                 StandaloneNotificationsContent(
                     item = item,
                     notifications = notifications,
+                    hasSiblingMediaPlayer = pageHasMediaPlayer,
                     hiddenOngoingCount = hiddenOngoingCount,
                     hasNotificationAccess = hasNotificationAccess,
                     isResizing = isResizing,
@@ -201,6 +209,23 @@ fun BuiltInHomeWidgetCard(
                     onFolderClick = onFolderClick,
                     onLongPressCard = onLongPressCard,
                     onFinishResize = onFinishResize
+                )
+            }
+
+            BuiltinWidgetType.MEDIA_PLAYER -> {
+                StandaloneMediaPlayerContent(
+                    item = item,
+                    notifications = notifications,
+                    isResizing = isResizing,
+                    showCloseButton = showCloseButton,
+                    closeButtonOnLeft = closeButtonOnLeft,
+                    cornerRadiusDp = cornerRadiusDp,
+                    outerPaddingDp = outerPaddingDp,
+                    onOpenNotification = onOpenNotification,
+                    onTriggerAction = onTriggerAction,
+                    onSendDirectReply = onSendDirectReply,
+                    onDismissNotification = onDismissNotification,
+                    onLongPressCard = onLongPressCard
                 )
             }
         }
@@ -348,6 +373,7 @@ private fun StandaloneWeatherCalendarContent(
 private fun StandaloneNotificationsContent(
     item: HomeItem.BuiltinWidget,
     notifications: List<ActiveNotificationItem>,
+    hasSiblingMediaPlayer: Boolean = false,
     hiddenOngoingCount: Int,
     hasNotificationAccess: Boolean,
     isResizing: Boolean,
@@ -387,6 +413,8 @@ private fun StandaloneNotificationsContent(
         effectiveMaxVisibleCount,
         effectiveIncludePackages,
         effectiveExcludePackages,
+        cfg.mediaDisplayMode,
+        hasSiblingMediaPlayer,
         onDismissNotification,
         onClearAllClearable
     ) {
@@ -399,6 +427,8 @@ private fun StandaloneNotificationsContent(
             maxVisibleCount = effectiveMaxVisibleCount,
             includePackages = effectiveIncludePackages,
             excludePackages = effectiveExcludePackages,
+            mediaDisplayMode = cfg.mediaDisplayMode,
+            hasSiblingMediaPlayer = hasSiblingMediaPlayer,
             onDismissNotification = onDismissNotification,
             onClearAllClearable = onClearAllClearable
         )
@@ -963,5 +993,66 @@ internal fun SmartHubEmbeddedAppDrawerSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StandaloneMediaPlayerContent(
+    item: HomeItem.BuiltinWidget,
+    notifications: List<ActiveNotificationItem>,
+    isResizing: Boolean,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    cornerRadiusDp: Int,
+    outerPaddingDp: Int,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onLongPressCard: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val behavior = LocalSmartHubBehavior.current
+    val cfg = item.config as? BuiltinWidgetConfig.MediaPlayer ?: BuiltinWidgetConfig.MediaPlayer()
+    val mediaNotifications = remember(notifications) { notifications.filter { it.isMedia } }
+    if (mediaNotifications.isEmpty() && !cfg.showWhenIdle && !isResizing) {
+        return
+    }
+    val safeRadiusDp = cornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    val outerRadius = safeRadiusDp.dp
+    val itemSpacingDp = behavior.itemSpacingDp.coerceIn(
+        NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
+        NotificationWidgetConfig.MAX_ITEM_SPACING_DP
+    ).dp
+    val padDp = if (isResizing) 9.dp else outerPaddingDp.coerceIn(
+        LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
+        LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
+    ).dp
+    val effectiveShowHeader = item.showHeaderOverride ?: false
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padDp)
+    ) {
+        SmartHubMediaPlayerCard(
+            title = item.title,
+            showHeader = effectiveShowHeader,
+            mediaNotifications = mediaNotifications,
+            cardCornerRadius = outerRadius,
+            itemSpacingDp = itemSpacingDp,
+            behavior = behavior,
+            hubPalette = palette,
+            showCloseButton = showCloseButton,
+            closeButtonOnLeft = closeButtonOnLeft,
+            onOpenNotification = onOpenNotification,
+            onTriggerAction = onTriggerAction,
+            onSendDirectReply = onSendDirectReply,
+            onDismissNotification = onDismissNotification,
+            onSelectMenuNotification = { onLongPressCard() },
+            onLongPressSection = onLongPressCard
+        )
     }
 }

@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.NotificationMediaDisplayMode
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -98,9 +100,14 @@ fun SmartHubBuiltinEditorDialog(
     var showWeatherOv by remember(widget.id) { mutableStateOf(initWc.showWeatherOverride) }
     var showCalendarOv by remember(widget.id) { mutableStateOf(initWc.showCalendarOverride) }
 
+    // MediaPlayer config state
+    val initMedia = widget.config as? BuiltinWidgetConfig.MediaPlayer ?: BuiltinWidgetConfig.MediaPlayer()
+    var mediaShowWhenIdle by remember(widget.id) { mutableStateOf(initMedia.showWhenIdle) }
+
     // Notifications config state
     val initNotif = widget.config as? BuiltinWidgetConfig.Notifications ?: BuiltinWidgetConfig.Notifications()
     var groupNotifOv by remember(widget.id) { mutableStateOf(initNotif.groupNotificationsOverride) }
+    var mediaDisplayMode by remember(widget.id) { mutableStateOf(initNotif.mediaDisplayMode) }
     var useCustomMaxVisible by remember(widget.id) { mutableStateOf(initNotif.maxVisibleCountOverride != null) }
     var customMaxVisible by remember(widget.id) {
         mutableIntStateOf(initNotif.maxVisibleCountOverride ?: settings.notificationMaxVisibleCount)
@@ -279,6 +286,24 @@ fun SmartHubBuiltinEditorDialog(
                                 onOpenAllDrawerSettings()
                             }
                         }
+
+                        BuiltinWidgetType.MEDIA_PLAYER -> {
+                            Text(
+                                text = "Media Player uses your active Notification Access session to display live playback controls and automatically hides when nothing is playing.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted
+                            )
+                            if (onOpenAllNotificationSettings != null) {
+                                ActionMenuRow(
+                                    iconRes = R.drawable.ic_notifications,
+                                    label = "Notifications & Media settings",
+                                    tint = palette.primary
+                                ) {
+                                    onDismiss()
+                                    onOpenAllNotificationSettings()
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -368,6 +393,21 @@ fun SmartHubBuiltinEditorDialog(
                                     onChange = { standaloneHideBgOv = it }
                                 )
                             }
+                            StandaloneChoiceRow(
+                                title = "Media playback cards",
+                                selected = mediaDisplayMode,
+                                options = listOf(
+                                    NotificationMediaDisplayMode.AUTO to "Auto",
+                                    NotificationMediaDisplayMode.ALWAYS_SHOW to "Show",
+                                    NotificationMediaDisplayMode.ALWAYS_HIDE to "Hide"
+                                ),
+                                onSelect = { mediaDisplayMode = it }
+                            )
+                            Text(
+                                text = "Auto hides media cards here whenever a Media Player widget is active on the same hub or page.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
+                            )
                             SharedNotificationInstanceOverridesForm(
                                 instanceKey = widget.id,
                                 globalGroupByApp = settings.groupNotificationsByApp,
@@ -532,6 +572,31 @@ fun SmartHubBuiltinEditorDialog(
                                 }
                             }
                         }
+
+                        BuiltinWidgetType.MEDIA_PLAYER -> {
+                            if (standaloneMode) {
+                                StandaloneTriStateRow(
+                                    title = "Header bar",
+                                    globalLabel = "Default (Hidden)",
+                                    value = standaloneShowHeaderOv,
+                                    onChange = { standaloneShowHeaderOv = it }
+                                )
+                                StandaloneTriStateRow(
+                                    title = "Card background",
+                                    globalLabel = if (settings.hideSmartHubBackground) "Global (Hidden)" else "Global (Shown)",
+                                    trueLabel = "Hide",
+                                    falseLabel = "Show",
+                                    value = standaloneHideBgOv,
+                                    onChange = { standaloneHideBgOv = it }
+                                )
+                            }
+                            SettingToggleRow(
+                                title = "Show placeholder when idle",
+                                subtitle = "Keep a compact card visible when nothing is playing (off = dynamically hides to 0dp)",
+                                checked = mediaShowWhenIdle,
+                                onCheckedChange = { mediaShowWhenIdle = it }
+                            )
+                        }
                     }
 
                     if (!standaloneMode) {
@@ -583,6 +648,8 @@ fun SmartHubBuiltinEditorDialog(
                             customHiddenSections = settings.hiddenDrawerSections
                             hideHomeAppsOv = null
                             azRailOv = null
+                            mediaDisplayMode = NotificationMediaDisplayMode.AUTO
+                            mediaShowWhenIdle = false
                         }
                     ) {
                         Text(
@@ -611,7 +678,8 @@ fun SmartHubBuiltinEditorDialog(
                                     groupNotificationsOverride = groupNotifOv,
                                     maxVisibleCountOverride = if (useCustomMaxVisible) customMaxVisible else null,
                                     includePackagesOverride = if (useCustomAppFilters) customIncludePkgs else null,
-                                    excludePackagesOverride = if (useCustomAppFilters) customExcludePkgs else null
+                                    excludePackagesOverride = if (useCustomAppFilters) customExcludePkgs else null,
+                                    mediaDisplayMode = mediaDisplayMode
                                 )
                                 BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer(
                                     heightDpOverride = if (!standaloneMode && useCustomDrawerHeight) customDrawerHeightDp else null,
@@ -623,6 +691,9 @@ fun SmartHubBuiltinEditorDialog(
                                     hiddenSectionsOverride = if (useCustomHiddenSections) customHiddenSections else null,
                                     hideHomeAppsOverride = hideHomeAppsOv,
                                     azRailPositionOverride = azRailOv
+                                )
+                                BuiltinWidgetType.MEDIA_PLAYER -> BuiltinWidgetConfig.MediaPlayer(
+                                    showWhenIdle = mediaShowWhenIdle
                                 )
                             }
                             if (standaloneMode && onSaveStandalone != null) {

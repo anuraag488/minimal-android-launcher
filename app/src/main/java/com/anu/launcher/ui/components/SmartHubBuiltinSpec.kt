@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.NotificationMediaDisplayMode
+
 import com.anu.launcher.R
 import com.anu.launcher.model.BuiltinHubFeed
 import com.anu.launcher.model.BuiltinWidgetConfig
@@ -71,6 +73,11 @@ private object NotificationsBuiltinSpec : SmartHubBuiltinSpec {
             if (maxVis > 0) add("Max $maxVis")
             if (includeCount > 0) add("Only $includeCount app${if (includeCount == 1) "" else "s"}")
             if (excludeCount > 0) add("$excludeCount excluded")
+            when (cfg.mediaDisplayMode) {
+                NotificationMediaDisplayMode.ALWAYS_HIDE -> add("No media")
+                NotificationMediaDisplayMode.ALWAYS_SHOW -> add("Always media")
+                NotificationMediaDisplayMode.AUTO -> Unit
+            }
             if (size == 1) add("Tap to configure")
         }.joinToString(" • ")
     }
@@ -97,9 +104,26 @@ private object AppDrawerBuiltinSpec : SmartHubBuiltinSpec {
     }
 }
 
+private object MediaPlayerBuiltinSpec : SmartHubBuiltinSpec {
+    override val type: BuiltinWidgetType = BuiltinWidgetType.MEDIA_PLAYER
+    override val iconRes: Int = R.drawable.ic_media_play
+    override val supportsHeaderToggle: Boolean = true
+    override val supportsAutoCollapse: Boolean = false
+
+    override fun summary(widget: SmartHubBuiltinWidget, settings: LauncherSettings): String {
+        val cfg = widget.config as? BuiltinWidgetConfig.MediaPlayer ?: BuiltinWidgetConfig.MediaPlayer()
+        return buildList {
+            add("Dynamic")
+            add(if (cfg.showWhenIdle) "Always shown" else "Auto-hides when idle")
+            if (widget.pinnedAtTop) add("Pinned")
+        }.joinToString(" • ")
+    }
+}
+
 object SmartHubBuiltinRegistry {
     val all: List<SmartHubBuiltinSpec> = listOf(
         WeatherCalendarBuiltinSpec,
+        MediaPlayerBuiltinSpec,
         NotificationsBuiltinSpec,
         AppDrawerBuiltinSpec
     )

@@ -143,19 +143,25 @@ data class AppInfo(
 }
 
 object NewlyInstalledConfig {
+    const val MIN_WINDOW_DAYS = 1
+    const val MAX_WINDOW_DAYS = 30
+    const val DEFAULT_WINDOW_DAYS = 3
     const val WINDOW_DAYS = 3L
-    const val WINDOW_MS = WINDOW_DAYS * 24L * 60L * 60L * 1000L
+    const val DAY_MS = 24L * 60L * 60L * 1000L
+    const val WINDOW_MS = WINDOW_DAYS * DAY_MS
 
     fun isNewlyInstalled(
         app: AppInfo,
         state: LauncherState,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        windowDays: Int = DEFAULT_WINDOW_DAYS
     ): Boolean {
         if (app.isSystemApp) return false
         val installedAt = app.firstInstallTime
         if (installedAt <= 0L) return false
+        val windowMs = windowDays.coerceIn(MIN_WINDOW_DAYS, MAX_WINDOW_DAYS).toLong() * DAY_MS
         val ageMs = nowMillis - installedAt
-        if (ageMs !in 0L until WINDOW_MS) return false
+        if (ageMs !in 0L until windowMs) return false
         val lastLaunch = state.usageStats[app.key]?.lastLaunchMillis ?: 0L
         return lastLaunch < installedAt
     }
@@ -163,9 +169,10 @@ object NewlyInstalledConfig {
     fun resolveNewlyInstalledApps(
         allApps: List<AppInfo>,
         state: LauncherState,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        windowDays: Int = DEFAULT_WINDOW_DAYS
     ): List<AppInfo> = allApps
-        .filter { isNewlyInstalled(it, state, nowMillis) }
+        .filter { isNewlyInstalled(it, state, nowMillis, windowDays) }
         .sortedWith(
             compareByDescending<AppInfo> { it.firstInstallTime }
                 .thenBy { it.label.lowercase() }
@@ -566,8 +573,17 @@ sealed interface HomeItem {
         val enabledBuiltinIdsOverride: List<String>? = null,
         val hideHomeItems: Boolean = false,
         val excludeItemsFromEarlierHubs: Boolean = false,
+        val dedupScope: SmartHubDedupScope = if (excludeItemsFromEarlierHubs) SmartHubDedupScope.SAME_PAGE else SmartHubDedupScope.OFF,
+        val dedupPriority: SmartHubDedupPriority = SmartHubDedupPriority.NORMAL,
         val disabledSectionTokens: Set<String> = emptySet()
     ) : Resizable {
+        val effectiveDedupScope: SmartHubDedupScope
+            get() = when {
+                dedupScope != SmartHubDedupScope.OFF -> dedupScope
+                excludeItemsFromEarlierHubs -> SmartHubDedupScope.SAME_PAGE
+                else -> SmartHubDedupScope.OFF
+            }
+
         val hasCustomOverrides: Boolean
             get() = hideBackgroundOverride != null ||
                 blurBackgroundOverride != null ||
@@ -576,7 +592,8 @@ sealed interface HomeItem {
                 enabledBuiltinIdsOverride != null ||
                 sectionOrderOverride != null ||
                 hideHomeItems ||
-                excludeItemsFromEarlierHubs ||
+                effectiveDedupScope != SmartHubDedupScope.OFF ||
+                dedupPriority != SmartHubDedupPriority.NORMAL ||
                 disabledSectionTokens.isNotEmpty()
     }
 

@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.NewlyInstalledConfig
+
 import com.anu.launcher.model.SmartHubPinPosition
 
 import androidx.compose.foundation.background
@@ -624,6 +626,11 @@ fun SmartHubContainersSheetDialog(
                                                         1 -> "Folder: ${names.first()}"
                                                         else -> "Folders: ${names.take(2).joinToString(", ")}" + if (names.size > 2) " +${names.size - 2}" else ""
                                                     }
+                                                } else if (
+                                                    src == SmartHubContainerSource.NEWLY_INSTALLED &&
+                                                    container.newlyInstalledDays != NewlyInstalledConfig.DEFAULT_WINDOW_DAYS
+                                                ) {
+                                                    "${src.label} (${container.newlyInstalledDays}d)"
                                                 } else {
                                                     src.label
                                                 }
@@ -644,7 +651,11 @@ fun SmartHubContainersSheetDialog(
                                             }
                                             val styleDesc = when (container.style) {
                                                 SmartHubContainerStyle.GRID -> "${container.columns} cols"
-                                                SmartHubContainerStyle.HORIZONTAL_ROW -> "Horizontal strip"
+                                                SmartHubContainerStyle.HORIZONTAL_ROW -> if (container.stripRows > 1) {
+                                                    "Horizontal grid (${container.stripRows} rows)"
+                                                } else {
+                                                    "Horizontal strip"
+                                                }
                                                 SmartHubContainerStyle.CHIPS -> buildString {
                                                     append("Chips")
                                                     val parts = buildList {

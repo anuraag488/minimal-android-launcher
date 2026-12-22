@@ -1,5 +1,9 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubDedupScope
+
+import com.anu.launcher.model.HomePage
+
 import com.anu.launcher.model.SmartHubSectionKeys
 
 import com.anu.launcher.model.HomeItem
@@ -290,7 +294,8 @@ internal fun resolveSmartHubItems(
                 val newlyInstalled = NewlyInstalledConfig.resolveNewlyInstalledApps(
                     allApps = bridge.allApps,
                     state = state,
-                    nowMillis = nowMillis
+                    nowMillis = nowMillis,
+                    windowDays = container.newlyInstalledDays
                 )
                 for (app in newlyInstalled) {
                     addCandidate(SmartHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
@@ -565,17 +570,38 @@ internal fun resolveEarlierHubExcludedTokens(
     targetHub: HomeItem.SmartHub,
     pageSmartHubs: List<HomeItem.SmartHub>,
     bridge: SmartHubBridge,
-    nowMillis: Long = System.currentTimeMillis()
+    nowMillis: Long = System.currentTimeMillis(),
+    allPages: List<HomePage> = emptyList(),
+    targetPageIndex: Int = 0
 ): Set<String> {
-    if (!targetHub.excludeItemsFromEarlierHubs || pageSmartHubs.size < 2) return emptySet()
-    val orderedHubs = pageSmartHubs.sortedWith(
-        compareBy<HomeItem.SmartHub> { it.row }
-            .thenBy { it.col }
-            .thenBy { it.id }
+    val scope = targetHub.effectiveDedupScope
+    if (scope == SmartHubDedupScope.OFF) return emptySet()
+    val candidateEntries: List<Pair<Int, HomeItem.SmartHub>> = when (scope) {
+        SmartHubDedupScope.OFF -> emptyList()
+        SmartHubDedupScope.SAME_PAGE -> pageSmartHubs.map { targetPageIndex to it }
+        SmartHubDedupScope.ALL_PAGES -> {
+            if (allPages.isNotEmpty()) {
+                buildList {
+                    allPages.forEachIndexed { pIdx, p ->
+                        p.items.filterIsInstance<HomeItem.SmartHub>().forEach { add(pIdx to it) }
+                    }
+                }
+            } else {
+                pageSmartHubs.map { targetPageIndex to it }
+            }
+        }
+    }
+    if (candidateEntries.size < 2) return emptySet()
+    val orderedHubs = candidateEntries.sortedWith(
+        compareBy<Pair<Int, HomeItem.SmartHub>> { it.second.dedupPriority.rank }
+            .thenBy { it.first }
+            .thenBy { it.second.row }
+            .thenBy { it.second.col }
+            .thenBy { it.second.id }
     )
     val accumulated = LinkedHashSet<String>()
     val globalOrder = bridge.launcherState.settings.smartHubSectionOrder
-    for (hub in orderedHubs) {
+    for ((_, hub) in orderedHubs) {
         if (hub.id == targetHub.id) break
         val disabled = hub.disabledSectionTokens
         val rawContainers = (hub.enabledContainerIdsOverride?.let { ids ->
@@ -603,7 +629,7 @@ internal fun resolveEarlierHubExcludedTokens(
         val activeContainers = sectionTokens.mapNotNull { tok ->
             SmartHubSectionKeys.containerIdFrom(tok)?.let { containersById[it] }
         }
-        val hubBaseExcluded = if (hub.excludeItemsFromEarlierHubs) accumulated.toSet() else emptySet()
+        val hubBaseExcluded = if (hub.effectiveDedupScope != SmartHubDedupScope.OFF) accumulated.toSet() else emptySet()
         val resolved = resolveAllSmartHubContainers(
             activeContainers = activeContainers,
             bridge = bridge,

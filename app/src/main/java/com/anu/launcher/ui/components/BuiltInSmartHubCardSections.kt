@@ -86,6 +86,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
     onOpenCalendarApp: () -> Unit,
     visibleBuiltinsById: Map<String, SmartHubBuiltinWidget>,
     resolvedNotifsById: Map<String, SmartHubResolvedNotifBuiltin>,
+    mediaNotifications: List<ActiveNotificationItem> = emptyList(),
     visibleQuickContainersById: Map<String, SmartHubItemContainer>,
     resolvedQuickContainerItems: Map<String, List<SmartHubTileItem>>,
     activeHubWidgetsById: Map<String, SmartHubWidget>,
@@ -243,6 +244,55 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
                     }
                 }
 
+                bw != null && bw.type == BuiltinWidgetType.MEDIA_PLAYER -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { sz ->
+                                if (otherPinnedHeightsPx[pinnedTok] != sz.height) {
+                                    otherPinnedHeightsPx[pinnedTok] = sz.height
+                                }
+                            }
+                    ) {
+                        SmartHubMediaPlayerCard(
+                            title = bw.title,
+                            showHeader = bw.showHeader,
+                            mediaNotifications = mediaNotifications,
+                            cardCornerRadius = innerRadius,
+                            itemSpacingDp = itemSpacingDp,
+                            behavior = behavior,
+                            hubPalette = hubPalette,
+                            showCloseButton = showCloseButton,
+                            closeButtonOnLeft = closeButtonOnLeft,
+                            onOpenNotification = { n ->
+                                NotificationUiRuntimeStore.markNotificationsSeen(listOf(n))
+                                onOpenNotificationForBuiltin(
+                                    SmartHubResolvedNotifBuiltin(
+                                        widget = bw,
+                                        sectionToken = SmartHubSectionKeys.forBuiltin(bw.id),
+                                        runtimeKey = "${item.id}:${bw.id}",
+                                        showHeader = bw.showHeader,
+                                        autoCollapse = false,
+                                        effectiveBehavior = behavior,
+                                        containerNotifications = mediaNotifications,
+                                        groupedSlots = emptyList(),
+                                        truncatedCount = 0,
+                                        clearableCount = 0,
+                                        unseenCount = 0,
+                                        onClear = {}
+                                    ),
+                                    n
+                                )
+                            },
+                            onTriggerAction = onTriggerAction,
+                            onSendDirectReply = onSendDirectReply,
+                            onDismissNotification = onDismissNotification,
+                            onSelectMenuNotification = onSelectMenuNotification,
+                            onLongPressSection = { onLongPressSection(SmartHubSectionKeys.forBuiltin(bw.id)) }
+                        )
+                    }
+                }
+
                 bw != null && bw.type == BuiltinWidgetType.APP_DRAWER -> {
                     val dCfg = bw.config as? BuiltinWidgetConfig.AppDrawer
                         ?: BuiltinWidgetConfig.AppDrawer()
@@ -345,6 +395,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
     pinnedTopBlockTokens: List<String>,
     visibleBuiltinsById: Map<String, SmartHubBuiltinWidget>,
     resolvedNotifsById: Map<String, SmartHubResolvedNotifBuiltin>,
+    mediaNotifications: List<ActiveNotificationItem> = emptyList(),
     visibleQuickContainersById: Map<String, SmartHubItemContainer>,
     resolvedQuickContainerItems: Map<String, List<SmartHubTileItem>>,
     activeHubWidgetsById: Map<String, SmartHubWidget>,
@@ -751,6 +802,48 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                                 onOpenCalendarApp = onOpenCalendarApp,
                                 cardCornerRadius = innerRadius,
                                 onLongPress = { onLongPressSection(SmartHubSectionKeys.forBuiltin(bw.id)) }
+                            )
+                        }
+                    }
+
+                    bw != null && bw.type == BuiltinWidgetType.MEDIA_PLAYER -> {
+                        lazyItemIdx++
+                        item(key = "builtin_media_${bw.id}") {
+                            SmartHubMediaPlayerCard(
+                                title = bw.title,
+                                showHeader = bw.showHeader,
+                                mediaNotifications = mediaNotifications,
+                                cardCornerRadius = innerRadius,
+                                itemSpacingDp = itemSpacingDp,
+                                behavior = behavior,
+                                hubPalette = hubPalette,
+                                showCloseButton = showCloseButton,
+                                closeButtonOnLeft = closeButtonOnLeft,
+                                onOpenNotification = { n ->
+                                    NotificationUiRuntimeStore.markNotificationsSeen(listOf(n))
+                                    onOpenNotificationForBuiltin(
+                                        SmartHubResolvedNotifBuiltin(
+                                            widget = bw,
+                                            sectionToken = SmartHubSectionKeys.forBuiltin(bw.id),
+                                            runtimeKey = "${item.id}:${bw.id}",
+                                            showHeader = bw.showHeader,
+                                            autoCollapse = false,
+                                            effectiveBehavior = behavior,
+                                            containerNotifications = mediaNotifications,
+                                            groupedSlots = emptyList(),
+                                            truncatedCount = 0,
+                                            clearableCount = 0,
+                                            unseenCount = 0,
+                                            onClear = {}
+                                        ),
+                                        n
+                                    )
+                                },
+                                onTriggerAction = onTriggerAction,
+                                onSendDirectReply = onSendDirectReply,
+                                onDismissNotification = onDismissNotification,
+                                onSelectMenuNotification = onSelectMenuNotification,
+                                onLongPressSection = { onLongPressSection(SmartHubSectionKeys.forBuiltin(bw.id)) }
                             )
                         }
                     }

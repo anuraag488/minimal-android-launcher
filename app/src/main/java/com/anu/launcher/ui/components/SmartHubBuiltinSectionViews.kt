@@ -1,5 +1,41 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.foundation.border
+
+import androidx.compose.foundation.background
+
+import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+
+import com.anu.launcher.ui.theme.frostedGlassSurface
+
+import com.anu.launcher.R
+
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.ui.text.font.FontWeight
+
+import androidx.compose.ui.res.painterResource
+
+import androidx.compose.ui.Alignment
+
+import androidx.compose.material3.Text
+
+import androidx.compose.material3.MaterialTheme
+
+import androidx.compose.material3.Icon
+
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.layout.Row
+
+import androidx.compose.foundation.combinedClickable
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -58,6 +94,7 @@ internal fun resolveSmartHubNotifBuiltin(
     widget: SmartHubBuiltinWidget,
     baseBehavior: SmartHubBehaviorConfig,
     notifications: List<ActiveNotificationItem>,
+    hasSiblingMediaPlayer: Boolean = false,
     onDismissNotification: (String) -> Unit,
     onClearAllClearable: () -> Unit
 ): SmartHubResolvedNotifBuiltin {
@@ -73,6 +110,8 @@ internal fun resolveSmartHubNotifBuiltin(
         maxVisibleCount = cfg.maxVisibleCountOverride ?: baseBehavior.maxVisibleCount,
         includePackages = cfg.includePackagesOverride ?: baseBehavior.includePackages,
         excludePackages = cfg.excludePackagesOverride ?: baseBehavior.excludePackages,
+        mediaDisplayMode = cfg.mediaDisplayMode,
+        hasSiblingMediaPlayer = hasSiblingMediaPlayer,
         onDismissNotification = onDismissNotification,
         onClearAllClearable = onClearAllClearable
     )
@@ -465,6 +504,126 @@ internal fun SmartHubBuiltinNotifRuntimeEffects(
             }
             if (visibleExpandedItems.isNotEmpty()) {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleExpandedItems)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SmartHubMediaPlayerCard(
+    title: String,
+    showHeader: Boolean,
+    mediaNotifications: List<ActiveNotificationItem>,
+    cardCornerRadius: Dp,
+    itemSpacingDp: Dp,
+    behavior: SmartHubBehaviorConfig,
+    hubPalette: LauncherPalette,
+    showCloseButton: Boolean,
+    closeButtonOnLeft: Boolean,
+    onOpenNotification: (ActiveNotificationItem) -> Unit,
+    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
+    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
+    onDismissNotification: (String) -> Unit,
+    onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
+    onLongPressSection: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
+    val innerRowRadius = remember(cardCornerRadius) {
+        (cardCornerRadius * 0.85f).coerceAtLeast(4.dp)
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .wallpaperBlurBackdrop(shape = shape)
+            .then(
+                if (hubPalette.isTransparentTheme) {
+                    Modifier.frostedGlassSurface(
+                        palette = hubPalette,
+                        shape = shape,
+                        surfaceColor = hubPalette.cardSurfaceSubtle,
+                        borderWidth = 0.75.dp,
+                        elevatedSheen = false
+                    )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(hubPalette.cardSurfaceSubtle)
+                        .border(0.75.dp, hubPalette.borderSubtle, shape)
+                }
+            )
+            .combinedClickable(onClick = {}, onLongClick = onLongPressSection)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(maxOf(itemSpacingDp, 4.dp))
+    ) {
+        if (showHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_media_play),
+                    contentDescription = null,
+                    tint = hubPalette.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = title.ifBlank { "Media Player" },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = hubPalette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        if (mediaNotifications.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_media_play),
+                    contentDescription = null,
+                    tint = hubPalette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "No active media playback",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = hubPalette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            mediaNotifications.forEach { mediaItem ->
+                SwipeableNotificationRow(
+                    notification = mediaItem,
+                    swipeLeftAction = behavior.swipeLeftAction,
+                    swipeRightAction = behavior.swipeRightAction,
+                    defaultSnoozeMinutes = behavior.defaultSnoozeMinutes,
+                    showCloseButton = showCloseButton,
+                    closeButtonOnLeft = closeButtonOnLeft,
+                    cardCornerRadius = innerRowRadius,
+                    onOpen = { onOpenNotification(mediaItem) },
+                    onTriggerAction = { act -> onTriggerAction(mediaItem, act) },
+                    onSendDirectReply = { act, reply, fromChoice ->
+                        onSendDirectReply(mediaItem, act, reply, fromChoice)
+                    },
+                    onDismiss = { onDismissNotification(mediaItem.key) },
+                    onSnooze = { mins -> behavior.onSnoozeNotification(mediaItem.key, mins) },
+                    onLongPress = { onSelectMenuNotification(mediaItem) }
+                )
             }
         }
     }

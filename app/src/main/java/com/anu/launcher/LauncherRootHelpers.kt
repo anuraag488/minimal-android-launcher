@@ -596,10 +596,16 @@ internal fun rememberSmartHubBridge(
         },
         getHoveredSmartHubContainerKey = { ui.layout.hoveredSmartHubContainerKey },
         onRegisterContainerBounds = { key, cardId, containerId, rect ->
-            ui.layout.smartHubContainerBounds[key] = Triple(cardId, containerId, rect)
+            val next = Triple(cardId, containerId, rect)
+            if (ui.layout.smartHubContainerBounds[key] != next) {
+                ui.layout.smartHubContainerBounds[key] = next
+                if (ui.activeDrag != null) ui.layout.bumpDragLayoutVersion()
+            }
         },
         onUnregisterContainerBounds = { key ->
-            ui.layout.smartHubContainerBounds.remove(key)
+            if (ui.layout.smartHubContainerBounds.remove(key) != null && ui.activeDrag != null) {
+                ui.layout.bumpDragLayoutVersion()
+            }
         },
         onStartDrag = { payload, startPos ->
             val locked = stateHolder.state.settings.lockLayoutEditing

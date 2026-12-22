@@ -186,12 +186,13 @@ fun LauncherStateHolder.addTokenToSmartHubCard(
         .firstOrNull { it.id == cardId }
         ?: return false to "Smart Hub"
 
-    val visibleContainers = if (card.enabledContainerIdsOverride != null) {
+    val visibleContainers = (if (card.enabledContainerIdsOverride != null) {
         val allowed = card.enabledContainerIdsOverride.toSet()
         currentState.smartHubContainers.filter { it.id in allowed }
     } else {
         currentState.smartHubContainers.filter { it.enabled }
-    }
+    }).filterNot { SmartHubSectionKeys.forContainer(it.id) in card.disabledSectionTokens }
+
     val manualContainer = visibleContainers.firstOrNull { SmartHubContainerSource.MANUAL in it.sources }
     if (manualContainer != null) {
         if (token in manualContainer.manualItemTokens) {
@@ -201,7 +202,7 @@ fun LauncherStateHolder.addTokenToSmartHubCard(
             cur.copy(
                 smartHubContainers = cur.smartHubContainers.map { c ->
                     if (c.id == manualContainer.id) {
-                        c.copy(manualItemTokens = c.manualItemTokens + token)
+                        c.copy(manualItemTokens = (c.manualItemTokens + token).distinct())
                     } else {
                         c
                     }
@@ -211,12 +212,17 @@ fun LauncherStateHolder.addTokenToSmartHubCard(
         return true to manualContainer.title
     }
 
-    val visibleCanvases = if (card.enabledHubWidgetIdsOverride != null) {
+    val pinnedContainer = visibleContainers.firstOrNull { SmartHubContainerSource.PINNED in it.sources }
+    if (pinnedContainer != null && !token.startsWith("folder:")) {
+        return addTokenToSmartHubContainer(pinnedContainer.id, token)
+    }
+
+    val visibleCanvases = (if (card.enabledHubWidgetIdsOverride != null) {
         val allowed = card.enabledHubWidgetIdsOverride.toSet()
         currentState.smartHubWidgets.filter { it.id in allowed }
     } else {
         currentState.smartHubWidgets.filter { it.enabled }
-    }
+    }).filterNot { SmartHubSectionKeys.forWidget(it.id) in card.disabledSectionTokens }
     val targetCanvas = visibleCanvases.firstOrNull()
     if (targetCanvas != null) {
         val appKeys = if (token.startsWith("app:")) listOf(token.removePrefix("app:")) else emptyList()

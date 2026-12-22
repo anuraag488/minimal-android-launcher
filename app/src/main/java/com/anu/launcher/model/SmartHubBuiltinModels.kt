@@ -43,11 +43,33 @@ enum class BuiltinWidgetType(
         defaultHomeRowSpan = 3 * HomeGridConfig.SUBGRID_SCALE,
         pickerSubtitle = "4×3 cells • Searchable apps, folders & A–Z rail",
         pickerSearchKeywords = "app drawer search folders apps grid"
+    ),
+    MEDIA_PLAYER(
+        storageKey = "media_player",
+        defaultTitle = "Media Player",
+        subtitle = "Dynamic now-playing controls (auto-hides when idle)",
+        requiredFeeds = setOf(BuiltinHubFeed.NOTIFICATIONS),
+        defaultHomeRowSpan = 3,
+        pickerSubtitle = "4×1.5 cells • Dynamic media player (auto-hides when idle)",
+        pickerSearchKeywords = "media player music audio spotify playback controls now playing"
     );
 
     companion object {
         fun fromStorageKeyOrNull(key: String?): BuiltinWidgetType? =
             if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
+    }
+}
+
+enum class NotificationMediaDisplayMode(
+    override val storageKey: String,
+    val label: String
+) : StorageKeyEnum {
+    AUTO("auto", "Auto"),
+    ALWAYS_SHOW("always_show", "Show"),
+    ALWAYS_HIDE("always_hide", "Hide");
+
+    companion object {
+        fun fromStorageKey(key: String?): NotificationMediaDisplayMode = enumFromStorageKey(key, AUTO)
     }
 }
 
@@ -65,7 +87,13 @@ sealed interface BuiltinWidgetConfig {
         val groupNotificationsOverride: Boolean? = null,
         val maxVisibleCountOverride: Int? = null,
         val includePackagesOverride: List<String>? = null,
-        val excludePackagesOverride: List<String>? = null
+        val excludePackagesOverride: List<String>? = null,
+        val mediaDisplayMode: NotificationMediaDisplayMode = NotificationMediaDisplayMode.AUTO
+    ) : BuiltinWidgetConfig
+
+    @Immutable
+    data class MediaPlayer(
+        val showWhenIdle: Boolean = false
     ) : BuiltinWidgetConfig
 
     @Immutable
@@ -130,6 +158,7 @@ object SmartHubBuiltinDefaults {
         BuiltinWidgetType.WEATHER_CALENDAR -> BuiltinWidgetConfig.WeatherCalendar()
         BuiltinWidgetType.NOTIFICATIONS -> BuiltinWidgetConfig.Notifications()
         BuiltinWidgetType.APP_DRAWER -> BuiltinWidgetConfig.AppDrawer()
+        BuiltinWidgetType.MEDIA_PLAYER -> BuiltinWidgetConfig.MediaPlayer()
     }
 
     fun defaultSmartHubBuiltins(): List<SmartHubBuiltinWidget> = listOf(

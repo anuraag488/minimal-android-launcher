@@ -362,6 +362,11 @@ internal fun SmartHubContainerCard(
 
     val renderBody: @Composable () -> Unit = {
             if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW && isAppLibraryFoldersContainer) {
+                val stripRowCount = container.stripRows.coerceIn(
+                    SmartHubContainerConfig.MIN_STRIP_ROWS,
+                    SmartHubContainerConfig.MAX_STRIP_ROWS
+                )
+                val stripCols = remember(items, stripRowCount) { items.chunked(stripRowCount) }
                 val appLibIconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, 72.dp)
                 val appLibGap = (appLibIconSize * 0.16f).coerceIn(5.dp, 12.dp)
                 val appLibPad = (appLibIconSize * 0.28f).coerceIn(8.dp, 18.dp)
@@ -370,76 +375,101 @@ internal fun SmartHubContainerCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    lazyRowItems(items, key = { "${container.id}_applib_${it.uniqueKey}" }) { tile ->
-                        SmartHubAppLibraryFolderTile(
-                            folderTile = tile as SmartHubTileItem.FolderTile,
-                            boundsKeyPrefix = "$cardId:${container.id}",
-                            bridge = bridge,
-                            iconShape = iconShape,
-                            targetIconSize = appLibIconSize,
-                            onTileActivated = onTileActivated,
-                            modifier = Modifier.width(stripCardWidth)
-                        )
+                    lazyRowItems(
+                        stripCols,
+                        key = { col -> "${container.id}_applib_col_${col.first().uniqueKey}" }
+                    ) { colItems ->
+                        Column(
+                            modifier = Modifier.width(stripCardWidth),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            colItems.forEach { tile ->
+                                SmartHubAppLibraryFolderTile(
+                                    folderTile = tile as SmartHubTileItem.FolderTile,
+                                    boundsKeyPrefix = "$cardId:${container.id}",
+                                    bridge = bridge,
+                                    iconShape = iconShape,
+                                    targetIconSize = appLibIconSize,
+                                    onTileActivated = onTileActivated,
+                                    modifier = Modifier.width(stripCardWidth)
+                                )
+                            }
+                        }
                     }
                 }
             } else if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW) {
+                val stripRowCount = container.stripRows.coerceIn(
+                    SmartHubContainerConfig.MIN_STRIP_ROWS,
+                    SmartHubContainerConfig.MAX_STRIP_ROWS
+                )
+                val stripCols = remember(items, stripRowCount) { items.chunked(stripRowCount) }
                 val iconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 54.dp)
                 val tileWidth = (iconSize + 18.dp).coerceIn(52.dp, 74.dp)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    lazyRowItems(items, key = { "${container.id}_${it.uniqueKey}" }) { tile ->
-                        val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                        val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
-                            tile = tile,
-                            boundsKeyPrefix = "$cardId:${container.id}",
-                            bridge = bridge,
-                            boundsHolder = tileBoundsHolder
-                        )
+                    lazyRowItems(
+                        stripCols,
+                        key = { col -> "${container.id}_col_${col.first().uniqueKey}" }
+                    ) { colItems ->
                         Column(
-                            modifier = Modifier
-                                .width(tileWidth)
-                                .onGloballyPositioned { coords ->
-                                    tileBoundsHolder.coords = coords
-                                    tileBoundsHolder.rootPosition = coords.positionInRoot()
-                                    onPositionedTile(coords.boundsInRoot())
-                                }
-                                .clip(RoundedCornerShape(12.dp))
-                                .then(
-                                    if (isDropHighlighted) {
-                                        Modifier
-                                            .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                            .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .smartHubTileClickAndDrag(
-                                    tileKey = "${container.id}_row_${tile.uniqueKey}",
-                                    tile = tile,
-                                    bridge = bridge,
-                                    boundsHolder = tileBoundsHolder,
-                                    onClick = {
-                                        onTileActivated()
-                                        triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
-                                    },
-                                    onFallbackLongPress = {
-                                        triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
-                                    }
-                                )
-                                .padding(vertical = 2.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            modifier = Modifier.width(tileWidth),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            SmartHubTileIcon(
-                                tile = tile,
-                                size = iconSize,
-                                bridge = bridge,
-                                iconShape = iconShape,
-                                showBadges = true
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            GridTileLabel(tile.label)
+                            colItems.forEach { tile ->
+                                val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
+                                val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+                                    tile = tile,
+                                    boundsKeyPrefix = "$cardId:${container.id}",
+                                    bridge = bridge,
+                                    boundsHolder = tileBoundsHolder
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .width(tileWidth)
+                                        .onGloballyPositioned { coords ->
+                                            tileBoundsHolder.coords = coords
+                                            tileBoundsHolder.rootPosition = coords.positionInRoot()
+                                            onPositionedTile(coords.boundsInRoot())
+                                        }
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .then(
+                                            if (isDropHighlighted) {
+                                                Modifier
+                                                    .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                                    .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .smartHubTileClickAndDrag(
+                                            tileKey = "${container.id}_row_${tile.uniqueKey}",
+                                            tile = tile,
+                                            bridge = bridge,
+                                            boundsHolder = tileBoundsHolder,
+                                            onClick = {
+                                                onTileActivated()
+                                                triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                                            },
+                                            onFallbackLongPress = {
+                                                triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                            }
+                                        )
+                                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    SmartHubTileIcon(
+                                        tile = tile,
+                                        size = iconSize,
+                                        bridge = bridge,
+                                        iconShape = iconShape,
+                                        showBadges = true
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    GridTileLabel(tile.label)
+                                }
+                            }
                         }
                     }
                 }

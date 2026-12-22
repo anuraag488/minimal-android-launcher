@@ -32,7 +32,7 @@ fun LauncherStateHolder.createSmartHubBuiltin(
         type = type,
         title = cleanTitle,
         enabled = scopedHub == null,
-        showHeader = type != BuiltinWidgetType.WEATHER_CALENDAR,
+        showHeader = type != BuiltinWidgetType.WEATHER_CALENDAR && type != BuiltinWidgetType.MEDIA_PLAYER,
         pinnedAtTop = false,
         autoCollapse = false,
         config = config

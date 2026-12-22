@@ -511,8 +511,10 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(baseCanvasHeightDp)
                         ) {
-                        // Subtle grid cell guides while dragging over this page (culled to visible viewport rows)
-                        if (isDropTargetActive && pagerState.currentPage == pageIndex) {
+                        // Subtle grid cell guides while dragging over this page (hidden while targeting a Smart Hub container/card)
+                        val isTargetingSmartHub = hoverTarget is HoverTarget.SmartHubContainer ||
+                            hoverTarget is HoverTarget.HomeSmartHubCard
+                        if (isDropTargetActive && !isTargetingSmartHub && pagerState.currentPage == pageIndex) {
                             val showSubDots = state.settings.subGridPositioning
                             val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
                             val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
@@ -635,6 +637,7 @@ fun HomeScreen(
                             is HoverTarget.HomeApp -> hoverTarget.itemId
                             is HoverTarget.HomeFolder -> hoverTarget.itemId
                             is HoverTarget.HomeSmartHubCard -> hoverTarget.cardId
+                            is HoverTarget.SmartHubContainer -> hoverTarget.cardId
                             is HoverTarget.HomeAppDrawerCard -> hoverTarget.widgetId
                             else -> null
                         }

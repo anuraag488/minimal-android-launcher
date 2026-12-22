@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.SmartHubDedupScope
+
 import com.anu.launcher.model.ThemeAppearanceConfig
 
 import com.anu.launcher.model.SmartHubBuiltinWidget
@@ -926,7 +928,7 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
                 onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
-                onSave = { hideBgOv, blurBgOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv, hideHomeItems, excludeEarlierHubs ->
+                onSave = { hideBgOv, blurBgOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv, hideHomeItems, dedupScope, dedupPriority ->
                     if (blurBgOv == true) {
                         stateHolder.updateSettings {
                             val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
@@ -950,7 +952,9 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                             enabledBuiltinIdsOverride = builtinIdsOv,
                             sectionOrderOverride = sectionOrderOv,
                             hideHomeItems = hideHomeItems,
-                            excludeItemsFromEarlierHubs = excludeEarlierHubs
+                            excludeItemsFromEarlierHubs = dedupScope != SmartHubDedupScope.OFF,
+                            dedupScope = dedupScope,
+                            dedupPriority = dedupPriority
                         )
                     }
                     if (blurBgOv == true && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {

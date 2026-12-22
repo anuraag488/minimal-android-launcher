@@ -297,6 +297,9 @@ object SmartHubContainerConfig {
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 7
     const val DEFAULT_COLUMNS = 5
+    const val MIN_STRIP_ROWS = 1
+    const val MAX_STRIP_ROWS = 4
+    const val DEFAULT_STRIP_ROWS = 1
     const val MIN_MAX_ITEMS = 0
     const val MAX_MAX_ITEMS = 30
     const val DEFAULT_MAX_ITEMS = 10
@@ -440,6 +443,33 @@ enum class SmartHubPinPosition(
     }
 }
 
+enum class SmartHubDedupScope(
+    override val storageKey: String,
+    val label: String
+) : StorageKeyEnum {
+    OFF("off", "Off"),
+    SAME_PAGE("same_page", "This page"),
+    ALL_PAGES("all_pages", "All pages");
+
+    companion object {
+        fun fromStorageKey(key: String?): SmartHubDedupScope = enumFromStorageKey(key, OFF)
+    }
+}
+
+enum class SmartHubDedupPriority(
+    override val storageKey: String,
+    val label: String,
+    val rank: Int
+) : StorageKeyEnum {
+    HIGH("high", "High", 0),
+    NORMAL("normal", "Normal", 1),
+    LOW("low", "Low", 2);
+
+    companion object {
+        fun fromStorageKey(key: String?): SmartHubDedupPriority = enumFromStorageKey(key, NORMAL)
+    }
+}
+
 @Immutable
 data class SmartHubItemContainer(
     val id: String,
@@ -466,6 +496,8 @@ data class SmartHubItemContainer(
     val autoCollapse: Boolean = false,
     val pinnedAtTop: Boolean = false,
     val pinPosition: SmartHubPinPosition = if (pinnedAtTop) SmartHubPinPosition.TOP else SmartHubPinPosition.NONE,
+    val stripRows: Int = SmartHubContainerConfig.DEFAULT_STRIP_ROWS,
+    val newlyInstalledDays: Int = NewlyInstalledConfig.DEFAULT_WINDOW_DAYS,
     val includeApps: Boolean = true,
     val includeShortcuts: Boolean = true,
     val includeContacts: Boolean = true,

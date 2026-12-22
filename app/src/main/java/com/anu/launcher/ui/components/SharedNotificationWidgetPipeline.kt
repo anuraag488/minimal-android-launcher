@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.NotificationMediaDisplayMode
+
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,6 +35,8 @@ internal fun resolveNotificationWidgetState(
     maxVisibleCount: Int,
     includePackages: List<String>,
     excludePackages: List<String>,
+    mediaDisplayMode: NotificationMediaDisplayMode = NotificationMediaDisplayMode.AUTO,
+    hasSiblingMediaPlayer: Boolean = false,
     onDismissNotification: (String) -> Unit,
     onClearAllClearable: () -> Unit
 ): ResolvedNotificationWidgetState {
@@ -40,12 +44,15 @@ internal fun resolveNotificationWidgetState(
         NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
         NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
     )
+    val hideMedia = mediaDisplayMode == NotificationMediaDisplayMode.ALWAYS_HIDE ||
+        (mediaDisplayMode == NotificationMediaDisplayMode.AUTO && hasSiblingMediaPlayer)
     val includeSet = includePackages.toSet()
     val excludeSet = excludePackages.toSet()
-    val containerNotifications = if (includeSet.isEmpty() && excludeSet.isEmpty()) {
+    val containerNotifications = if (!hideMedia && includeSet.isEmpty() && excludeSet.isEmpty()) {
         notifications
     } else {
         notifications.filter { n ->
+            if (hideMedia && n.isMedia) return@filter false
             val included = includeSet.isEmpty() || n.packageName in includeSet || n.isRuleForceIncluded
             val excluded = n.packageName in excludeSet && !n.isRuleForceIncluded
             included && !excluded

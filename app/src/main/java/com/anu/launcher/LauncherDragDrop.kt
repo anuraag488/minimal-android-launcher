@@ -77,6 +77,7 @@ internal fun rememberLauncherDragSession(
             ui.layout.topActionRowBottomY = 0f
             ui.layout.hoveredFolderDropId = null
             ui.layout.hoveredSmartHubContainerKey = null
+            ui.layout.hoveredSmartHubCardId = null
         }
     }
 
@@ -92,7 +93,9 @@ internal fun rememberLauncherDragSession(
             val drag = ui.activeDrag
             val width = ui.rootSize.width.toFloat()
             val topChromeBlockY = maxOf(resolveTopRemoveBottomY(), minTopChromeBlockPx)
-            if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
+            val hoveringSmartHubTarget = ui.layout.hoveredSmartHubContainerKey != null ||
+                ui.layout.hoveredSmartHubCardId != null
+            if (drag == null || !drag.isOverHomeCanvas || hoveringSmartHubTarget || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
                 0
             } else if (drag.currentPosition.x < edgeMarginPx) {
                 val startedInLeftEdge = drag.startPosition.x < edgeMarginPx
@@ -225,6 +228,10 @@ internal fun rememberLauncherDragSession(
     }
     LaunchedEffect(hoveredDropContainerKey) {
         ui.layout.hoveredSmartHubContainerKey = hoveredDropContainerKey
+    }
+    val hoveredDropHubCardId = (hoverTarget as? HoverTarget.HomeSmartHubCard)?.cardId
+    LaunchedEffect(hoveredDropHubCardId) {
+        ui.layout.hoveredSmartHubCardId = hoveredDropHubCardId
     }
 
     // Hovering briefly over a page pill in the Top Page Drop Bar switches to that page
