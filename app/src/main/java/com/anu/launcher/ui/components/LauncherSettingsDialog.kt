@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.ThemeAppearanceConfig
+
 import com.anu.launcher.model.FloatingSearchPageScope
 
 import androidx.compose.foundation.background
