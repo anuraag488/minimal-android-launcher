@@ -1,5 +1,7 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.SmartHubPinPosition
+
 import com.anu.launcher.model.BuiltinWidgetType
 
 import com.anu.launcher.model.BuiltinWidgetConfig
@@ -188,6 +190,7 @@ private fun parseHomeItemsJson(
                 val sectionOrderOv = obj.optStringListOrNull("sectionOrderOverride")
                 val hideHomeItems = obj.optBoolean("hideHomeItems", false)
                 val excludeEarlierHubs = obj.optBoolean("excludeItemsFromEarlierHubs", false)
+                val disabledSectionTokens = obj.optStringListOrNull("disabledSectionTokens")?.toSet().orEmpty()
                 placed.add(
                     HomeItem.SmartHub(
                         id = id,
@@ -202,7 +205,8 @@ private fun parseHomeItemsJson(
                         sectionOrderOverride = sectionOrderOv,
                         enabledBuiltinIdsOverride = builtinIdsOv,
                         hideHomeItems = hideHomeItems,
-                        excludeItemsFromEarlierHubs = excludeEarlierHubs
+                        excludeItemsFromEarlierHubs = excludeEarlierHubs,
+                        disabledSectionTokens = disabledSectionTokens
                     )
                 )
             }
@@ -379,6 +383,9 @@ internal fun homePagesToJson(
                     if (item.sectionOrderOverride != null) obj.put("sectionOrderOverride", JSONArray(item.sectionOrderOverride))
                     if (item.hideHomeItems) obj.put("hideHomeItems", true)
                     if (item.excludeItemsFromEarlierHubs) obj.put("excludeItemsFromEarlierHubs", true)
+                    if (item.disabledSectionTokens.isNotEmpty()) {
+                        obj.put("disabledSectionTokens", JSONArray(item.disabledSectionTokens.toList()))
+                    }
                 }
                 is HomeItem.BuiltinWidget -> {
                     obj.put("type", "builtin_widget")
@@ -562,7 +569,13 @@ internal fun parseSmartHubContainersJson(arr: JSONArray?): List<SmartHubItemCont
                     },
                     sourceFolderIds = obj.optNonBlankStringList("sourceFolderIds"),
                     autoCollapse = obj.optBoolean("autoCollapse", false),
-                    pinnedAtTop = obj.optBoolean("pinnedAtTop", false),
+                    pinnedAtTop = run {
+                        val rawPin = obj.optStringOrNull("pinPosition")?.let { SmartHubPinPosition.fromStorageKey(it) }
+                        if (rawPin != null) rawPin == SmartHubPinPosition.TOP else obj.optBoolean("pinnedAtTop", false)
+                    },
+                    pinPosition = obj.optStringOrNull("pinPosition")
+                        ?.let { SmartHubPinPosition.fromStorageKey(it) }
+                        ?: if (obj.optBoolean("pinnedAtTop", false)) SmartHubPinPosition.TOP else SmartHubPinPosition.NONE,
                     includeApps = obj.optBoolean("includeApps", true),
                     includeShortcuts = obj.optBoolean("includeShortcuts", true),
                     includeContacts = obj.optBoolean("includeContacts", true),
@@ -640,8 +653,12 @@ internal fun smartHubContainersToJson(containers: List<SmartHubItemContainer>): 
             if (container.autoCollapse) {
                 put("autoCollapse", true)
             }
-            if (container.pinnedAtTop) {
+            val effPin = container.effectivePinPosition
+            if (effPin == SmartHubPinPosition.TOP) {
                 put("pinnedAtTop", true)
+            }
+            if (effPin != SmartHubPinPosition.NONE) {
+                put("pinPosition", effPin.storageKey)
             }
             if (!container.includeApps) {
                 put("includeApps", false)

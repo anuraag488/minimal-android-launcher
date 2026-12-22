@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubContainerSource
+
 import com.anu.launcher.model.HomeScreenPlacedItems
 
 
@@ -152,6 +154,9 @@ class SmartHubBridge(
     val getHoveredFolderId: () -> String? = { null },
     val onRegisterFolderBounds: (key: String, folderId: String, rect: Rect) -> Unit = { _, _, _ -> },
     val onUnregisterFolderBounds: (key: String) -> Unit = {},
+    val getHoveredSmartHubContainerKey: () -> String? = { null },
+    val onRegisterContainerBounds: (key: String, cardId: String, containerId: String, rect: Rect) -> Unit = { _, _, _, _ -> },
+    val onUnregisterContainerBounds: (key: String) -> Unit = {},
     val onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
     val onDragDelta: ((Offset) -> Unit)? = null,
     val onEndDrag: ((wasShortLongPress: Boolean) -> Unit)? = null,
@@ -241,22 +246,78 @@ internal fun SmartHubContainerCard(
     val iconShape = bridge.launcherState.settings.iconShape
     val state = bridge.launcherState
 
+    val containerDropKey = "$cardId:${container.id}"
+    val isDropTargetContainer = cardId.isNotEmpty() && (
+        SmartHubContainerSource.MANUAL in container.sources ||
+            SmartHubContainerSource.PINNED in container.sources ||
+            (SmartHubContainerSource.FOLDER_CONTENTS in container.sources &&
+                container.sourceFolderIds.size == 1 &&
+                !SmartFolders.isSmartFolder(container.sourceFolderIds.first()))
+        )
+    DisposableEffect(containerDropKey, isDropTargetContainer) {
+        if (!isDropTargetContainer) {
+            bridge.onUnregisterContainerBounds(containerDropKey)
+        }
+        onDispose {
+            bridge.onUnregisterContainerBounds(containerDropKey)
+        }
+    }
+    val isContainerDropHighlighted = isDropTargetContainer &&
+        bridge.getHoveredSmartHubContainerKey() == containerDropKey
+
     val cardSurfaceMod = Modifier
+        .then(
+            if (isDropTargetContainer) {
+                Modifier.onGloballyPositioned { coords ->
+                    if (coords.isAttached) {
+                        bridge.onRegisterContainerBounds(
+                            containerDropKey,
+                            cardId,
+                            container.id,
+                            coords.boundsInRoot()
+                        )
+                    }
+                }
+            } else {
+                Modifier
+            }
+        )
         .wallpaperBlurBackdrop(shape = shape)
         .then(
             if (palette.isTransparentTheme) {
                 Modifier.frostedGlassSurface(
                     palette = palette,
                     shape = shape,
-                    surfaceColor = palette.cardSurfaceSubtle,
-                    borderWidth = 0.75.dp,
+                    surfaceColor = if (isContainerDropHighlighted) {
+                        palette.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        palette.cardSurfaceSubtle
+                    },
+                    borderWidth = if (isContainerDropHighlighted) 2.dp else 0.75.dp,
                     elevatedSheen = false
                 )
             } else {
                 Modifier
                     .clip(shape)
-                    .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.borderSubtle, shape)
+                    .background(
+                        if (isContainerDropHighlighted) {
+                            palette.primaryContainer.copy(alpha = 0.40f)
+                        } else {
+                            palette.cardSurfaceSubtle
+                        }
+                    )
+                    .border(
+                        width = if (isContainerDropHighlighted) 2.dp else 0.75.dp,
+                        color = if (isContainerDropHighlighted) palette.primary else palette.borderSubtle,
+                        shape = shape
+                    )
+            }
+        )
+        .then(
+            if (isContainerDropHighlighted && palette.isTransparentTheme) {
+                Modifier.border(2.dp, palette.primary, shape)
+            } else {
+                Modifier
             }
         )
         .combinedClickable(onClick = {}, onLongClick = onLongPressCard)

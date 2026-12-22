@@ -1,5 +1,9 @@
 package com.anu.launcher.data
 
+import com.anu.launcher.model.SmartFolders
+
+import com.anu.launcher.model.DrawerPinnedItemKeys
+
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.SmartHubCanvasConfig
@@ -55,6 +59,120 @@ private fun findFirstFreeCanvasRect(
  * Smart Hub card. Prefers an enabled Manual container visible on that card, falls back to an
  * enabled Canvas visible on that card, or creates & attaches a new "Quick Items" Manual container.
  */
+/**
+ * Copies [token] (`app:...`, `shortcut:...`, `contact:...`, `folder:...`) directly into a
+ * specific Smart Hub container (Manual picks, Pinned, or single-folder Folder Contents) without
+ * removing it from its origin.
+ */
+fun LauncherStateHolder.addTokenToSmartHubContainer(
+    containerId: String,
+    token: String
+): Pair<Boolean, String> {
+    if (token.isBlank()) return false to "Container"
+    val currentState = state
+    val container = currentState.smartHubContainers.firstOrNull { it.id == containerId }
+        ?: return false to "Container"
+
+    if (SmartHubContainerSource.MANUAL in container.sources) {
+        if (token in container.manualItemTokens) {
+            return false to container.title
+        }
+        update { cur ->
+            cur.copy(
+                smartHubContainers = cur.smartHubContainers.map { c ->
+                    if (c.id == container.id) {
+                        c.copy(manualItemTokens = (c.manualItemTokens + token).distinct())
+                    } else {
+                        c
+                    }
+                }
+            )
+        }
+        return true to container.title
+    }
+
+    if (SmartHubContainerSource.PINNED in container.sources) {
+        val pinToken: String? = when {
+            token.startsWith("app:") -> DrawerPinnedItemKeys.forApp(token.removePrefix("app:"))
+            token.startsWith("shortcut:") -> {
+                val sid = token.removePrefix("shortcut:")
+                if (sid in currentState.pinnedShortcuts) DrawerPinnedItemKeys.forShortcut(sid) else null
+            }
+            token.startsWith("contact:") -> {
+                val lk = token.removePrefix("contact:")
+                if (lk in currentState.cachedContacts) DrawerPinnedItemKeys.forContact(lk) else null
+            }
+            else -> null
+        }
+        if (pinToken == null) return false to container.title
+        if (pinToken in currentState.pinnedDrawerItemOrder) {
+            return false to container.title
+        }
+        update { cur ->
+            val nextOrder = if (pinToken in cur.pinnedDrawerItemOrder) {
+                cur.pinnedDrawerItemOrder
+            } else {
+                cur.pinnedDrawerItemOrder + pinToken
+            }
+            cur.copy(pinnedDrawerItemOrder = nextOrder)
+        }
+        return true to container.title
+    }
+
+    if (SmartHubContainerSource.FOLDER_CONTENTS in container.sources && container.sourceFolderIds.size == 1) {
+        val targetFolderId = container.sourceFolderIds.first()
+        if (!SmartFolders.isSmartFolder(targetFolderId) && targetFolderId in currentState.folders) {
+            val targetFolder = currentState.folders[targetFolderId]!!
+            val targetName = targetFolder.name
+            return when {
+                token.startsWith("app:") -> {
+                    val ak = token.removePrefix("app:")
+                    if (ak in targetFolder.appKeys) false to targetName
+                    else {
+                        addAppToFolder(targetFolderId, ak)
+                        true to targetName
+                    }
+                }
+                token.startsWith("shortcut:") -> {
+                    val sid = token.removePrefix("shortcut:")
+                    val sc = currentState.pinnedShortcuts[sid] ?: return false to targetName
+                    if (sid in targetFolder.shortcutIds) false to targetName
+                    else {
+                        addPinnedShortcutToFolder(sc, targetFolderId)
+                        true to targetName
+                    }
+                }
+                token.startsWith("contact:") -> {
+                    val lk = token.removePrefix("contact:")
+                    val c = currentState.cachedContacts[lk] ?: return false to targetName
+                    if (lk in targetFolder.contactLookupKeys) false to targetName
+                    else {
+                        addContactToFolder(c, targetFolderId)
+                        true to targetName
+                    }
+                }
+                token.startsWith("folder:") -> {
+                    val fid = token.removePrefix("folder:")
+                    if (fid == targetFolderId || SmartFolders.isSmartFolder(fid) || fid in targetFolder.childFolderIds) {
+                        false to targetName
+                    } else {
+                        val added = addExistingFolderToFolder(
+                            parentFolderId = targetFolderId,
+                            childFolderId = fid,
+                            sourceParentFolderId = null,
+                            removeFromDrawer = false
+                        )
+                        added to targetName
+                    }
+                }
+                else -> false to targetName
+            }
+        }
+    }
+
+    return false to container.title
+}
+
 fun LauncherStateHolder.addTokenToSmartHubCard(
     cardId: String,
     token: String

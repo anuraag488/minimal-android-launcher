@@ -424,7 +424,7 @@ internal fun LauncherSmartHubContainersManagerHost(
         if (scopedHubCard != null) {
             launcherState.smartHubContainers
                 .filter { it.id in effEnabledContainerIds }
-                .map { it.copy(enabled = true) }
+                .map { it.copy(enabled = SmartHubSectionKeys.forContainer(it.id) !in scopedHubCard.disabledSectionTokens) }
         } else {
             launcherState.smartHubContainers
         }
@@ -440,7 +440,7 @@ internal fun LauncherSmartHubContainersManagerHost(
         if (scopedHubCard != null) {
             launcherState.smartHubWidgets
                 .filter { it.id in effEnabledHubWidgetIds }
-                .map { it.copy(enabled = true) }
+                .map { it.copy(enabled = SmartHubSectionKeys.forWidget(it.id) !in scopedHubCard.disabledSectionTokens) }
         } else {
             launcherState.smartHubWidgets
         }
@@ -464,7 +464,7 @@ internal fun LauncherSmartHubContainersManagerHost(
         if (scopedHubCard != null) {
             launcherState.smartHubBuiltins
                 .filter { it.id in effEnabledBuiltinIds }
-                .map { it.copy(enabled = true) }
+                .map { it.copy(enabled = SmartHubSectionKeys.forBuiltin(it.id) !in scopedHubCard.disabledSectionTokens) }
         } else {
             launcherState.smartHubBuiltins
         }
@@ -495,24 +495,43 @@ internal fun LauncherSmartHubContainersManagerHost(
         onAttachExistingContainer = { cid ->
             if (scopedHubCard != null) {
                 val nextIds = (effEnabledContainerIds + cid).toList()
+                val tok = SmartHubSectionKeys.forContainer(cid)
                 val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
-                    (ord + SmartHubSectionKeys.forContainer(cid)).distinct()
+                    (ord + tok).distinct()
                 }
-                stateHolder.applyPerHubOverrides(scopedHubCard, containerIds = nextIds, sectionOrder = nextOrder)
+                stateHolder.applyPerHubOverrides(
+                    scopedHubCard,
+                    containerIds = nextIds,
+                    sectionOrder = nextOrder,
+                    disabledSectionTokens = scopedHubCard.disabledSectionTokens - tok
+                )
             }
         },
         onAttachExistingHubWidget = { wid ->
             if (scopedHubCard != null) {
                 val nextIds = (effEnabledHubWidgetIds + wid).toList()
+                val tok = SmartHubSectionKeys.forWidget(wid)
                 val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
-                    (ord + SmartHubSectionKeys.forWidget(wid)).distinct()
+                    (ord + tok).distinct()
                 }
-                stateHolder.applyPerHubOverrides(scopedHubCard, hubWidgetIds = nextIds, sectionOrder = nextOrder)
+                stateHolder.applyPerHubOverrides(
+                    scopedHubCard,
+                    hubWidgetIds = nextIds,
+                    sectionOrder = nextOrder,
+                    disabledSectionTokens = scopedHubCard.disabledSectionTokens - tok
+                )
             }
         },
         onAttachExistingBuiltin = { bid ->
             if (scopedHubCard != null) {
                 stateHolder.attachSmartHubBuiltinToHub(scopedHubCard.id, bid)
+                val tok = SmartHubSectionKeys.forBuiltin(bid)
+                if (tok in scopedHubCard.disabledSectionTokens) {
+                    stateHolder.applyPerHubOverrides(
+                        scopedHubCard,
+                        disabledSectionTokens = scopedHubCard.disabledSectionTokens - tok
+                    )
+                }
             }
         },
         onCreateBuiltin = { type ->
@@ -527,12 +546,13 @@ internal fun LauncherSmartHubContainersManagerHost(
         },
         onToggleBuiltin = { id, enabled ->
             if (scopedHubCard != null) {
-                val nextIds = if (enabled) {
-                    (effEnabledBuiltinIds + id).toList()
+                val tok = SmartHubSectionKeys.forBuiltin(id)
+                val nextDisabled = if (enabled) {
+                    scopedHubCard.disabledSectionTokens - tok
                 } else {
-                    (effEnabledBuiltinIds - id).toList()
+                    scopedHubCard.disabledSectionTokens + tok
                 }
-                stateHolder.applyPerHubOverrides(scopedHubCard, builtinIds = nextIds)
+                stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
             } else {
                 stateHolder.toggleSmartHubBuiltinEnabled(id, enabled)
             }
@@ -617,14 +637,14 @@ internal fun LauncherSmartHubContainersManagerHost(
                 stateHolder.updateSmartHubWidget(
                     updated.copy(enabled = liveGlobal?.enabled ?: updated.enabled)
                 )
-                val wasEnabledHere = updated.id in effEnabledHubWidgetIds
-                if (updated.enabled != wasEnabledHere) {
-                    val nextIds = if (updated.enabled) {
-                        (effEnabledHubWidgetIds + updated.id).toList()
-                    } else {
-                        (effEnabledHubWidgetIds - updated.id).toList()
-                    }
-                    stateHolder.applyPerHubOverrides(scopedHubCard, hubWidgetIds = nextIds)
+                val tok = SmartHubSectionKeys.forWidget(updated.id)
+                val nextDisabled = if (updated.enabled) {
+                    scopedHubCard.disabledSectionTokens - tok
+                } else {
+                    scopedHubCard.disabledSectionTokens + tok
+                }
+                if (nextDisabled != scopedHubCard.disabledSectionTokens) {
+                    stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
                 }
             } else {
                 stateHolder.updateSmartHubWidget(updated)
@@ -633,12 +653,13 @@ internal fun LauncherSmartHubContainersManagerHost(
         },
         onToggleHubWidget = { id, enabled ->
             if (scopedHubCard != null) {
-                val nextIds = if (enabled) {
-                    (effEnabledHubWidgetIds + id).toList()
+                val tok = SmartHubSectionKeys.forWidget(id)
+                val nextDisabled = if (enabled) {
+                    scopedHubCard.disabledSectionTokens - tok
                 } else {
-                    (effEnabledHubWidgetIds - id).toList()
+                    scopedHubCard.disabledSectionTokens + tok
                 }
-                stateHolder.applyPerHubOverrides(scopedHubCard, hubWidgetIds = nextIds)
+                stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
             } else {
                 stateHolder.toggleSmartHubWidgetEnabled(id, enabled)
             }
@@ -686,7 +707,8 @@ internal fun LauncherSmartHubContainersManagerHost(
         onEditContainer = { container ->
             val liveGlobal = launcherState.smartHubContainers.firstOrNull { it.id == container.id } ?: container
             val editorSeed = if (scopedHubCard != null) {
-                liveGlobal.copy(enabled = container.id in effEnabledContainerIds)
+                val tok = SmartHubSectionKeys.forContainer(container.id)
+                liveGlobal.copy(enabled = container.id in effEnabledContainerIds && tok !in scopedHubCard.disabledSectionTokens)
             } else {
                 liveGlobal
             }
@@ -699,12 +721,13 @@ internal fun LauncherSmartHubContainersManagerHost(
         },
         onToggleContainer = { id, enabled ->
             if (scopedHubCard != null) {
-                val nextIds = if (enabled) {
-                    (effEnabledContainerIds + id).toList()
+                val tok = SmartHubSectionKeys.forContainer(id)
+                val nextDisabled = if (enabled) {
+                    scopedHubCard.disabledSectionTokens - tok
                 } else {
-                    (effEnabledContainerIds - id).toList()
+                    scopedHubCard.disabledSectionTokens + tok
                 }
-                stateHolder.applyPerHubOverrides(scopedHubCard, containerIds = nextIds)
+                stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
             } else {
                 stateHolder.toggleSmartHubContainerEnabled(id, enabled)
             }
@@ -811,14 +834,14 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                         stateHolder.addOrUpdateSmartHubContainer(
                             saved.copy(enabled = liveGlobal?.enabled ?: saved.enabled)
                         )
-                        val wasEnabledHere = saved.id in baseIds
-                        if (saved.enabled != wasEnabledHere) {
-                            val nextIds = if (saved.enabled) {
-                                (baseIds + saved.id).distinct()
-                            } else {
-                                baseIds.filterNot { it == saved.id }
-                            }
-                            stateHolder.applyPerHubOverrides(scopedTargetHub, containerIds = nextIds)
+                        val tok = SmartHubSectionKeys.forContainer(saved.id)
+                        val nextDisabled = if (saved.enabled) {
+                            scopedTargetHub.disabledSectionTokens - tok
+                        } else {
+                            scopedTargetHub.disabledSectionTokens + tok
+                        }
+                        if (nextDisabled != scopedTargetHub.disabledSectionTokens) {
+                            stateHolder.applyPerHubOverrides(scopedTargetHub, disabledSectionTokens = nextDisabled)
                         }
                     }
                 } else {
@@ -846,7 +869,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 emptyList()
             }
             val editorSeed = if (scopedTargetHub != null) {
-                liveGlobal.copy(enabled = liveGlobal.id in baseIds)
+                val tok = SmartHubSectionKeys.forBuiltin(liveGlobal.id)
+                liveGlobal.copy(enabled = liveGlobal.id in baseIds && tok !in scopedTargetHub.disabledSectionTokens)
             } else {
                 liveGlobal
             }
@@ -858,14 +882,14 @@ internal fun LauncherSmartHubEditorsDialogsHost(
                 onSave = { saved ->
                     if (scopedTargetHub != null) {
                         stateHolder.updateSmartHubBuiltin(saved.copy(enabled = liveGlobal.enabled))
-                        val wasEnabledHere = saved.id in baseIds
-                        if (saved.enabled != wasEnabledHere) {
-                            val nextIds = if (saved.enabled) {
-                                (baseIds + saved.id).distinct()
-                            } else {
-                                baseIds.filterNot { it == saved.id }
-                            }
-                            stateHolder.applyPerHubOverrides(scopedTargetHub, builtinIds = nextIds)
+                        val tok = SmartHubSectionKeys.forBuiltin(saved.id)
+                        val nextDisabled = if (saved.enabled) {
+                            scopedTargetHub.disabledSectionTokens - tok
+                        } else {
+                            scopedTargetHub.disabledSectionTokens + tok
+                        }
+                        if (nextDisabled != scopedTargetHub.disabledSectionTokens) {
+                            stateHolder.applyPerHubOverrides(scopedTargetHub, disabledSectionTokens = nextDisabled)
                         }
                     } else {
                         stateHolder.updateSmartHubBuiltin(saved)
@@ -1056,14 +1080,16 @@ private fun LauncherStateHolder.applyPerHubOverrides(
     containerIds: List<String>? = hub.enabledContainerIdsOverride,
     hubWidgetIds: List<String>? = hub.enabledHubWidgetIdsOverride,
     builtinIds: List<String>? = hub.enabledBuiltinIdsOverride,
-    sectionOrder: List<String>? = hub.sectionOrderOverride
+    sectionOrder: List<String>? = hub.sectionOrderOverride,
+    disabledSectionTokens: Set<String> = hub.disabledSectionTokens
 ) {
     updateSmartHub(hub.id) { card ->
         card.copy(
             enabledContainerIdsOverride = containerIds,
             enabledHubWidgetIdsOverride = hubWidgetIds,
             enabledBuiltinIdsOverride = builtinIds,
-            sectionOrderOverride = sectionOrder
+            sectionOrderOverride = sectionOrder,
+            disabledSectionTokens = disabledSectionTokens
         )
     }
 }

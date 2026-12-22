@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubPinPosition
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -508,7 +510,7 @@ fun SmartHubContainersSheetDialog(
                                         Icon(
                                             painter = painterResource(spec.iconRes),
                                             contentDescription = null,
-                                            tint = if (bw.enabled || perHubMode) palette.primary else palette.textHint,
+                                            tint = if (bw.enabled) palette.primary else palette.textHint,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -517,7 +519,7 @@ fun SmartHubContainersSheetDialog(
                                                 text = bw.title,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = if (bw.enabled || perHubMode) palette.textPrimary else palette.textSecondary,
+                                                color = if (bw.enabled) palette.textPrimary else palette.textSecondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -529,12 +531,10 @@ fun SmartHubContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        if (!perHubMode) {
-                                            LauncherSwitch(
-                                                checked = bw.enabled,
-                                                onCheckedChange = { onToggleBuiltin(bw.id, it) }
-                                            )
-                                        }
+                                        LauncherSwitch(
+                                            checked = bw.enabled,
+                                            onCheckedChange = { onToggleBuiltin(bw.id, it) }
+                                        )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
@@ -687,7 +687,11 @@ fun SmartHubContainersSheetDialog(
                                             } else {
                                                 ""
                                             }
-                                            val pinDesc = if (container.pinnedAtTop) " • Pinned" else ""
+                                            val pinDesc = when (container.effectivePinPosition) {
+                                                SmartHubPinPosition.TOP -> " • Pinned top"
+                                                SmartHubPinPosition.BOTTOM -> " • Pinned bottom"
+                                                SmartHubPinPosition.NONE -> ""
+                                            }
                                             val foldDesc = if (container.autoCollapse && container.showHeader) " • Auto-collapse" else ""
                                             Text(
                                                 text = "$sourcesDesc • $styleDesc$sortDesc$typeDesc$exDesc$pinDesc$foldDesc • $maxDesc",
@@ -697,12 +701,10 @@ fun SmartHubContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        if (!perHubMode) {
-                                            LauncherSwitch(
-                                                checked = container.enabled,
-                                                onCheckedChange = { onToggleContainer(container.id, it) }
-                                            )
-                                        }
+                                        LauncherSwitch(
+                                            checked = container.enabled,
+                                            onCheckedChange = { onToggleContainer(container.id, it) }
+                                        )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
@@ -816,12 +818,10 @@ fun SmartHubContainersSheetDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        if (!perHubMode) {
-                                            LauncherSwitch(
-                                                checked = hw.enabled,
-                                                onCheckedChange = { onToggleHubWidget(hw.id, it) }
-                                            )
-                                        }
+                                        LauncherSwitch(
+                                            checked = hw.enabled,
+                                            onCheckedChange = { onToggleHubWidget(hw.id, it) }
+                                        )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(

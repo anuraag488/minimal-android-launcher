@@ -565,7 +565,8 @@ sealed interface HomeItem {
         val sectionOrderOverride: List<String>? = null,
         val enabledBuiltinIdsOverride: List<String>? = null,
         val hideHomeItems: Boolean = false,
-        val excludeItemsFromEarlierHubs: Boolean = false
+        val excludeItemsFromEarlierHubs: Boolean = false,
+        val disabledSectionTokens: Set<String> = emptySet()
     ) : Resizable {
         val hasCustomOverrides: Boolean
             get() = hideBackgroundOverride != null ||
@@ -575,7 +576,8 @@ sealed interface HomeItem {
                 enabledBuiltinIdsOverride != null ||
                 sectionOrderOverride != null ||
                 hideHomeItems ||
-                excludeItemsFromEarlierHubs
+                excludeItemsFromEarlierHubs ||
+                disabledSectionTokens.isNotEmpty()
     }
 
     @Immutable

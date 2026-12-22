@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubPinPosition
+
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.background
@@ -67,7 +69,7 @@ internal class ContainerEditorDraft(existing: SmartHubItemContainer?) {
     var maxItems by mutableIntStateOf(existing?.maxItems ?: SmartHubContainerConfig.DEFAULT_MAX_ITEMS)
     var showHeader by mutableStateOf(existing?.showHeader ?: true)
     var autoCollapse by mutableStateOf((existing?.autoCollapse ?: false) && (existing?.showHeader ?: true))
-    var pinnedAtTop by mutableStateOf(existing?.pinnedAtTop ?: false)
+    var pinPosition by mutableStateOf(existing?.effectivePinPosition ?: SmartHubPinPosition.NONE)
     var includeApps by mutableStateOf(existing?.includeApps ?: true)
     var includeShortcuts by mutableStateOf(existing?.includeShortcuts ?: true)
     var includeContacts by mutableStateOf(existing?.includeContacts ?: true)

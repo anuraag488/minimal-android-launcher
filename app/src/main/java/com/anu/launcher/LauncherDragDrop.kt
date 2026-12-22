@@ -76,6 +76,7 @@ internal fun rememberLauncherDragSession(
             ui.layout.topPagePillBounds.clear()
             ui.layout.topActionRowBottomY = 0f
             ui.layout.hoveredFolderDropId = null
+            ui.layout.hoveredSmartHubContainerKey = null
         }
     }
 
@@ -203,6 +204,7 @@ internal fun rememberLauncherDragSession(
                     pageScrollY = ui.layout.getPageScrollY(currentPageIndex),
                     drawerTileBounds = ui.layout.drawerTileBounds,
                     smartHubFolderBounds = ui.layout.smartHubFolderBounds,
+                    smartHubContainerBounds = ui.layout.smartHubContainerBounds,
                     isFullDrawerOpen = ui.isDrawerOpen,
                     topPagePillBounds = ui.layout.topPagePillBounds
                 )
@@ -217,6 +219,12 @@ internal fun rememberLauncherDragSession(
     }
     LaunchedEffect(hoveredDropFolderId) {
         ui.layout.hoveredFolderDropId = hoveredDropFolderId
+    }
+    val hoveredDropContainerKey = (hoverTarget as? HoverTarget.SmartHubContainer)?.let {
+        "${it.cardId}:${it.containerId}"
+    }
+    LaunchedEffect(hoveredDropContainerKey) {
+        ui.layout.hoveredSmartHubContainerKey = hoveredDropContainerKey
     }
 
     // Hovering briefly over a page pill in the Top Page Drop Bar switches to that page

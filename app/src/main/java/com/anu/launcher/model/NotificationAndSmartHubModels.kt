@@ -427,6 +427,19 @@ object SmartHubContainerConfig {
     }
 }
 
+enum class SmartHubPinPosition(
+    override val storageKey: String,
+    val label: String
+) : StorageKeyEnum {
+    NONE("none", "Off"),
+    TOP("top", "Top"),
+    BOTTOM("bottom", "Bottom");
+
+    companion object {
+        fun fromStorageKey(key: String?): SmartHubPinPosition = enumFromStorageKey(key, NONE)
+    }
+}
+
 @Immutable
 data class SmartHubItemContainer(
     val id: String,
@@ -452,6 +465,7 @@ data class SmartHubItemContainer(
     val sourceFolderIds: List<String> = emptyList(),
     val autoCollapse: Boolean = false,
     val pinnedAtTop: Boolean = false,
+    val pinPosition: SmartHubPinPosition = if (pinnedAtTop) SmartHubPinPosition.TOP else SmartHubPinPosition.NONE,
     val includeApps: Boolean = true,
     val includeShortcuts: Boolean = true,
     val includeContacts: Boolean = true,
@@ -468,6 +482,13 @@ data class SmartHubItemContainer(
 
     val hasTypeFilter: Boolean
         get() = !includeApps || !includeShortcuts || !includeContacts || !includeFolders
+
+    val effectivePinPosition: SmartHubPinPosition
+        get() = when {
+            pinPosition != SmartHubPinPosition.NONE -> pinPosition
+            pinnedAtTop -> SmartHubPinPosition.TOP
+            else -> SmartHubPinPosition.NONE
+        }
 }
 
 object SmartHubSectionKeys {

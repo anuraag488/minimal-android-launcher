@@ -28,7 +28,9 @@ internal class LauncherLayoutRegistry {
     var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
     val drawerTileBounds = HashMap<String, Rect>()
     val smartHubFolderBounds = HashMap<String, Pair<String, Rect>>()
+    val smartHubContainerBounds = HashMap<String, Triple<String, String, Rect>>()
     var hoveredFolderDropId by mutableStateOf<String?>(null)
+    var hoveredSmartHubContainerKey by mutableStateOf<String?>(null)
     var dragLayoutVersion by mutableIntStateOf(0)
         private set
     val topPagePillBounds = HashMap<String, Rect>()

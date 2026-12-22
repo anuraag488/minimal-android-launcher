@@ -227,11 +227,16 @@ data class LauncherState(
 
     fun activeBuiltinsForHub(hub: HomeItem.SmartHub): List<SmartHubBuiltinWidget> {
         val overrideIds = hub.enabledBuiltinIdsOverride
-        return if (overrideIds != null) {
+        val base = if (overrideIds != null) {
             val idSet = overrideIds.toSet()
             smartHubBuiltins.filter { it.id in idSet }
         } else {
             smartHubBuiltins.filter { it.enabled }
+        }
+        return if (hub.disabledSectionTokens.isEmpty()) {
+            base
+        } else {
+            base.filterNot { SmartHubSectionKeys.forBuiltin(it.id) in hub.disabledSectionTokens }
         }
     }
     val subRows: Int get() = settings.subRows

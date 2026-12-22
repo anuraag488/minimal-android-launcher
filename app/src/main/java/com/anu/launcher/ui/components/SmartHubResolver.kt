@@ -577,18 +577,22 @@ internal fun resolveEarlierHubExcludedTokens(
     val globalOrder = bridge.launcherState.settings.smartHubSectionOrder
     for (hub in orderedHubs) {
         if (hub.id == targetHub.id) break
-        val rawContainers = hub.enabledContainerIdsOverride?.let { ids ->
+        val disabled = hub.disabledSectionTokens
+        val rawContainers = (hub.enabledContainerIdsOverride?.let { ids ->
             val idSet = ids.toSet()
             bridge.containers.filter { it.id in idSet }
-        } ?: bridge.containers.filter { it.enabled }
-        val rawWidgets = hub.enabledHubWidgetIdsOverride?.let { ids ->
+        } ?: bridge.containers.filter { it.enabled })
+            .filterNot { SmartHubSectionKeys.forContainer(it.id) in disabled }
+        val rawWidgets = (hub.enabledHubWidgetIdsOverride?.let { ids ->
             val idSet = ids.toSet()
             bridge.smartHubWidgets.filter { it.id in idSet }
-        } ?: bridge.smartHubWidgets.filter { it.enabled }
-        val rawBuiltins = hub.enabledBuiltinIdsOverride?.let { ids ->
+        } ?: bridge.smartHubWidgets.filter { it.enabled })
+            .filterNot { SmartHubSectionKeys.forWidget(it.id) in disabled }
+        val rawBuiltins = (hub.enabledBuiltinIdsOverride?.let { ids ->
             val idSet = ids.toSet()
             bridge.smartHubBuiltins.filter { it.id in idSet }
-        } ?: bridge.smartHubBuiltins.filter { it.enabled }
+        } ?: bridge.smartHubBuiltins.filter { it.enabled })
+            .filterNot { SmartHubSectionKeys.forBuiltin(it.id) in disabled }
         val sectionTokens = SmartHubSectionKeys.sanitizeOrder(
             rawOrder = hub.sectionOrderOverride ?: globalOrder,
             containerIds = rawContainers.map { it.id },

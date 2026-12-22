@@ -61,6 +61,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
     item: HomeItem.SmartHub,
     pinnedTopBlockTokens: List<String>,
     hasLazyListItems: Boolean,
+    hasPinnedBottomItems: Boolean = false,
     containerSpacingDp: Dp,
     itemSpacingDp: Dp,
     floatingBottomPad: Dp,
@@ -131,7 +132,7 @@ internal fun ColumnScope.SmartHubPinnedTopSectionsBlock(
     val pinnedNotifCount = pinnedNotifTokens.size.coerceAtLeast(1)
     val perPinnedNotifMaxHeightDp = (pinnedNotifMaxHeightDp / pinnedNotifCount).coerceAtLeast(64.dp)
 
-    val pinnedColumnModifier = if (!hasLazyListItems) {
+    val pinnedColumnModifier = if (!hasLazyListItems && !hasPinnedBottomItems) {
         Modifier
             .fillMaxWidth()
             .weight(1f)
@@ -411,7 +412,7 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
     val latestSwipeDownHome by rememberUpdatedState(onSwipeDownHome)
     val listModifier = Modifier
         .fillMaxWidth()
-        .weight(1f)
+        .weight(1f, fill = false)
     val notifListTracker = remember { BoundaryOverscrollTracker() }
     val notifListBoundarySwipe = rememberBoundaryOverscrollConnection(
         tracker = notifListTracker,
@@ -911,6 +912,46 @@ internal fun ColumnScope.SmartHubScrollableSectionsColumn(
                 onLongPressSection = onLongPressSection,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+        }
+    }
+}
+
+@Composable
+internal fun ColumnScope.SmartHubPinnedBottomSectionsBlock(
+    item: HomeItem.SmartHub,
+    pinnedBottomBlockTokens: List<String>,
+    hasSectionsAbove: Boolean,
+    containerSpacingDp: Dp,
+    innerRadius: Dp,
+    visibleQuickContainersById: Map<String, SmartHubItemContainer>,
+    resolvedQuickContainerItems: Map<String, List<SmartHubTileItem>>,
+    smartHub: SmartHubBridge,
+    onPinnedBottomHeightChange: (Int) -> Unit,
+    onLongPressSection: (String) -> Unit
+) {
+    if (hasSectionsAbove) {
+        Spacer(modifier = Modifier.height(containerSpacingDp))
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(4f)
+            .onSizeChanged { sz -> onPinnedBottomHeightChange(sz.height) },
+        verticalArrangement = Arrangement.spacedBy(containerSpacingDp)
+    ) {
+        pinnedBottomBlockTokens.forEach { tok ->
+            SmartHubSectionKeys.containerIdFrom(tok)?.let { cid ->
+                visibleQuickContainersById[cid]?.let { container ->
+                    SmartHubContainerCard(
+                        container = container,
+                        bridge = smartHub,
+                        cardCornerRadius = innerRadius,
+                        cardId = item.id,
+                        onLongPressCard = { onLongPressSection(SmartHubSectionKeys.forContainer(container.id)) },
+                        preResolvedItems = resolvedQuickContainerItems[container.id]
+                    )
+                }
+            }
         }
     }
 }

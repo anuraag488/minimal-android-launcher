@@ -70,6 +70,7 @@ fun DragFloatingPreview(
             }
         }
         is HoverTarget.HomeSmartHubCard -> "Drop to add to Smart Hub"
+        is HoverTarget.SmartHubContainer -> "Drop to copy to ${hoverTarget.containerTitle}"
         is HoverTarget.HomeAppDrawerCard -> "Drop to add to App Drawer"
         is HoverTarget.HomeGridSlot -> {
             if (hoverTarget.canPlace) "Drop to place here" else "Space occupied"
@@ -126,7 +127,7 @@ fun DragFloatingPreview(
         HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> palette.danger
         is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) palette.primary else palette.danger
         is HoverTarget.TopPageDropZone, is HoverTarget.TopNewPageDropZone -> palette.primary
-        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder, is HoverTarget.HomeSmartHubCard, is HoverTarget.HomeAppDrawerCard -> palette.secondary
+        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder, is HoverTarget.HomeSmartHubCard, is HoverTarget.SmartHubContainer, is HoverTarget.HomeAppDrawerCard -> palette.secondary
         else -> palette.primary
     }
 

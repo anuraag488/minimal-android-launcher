@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubPinPosition
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -583,12 +585,51 @@ fun SmartHubContainerEditorDialog(
                         }
                     )
 
-                    SettingToggleRow(
-                        title = "Pin at top",
-                        subtitle = "Keep this container fixed at the top of Smart Hub while scrolling other sections",
-                        checked = pinnedAtTop,
-                        onCheckedChange = { pinnedAtTop = it }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Pin position",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = when (pinPosition) {
+                                SmartHubPinPosition.NONE -> "Scrolls normally with other Smart Hub sections"
+                                SmartHubPinPosition.TOP -> "Fixed at the top of Smart Hub while other sections scroll"
+                                SmartHubPinPosition.BOTTOM -> "Fixed at the bottom of Smart Hub for easy thumb reach"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textMuted
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SmartHubPinPosition.entries.forEach { option ->
+                                val isSel = option == pinPosition
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                        .border(
+                                            width = if (isSel) 1.5.dp else 1.dp,
+                                            color = if (isSel) palette.primary else palette.borderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { pinPosition = option }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     SettingToggleRow(
                         title = "Auto-collapse container",
@@ -675,7 +716,8 @@ fun SmartHubContainerEditorDialog(
                                         emptyList()
                                     },
                                     autoCollapse = autoCollapse && showHeader,
-                                    pinnedAtTop = pinnedAtTop,
+                                    pinnedAtTop = pinPosition == SmartHubPinPosition.TOP,
+                                    pinPosition = pinPosition,
                                     includeApps = includeApps,
                                     includeShortcuts = includeShortcuts,
                                     includeContacts = includeContacts,

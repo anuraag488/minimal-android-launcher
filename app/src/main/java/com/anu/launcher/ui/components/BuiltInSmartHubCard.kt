@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.SmartHubPinPosition
+
 import androidx.compose.runtime.SideEffect
 
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -142,14 +144,20 @@ fun BuiltInSmartHubCard(
         )
     }
 
-    val activeHubBuiltins = remember(smartHub.smartHubBuiltins, item.enabledBuiltinIdsOverride) {
+    val activeHubBuiltins = remember(
+        smartHub.smartHubBuiltins,
+        item.enabledBuiltinIdsOverride,
+        item.disabledSectionTokens
+    ) {
         val overrideIds = item.enabledBuiltinIdsOverride
-        if (overrideIds != null) {
+        val base = if (overrideIds != null) {
             val idSet = overrideIds.toSet()
             smartHub.smartHubBuiltins.filter { it.id in idSet }
         } else {
             smartHub.smartHubBuiltins.filter { it.enabled }
         }
+        if (item.disabledSectionTokens.isEmpty()) base
+        else base.filterNot { SmartHubSectionKeys.forBuiltin(it.id) in item.disabledSectionTokens }
     }
     val visibleBuiltins = remember(activeHubBuiltins, showWeather, showCalendar) {
         activeHubBuiltins.filter { bw ->
@@ -171,23 +179,35 @@ fun BuiltInSmartHubCard(
         visibleBuiltins.any { it.type == BuiltinWidgetType.WEATHER_CALENDAR }
     }
 
-    val activeHubWidgets = remember(smartHub.smartHubWidgets, item.enabledHubWidgetIdsOverride) {
+    val activeHubWidgets = remember(
+        smartHub.smartHubWidgets,
+        item.enabledHubWidgetIdsOverride,
+        item.disabledSectionTokens
+    ) {
         val overrideIds = item.enabledHubWidgetIdsOverride
-        if (overrideIds != null) {
+        val base = if (overrideIds != null) {
             val idSet = overrideIds.toSet()
             smartHub.smartHubWidgets.filter { it.id in idSet }
         } else {
             smartHub.smartHubWidgets.filter { it.enabled }
         }
+        if (item.disabledSectionTokens.isEmpty()) base
+        else base.filterNot { SmartHubSectionKeys.forWidget(it.id) in item.disabledSectionTokens }
     }
-    val rawActiveQuickContainers = remember(smartHub.containers, item.enabledContainerIdsOverride) {
+    val rawActiveQuickContainers = remember(
+        smartHub.containers,
+        item.enabledContainerIdsOverride,
+        item.disabledSectionTokens
+    ) {
         val overrideIds = item.enabledContainerIdsOverride
-        if (overrideIds != null) {
+        val base = if (overrideIds != null) {
             val idSet = overrideIds.toSet()
             smartHub.containers.filter { it.id in idSet }
         } else {
             smartHub.containers.filter { it.enabled }
         }
+        if (item.disabledSectionTokens.isEmpty()) base
+        else base.filterNot { SmartHubSectionKeys.forContainer(it.id) in item.disabledSectionTokens }
     }
     val rawSectionOrder = item.sectionOrderOverride ?: smartHub.launcherState.settings.smartHubSectionOrder
     val orderedHubSectionTokens = remember(
@@ -375,6 +395,7 @@ fun BuiltInSmartHubCard(
     val outerCardBlurred = outerCardHasFrame && effectiveBlurBackground && smartHubBlurRenderState.current != null
     var cardInnerHeightPx by remember(item.id) { mutableIntStateOf(0) }
     var pinnedBlockHeightPx by remember(item.id) { mutableIntStateOf(0) }
+    var pinnedBottomBlockHeightPx by remember(item.id) { mutableIntStateOf(0) }
     var emptyPlaceholderHeightPx by remember(item.id) { mutableIntStateOf(0) }
     val fitOuterHeightPxState = remember(item.id) { mutableIntStateOf(Int.MAX_VALUE) }
     val latestPageScrollOffsetFromCardTopPx by rememberUpdatedState(pageScrollOffsetFromCardTopPx)
@@ -513,11 +534,22 @@ fun BuiltInSmartHubCard(
                             SmartHubSectionKeys.builtinIdFrom(tok) != null ->
                                 visibleBuiltinsById[SmartHubSectionKeys.builtinIdFrom(tok)]?.pinnedAtTop == true
                             SmartHubSectionKeys.containerIdFrom(tok) != null ->
-                                visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.pinnedAtTop == true
+                                visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.effectivePinPosition == SmartHubPinPosition.TOP
                             SmartHubSectionKeys.widgetIdFrom(tok) != null ->
                                 activeHubWidgetsById[SmartHubSectionKeys.widgetIdFrom(tok)]?.pinnedAtTop == true
                             else -> false
                         }
+                    }
+                }
+
+                val pinnedBottomBlockTokens = remember(
+                    orderedHubSectionTokens,
+                    visibleQuickContainersById
+                ) {
+                    orderedHubSectionTokens.filter { tok ->
+                        SmartHubSectionKeys.containerIdFrom(tok)?.let { cid ->
+                            visibleQuickContainersById[cid]?.effectivePinPosition == SmartHubPinPosition.BOTTOM
+                        } == true
                     }
                 }
 
@@ -532,7 +564,7 @@ fun BuiltInSmartHubCard(
                             SmartHubSectionKeys.builtinIdFrom(tok) != null ->
                                 visibleBuiltinsById[SmartHubSectionKeys.builtinIdFrom(tok)]?.let { !it.pinnedAtTop } == true
                             SmartHubSectionKeys.containerIdFrom(tok) != null ->
-                                visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.let { !it.pinnedAtTop } == true
+                                visibleQuickContainersById[SmartHubSectionKeys.containerIdFrom(tok)]?.effectivePinPosition == SmartHubPinPosition.NONE
                             SmartHubSectionKeys.widgetIdFrom(tok) != null ->
                                 activeHubWidgetsById[SmartHubSectionKeys.widgetIdFrom(tok)]?.let { !it.pinnedAtTop } == true
                             else -> false
@@ -704,10 +736,17 @@ fun BuiltInSmartHubCard(
                     acc + (notifContainerPadV * 2) +
                         (if (r.showHeader && isNotifExpanded(r)) notifContainerGapDp else 0.dp)
                 }
+                val pinnedBottomReserveDp = if (pinnedBottomBlockTokens.isNotEmpty() && pinnedBottomBlockHeightPx > 0) {
+                    with(baseDensity) { pinnedBottomBlockHeightPx.toDp() } +
+                        if (hasLazyListItems || pinnedTopBlockTokens.isNotEmpty()) containerSpacingDp else 0.dp
+                } else {
+                    0.dp
+                }
                 val fixedAboveListsDp = (outerPadDpVal * 2) + (innerPadDp * 2) +
                     notifCardExtraChromeDp +
                     with(baseDensity) { (otherPinnedSumPx + pinnedNotifHeaderSumPx).toDp() } +
-                    (containerSpacingDp * pinnedSpacingCount)
+                    (containerSpacingDp * pinnedSpacingCount) +
+                    pinnedBottomReserveDp
                 val effectiveViewportDp = minOf(cardMaxHeightDp, resolvedViewportHeightDp)
                 val availableInViewportDp = (effectiveViewportDp - fixedAboveListsDp).coerceAtLeast(0.dp)
                 val pinnedNotifMaxHeightDp = if (!hasLazyListItems) {
@@ -729,8 +768,14 @@ fun BuiltInSmartHubCard(
                 val outerPadPxInt = with(baseDensity) { outerPadDpVal.toPx() }.roundToInt()
                 val innerPadPxInt = with(baseDensity) { innerPadDp.toPx() }.roundToInt()
                 val containerSpacingPxInt = with(baseDensity) { containerSpacingDp.toPx() }.roundToInt()
+                val pinnedBottomExtraPx = if (pinnedBottomBlockTokens.isNotEmpty()) {
+                    if (pinnedBottomBlockHeightPx <= 0) -1
+                    else pinnedBottomBlockHeightPx + if (hasLazyListItems || pinnedTopBlockTokens.isNotEmpty()) containerSpacingPxInt else 0
+                } else {
+                    0
+                }
                 val rawFitFrameHeightPx = when {
-                    isResizing || !outerCardHasFrame -> Int.MAX_VALUE
+                    isResizing || !outerCardHasFrame || pinnedBottomExtraPx < 0 -> Int.MAX_VALUE
                     visibleBuiltins.isEmpty() && visibleQuickContainersById.isEmpty() && activeHubWidgetsById.isEmpty() -> {
                         if (emptyPlaceholderHeightPx > 0) {
                             (outerPadPxInt * 2) + (innerPadPxInt * 2) + emptyPlaceholderHeightPx
@@ -746,10 +791,10 @@ fun BuiltInSmartHubCard(
                                 Int.MAX_VALUE
                             } else {
                                 (outerPadPxInt * 2) + (innerPadPxInt * 2) +
-                                    pinnedBlockHeightPx + containerSpacingPxInt + bottomNaturalHeightPx
+                                    pinnedBlockHeightPx + containerSpacingPxInt + bottomNaturalHeightPx + pinnedBottomExtraPx
                             }
                         } else {
-                            (outerPadPxInt * 2) + (innerPadPxInt * 2) + bottomNaturalHeightPx
+                            (outerPadPxInt * 2) + (innerPadPxInt * 2) + bottomNaturalHeightPx + pinnedBottomExtraPx
                         }
                     }
                     pinnedTopBlockTokens.isNotEmpty() -> {
@@ -769,6 +814,9 @@ fun BuiltInSmartHubCard(
                                 Int.MAX_VALUE
                             }
                         }
+                    }
+                    pinnedBottomBlockTokens.isNotEmpty() -> {
+                        (outerPadPxInt * 2) + (innerPadPxInt * 2) + pinnedBottomBlockHeightPx
                     }
                     else -> Int.MAX_VALUE
                 }
@@ -801,6 +849,7 @@ fun BuiltInSmartHubCard(
                         item = item,
                         pinnedTopBlockTokens = pinnedTopBlockTokens,
                         hasLazyListItems = hasLazyListItems,
+                        hasPinnedBottomItems = pinnedBottomBlockTokens.isNotEmpty(),
                         containerSpacingDp = containerSpacingDp,
                         itemSpacingDp = itemSpacingDp,
                         floatingBottomPad = floatingBottomPad,
@@ -973,6 +1022,23 @@ fun BuiltInSmartHubCard(
                             onLongPressCard = onLongPressCard
                         )
                     }
+                }
+
+                if (pinnedBottomBlockTokens.isNotEmpty()) {
+                    SmartHubPinnedBottomSectionsBlock(
+                        item = item,
+                        pinnedBottomBlockTokens = pinnedBottomBlockTokens,
+                        hasSectionsAbove = hasLazyListItems || pinnedTopBlockTokens.isNotEmpty(),
+                        containerSpacingDp = containerSpacingDp,
+                        innerRadius = innerRadius,
+                        visibleQuickContainersById = visibleQuickContainersById,
+                        resolvedQuickContainerItems = resolvedQuickContainerItems,
+                        smartHub = smartHub,
+                        onPinnedBottomHeightChange = { h ->
+                            if (pinnedBottomBlockHeightPx != h) pinnedBottomBlockHeightPx = h
+                        },
+                        onLongPressSection = onLongPressSection
+                    )
                 }
 
                 menuNotification?.let { selected ->

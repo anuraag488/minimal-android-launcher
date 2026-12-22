@@ -594,6 +594,13 @@ internal fun rememberSmartHubBridge(
         onUnregisterFolderBounds = { key ->
             ui.layout.smartHubFolderBounds.remove(key)
         },
+        getHoveredSmartHubContainerKey = { ui.layout.hoveredSmartHubContainerKey },
+        onRegisterContainerBounds = { key, cardId, containerId, rect ->
+            ui.layout.smartHubContainerBounds[key] = Triple(cardId, containerId, rect)
+        },
+        onUnregisterContainerBounds = { key ->
+            ui.layout.smartHubContainerBounds.remove(key)
+        },
         onStartDrag = { payload, startPos ->
             val locked = stateHolder.state.settings.lockLayoutEditing
             if (!locked) {

@@ -119,6 +119,12 @@ sealed interface HoverTarget {
     @Immutable
     data class HomeSmartHubCard(val cardId: String) : HoverTarget
     @Immutable
+    data class SmartHubContainer(
+        val cardId: String,
+        val containerId: String,
+        val containerTitle: String
+    ) : HoverTarget
+    @Immutable
     data class HomeAppDrawerCard(val widgetId: String) : HoverTarget
     @Immutable
     data class HomeGridSlot(val rect: GridRect, val canPlace: Boolean) : HoverTarget
