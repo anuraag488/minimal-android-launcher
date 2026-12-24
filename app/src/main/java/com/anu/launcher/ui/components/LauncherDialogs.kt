@@ -1,4 +1,7 @@
 package com.anu.launcher.ui.components
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.background
@@ -1381,3 +1384,71 @@ fun ConfirmDeleteItemDialog(
 }
 
 
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BackupExportConfirmDialog(
+    hasSavedWeatherKey: Boolean,
+    onDismiss: () -> Unit,
+    onExport: (includeApiKeys: Boolean) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    var includeApiKeys by remember { mutableStateOf(false) }
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(
+                text = "Backup layout",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = palette.textPrimary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (hasSavedWeatherKey) {
+                    "You have a saved Google Weather API key. Choose whether to include it in this backup file."
+                } else {
+                    "Choose whether to include Weather API keys in this backup file."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SettingToggleRow(
+                title = "Include Weather API keys",
+                subtitle = "Keep off when sharing backups or storing them in cloud drives",
+                checked = includeApiKeys,
+                onCheckedChange = { includeApiKeys = it }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.cancel), color = palette.textSecondary)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        val withKeys = includeApiKeys
+                        onDismiss()
+                        onExport(withKeys)
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = palette.primaryContainer,
+                        contentColor = palette.onPrimaryContainer
+                    )
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_backup),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(text = "Export backup", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}

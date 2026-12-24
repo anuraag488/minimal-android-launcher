@@ -1,4 +1,7 @@
 package com.anu.launcher
+import kotlinx.coroutines.delay
+import com.anu.launcher.model.IconShapeOption
+import com.anu.launcher.ui.components.BackupExportConfirmDialog
 
 import android.Manifest
 import android.app.Activity
@@ -20,24 +23,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -47,11 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.data.AppRepository
@@ -79,7 +63,6 @@ import com.anu.launcher.model.HomeGestureSlot
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.LauncherBottomSheetDialog
 import com.anu.launcher.ui.components.LauncherCommand
 import com.anu.launcher.ui.components.LauncherLogViewerDialog
 import com.anu.launcher.ui.components.LauncherSettingsScreen
@@ -95,7 +78,6 @@ import com.anu.launcher.ui.components.NotificationRulesSheetDialog
 import com.anu.launcher.ui.components.NotificationsWidgetSettingsDialog
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
-import com.anu.launcher.ui.components.SettingToggleRow
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.ThemeEditorScreen
 import com.anu.launcher.ui.components.WeatherCalendarWidgetSettingsDialog
@@ -250,6 +232,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
                 cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
+                customIconShape = themeSlice.customIconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
                 surfaceColorOverrides = themeSlice.surfaceColorOverrides,
                 solidWindowBackground = true,
@@ -334,6 +317,9 @@ class LauncherSettingsActivity : ComponentActivity() {
                 allApps = cached
                 lastLoadedIconStyle = iconStyle
             } else if (styleChanged || allApps.isEmpty()) {
+                if (styleChanged && iconStyle.iconShape == IconShapeOption.CUSTOM) {
+                    delay(180L)
+                }
                 val loaded = AppRepository.loadLaunchableApps(
                     context = applicationContext,
                     iconShape = iconStyle.iconShape,
@@ -358,7 +344,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 emptyMap()
             }
         }
-        LaunchedEffect(showReorderFavourites, launcherState.cachedContacts, iconStyle.iconShape, permissionTick) {
+        LaunchedEffect(showReorderFavourites, launcherState.cachedContacts, iconStyle.iconShape, iconStyle.customIconShape, permissionTick) {
             cachedContactPhotos = if (
                 showReorderFavourites &&
                 launcherState.cachedContacts.isNotEmpty() &&
@@ -758,58 +744,11 @@ class LauncherSettingsActivity : ComponentActivity() {
             }
 
             if (showBackupExportConfirm) {
-                val palette = LocalLauncherPalette.current
-                var includeApiKeys by remember { mutableStateOf(false) }
-                LauncherBottomSheetDialog(onDismiss = { showBackupExportConfirm = false }) {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                        Text(
-                            text = "Backup layout",
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            color = palette.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "You have a saved Google Weather API key. Choose whether to include it in this backup file.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SettingToggleRow(
-                            title = "Include Weather API keys",
-                            subtitle = "Keep off when sharing backups or storing them in cloud drives",
-                            checked = includeApiKeys,
-                            onCheckedChange = { includeApiKeys = it }
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = palette.divider)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(onClick = { showBackupExportConfirm = false }) {
-                                Text("Cancel", color = palette.textSecondary)
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    val withKeys = includeApiKeys
-                                    showBackupExportConfirm = false
-                                    startBackupExport(includeApiKeys = withKeys)
-                                },
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = palette.primaryContainer,
-                                    contentColor = palette.onPrimaryContainer
-                                )
-                            ) {
-                                Icon(painter = painterResource(R.drawable.ic_backup), contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
-                                Text("Export backup", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
-                }
+                BackupExportConfirmDialog(
+                    hasSavedWeatherKey = launcherState.settings.weatherApiKey.isNotBlank(),
+                    onDismiss = { showBackupExportConfirm = false },
+                    onExport = { withKeys -> startBackupExport(includeApiKeys = withKeys) }
+                )
             }
         }
     }

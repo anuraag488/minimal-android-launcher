@@ -1,4 +1,6 @@
 package com.anu.launcher.data
+import com.anu.launcher.ui.components.CustomIconShapeRegistry
+import java.io.File
 
 import android.content.ComponentName
 import android.content.Context
@@ -153,7 +155,11 @@ object AppRepository {
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
-            systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
+            systemIconMask = when (iconShape) {
+                IconShapeOption.SYSTEM -> readSystemIconMaskSignature()
+                IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeSignature()
+                else -> ""
+            }
         )
         invalidateShortcutSearchCache()
         synchronized(iconCacheLock) {
@@ -172,6 +178,7 @@ object AppRepository {
             val isProfilePaused: Boolean,
             val label: String,
             val firstInstallTime: Long,
+            val lastUpdateTime: Long,
             val isSystemApp: Boolean,
             val loadDrawable: () -> Drawable
         )
@@ -208,6 +215,15 @@ object AppRepository {
                     val label = info.label?.toString()?.trim().orEmpty().ifEmpty { pkg }
                     val appFlags = info.applicationInfo?.flags ?: 0
                     val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val apkModTime = if (profileType == AppProfileType.PERSONAL) {
+                        0L
+                    } else {
+                        info.applicationInfo?.sourceDir
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { path -> runCatching { File(path).lastModified() }.getOrDefault(0L) }
+                            ?.takeIf { it > 0L }
+                            ?: info.firstInstallTime
+                    }
                     candidates.add(
                         ProfileActivityCandidate(
                             pkg = pkg,
@@ -218,6 +234,7 @@ object AppRepository {
                             isProfilePaused = profileType == AppProfileType.WORK && isQuiet,
                             label = label,
                             firstInstallTime = info.firstInstallTime,
+                            lastUpdateTime = maxOf(info.firstInstallTime, apkModTime).coerceAtLeast(1L),
                             isSystemApp = isSystemApp,
                             loadDrawable = { info.getBadgedIcon(densityDpi) }
                         )
@@ -253,6 +270,7 @@ object AppRepository {
                         isProfilePaused = false,
                         label = label,
                         firstInstallTime = 0L,
+                        lastUpdateTime = 0L,
                         isSystemApp = isSystemApp,
                         loadDrawable = { info.loadIcon(pm) }
                     )
@@ -272,7 +290,7 @@ object AppRepository {
                         val (firstInstallTime, lastUpdateTime, versionCode) = if (item.profileType == AppProfileType.PERSONAL) {
                             pkgStampCache.computeIfAbsent(item.pkg) { readPackageStamp(pm, item.pkg) }
                         } else {
-                            Triple(item.firstInstallTime, item.firstInstallTime.coerceAtLeast(1L), item.userSerial)
+                            Triple(item.firstInstallTime, item.lastUpdateTime, item.userSerial)
                         }
                         val cached = synchronized(iconCacheLock) {
                             if (cachedIconStyle == styleKey) renderedAppIconCache[item.appKey] else null
@@ -410,6 +428,7 @@ object AppRepository {
             val appKey: String,
             val label: String,
             val firstInstallTime: Long,
+            val lastUpdateTime: Long,
             val isSystemApp: Boolean,
             val loadDrawable: () -> Drawable
         )
@@ -430,11 +449,21 @@ object AppRepository {
                     val label = info.label?.toString()?.trim().orEmpty().ifEmpty { packageName }
                     val appFlags = info.applicationInfo?.flags ?: 0
                     val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val apkModTime = if (profileType == AppProfileType.PERSONAL) {
+                        0L
+                    } else {
+                        info.applicationInfo?.sourceDir
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { path -> runCatching { File(path).lastModified() }.getOrDefault(0L) }
+                            ?.takeIf { it > 0L }
+                            ?: info.firstInstallTime
+                    }
                     ReloadedActivityEntry(
                         act = act,
                         appKey = appKey,
                         label = label,
                         firstInstallTime = info.firstInstallTime,
+                        lastUpdateTime = maxOf(info.firstInstallTime, apkModTime).coerceAtLeast(1L),
                         isSystemApp = isSystemApp,
                         loadDrawable = { info.getBadgedIcon(densityDpi) }
                     )
@@ -493,7 +522,11 @@ object AppRepository {
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
-            systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
+            systemIconMask = when (iconShape) {
+                IconShapeOption.SYSTEM -> readSystemIconMaskSignature()
+                IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeSignature()
+                else -> ""
+            }
         )
         invalidateShortcutSearchCache()
         val pkgPrefix = "$packageName/"
@@ -526,7 +559,7 @@ object AppRepository {
 
         entries.map { entry ->
             val (firstInstallTime, lastUpdateTime, versionCode) = personalStamp
-                ?: Triple(entry.firstInstallTime, entry.firstInstallTime.coerceAtLeast(1L), resolvedSerial)
+                ?: Triple(entry.firstInstallTime, entry.lastUpdateTime, resolvedSerial)
             val iconBitmap = runCatching {
                 entry.loadDrawable().toShapedIconBitmap(
                     sizePx = iconSizePx,
@@ -749,7 +782,11 @@ object AppRepository {
 
         val densityDpi = context.resources.displayMetrics.densityDpi
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
-        val systemMaskSig = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
+        val systemMaskSig = when (iconShape) {
+            IconShapeOption.SYSTEM -> readSystemIconMaskSignature()
+            IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeSignature()
+            else -> ""
+        }
         val styleSuffix = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx|$systemMaskSig"
 
         fun cacheKeyFor(pinned: PinnedShortcut): String =

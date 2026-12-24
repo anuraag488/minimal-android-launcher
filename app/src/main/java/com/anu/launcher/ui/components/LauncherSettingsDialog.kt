@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.model.IconShapeOption
 
 import com.anu.launcher.model.ThemeAppearanceConfig
 
@@ -131,7 +132,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon size & label size", "font size sp scale"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
-    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system cookie clover burst sunny arch pentagon expressive"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape & custom shape", "circle squircle rounded square soft square custom corners polygon star hexagon diamond triangle flower teardrop system cookie clover burst sunny arch pentagon expressive"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "favourite favourites pin count link shortcut owner badge pill size scale order corner hide show"),
@@ -254,7 +255,12 @@ private fun buildLauncherSettingsSummaries(
     }
 
     val iconsSummary = buildString {
-        append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
+        val shapeLabel = if (settings.iconShape == IconShapeOption.CUSTOM) {
+            "Custom (${settings.customIconShape.summaryLabel()})"
+        } else {
+            settings.iconShape.label
+        }
+        append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • $shapeLabel")
         append(" • Chips ${settings.compactChipSizePercent}% (${settings.compactChipCornerRadiusDp}dp)")
         val hasCustomBadges = settings.iconBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
             IconBadgeType.sanitizeOrder(settings.iconBadgeOrder) != IconBadgeType.DEFAULT_ORDER ||

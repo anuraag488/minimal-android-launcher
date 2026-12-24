@@ -1,4 +1,6 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.model.computeFolderUsageScoreRecursive
+import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,38 +67,6 @@ internal sealed interface MiniFolderPreviewItem {
     data class BuiltinIconBadge(val iconRes: Int, val label: String) : MiniFolderPreviewItem
 }
 
-private fun folderUsageScoreForPreview(
-    folderId: String,
-    allFolders: Map<String, LauncherFolder>,
-    usageStats: Map<String, ItemUsageStats>,
-    nowMillis: Long
-): Double {
-    var best = 0.0
-    val visited = HashSet<String>()
-    val queue = ArrayDeque<String>()
-    queue.add(folderId)
-    visited.add(folderId)
-    while (queue.isNotEmpty()) {
-        val cur = queue.removeFirst()
-        val f = allFolders[cur] ?: continue
-        f.appKeys.forEach { key ->
-            val s = usageStats[key]?.effectiveScore(nowMillis) ?: 0.0
-            if (s > best) best = s
-        }
-        f.shortcutIds.forEach { sid ->
-            val s = usageStats[UsageKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
-            if (s > best) best = s
-        }
-        f.contactLookupKeys.forEach { lk ->
-            val s = usageStats[UsageKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
-            if (s > best) best = s
-        }
-        for (childId in f.childFolderIds) {
-            if (visited.add(childId)) queue.addLast(childId)
-        }
-    }
-    return best
-}
 
 internal fun resolveOrderedFolderPreviewSlots(
     folder: LauncherFolder,
@@ -140,7 +110,7 @@ internal fun resolveOrderedFolderPreviewSlots(
 
     fun slotUsageScore(slot: AppLibraryFolderSlotItem): Double = when (slot) {
         is AppLibraryFolderSlotItem.SubfolderSlot ->
-            folderUsageScoreForPreview(slot.folder.id, allFolders, sortContext.usageStats, nowMillis)
+            computeFolderUsageScoreRecursive(slot.folder.id, allFolders, sortContext.usageStats, nowMillis)
         is AppLibraryFolderSlotItem.AppSlot ->
             sortContext.usageStats[slot.app.key]?.effectiveScore(nowMillis) ?: 0.0
         is AppLibraryFolderSlotItem.ShortcutSlot ->
@@ -297,6 +267,7 @@ fun FolderPreviewIcon(
     val miniCellSize = ((size - innerPadding * 2 - cellGap) / 2f).coerceAtLeast(10.dp)
     val emptyIconSize = (size * 0.48f).coerceIn(18.dp, 32.dp)
 
+    CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(modifier = modifier.size(size)) {
         val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
         Box(
@@ -515,6 +486,7 @@ fun FolderPreviewIcon(
                 }
             }
         }
+    }
     }
 }
 

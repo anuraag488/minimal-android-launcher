@@ -129,16 +129,12 @@ object SmartFolders {
 
 @Serializable
 enum class FolderPreviewStyle(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     GRID_2X2("grid_2x2", "2×2"),
     GRID_3X3("grid_3x3", "3×3"),
-    APP_LIBRARY("app_library", "App Library");
-
-    companion object {
-        fun fromStorageKey(key: String?): FolderPreviewStyle = enumFromStorageKey(key, GRID_2X2)
-    }
+    APP_LIBRARY("app_library", "App Library")
 }
 
 object DrawerLayoutConfig {
@@ -150,29 +146,21 @@ object DrawerLayoutConfig {
 
 @Serializable
 enum class DrawerSearchBarPosition(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     TOP("top", "Top"),
-    BOTTOM("bottom", "Bottom");
-
-    companion object {
-        fun fromStorageKey(key: String?): DrawerSearchBarPosition = enumFromStorageKey(key, TOP)
-    }
+    BOTTOM("bottom", "Bottom")
 }
 
 @Serializable
 enum class DrawerKeyboardMode(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     SYSTEM("system", "System"),
     QWERTY("qwerty", "QWERTY"),
-    T9("t9", "T9");
-
-    companion object {
-        fun fromStorageKey(key: String?): DrawerKeyboardMode = enumFromStorageKey(key, SYSTEM)
-    }
+    T9("t9", "T9")
 }
 
 object FolderGridConfig {
@@ -222,18 +210,12 @@ object FolderGridConfig {
 
 @Serializable
 enum class FolderSortMode(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     USER_DEFINED("user_defined", "User-defined"),
     NAME("name", "Name (A–Z)"),
-    USAGE("usage", "Usage");
-
-    companion object {
-        fun fromStorageKey(key: String?): FolderSortMode = enumFromStorageKey(key, USER_DEFINED)
-
-        fun fromStorageKeyOrNull(key: String?): FolderSortMode? = enumFromStorageKeyOrNull(key)
-    }
+    USAGE("usage", "Usage")
 }
 
 object FolderItemOrderKeys {
@@ -297,37 +279,29 @@ enum class DrawerFilterMode(
 
 @Serializable
 enum class DrawerSortMode(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     SMART("smart", "Smart"),
     NAME("name", "Name"),
     RECENTLY_INSTALLED("recently_installed", "Recently Installed"),
-    RECENTLY_UPDATED("recently_updated", "Recently Updated");
-
-    companion object {
-        fun fromStorageKey(key: String?): DrawerSortMode = enumFromStorageKey(key, SMART)
-    }
+    RECENTLY_UPDATED("recently_updated", "Recently Updated")
 }
 
 @Serializable
 enum class DrawerViewType(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     GRID("grid", "Grid"),
-    APP_LIBRARY("app_library", "App Library");
-
-    companion object {
-        fun fromStorageKey(key: String?): DrawerViewType = enumFromStorageKey(key, GRID)
-    }
+    APP_LIBRARY("app_library", "App Library")
 }
 
 @Serializable
 enum class DrawerBrowseSection(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     NEWLY_INSTALLED("newly_installed", "Newly Installed"),
     NOTIFICATIONS("notifications", "Notifications"),
     FAVOURITES("favourites", "Favourites"),
@@ -344,11 +318,6 @@ enum class DrawerBrowseSection(
             FOLDERS,
             APPS
         )
-
-        fun fromStorageKeyOrNull(key: String?): DrawerBrowseSection? = when (key) {
-            "recent_most_used", "frequent" -> FREQUENT
-            else -> enumFromStorageKeyOrNull(key)
-        }
 
         fun sanitizeOrder(raw: List<DrawerBrowseSection>?): List<DrawerBrowseSection> =
             sanitizeEnumOrder(raw, DEFAULT_ORDER)
@@ -450,5 +419,4 @@ data class HiddenFolderItemsInDrawer(
     val contactLookupKeys: Set<String> = emptySet(),
     val nestedFolderIds: Set<String> = emptySet()
 )
-
 

@@ -668,6 +668,9 @@ internal fun IconShapePickerGrid(
                         )
                     }
                 }
+                repeat(3 - rowShapes.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }

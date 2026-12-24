@@ -5,25 +5,21 @@ import androidx.compose.runtime.Immutable
 
 @Serializable
 enum class ThemeModeOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     SYSTEM("system", "System"),
     LIGHT("light", "Light"),
-    DARK("dark", "Dark");
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeModeOption = enumFromStorageKey(key, DARK)
-    }
+    DARK("dark", "Dark")
 }
 
 @Serializable
 enum class ThemeAccentOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val darkPrimaryArgb: Int?,
     val lightPrimaryArgb: Int?
-) : StorageKeyEnum {
+) {
     MATERIAL_YOU("material_you", "Material You", null, null),
     WALLPAPER("wallpaper", "Wallpaper", null, null),
     CUSTOM("custom", "Custom", null, null),
@@ -39,19 +35,15 @@ enum class ThemeAccentOption(
     ROSE("rose", "Rose", 0xFFF47B9A.toInt(), 0xFFC93561.toInt()),
     PLUM("plum", "Plum", 0xFFD8B4FE.toInt(), 0xFF7E22CE.toInt()),
     VIOLET("violet", "Violet", 0xFFB095FF.toInt(), 0xFF6D4AFF.toInt()),
-    MONO("mono", "Mono", 0xFFE6EAF2.toInt(), 0xFF1A202C.toInt());
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeAccentOption = enumFromStorageKey(key, COBALT)
-    }
+    MONO("mono", "Mono", 0xFFE6EAF2.toInt(), 0xFF1A202C.toInt())
 }
 
 @Serializable
 enum class ThemeSchemeStyleOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val description: String
-) : StorageKeyEnum {
+) {
     TONAL_SPOT("tonal_spot", "Tonal Spot", "Balanced Material 3 default with calm surfaces and moderate accents"),
     EXPRESSIVE("expressive", "Expressive", "Material 3 Expressive style with bold, contrasting accent hues"),
     VIBRANT("vibrant", "Vibrant", "High-chroma accents with punchier secondary & tertiary shifts"),
@@ -60,68 +52,48 @@ enum class ThemeSchemeStyleOption(
     NEUTRAL("neutral", "Neutral", "Subtle, restrained accents paired with near-neutral surfaces"),
     RAINBOW("rainbow", "Rainbow", "Chromatic primary, secondary & tertiary over pure neutral grays"),
     FRUIT_SALAD("fruit_salad", "Fruit Salad", "Playful multi-hue accents that stand out on colorful wallpapers"),
-    CMF("cmf", "CMF", "2026 Color-Material-Finish palette with optional wallpaper tertiary accent");
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeSchemeStyleOption = enumFromStorageKey(key, TONAL_SPOT)
-    }
+    CMF("cmf", "CMF", "2026 Color-Material-Finish palette with optional wallpaper tertiary accent")
 }
 
 @Serializable
 enum class ThemeContrastOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     STANDARD("standard", "Standard"),
     MEDIUM("medium", "Medium"),
-    HIGH("high", "High");
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeContrastOption = enumFromStorageKey(key, STANDARD)
-    }
+    HIGH("high", "High")
 }
 
 @Serializable
 enum class ThemeSurfaceTintOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     NEUTRAL("neutral", "Neutral"),
     SUBTLE("subtle", "Subtle"),
     TINTED("tinted", "Tinted"),
-    RICH("rich", "Rich");
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeSurfaceTintOption = enumFromStorageKey(key, SUBTLE)
-    }
+    RICH("rich", "Rich")
 }
 
 @Serializable
 enum class ThemeMotionStyleOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     EXPRESSIVE("expressive", "Expressive"),
-    STANDARD("standard", "Standard");
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeMotionStyleOption = enumFromStorageKey(key, EXPRESSIVE)
-    }
+    STANDARD("standard", "Standard")
 }
 
 @Serializable
 enum class ThemeFontStyleOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     SYSTEM("system", "System"),
     SANS("sans", "Sans"),
     SERIF("serif", "Serif"),
-    MONO("mono", "Mono");
-
-    companion object {
-        fun fromStorageKey(key: String?): ThemeFontStyleOption = enumFromStorageKey(key, SYSTEM)
-    }
+    MONO("mono", "Mono")
 }
 
 object ThemeAppearanceConfig {
@@ -158,31 +130,26 @@ object ThemeAppearanceConfig {
 
 @Serializable
 enum class ThemeColorRole(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val shortLabel: String,
     val subtitle: String
-) : StorageKeyEnum {
+) {
     PRIMARY("primary", "Primary", "Primary", "Primary, onPrimary & primaryContainer tones"),
     SECONDARY("secondary", "Secondary", "Secondary", "Secondary, onSecondary & secondaryContainer tones"),
     TERTIARY("tertiary", "Tertiary", "Tertiary", "Tertiary, onTertiary & tertiaryContainer tones"),
     NEUTRAL("neutral", "Neutral", "Neutral", "Surface, elevated card & primary text tones"),
     NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Variant", "Borders, dividers & muted text tones"),
-    ERROR("error", "Error", "Error", "Error, onError & errorContainer tones");
-
-    companion object {
-        fun fromStorageKeyOrNull(key: String?): ThemeColorRole? =
-            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
-    }
+    ERROR("error", "Error", "Error", "Error, onError & errorContainer tones")
 }
 
 @Serializable
 enum class ThemeToneSlot(
-    override val storageKey: String,
+    val storageKey: String,
     val keyRole: ThemeColorRole,
     val label: String,
     val shortLabel: String
-) : StorageKeyEnum {
+) {
     PRIMARY("primary", ThemeColorRole.PRIMARY, "Primary", "Primary"),
     ON_PRIMARY("onPrimary", ThemeColorRole.PRIMARY, "On Primary", "On Primary"),
     PRIMARY_CONTAINER("primaryContainer", ThemeColorRole.PRIMARY, "Primary Container", "Container"),
@@ -214,8 +181,6 @@ enum class ThemeToneSlot(
         fun forKeyRole(role: ThemeColorRole): List<ThemeToneSlot> =
             entries.filter { it.keyRole == role }
 
-        fun fromStorageKeyOrNull(key: String?): ThemeToneSlot? =
-            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
     }
 }
 
@@ -257,10 +222,10 @@ data class KeyColorToneRef(
 
 @Serializable
 enum class LauncherSurfaceTarget(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val subtitle: String
-) : StorageKeyEnum {
+) {
     APP_DRAWER("appDrawer", "App Drawer", "Full App Drawer & embedded Drawer widget"),
     DOCK("dock", "Dock", "Dock container bar & dock buttons"),
     FOLDER("folder", "Folder", "Open folder popup, folder icons & App Library cards"),
@@ -269,12 +234,7 @@ enum class LauncherSurfaceTarget(
     ITEMS_WIDGET("itemsWidget", "Items Widget", "Pinned, Frequent & custom Items widget cards"),
     MENUS_AND_SHEETS("menusAndSheets", "Menus, Popups & Sheets", "Context menus, bottom sheets, dialogs & popup widgets"),
     AZ_PAD("azPad", "A–Z Quick Pad", "Hold-and-drag A–Z quick jump pad overlay"),
-    PAGES_OVERVIEW("pagesOverview", "Pages Overview", "Home pages overview header & page preview cards");
-
-    companion object {
-        fun fromStorageKeyOrNull(key: String?): LauncherSurfaceTarget? =
-            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
-    }
+    PAGES_OVERVIEW("pagesOverview", "Pages Overview", "Home pages overview header & page preview cards")
 }
 
 @Immutable
@@ -342,24 +302,129 @@ data class LauncherSurfaceColorOverrides(
 
 @Serializable
 enum class IconShapeOption(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     SYSTEM("system", "System"),
     CIRCLE("circle", "Circle"),
     SQUIRCLE("squircle", "Squircle"),
     ROUNDED_SQUARE("rounded_square", "Rounded"),
     TEARDROP("teardrop", "Teardrop"),
     SQUARE("square", "Square"),
+    SOFT_SQUARE("soft_square", "Soft Square"),
     COOKIE("cookie", "Cookie"),
     CLOVER("clover", "Clover"),
     SOFT_BURST("soft_burst", "Burst"),
     SUNNY("sunny", "Sunny"),
     ARCH("arch", "Arch"),
-    PENTAGON("pentagon", "Pentagon");
+    PENTAGON("pentagon", "Pentagon"),
+    CUSTOM("custom", "Custom")
+}
+
+@Serializable
+enum class CustomIconShapeMode(
+    val storageKey: String,
+    val label: String
+) {
+    CORNERS("corners", "Corners"),
+    POLYGON("polygon", "Polygon")
+}
+
+@Immutable
+@Serializable
+data class CustomIconShapeConfig(
+    val mode: CustomIconShapeMode = CustomIconShapeMode.CORNERS,
+    val uniformCorners: Boolean = true,
+    val cornerRadiusPercent: Int = 18,
+    val topLeftPercent: Int = 18,
+    val topRightPercent: Int = 18,
+    val bottomRightPercent: Int = 18,
+    val bottomLeftPercent: Int = 18,
+    val squircleEnabled: Boolean = false,
+    val squirclePowerTenths: Int = 42,
+    val polygonSides: Int = 6,
+    val polygonRoundingPercent: Int = 22,
+    val polygonInnerRadiusPercent: Int = 100,
+    val polygonRotationDegrees: Int = 0
+) {
+    fun sanitized(): CustomIconShapeConfig = copy(
+        cornerRadiusPercent = cornerRadiusPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
+        topLeftPercent = topLeftPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
+        topRightPercent = topRightPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
+        bottomRightPercent = bottomRightPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
+        bottomLeftPercent = bottomLeftPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
+        squirclePowerTenths = squirclePowerTenths.coerceIn(MIN_SQUIRCLE_POWER_TENTHS, MAX_SQUIRCLE_POWER_TENTHS),
+        polygonSides = polygonSides.coerceIn(MIN_POLYGON_SIDES, MAX_POLYGON_SIDES),
+        polygonRoundingPercent = polygonRoundingPercent.coerceIn(MIN_POLYGON_ROUNDING_PERCENT, MAX_POLYGON_ROUNDING_PERCENT),
+        polygonInnerRadiusPercent = polygonInnerRadiusPercent.coerceIn(MIN_POLYGON_INNER_PERCENT, MAX_POLYGON_INNER_PERCENT),
+        polygonRotationDegrees = polygonRotationDegrees.coerceIn(MIN_POLYGON_ROTATION_DEG, MAX_POLYGON_ROTATION_DEG)
+    )
+
+    fun cacheSignature(): String = when (mode) {
+        CustomIconShapeMode.CORNERS -> when {
+            squircleEnabled -> "sq:$squirclePowerTenths"
+            uniformCorners -> "cu:$cornerRadiusPercent"
+            else -> "ca:$topLeftPercent,$topRightPercent,$bottomRightPercent,$bottomLeftPercent"
+        }
+        CustomIconShapeMode.POLYGON ->
+            "pg:$polygonSides:$polygonRoundingPercent:$polygonInnerRadiusPercent:$polygonRotationDegrees"
+    }
+
+    fun summaryLabel(): String = when (mode) {
+        CustomIconShapeMode.CORNERS -> when {
+            squircleEnabled -> "Squircle ${squirclePowerTenths / 10}.${squirclePowerTenths % 10}"
+            uniformCorners -> "${cornerRadiusPercent}% corners"
+            else -> "$topLeftPercent/$topRightPercent/$bottomRightPercent/$bottomLeftPercent%"
+        }
+        CustomIconShapeMode.POLYGON -> buildString {
+            append("${polygonSides}-sided")
+            if (polygonInnerRadiusPercent < 100) append(" star")
+            if (polygonRoundingPercent > 0) append(" • ${polygonRoundingPercent}% soft")
+        }
+    }
+
+    fun estimatedCoverageArea(): Float = when (mode) {
+        CustomIconShapeMode.CORNERS -> if (squircleEnabled) {
+            val p = (squirclePowerTenths / 10f).coerceIn(2f, 8f)
+            (0.785f + ((p - 2f) / 6f) * 0.175f).coerceIn(0.78f, 0.96f)
+        } else {
+            val avgR = if (uniformCorners) {
+                cornerRadiusPercent / 100f
+            } else {
+                (topLeftPercent + topRightPercent + bottomRightPercent + bottomLeftPercent) / 400f
+            }
+            (1f - 0.8584f * avgR * avgR).coerceIn(0.76f, 0.96f)
+        }
+        CustomIconShapeMode.POLYGON -> {
+            val inner = (polygonInnerRadiusPercent / 100f).coerceIn(0.5f, 1f)
+            val sidesFactor = when {
+                polygonSides <= 3 -> 0.62f
+                polygonSides == 4 -> 0.72f
+                polygonSides == 5 -> 0.74f
+                else -> 0.78f
+            }
+            (sidesFactor * (0.65f + 0.35f * inner)).coerceIn(0.60f, 0.88f)
+        }
+    }
 
     companion object {
-        fun fromStorageKey(key: String?): IconShapeOption = enumFromStorageKey(key, SYSTEM)
+        const val MIN_CORNER_PERCENT = 0
+        const val MAX_CORNER_PERCENT = 50
+        const val CORNER_STEP_PERCENT = 2
+        const val MIN_SQUIRCLE_POWER_TENTHS = 20
+        const val MAX_SQUIRCLE_POWER_TENTHS = 80
+        const val SQUIRCLE_POWER_STEP_TENTHS = 2
+        const val MIN_POLYGON_SIDES = 3
+        const val MAX_POLYGON_SIDES = 12
+        const val MIN_POLYGON_ROUNDING_PERCENT = 0
+        const val MAX_POLYGON_ROUNDING_PERCENT = 100
+        const val POLYGON_ROUNDING_STEP_PERCENT = 5
+        const val MIN_POLYGON_INNER_PERCENT = 50
+        const val MAX_POLYGON_INNER_PERCENT = 100
+        const val POLYGON_INNER_STEP_PERCENT = 2
+        const val MIN_POLYGON_ROTATION_DEG = 0
+        const val MAX_POLYGON_ROTATION_DEG = 90
+        const val POLYGON_ROTATION_STEP_DEG = 5
     }
 }
 
@@ -377,9 +442,9 @@ object IconAppearanceConfig {
 
 @Serializable
 enum class IconBadgeType(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     PIN("pin", "Favourite"),
     COUNT("count", "Count"),
     LINK("link", "Link"),
@@ -388,26 +453,20 @@ enum class IconBadgeType(
     companion object {
         val DEFAULT_ORDER: List<IconBadgeType> = listOf(PIN, LINK, SHORTCUT, COUNT)
 
-        fun fromStorageKeyOrNull(key: String?): IconBadgeType? = enumFromStorageKeyOrNull(key)
-
         fun sanitizeOrder(raw: List<IconBadgeType>?): List<IconBadgeType> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
     }
 }
 
 @Serializable
 enum class BadgeCornerPosition(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val shortLabel: String
-) : StorageKeyEnum {
+) {
     TOP_LEFT("top_left", "Top left", "TL"),
     TOP_RIGHT("top_right", "Top right", "TR"),
     BOTTOM_LEFT("bottom_left", "Bottom left", "BL"),
-    BOTTOM_RIGHT("bottom_right", "Bottom right", "BR");
-
-    companion object {
-        fun fromStorageKey(key: String?, fallback: BadgeCornerPosition): BadgeCornerPosition = enumFromStorageKey(key, fallback)
-    }
+    BOTTOM_RIGHT("bottom_right", "Bottom right", "BR")
 }
 
 object IconBadgeConfig {
@@ -442,5 +501,4 @@ object LayoutSpacingConfig {
     const val MIN_WIDGET_PADDING_DP = 0
     const val MAX_WIDGET_PADDING_DP = 16
 }
-
 

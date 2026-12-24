@@ -1,4 +1,6 @@
 package com.anu.launcher.ui.theme
+import com.anu.launcher.ui.components.CustomIconShapeRegistry
+import com.anu.launcher.model.CustomIconShapeConfig
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
@@ -245,6 +247,7 @@ fun MinimalLauncherTheme(
     widgetBlurGrainEnabled: Boolean = true,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    customIconShape: CustomIconShapeConfig = CustomIconShapeConfig(),
     colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
     solidWindowBackground: Boolean = false,
@@ -253,6 +256,7 @@ fun MinimalLauncherTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    CustomIconShapeRegistry.update(customIconShape)
     val containerSize = LocalWindowInfo.current.containerSize
     val systemDark = isSystemInDarkTheme()
     val wallpaperColorState = rememberWallpaperColorState(

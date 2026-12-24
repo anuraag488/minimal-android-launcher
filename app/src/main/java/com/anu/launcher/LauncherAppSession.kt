@@ -1,4 +1,5 @@
 package com.anu.launcher
+import java.util.concurrent.atomic.AtomicReference
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -49,13 +50,14 @@ internal object LauncherAppSession {
             val host = appWidgetHostInstance ?: LauncherAppWidgetHost(appCtx, LauncherAppWidgetHost.HOST_ID).also {
                 appWidgetHostInstance = it
             }
+            val oneShotLoaded = AtomicReference(onFirstStateLoaded)
             val holder = stateHolderInstance ?: LauncherStateHolder(
                 storage = LauncherStorage(appCtx),
                 onDeleteWidgetId = { widgetId ->
                     runCatching { host.deleteAppWidgetId(widgetId) }
                 },
                 loadAsync = true,
-                onInitialStateLoaded = { onFirstStateLoaded?.invoke() }
+                onInitialStateLoaded = { oneShotLoaded.getAndSet(null)?.invoke() }
             ).also {
                 stateHolderInstance = it
             }

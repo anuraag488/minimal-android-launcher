@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,7 +45,6 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationRuleEngine
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import android.content.ClipDescription
 import android.os.Build
 import android.os.PersistableBundle
@@ -222,17 +220,13 @@ internal fun NotificationItemOptionsDialog(
                     contentDescription = notification.appName,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(rememberLauncherIconShape())
                 )
             } else {
-                val fallbackLauncherIconShape = LocalLauncherIconShape.current
-                val fallbackIconShape = remember(fallbackLauncherIconShape) {
-                    iconComposeShape(fallbackLauncherIconShape)
-                }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(fallbackIconShape)
+                        .clip(rememberLauncherIconShape())
                         .background(palette.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {

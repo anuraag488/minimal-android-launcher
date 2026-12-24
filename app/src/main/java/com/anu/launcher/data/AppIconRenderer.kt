@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.ui.components.CustomIconShapeRegistry
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -678,7 +679,9 @@ private fun renderNormalizedFromRawBitmap(
         IconShapeOption.CIRCLE -> 0.785f
         IconShapeOption.TEARDROP -> 0.83f
         IconShapeOption.SQUIRCLE, IconShapeOption.ROUNDED_SQUARE, IconShapeOption.SYSTEM -> 0.86f
-        IconShapeOption.SQUARE -> 0.94f
+        IconShapeOption.SQUARE -> 0.96f
+        IconShapeOption.SOFT_SQUARE -> 0.94f
+        IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeConfig.estimatedCoverageArea()
         IconShapeOption.COOKIE, IconShapeOption.SUNNY, IconShapeOption.SOFT_BURST -> 0.76f
         IconShapeOption.CLOVER, IconShapeOption.PENTAGON -> 0.74f
         IconShapeOption.ARCH -> 0.82f

@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.model.IconShapeOption
 
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -486,7 +487,7 @@ private fun LauncherPackageAndAppSyncEffects(
         ui.refreshTrigger,
         iconStyle
     ) {
-        if (ui.refreshTrigger > 0) {
+        if (ui.refreshTrigger > 0 || (iconStyle.iconShape == IconShapeOption.CUSTOM && ui.allApps.isNotEmpty())) {
             delay(150L)
         }
         val loadedApps = AppRepository.loadLaunchableApps(
@@ -567,6 +568,7 @@ private fun LauncherPackageAndAppSyncEffects(
         cachedContacts,
         hasContactsPermission,
         iconStyle.iconShape,
+        iconStyle.customIconShape,
         permissionTick,
         contactsObserverTick
     ) {
@@ -618,6 +620,7 @@ private fun LauncherSearchAndPickerEffects(
         ui.drawerSearchQuery,
         hasContactsPermission,
         iconStyle.iconShape,
+        iconStyle.customIconShape,
         ui.refreshTrigger,
         ui.widgetPackageRefreshEpoch,
         resumeTick,
@@ -734,7 +737,8 @@ private fun LauncherSearchAndPickerEffects(
         hasContactsPermission,
         permissionTick,
         resumeTick,
-        iconStyle.iconShape
+        iconStyle.iconShape,
+        iconStyle.customIconShape
     ) {
         if (contactPickerDest != null && hasContactsPermission) {
             ui.isLoadingContacts = true

@@ -890,7 +890,7 @@ private fun GroupedAppNotificationCard(
                     contentDescription = appName,
                     modifier = Modifier
                         .size((22f * groupIconScale).coerceIn(14f, 38f).dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(rememberLauncherIconShape())
                 )
             } else {
                 Icon(

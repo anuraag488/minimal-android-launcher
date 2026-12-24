@@ -348,6 +348,7 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     frequentFolderLimit = frequentFolderLimit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
     iconSizePercent = iconSizePercent.coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
     iconLabelSizeSp = iconLabelSizeSp.coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
+    customIconShape = customIconShape.sanitized(),
     iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(iconBadgeSizePercent),
     iconBadgeOrder = IconBadgeType.sanitizeOrder(iconBadgeOrder),
     customAccentColorArgb = customAccentColorArgb or (0xFF shl 24),

@@ -259,6 +259,7 @@ class MainActivity : ComponentActivity() {
                 widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
                 cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
+                customIconShape = themeSlice.customIconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
                 surfaceColorOverrides = themeSlice.surfaceColorOverrides,
                 themeRefreshTick = themeConfigTick + permissionTick,
@@ -482,6 +483,7 @@ class MainActivity : ComponentActivity() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
             WallpaperBlurRepository.invalidateCache()
             AppRepository.clearRenderedIconCache()
+            LauncherAppSession.cachedInstalledApps = emptyList()
         }
     }
 

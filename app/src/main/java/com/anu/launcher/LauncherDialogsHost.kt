@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.ui.components.BackupExportConfirmDialog
 
 import android.content.pm.LauncherApps
 import android.graphics.drawable.BitmapDrawable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,24 +42,10 @@ import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.HomeBackgroundMenuDialog
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
-import com.anu.launcher.ui.components.LauncherBottomSheetDialog
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import com.anu.launcher.ui.components.SettingToggleRow
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -853,79 +839,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
     }
 
     if (backupConfirmOpen) {
-        val palette = LocalLauncherPalette.current
-        var includeApiKeys by remember { mutableStateOf(false) }
-        val savedKeyNames = if (launcherState.settings.weatherApiKey.isNotBlank()) "Google Weather" else ""
-        LauncherBottomSheetDialog(
+        BackupExportConfirmDialog(
+            hasSavedWeatherKey = launcherState.settings.weatherApiKey.isNotBlank(),
             onDismiss = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() },
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
-            ) {
-                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                Text(
-                    text = "Backup layout",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = palette.textPrimary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = if (savedKeyNames.isNotEmpty()) {
-                        "You have saved $savedKeyNames API key(s). Choose whether to include them in this backup file."
-                    } else {
-                        "Choose whether to include Weather API keys in this backup file."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                SettingToggleRow(
-                    title = "Include Weather API keys",
-                    subtitle = "Keep off when sharing backups or storing them in cloud drives",
-                    checked = includeApiKeys,
-                    onCheckedChange = { includeApiKeys = it }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = palette.divider)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() }
-                    ) {
-                        Text(
-                            text = "Cancel",
-                            color = palette.textSecondary
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            val exportWithKeys = includeApiKeys
-                            ui.closeDialog<LauncherDialog.BackupExportConfirm>()
-                            callbacks.onBackupLayout(exportWithKeys)
-                        },
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = palette.primaryContainer,
-                            contentColor = palette.onPrimaryContainer
-                        )
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_backup),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
-                        Text(
-                            text = "Export backup",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-            }
-        }
+            onExport = { includeApiKeys -> callbacks.onBackupLayout(includeApiKeys) }
+        )
     }
 
     if (weatherConfigOpen) {

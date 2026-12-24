@@ -57,10 +57,5 @@ enum class BuiltinWidgetType(
         defaultHomeRowSpan = HomeGridConfig.SUBGRID_SCALE,
         pickerSubtitle = "Any size (0.5×0.5 up to full page) • Transparent spacer with no background",
         pickerSearchKeywords = "empty blank spacer transparent invisible placeholder gap padding"
-    );
-
-    companion object {
-        fun fromStorageKeyOrNull(key: String?): BuiltinWidgetType? =
-            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
-    }
+    )
 }

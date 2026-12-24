@@ -153,7 +153,7 @@ internal fun NotificationRowHeader(
                 contentDescription = notification.appName,
                 modifier = Modifier
                     .size((20f * metrics.appIconScale).coerceIn(14f, 36f).dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(rememberLauncherIconShape())
             )
         } else {
             Icon(

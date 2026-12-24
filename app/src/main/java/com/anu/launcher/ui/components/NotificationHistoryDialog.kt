@@ -304,7 +304,7 @@ fun NotificationHistoryDialog(
                                         contentDescription = entry.appName,
                                         modifier = Modifier
                                             .size(20.dp)
-                                            .clip(RoundedCornerShape(5.dp))
+                                            .clip(rememberLauncherIconShape())
                                     )
                                 } else {
                                     Icon(
@@ -489,7 +489,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                     contentDescription = entry.appName,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(rememberLauncherIconShape())
                 )
             } else {
                 Icon(
@@ -838,7 +838,7 @@ fun SnoozedNotificationsSheetDialog(
                                         contentDescription = entry.appName,
                                         modifier = Modifier
                                             .size(20.dp)
-                                            .clip(RoundedCornerShape(5.dp))
+                                            .clip(rememberLauncherIconShape())
                                     )
                                 } else {
                                     Icon(

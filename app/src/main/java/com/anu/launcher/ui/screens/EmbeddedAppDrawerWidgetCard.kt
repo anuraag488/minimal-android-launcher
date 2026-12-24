@@ -149,6 +149,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
     LaunchedEffect(
         searchQuery,
         state.settings.iconShape,
+        state.settings.customIconShape,
         state.settings.reshapeLegacyIcons,
         state.settings.normalizeIconSizes
     ) {
@@ -170,7 +171,8 @@ internal fun EmbeddedAppDrawerWidgetCard(
     LaunchedEffect(
         searchQuery,
         hasContactsPermission,
-        state.settings.iconShape
+        state.settings.iconShape,
+        state.settings.customIconShape
     ) {
         val q = searchQuery.trim()
         if (q.isEmpty() || !hasContactsPermission) {

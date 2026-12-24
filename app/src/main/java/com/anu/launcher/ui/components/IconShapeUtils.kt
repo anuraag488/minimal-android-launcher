@@ -1,4 +1,9 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.model.CustomIconShapeMode
+import com.anu.launcher.model.CustomIconShapeConfig
+import androidx.compose.runtime.mutableStateOf
+import android.os.Looper
+import androidx.compose.ui.graphics.RectangleShape
 import android.content.res.Resources
 
 import android.graphics.Matrix
@@ -32,9 +37,10 @@ private fun buildRoundedSquareUnitPath(radiusFraction: Float = 0.24f): AndroidPa
         addRoundRect(RectF(0f, 0f, 1f, 1f), radiusFraction, radiusFraction, AndroidPath.Direction.CW)
     }
 
-private fun buildSquircleUnitPath(): AndroidPath = AndroidPath().apply {
+private fun buildSquircleUnitPath(power: Double = 4.2): AndroidPath = AndroidPath().apply {
     val half = 0.5f
-    val exponent = 2.0 / 4.2 // Smooth continuous superellipse
+    val safePower = power.coerceIn(2.0, 8.0)
+    val exponent = 2.0 / safePower
     val steps = 72
     for (i in 0..steps) {
         val theta = (2.0 * PI * i) / steps
@@ -45,6 +51,158 @@ private fun buildSquircleUnitPath(): AndroidPath = AndroidPath().apply {
         if (i == 0) moveTo(x, y) else lineTo(x, y)
     }
     close()
+}
+
+private fun buildCustomCornersUnitPath(config: CustomIconShapeConfig): AndroidPath {
+    val safe = config.sanitized()
+    if (safe.squircleEnabled) {
+        return buildSquircleUnitPath(power = safe.squirclePowerTenths / 10.0)
+    }
+    return AndroidPath().apply {
+        if (safe.uniformCorners) {
+            if (safe.cornerRadiusPercent <= 0) {
+                addRect(RectF(0f, 0f, 1f, 1f), AndroidPath.Direction.CW)
+            } else {
+                val r = safe.cornerRadiusPercent / 100f
+                addRoundRect(RectF(0f, 0f, 1f, 1f), r, r, AndroidPath.Direction.CW)
+            }
+        } else {
+            val tl = safe.topLeftPercent / 100f
+            val tr = safe.topRightPercent / 100f
+            val br = safe.bottomRightPercent / 100f
+            val bl = safe.bottomLeftPercent / 100f
+            val radii = floatArrayOf(tl, tl, tr, tr, br, br, bl, bl)
+            addRoundRect(RectF(0f, 0f, 1f, 1f), radii, AndroidPath.Direction.CW)
+        }
+    }
+}
+
+private fun buildCustomPolygonUnitPath(config: CustomIconShapeConfig): AndroidPath {
+    val safe = config.sanitized()
+    val sides = safe.polygonSides
+    val inner = safe.polygonInnerRadiusPercent / 100.0
+    val rounding = safe.polygonRoundingPercent / 100f
+    val rotRad = Math.toRadians((safe.polygonRotationDegrees - 90).toDouble())
+    val isStar = inner < 0.995
+    val totalVerts = if (isStar) sides * 2 else sides
+    val vx = FloatArray(totalVerts)
+    val vy = FloatArray(totalVerts)
+    for (i in 0 until totalVerts) {
+        val ang = rotRad + (2.0 * PI * i) / totalVerts
+        val r = if (!isStar || i % 2 == 0) 1.0 else inner
+        vx[i] = (r * cos(ang)).toFloat()
+        vy[i] = (r * sin(ang)).toFloat()
+    }
+
+    val raw = AndroidPath()
+    val t = rounding * 0.48f
+    if (t <= 0.001f) {
+        raw.moveTo(vx[0], vy[0])
+        for (i in 1 until totalVerts) {
+            raw.lineTo(vx[i], vy[i])
+        }
+        raw.close()
+    } else {
+        for (i in 0 until totalVerts) {
+            val prev = (i - 1 + totalVerts) % totalVerts
+            val next = (i + 1) % totalVerts
+            val cx = vx[i]
+            val cy = vy[i]
+            val p1x = cx + (vx[prev] - cx) * t
+            val p1y = cy + (vy[prev] - cy) * t
+            val p2x = cx + (vx[next] - cx) * t
+            val p2y = cy + (vy[next] - cy) * t
+            if (i == 0) {
+                raw.moveTo(p1x, p1y)
+            } else {
+                raw.lineTo(p1x, p1y)
+            }
+            raw.quadTo(cx, cy, p2x, p2y)
+        }
+        raw.close()
+    }
+
+    val bounds = RectF()
+    raw.computeBounds(bounds, true)
+    val w = bounds.width()
+    val h = bounds.height()
+    val scaleBase = maxOf(w, h)
+    if (!scaleBase.isFinite() || scaleBase <= 0.001f) {
+        return buildRoundedSquareUnitPath()
+    }
+    val scale = 1f / scaleBase
+    val scaledW = w * scale
+    val scaledH = h * scale
+    val matrix = Matrix().apply {
+        postTranslate(-bounds.left, -bounds.top)
+        postScale(scale, scale)
+        postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
+    }
+    raw.transform(matrix)
+    return raw
+}
+
+object CustomIconShapeRegistry {
+    private val lock = Any()
+
+    @Volatile
+    var activeConfig: CustomIconShapeConfig = CustomIconShapeConfig()
+        private set
+
+    internal val activeConfigState = mutableStateOf(CustomIconShapeConfig())
+
+    private var cachedSig: String? = null
+    private var cachedUnitPath: AndroidPath? = null
+
+    fun update(config: CustomIconShapeConfig) {
+        val safe = config.sanitized()
+        activeConfig = safe
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (activeConfigState.value != safe) {
+                activeConfigState.value = safe
+            }
+        } else {
+            SharedMainHandler.post {
+                if (activeConfigState.value != safe) {
+                    activeConfigState.value = safe
+                }
+            }
+        }
+    }
+
+    fun activeSignature(): String = activeConfig.cacheSignature()
+
+    fun getScaledCopy(
+        sizePx: Float,
+        config: CustomIconShapeConfig = activeConfig
+    ): AndroidPath {
+        val safe = config.sanitized()
+        val sig = safe.cacheSignature()
+        val unitCopy = synchronized(lock) {
+            if (cachedSig != sig || cachedUnitPath == null) {
+                cachedSig = sig
+                cachedUnitPath = runCatching {
+                    when (safe.mode) {
+                        CustomIconShapeMode.CORNERS -> buildCustomCornersUnitPath(safe)
+                        CustomIconShapeMode.POLYGON -> buildCustomPolygonUnitPath(safe)
+                    }
+                }.onFailure { err ->
+                    LauncherLogger.w(ICON_SHAPE_TAG, "Failed to build custom icon path ($sig); falling back", err)
+                }.getOrElse {
+                    buildRoundedSquareUnitPath()
+                }
+            }
+            AndroidPath(cachedUnitPath!!)
+        }
+        val scaleMatrix = Matrix().apply { setScale(sizePx, sizePx) }
+        unitCopy.transform(scaleMatrix)
+        return unitCopy
+    }
+}
+
+fun iconShapeCacheKey(shape: IconShapeOption): String = when (shape) {
+    IconShapeOption.CUSTOM -> "custom:${CustomIconShapeRegistry.activeSignature()}"
+    else -> shape.storageKey
 }
 
 private fun fitPolygonToUnitPath(
@@ -198,8 +356,16 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
         }
 
         IconShapeOption.SQUARE -> {
+            path.addRect(RectF(0f, 0f, s, s), AndroidPath.Direction.CW)
+        }
+
+        IconShapeOption.SOFT_SQUARE -> {
             val r = s * 0.08f
             path.addRoundRect(RectF(0f, 0f, s, s), r, r, AndroidPath.Direction.CW)
+        }
+
+        IconShapeOption.CUSTOM -> {
+            return CustomIconShapeRegistry.getScaledCopy(s)
         }
 
         IconShapeOption.SQUIRCLE,
@@ -232,7 +398,8 @@ private fun createGenericIconShape(shape: IconShapeOption): Shape = GenericShape
 }
 
 private val CACHED_ROUNDED_SQUARE_SHAPE: Shape = RoundedCornerShape(percent = 24)
-private val CACHED_SQUARE_SHAPE: Shape = RoundedCornerShape(percent = 8)
+private val CACHED_SQUARE_SHAPE: Shape = RectangleShape
+private val CACHED_SOFT_SQUARE_SHAPE: Shape = RoundedCornerShape(percent = 8)
 private val CACHED_TEARDROP_SHAPE: Shape = RoundedCornerShape(
     topStartPercent = 50,
     topEndPercent = 50,
@@ -247,6 +414,18 @@ private val CACHED_SOFT_BURST_SHAPE: Shape = createGenericIconShape(IconShapeOpt
 private val CACHED_SUNNY_SHAPE: Shape = createGenericIconShape(IconShapeOption.SUNNY)
 private val CACHED_ARCH_SHAPE: Shape = createGenericIconShape(IconShapeOption.ARCH)
 private val CACHED_PENTAGON_SHAPE: Shape = createGenericIconShape(IconShapeOption.PENTAGON)
+private val CACHED_CUSTOM_SHAPE: Shape = GenericShape { size, _ ->
+    val cfg = CustomIconShapeRegistry.activeConfigState.value
+    val dim = minOf(size.width, size.height)
+    if (!dim.isFinite() || dim <= 0.5f) return@GenericShape
+    val dx = (size.width - dim) / 2f
+    val dy = (size.height - dim) / 2f
+    val androidPath = CustomIconShapeRegistry.getScaledCopy(dim, cfg)
+    if (dx != 0f || dy != 0f) {
+        androidPath.offset(dx, dy)
+    }
+    addPath(androidPath.asComposePath())
+}
 
 /**
  * Cached Compose [Shape] corresponding to [IconShapeOption].
@@ -261,12 +440,14 @@ fun iconComposeShape(shape: IconShapeOption): Shape = when (shape) {
     IconShapeOption.ROUNDED_SQUARE -> CACHED_ROUNDED_SQUARE_SHAPE
     IconShapeOption.TEARDROP -> CACHED_TEARDROP_SHAPE
     IconShapeOption.SQUARE -> CACHED_SQUARE_SHAPE
+    IconShapeOption.SOFT_SQUARE -> CACHED_SOFT_SQUARE_SHAPE
     IconShapeOption.COOKIE -> CACHED_COOKIE_SHAPE
     IconShapeOption.CLOVER -> CACHED_CLOVER_SHAPE
     IconShapeOption.SOFT_BURST -> CACHED_SOFT_BURST_SHAPE
     IconShapeOption.SUNNY -> CACHED_SUNNY_SHAPE
     IconShapeOption.ARCH -> CACHED_ARCH_SHAPE
     IconShapeOption.PENTAGON -> CACHED_PENTAGON_SHAPE
+    IconShapeOption.CUSTOM -> CACHED_CUSTOM_SHAPE
 }
 
 /**

@@ -1,4 +1,7 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.model.CustomIconShapeMode
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -197,11 +200,36 @@ fun AppLibraryFolderCard(
 
         val minCardDim = minOf(cardWidth, cardHeight)
         val isNearSquareCard = (maxOf(cardWidth, cardHeight) / minCardDim) <= 1.22f
-        val cardShape = remember(iconShape, isNearSquareCard, minCardDim) {
-            if (isNearSquareCard) {
-                iconComposeShape(iconShape)
-            } else {
-                RoundedCornerShape((minCardDim * 0.22f).coerceIn(16.dp, 28.dp))
+        val activeCustomShape = if (iconShape == IconShapeOption.CUSTOM && !isNearSquareCard) {
+            CustomIconShapeRegistry.activeConfigState.value
+        } else {
+            null
+        }
+        val cardShape = remember(iconShape, activeCustomShape, isNearSquareCard, minCardDim) {
+            when {
+                isNearSquareCard -> iconComposeShape(iconShape)
+                iconShape == IconShapeOption.SQUARE -> RectangleShape
+                iconShape == IconShapeOption.SOFT_SQUARE -> RoundedCornerShape((minCardDim * 0.08f).coerceIn(6.dp, 12.dp))
+                iconShape == IconShapeOption.CUSTOM &&
+                    activeCustomShape != null &&
+                    activeCustomShape.mode == CustomIconShapeMode.CORNERS &&
+                    !activeCustomShape.squircleEnabled -> {
+                    if (activeCustomShape.uniformCorners) {
+                        if (activeCustomShape.cornerRadiusPercent <= 0) {
+                            RectangleShape
+                        } else {
+                            RoundedCornerShape((minCardDim * (activeCustomShape.cornerRadiusPercent / 100f)).coerceIn(2.dp, 32.dp))
+                        }
+                    } else {
+                        RoundedCornerShape(
+                            topStart = (minCardDim * (activeCustomShape.topLeftPercent / 100f)).coerceIn(0.dp, 32.dp),
+                            topEnd = (minCardDim * (activeCustomShape.topRightPercent / 100f)).coerceIn(0.dp, 32.dp),
+                            bottomEnd = (minCardDim * (activeCustomShape.bottomRightPercent / 100f)).coerceIn(0.dp, 32.dp),
+                            bottomStart = (minCardDim * (activeCustomShape.bottomLeftPercent / 100f)).coerceIn(0.dp, 32.dp)
+                        )
+                    }
+                }
+                else -> RoundedCornerShape((minCardDim * 0.22f).coerceIn(16.dp, 28.dp))
             }
         }
         val totalSlots = (gridCols * gridRows).coerceAtLeast(1)
@@ -255,6 +283,7 @@ fun AppLibraryFolderCard(
                     )
                     .then(folderSurfaceModifier)
             )
+            CompositionLocalProvider(LocalLauncherPalette provides palette) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -435,6 +464,7 @@ fun AppLibraryFolderCard(
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -816,7 +816,6 @@ private fun ItemsWidgetCompactChipItem(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
     val badgeAppearance = LocalIconBadgeAppearance.current
     val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
     val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(

@@ -97,6 +97,7 @@ data class LauncherSettings(
     val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
     val showIconLabelBackground: Boolean = false,
     val iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    val customIconShape: CustomIconShapeConfig = CustomIconShapeConfig(),
     val normalizeIconSizes: Boolean = true,
     val reshapeLegacyIcons: Boolean = true,
     val iconBadgeSizePercent: Int = IconBadgeConfig.DEFAULT_SIZE_PERCENT,
@@ -438,33 +439,13 @@ data class LauncherState(
         return false
     }
 
-    fun folderUsageScoreRecursive(folderId: String, nowMillis: Long = System.currentTimeMillis()): Double {
-        var best = 0.0
-        val visited = HashSet<String>()
-        val queue = ArrayDeque<String>()
-        queue.add(folderId)
-        visited.add(folderId)
-        while (queue.isNotEmpty()) {
-            val cur = queue.removeFirst()
-            val f = folders[cur] ?: continue
-            f.appKeys.forEach { key ->
-                val s = usageStats[key]?.effectiveScore(nowMillis) ?: 0.0
-                if (s > best) best = s
-            }
-            f.shortcutIds.forEach { sid ->
-                val s = usageStats[UsageKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
-                if (s > best) best = s
-            }
-            f.contactLookupKeys.forEach { lk ->
-                val s = usageStats[UsageKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
-                if (s > best) best = s
-            }
-            for (childId in f.childFolderIds) {
-                if (visited.add(childId)) queue.addLast(childId)
-            }
-        }
-        return best
-    }
+    fun folderUsageScoreRecursive(folderId: String, nowMillis: Long = System.currentTimeMillis()): Double =
+        computeFolderUsageScoreRecursive(
+            folderId = folderId,
+            folders = folders,
+            usageStats = usageStats,
+            nowMillis = nowMillis
+        )
 
     fun collectAddedShortcuts(): List<PinnedShortcut> {
         val explicitShortcutIds = LinkedHashSet<String>().apply {
@@ -563,3 +544,36 @@ data class HomeScreenPlacedItems(
 }
 
 
+
+internal fun computeFolderUsageScoreRecursive(
+    folderId: String,
+    folders: Map<String, LauncherFolder>,
+    usageStats: Map<String, ItemUsageStats>,
+    nowMillis: Long = System.currentTimeMillis()
+): Double {
+    var best = 0.0
+    val visited = HashSet<String>()
+    val queue = ArrayDeque<String>()
+    queue.add(folderId)
+    visited.add(folderId)
+    while (queue.isNotEmpty()) {
+        val cur = queue.removeFirst()
+        val f = folders[cur] ?: continue
+        f.appKeys.forEach { key ->
+            val s = usageStats[key]?.effectiveScore(nowMillis) ?: 0.0
+            if (s > best) best = s
+        }
+        f.shortcutIds.forEach { sid ->
+            val s = usageStats[UsageKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
+            if (s > best) best = s
+        }
+        f.contactLookupKeys.forEach { lk ->
+            val s = usageStats[UsageKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
+            if (s > best) best = s
+        }
+        for (childId in f.childFolderIds) {
+            if (visited.add(childId)) queue.addLast(childId)
+        }
+    }
+    return best
+}

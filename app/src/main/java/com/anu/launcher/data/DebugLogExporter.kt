@@ -166,7 +166,12 @@ object DebugLogExporter {
             appendLine("Search: searchPos=${settings.drawerSearchBarPosition.storageKey}, keyboard=${settings.drawerKeyboardMode.storageKey}, azPadWidth=${settings.drawerAzPadWidthPercent}%")
             appendLine("Folders: sections=${settings.showFolderSections}, frequentSections=${settings.showFrequentFolderSections}")
             appendLine("Gestures: doubleTap=${settings.doubleTapHomeAction.storageKey}, swipeUp=${settings.swipeUpHomeAction.storageKey}, swipeDown=${settings.swipeDownHomeAction.storageKey}, drawerSwipeClose=${settings.drawerSwipeDownToClose}")
-            appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
+            val shapeInfo = if (settings.iconShape == com.anu.launcher.model.IconShapeOption.CUSTOM) {
+                "custom(${settings.customIconShape.cacheSignature()})"
+            } else {
+                settings.iconShape.storageKey
+            }
+            appendLine("Icons: size=${settings.iconSizePercent}%, shape=$shapeInfo, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
             appendLine("Weather: enabled=${settings.showWeatherWidget}, provider=google, apiKey=${if (settings.activeWeatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
             appendLine("Diagnostics: verboseDebugLogging=${settings.enableDebugLogging}")
             appendLine()

@@ -36,10 +36,10 @@ object HomeGridConfig {
 
 @Serializable
 enum class HomeGestureAction(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val launcherAction: LauncherActionType? = null
-) : StorageKeyEnum {
+) {
     NONE("none", "Off", null),
     LOCK_SCREEN("lock_screen", "Lock Screen", LauncherActionType.LOCK_SCREEN),
     OPEN_DRAWER("open_drawer", "App Drawer", LauncherActionType.APP_DRAWER),
@@ -58,11 +58,6 @@ enum class HomeGestureAction(
 
     val needsNotificationAccess: Boolean
         get() = launcherAction?.needsNotificationAccess == true
-
-    companion object {
-        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction =
-            enumFromStorageKey(key, default)
-    }
 }
 
 enum class HomeGestureSlot(val label: String) {
@@ -101,9 +96,9 @@ data class GridRect(
 }
 
 enum class AppProfileType(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     PERSONAL("personal", "Personal"),
     WORK("work", "Work"),
     PRIVATE("private", "Private Space"),
@@ -377,18 +372,14 @@ data class CachedContact(
 
 @Serializable
 enum class ContactDefaultActionType(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     CALL("call", "Call"),
     SMS("sms", "SMS"),
     EMAIL("email", "Email"),
     DYNAMIC_APP("dynamic_app", "App"),
-    OPEN_CARD("open_card", "Open in Contacts");
-
-    companion object {
-        fun fromStorageKeyOrNull(key: String?): ContactDefaultActionType? = enumFromStorageKeyOrNull(key)
-    }
+    OPEN_CARD("open_card", "Open in Contacts")
 }
 
 @Immutable
@@ -522,18 +513,14 @@ data class LauncherFolder(
  */
 @Serializable
 enum class HomeItemPinMode(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     NONE("none", "Off"),
     THIS_PAGE("this_page", "This page"),
     ALL_PAGES("all_pages", "All pages");
 
     val isPinned: Boolean get() = this != NONE
-
-    companion object {
-        fun fromStorageKey(key: String?): HomeItemPinMode = enumFromStorageKey(key, NONE)
-    }
 }
 
 @Immutable
@@ -676,5 +663,4 @@ sealed interface WidgetDestination {
     @Immutable
     data class RebindPopupWidgetShortcut(val shortcutId: String) : WidgetDestination
 }
-
 

@@ -589,7 +589,7 @@ private fun RuleTargetAppsSection(
                             contentDescription = app.label,
                             modifier = Modifier
                                 .size(22.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .clip(rememberLauncherIconShape())
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }

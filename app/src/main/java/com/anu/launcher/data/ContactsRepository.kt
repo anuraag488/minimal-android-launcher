@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.ui.components.iconShapeCacheKey
 
 import android.Manifest
 import android.content.ContentResolver
@@ -74,7 +75,7 @@ object ContactsRepository {
     ): ImageBitmap? {
         if (photoUri.isBlank()) return null
         val sizePx = pickerPhotoSizePx(context)
-        return pickerPhotoCache.get("$photoUri|${iconShape.storageKey}|$sizePx")
+        return pickerPhotoCache.get("$photoUri|${iconShapeCacheKey(iconShape)}|$sizePx")
     }
 
     suspend fun loadSingleContactPhoto(
@@ -84,7 +85,7 @@ object ContactsRepository {
     ): ImageBitmap? = withContext(Dispatchers.IO) {
         if (photoUri.isBlank() || !hasContactsPermission(context)) return@withContext null
         val sizePx = pickerPhotoSizePx(context)
-        val cacheKey = "$photoUri|${iconShape.storageKey}|$sizePx"
+        val cacheKey = "$photoUri|${iconShapeCacheKey(iconShape)}|$sizePx"
         pickerPhotoCache.get(cacheKey)?.let { return@withContext it }
         decodeShapedContactPhoto(context.contentResolver, photoUri, sizePx, iconShape)?.also { bmp ->
             pickerPhotoCache.put(cacheKey, bmp)
@@ -255,7 +256,7 @@ object ContactsRepository {
 
         sorted.map { cached ->
             val cachedBmp = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                pickerPhotoCache.get("$uri|${iconShape.storageKey}|$photoSizePx")
+                pickerPhotoCache.get("$uri|${iconShapeCacheKey(iconShape)}|$photoSizePx")
             }
             ContactInfo(
                 lookupKey = cached.lookupKey,
@@ -328,7 +329,7 @@ object ContactsRepository {
 
         topMatches.map { (_, cached) ->
             val photo = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                val cacheKey = "$uri|${iconShape.storageKey}|$photoSizePx"
+                val cacheKey = "$uri|${iconShapeCacheKey(iconShape)}|$photoSizePx"
                 pickerPhotoCache.get(cacheKey) ?: decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)?.also { bmp ->
                     pickerPhotoCache.put(cacheKey, bmp)
                 }
@@ -356,7 +357,7 @@ object ContactsRepository {
         contacts.mapValues { (_, cached) ->
             val photoUri = cached.photoUri?.takeIf { it.isNotBlank() }
             if (photoUri != null) {
-                val uriKey = "$photoUri|${iconShape.storageKey}|$sizePx"
+                val uriKey = "$photoUri|${iconShapeCacheKey(iconShape)}|$sizePx"
                 pickerPhotoCache.get(uriKey)?.let { return@mapValues it }
                 val decoded = decodeShapedContactPhoto(resolver, photoUri, sizePx, iconShape)
                 if (decoded != null) {
@@ -364,7 +365,7 @@ object ContactsRepository {
                     return@mapValues decoded
                 }
             }
-            val lookupCacheKey = "lookup:${cached.lookupKey}|${cached.contactId}|${iconShape.storageKey}|$sizePx"
+            val lookupCacheKey = "lookup:${cached.lookupKey}|${cached.contactId}|${iconShapeCacheKey(iconShape)}|$sizePx"
             pickerPhotoCache.get(lookupCacheKey)?.let { return@mapValues it }
             val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
             if (lookupUri != null) {
@@ -1362,7 +1363,7 @@ object ContactsRepository {
     ): ImageBitmap? {
         if (packageName.isBlank()) return null
         val sizePx = (36 * context.resources.displayMetrics.density).toInt().coerceIn(48, 128)
-        val cacheKey = "$packageName|${iconShape.storageKey}|$sizePx"
+        val cacheKey = "$packageName|${iconShapeCacheKey(iconShape)}|$sizePx"
         actionAppIconCache.get(cacheKey)?.let { return it }
         return runCatching {
             context.packageManager.getApplicationIcon(packageName).toShapedIconBitmap(

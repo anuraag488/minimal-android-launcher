@@ -4,16 +4,12 @@ import androidx.compose.runtime.Immutable
 
 @Serializable
 enum class NotificationSwipeAction(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     OFF("off", "Off"),
     DISMISS("dismiss", "Dismiss"),
-    SNOOZE("snooze", "Snooze");
-
-    companion object {
-        fun fromStorageKey(key: String?, fallback: NotificationSwipeAction): NotificationSwipeAction = enumFromStorageKey(key, fallback)
-    }
+    SNOOZE("snooze", "Snooze")
 }
 
 object NotificationWidgetConfig {
@@ -59,7 +55,6 @@ object NotificationWidgetConfig {
     const val MAX_ITEM_SPACING_DP = 14
     const val ITEM_SPACING_STEP_DP = 2
 
-
     const val DEFAULT_CARD_PADDING_DP = 8
     const val MIN_CARD_PADDING_DP = 0
     const val MAX_CARD_PADDING_DP = 16
@@ -96,41 +91,33 @@ object WeatherConfig {
 
 @Serializable
 enum class NotificationTextMatchMode(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     IGNORE("ignore", "Any"),
     CONTAINS("contains", "Contains"),
     STARTS_WITH("starts_with", "Starts with"),
-    REGEX("regex", "Regex");
-
-    companion object {
-        fun fromStorageKey(key: String?): NotificationTextMatchMode = enumFromStorageKey(key, IGNORE)
-    }
+    REGEX("regex", "Regex")
 }
 
 @Serializable
 enum class NotificationFlagFilter(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     ANY("any", "Any"),
     ONGOING_ONLY("ongoing", "Ongoing"),
     NON_ONGOING_ONLY("non_ongoing", "Non-ongoing"),
     MEDIA_ONLY("media", "Media"),
-    NON_MEDIA_ONLY("non_media", "Non-media");
-
-    companion object {
-        fun fromStorageKey(key: String?): NotificationFlagFilter = enumFromStorageKey(key, ANY)
-    }
+    NON_MEDIA_ONLY("non_media", "Non-media")
 }
 
 @Serializable
 enum class NotificationCategoryFilter(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String,
     val androidCategory: String?
-) : StorageKeyEnum {
+) {
     ANY("any", "Any", null),
     MESSAGE("msg", "Message", "msg"),
     CALL("call", "Call", "call"),
@@ -158,7 +145,6 @@ enum class NotificationCategoryFilter(
     }
 
     companion object {
-        fun fromStorageKey(key: String?): NotificationCategoryFilter = enumFromStorageKey(key, ANY)
 
         fun fromNotificationCategory(category: String?): NotificationCategoryFilter {
             val trimmed = category?.trim().orEmpty()
@@ -172,9 +158,9 @@ enum class NotificationCategoryFilter(
 
 @Serializable
 enum class ItemsWidgetSource(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     PINNED("pinned", "Favourites"),
     FREQUENT("frequent", "Frequent"),
     FOLDERS("folders", "Folders"),
@@ -182,46 +168,31 @@ enum class ItemsWidgetSource(
     NOTIFICATIONS("notifications", "Notified Apps"),
     NEWLY_INSTALLED("newly_installed", "Newly Installed"),
     ALL_APPS("all_apps", "All Apps"),
-    MANUAL("manual", "Manual picks");
-
-    companion object {
-        fun fromStorageKeyOrNull(key: String?): ItemsWidgetSource? = when (key) {
-            "frequent", "most_used", "recently_used" -> FREQUENT
-            else -> enumFromStorageKeyOrNull(key)
-        }
-    }
+    MANUAL("manual", "Manual picks")
 }
 
 @Serializable
 enum class ItemsWidgetStyle(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     GRID("grid", "Vertical grid"),
     HORIZONTAL_ROW("horizontal_row", "Horizontal scroll"),
-    CHIPS("chips", "Vertical chips");
-
-    companion object {
-        fun fromStorageKey(key: String?): ItemsWidgetStyle = enumFromStorageKey(key, GRID)
-    }
+    CHIPS("chips", "Vertical chips")
 }
 
 @Serializable
 enum class ItemsWidgetSortMode(
-    override val storageKey: String,
+    val storageKey: String,
     val label: String
-) : StorageKeyEnum {
+) {
     SOURCE_ORDER("source", "Default"),
     FRECENCY("frecency", "Frecency"),
     MOST_RECENT("most_recent", "Most Recent"),
     MOST_USED("most_used", "Most Used"),
     NAME_ASC("name_asc", "A–Z"),
     NAME_DESC("name_desc", "Z–A"),
-    CUSTOM("custom", "Custom");
-
-    companion object {
-        fun fromStorageKey(key: String?): ItemsWidgetSortMode = enumFromStorageKey(key, SOURCE_ORDER)
-    }
+    CUSTOM("custom", "Custom")
 }
 
 object ItemsWidgetDefaults {
@@ -564,5 +535,4 @@ object DockTokens {
         return cleaned.ifEmpty { DEFAULT_TOKENS }
     }
 }
-
 
