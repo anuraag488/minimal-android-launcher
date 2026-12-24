@@ -1,5 +1,7 @@
 package com.anu.launcher.model
 
+import androidx.compose.runtime.Immutable
+
 enum class ThemeModeOption(
     override val storageKey: String,
     val label: String

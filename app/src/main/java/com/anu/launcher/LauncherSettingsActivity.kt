@@ -3,6 +3,7 @@ package com.anu.launcher
 import android.Manifest
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -794,7 +795,7 @@ class LauncherSettingsActivity : ComponentActivity() {
     private fun launchGestureCreateShortcut(item: CreateShortcutActivityItem, slot: HomeGestureSlot) {
         pendingGestureShortcutSlot = slot
         pendingGestureShortcutPkg = item.packageName
-        val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(item.componentName)
+        val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(ComponentName(item.packageName, item.activityName))
         runCatching {
             createShortcutLauncher.launch(intent)
         }.onFailure {
