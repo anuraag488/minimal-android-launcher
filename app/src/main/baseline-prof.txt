@@ -1,0 +1,183 @@
+# Hand-tuned ART Baseline Profile for MinimalLauncher (com.anu.launcher)
+# Compiled automatically by AGP into assets/dexopt/baseline.prof on release builds
+# and installed at app install/first-launch time via androidx.profileinstaller.
+#
+# Flags:
+#   H = Hot (AOT-compiled with highest priority)
+#   S = Startup (prioritized for cold-start DEX layout & AOT)
+#   P = Post-startup (AOT-compiled for jank-free scrolling/interactions after launch)
+#   L... = Class preload rule
+
+# ---------------------------------------------------------------------------
+# 1. Cold Startup, Session Bootstrap & Root Composition (Hot + Startup)
+# ---------------------------------------------------------------------------
+Lcom/anu/launcher/MainActivity**
+HSPLcom/anu/launcher/MainActivity**->**(**)**
+Lcom/anu/launcher/LauncherAppSession**
+HSPLcom/anu/launcher/LauncherAppSession**->**(**)**
+Lcom/anu/launcher/LauncherRoot**
+HSPLcom/anu/launcher/LauncherRoot**->**(**)**
+Lcom/anu/launcher/LauncherUiState**
+HSPLcom/anu/launcher/LauncherUiState**->**(**)**
+Lcom/anu/launcher/LauncherLayoutRegistry**
+HSPLcom/anu/launcher/LauncherLayoutRegistry**->**(**)**
+Lcom/anu/launcher/LauncherDataEffects**
+HSPLcom/anu/launcher/LauncherDataEffects**->**(**)**
+Lcom/anu/launcher/LauncherWeatherCalendarEffects**
+HSPLcom/anu/launcher/LauncherWeatherCalendarEffects**->**(**)**
+Lcom/anu/launcher/LauncherSharedHelpers**
+HSPLcom/anu/launcher/LauncherSharedHelpers**->**(**)**
+Lcom/anu/launcher/LauncherSystemIntentHelper**
+HSPLcom/anu/launcher/LauncherSystemIntentHelper**->**(**)**
+
+# ---------------------------------------------------------------------------
+# 2. Core Data, Atomic Persistence, App Icon Cache & Theme Engine (Hot + Startup)
+# ---------------------------------------------------------------------------
+Lcom/anu/launcher/model/**
+HSPLcom/anu/launcher/model/**->**(**)**
+
+Lcom/anu/launcher/ui/theme/**
+HSPLcom/anu/launcher/ui/theme/**->**(**)**
+
+Lcom/anu/launcher/data/LauncherStateHolder**
+HSPLcom/anu/launcher/data/LauncherStateHolder**->**(**)**
+Lcom/anu/launcher/data/LauncherStateSlices**
+HSPLcom/anu/launcher/data/LauncherStateSlices**->**(**)**
+Lcom/anu/launcher/data/LauncherStorage**
+HSPLcom/anu/launcher/data/LauncherStorage**->**(**)**
+Lcom/anu/launcher/data/LauncherSettingsJsonCodec**
+HSPLcom/anu/launcher/data/LauncherSettingsJsonCodec**->**(**)**
+Lcom/anu/launcher/data/LauncherHomeAndNotificationJsonCodec**
+HSPLcom/anu/launcher/data/LauncherHomeAndNotificationJsonCodec**->**(**)**
+Lcom/anu/launcher/data/ThemePresetCodec**
+HSPLcom/anu/launcher/data/ThemePresetCodec**->**(**)**
+Lcom/anu/launcher/data/AtomicJsonFileStore**
+HSPLcom/anu/launcher/data/AtomicJsonFileStore**->**(**)**
+Lcom/anu/launcher/data/JsonExt**
+HSPLcom/anu/launcher/data/JsonExt**->**(**)**
+Lcom/anu/launcher/data/AppRepository**
+HSPLcom/anu/launcher/data/AppRepository**->**(**)**
+Lcom/anu/launcher/data/AppIconRenderer**
+HSPLcom/anu/launcher/data/AppIconRenderer**->**(**)**
+Lcom/anu/launcher/data/UserProfileRepository**
+HSPLcom/anu/launcher/data/UserProfileRepository**->**(**)**
+Lcom/anu/launcher/data/LauncherStateReconciliation**
+HSPLcom/anu/launcher/data/LauncherStateReconciliation**->**(**)**
+Lcom/anu/launcher/data/LauncherLogger**
+HSPLcom/anu/launcher/data/LauncherLogger**->**(**)**
+
+# ---------------------------------------------------------------------------
+# 3. Home Screen Pager, Grid Virtualization & Always-Visible Home Widgets (Hot + Startup)
+# ---------------------------------------------------------------------------
+Lcom/anu/launcher/ui/screens/HomeScreen**
+HSPLcom/anu/launcher/ui/screens/HomeScreen**->**(**)**
+Lcom/anu/launcher/ui/screens/HomePlacedItemRenderer**
+HSPLcom/anu/launcher/ui/screens/HomePlacedItemRenderer**->**(**)**
+Lcom/anu/launcher/ui/screens/EmbeddedAppDrawerWidgetCard**
+HSPLcom/anu/launcher/ui/screens/EmbeddedAppDrawerWidgetCard**->**(**)**
+
+Lcom/anu/launcher/ui/components/BuiltInHomeWidgetCard**
+HSPLcom/anu/launcher/ui/components/BuiltInHomeWidgetCard**->**(**)**
+Lcom/anu/launcher/ui/components/NotificationWeatherCalendarSection**
+HSPLcom/anu/launcher/ui/components/NotificationWeatherCalendarSection**->**(**)**
+Lcom/anu/launcher/ui/components/NotificationSectionViews**
+HSPLcom/anu/launcher/ui/components/NotificationSectionViews**->**(**)**
+Lcom/anu/launcher/ui/components/NotificationItemRow**
+HSPLcom/anu/launcher/ui/components/NotificationItemRow**->**(**)**
+Lcom/anu/launcher/ui/components/NotificationRowSubsections**
+HSPLcom/anu/launcher/ui/components/NotificationRowSubsections**->**(**)**
+Lcom/anu/launcher/ui/components/NotificationRichContentViews**
+HSPLcom/anu/launcher/ui/components/NotificationRichContentViews**->**(**)**
+Lcom/anu/launcher/ui/components/NotificationRuntimeStores**
+HSPLcom/anu/launcher/ui/components/NotificationRuntimeStores**->**(**)**
+Lcom/anu/launcher/ui/components/SharedNotificationWidgetPipeline**
+HSPLcom/anu/launcher/ui/components/SharedNotificationWidgetPipeline**->**(**)**
+Lcom/anu/launcher/ui/components/ItemsWidgetCard**
+HSPLcom/anu/launcher/ui/components/ItemsWidgetCard**->**(**)**
+Lcom/anu/launcher/ui/components/ItemsWidgetResolver**
+HSPLcom/anu/launcher/ui/components/ItemsWidgetResolver**->**(**)**
+Lcom/anu/launcher/ui/components/FolderPreviewIcon**
+HSPLcom/anu/launcher/ui/components/FolderPreviewIcon**->**(**)**
+Lcom/anu/launcher/ui/components/AppLibraryFolderCard**
+HSPLcom/anu/launcher/ui/components/AppLibraryFolderCard**->**(**)**
+Lcom/anu/launcher/ui/components/IconShapeUtils**
+HSPLcom/anu/launcher/ui/components/IconShapeUtils**->**(**)**
+Lcom/anu/launcher/ui/components/IconBadges**
+HSPLcom/anu/launcher/ui/components/IconBadges**->**(**)**
+Lcom/anu/launcher/ui/components/ShortcutAndContactIcons**
+HSPLcom/anu/launcher/ui/components/ShortcutAndContactIcons**->**(**)**
+Lcom/anu/launcher/ui/components/LauncherComponents**
+HSPLcom/anu/launcher/ui/components/LauncherComponents**->**(**)**
+Lcom/anu/launcher/ui/components/LauncherCommands**
+HSPLcom/anu/launcher/ui/components/LauncherCommands**->**(**)**
+Lcom/anu/launcher/ui/components/StickyHeaderContainer**
+HSPLcom/anu/launcher/ui/components/StickyHeaderContainer**->**(**)**
+Lcom/anu/launcher/ui/components/BoundaryOverscrollTracker**
+HSPLcom/anu/launcher/ui/components/BoundaryOverscrollTracker**->**(**)**
+Lcom/anu/launcher/ui/components/WidgetHostComponents**
+HSPLcom/anu/launcher/ui/components/WidgetHostComponents**->**(**)**
+Lcom/anu/launcher/widget/LauncherAppWidgetHost**
+HSPLcom/anu/launcher/widget/LauncherAppWidgetHost**->**(**)**
+
+# ---------------------------------------------------------------------------
+# 4. Live Notification Listener Pipeline & App Lock Store (Hot + Startup)
+# ---------------------------------------------------------------------------
+Lcom/anu/launcher/service/LauncherNotificationListenerService**
+HSPLcom/anu/launcher/service/LauncherNotificationListenerService**->**(**)**
+Lcom/anu/launcher/service/NotificationModels**
+HSPLcom/anu/launcher/service/NotificationModels**->**(**)**
+Lcom/anu/launcher/service/NotificationParsingPipeline**
+HSPLcom/anu/launcher/service/NotificationParsingPipeline**->**(**)**
+Lcom/anu/launcher/service/NotificationContentExtractors**
+HSPLcom/anu/launcher/service/NotificationContentExtractors**->**(**)**
+Lcom/anu/launcher/service/NotificationRuleEngine**
+HSPLcom/anu/launcher/service/NotificationRuleEngine**->**(**)**
+Lcom/anu/launcher/service/AppLockSessionStore**
+HSPLcom/anu/launcher/service/AppLockSessionStore**->**(**)**
+
+# ---------------------------------------------------------------------------
+# 5. Post-Startup Hot Interaction Paths: App Drawer, Folders, Drag & Drop, Menus (Hot + Post-Startup)
+# ---------------------------------------------------------------------------
+Lcom/anu/launcher/ui/screens/AppDrawer**
+HPLcom/anu/launcher/ui/screens/AppDrawer**->**(**)**
+Lcom/anu/launcher/ui/screens/DrawerBuiltInKeyboard**
+HPLcom/anu/launcher/ui/screens/DrawerBuiltInKeyboard**->**(**)**
+
+Lcom/anu/launcher/ui/components/FolderOpenOverlay**
+HPLcom/anu/launcher/ui/components/FolderOpenOverlay**->**(**)**
+Lcom/anu/launcher/LauncherFolderOverlayHost**
+HPLcom/anu/launcher/LauncherFolderOverlayHost**->**(**)**
+Lcom/anu/launcher/LauncherOverlays**
+HPLcom/anu/launcher/LauncherOverlays**->**(**)**
+Lcom/anu/launcher/LauncherDrag**
+HPLcom/anu/launcher/LauncherDrag**->**(**)**
+Lcom/anu/launcher/ui/components/DragFloatingPreview**
+HPLcom/anu/launcher/ui/components/DragFloatingPreview**->**(**)**
+Lcom/anu/launcher/ui/components/OverlayPositioning**
+HPLcom/anu/launcher/ui/components/OverlayPositioning**->**(**)**
+Lcom/anu/launcher/ui/components/LauncherThemedMenu**
+HPLcom/anu/launcher/ui/components/LauncherThemedMenu**->**(**)**
+Lcom/anu/launcher/ui/components/AppLongPressMenuOverlay**
+HPLcom/anu/launcher/ui/components/AppLongPressMenuOverlay**->**(**)**
+Lcom/anu/launcher/ui/components/HomeFloatingSearchFab**
+HPLcom/anu/launcher/ui/components/HomeFloatingSearchFab**->**(**)**
+Lcom/anu/launcher/ui/components/HomePagesOverviewOverlay**
+HPLcom/anu/launcher/ui/components/HomePagesOverviewOverlay**->**(**)**
+Lcom/anu/launcher/data/LauncherStateGridEngine**
+HPLcom/anu/launcher/data/LauncherStateGridEngine**->**(**)**
+Lcom/anu/launcher/data/LauncherStatePlacementOps**
+HPLcom/anu/launcher/data/LauncherStatePlacementOps**->**(**)**
+Lcom/anu/launcher/data/LauncherStateFolderOps**
+HPLcom/anu/launcher/data/LauncherStateFolderOps**->**(**)**
+
+# ---------------------------------------------------------------------------
+# 6. Settings & Theme Editor (Post-Startup only — keeps cold-start DEX layout lean)
+# ---------------------------------------------------------------------------
+Lcom/anu/launcher/LauncherSettingsActivity**
+PLcom/anu/launcher/LauncherSettingsActivity**->**(**)**
+Lcom/anu/launcher/ui/components/LauncherSettingsDialog**
+PLcom/anu/launcher/ui/components/LauncherSettingsDialog**->**(**)**
+Lcom/anu/launcher/ui/components/ThemeEditorScreen**
+HPLcom/anu/launcher/ui/components/ThemeEditorScreen**->**(**)**
+Lcom/anu/launcher/ui/components/ThemeSettingsControls**
+PLcom/anu/launcher/ui/components/ThemeSettingsControls**->**(**)**
