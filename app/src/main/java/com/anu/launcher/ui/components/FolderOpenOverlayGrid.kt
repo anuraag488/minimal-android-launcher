@@ -3,7 +3,6 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -739,13 +738,8 @@ private fun DraggableFolderTile(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
     val palette = LocalLauncherPalette.current
-    val dragSlopPx = with(LocalDensity.current) { 7.dp.toPx() }
     val posHolder = remember(tileKey) { FolderTilePositionHolder() }
-    val latestPayload by rememberUpdatedState(payload)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestEnd by rememberUpdatedState(onEndDrag)
 
     Column(
         modifier = modifier
@@ -761,32 +755,18 @@ private fun DraggableFolderTile(
                 shape = MaterialTheme.shapes.medium
             )
             .clickable(onClick = onClick)
-            .then(
-                if (enableDrag) {
-                    Modifier.pointerInput(tileKey) {
-                        var movedDistance = 0f
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { localOffset ->
-                                movedDistance = 0f
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val startRoot = posHolder.tileCoords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(localOffset)
-                                    ?: (posHolder.rootPosition + localOffset)
-                                latestStart(latestPayload, startRoot)
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                movedDistance += dragAmount.getDistance()
-                            },
-                            onDragEnd = {
-                                latestEnd(movedDistance < dragSlopPx)
-                            }
-                        )
-                    }
-                } else {
-                    Modifier
-                }
+            .launcherLongPressDrag(
+                dragKey = tileKey,
+                dragSlopDp = 7.dp,
+                enabled = enableDrag,
+                resolveStartRoot = { localOffset ->
+                    posHolder.tileCoords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                },
+                onDragStart = { startRoot -> onStartDrag(payload, startRoot) },
+                onDragEnd = onEndDrag
             )
             .padding(vertical = 6.dp, horizontal = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally

@@ -12,7 +12,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +79,7 @@ import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerViewType
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.ContactAvatarIcon
+import com.anu.launcher.ui.components.launcherLongPressDrag
 import com.anu.launcher.ui.components.LauncherPopupMenu
 import com.anu.launcher.ui.components.LauncherPopupMenuDivider
 import com.anu.launcher.ui.components.LauncherPopupMenuItem
@@ -948,15 +948,9 @@ internal fun AppShortcutSearchResultRow(
     onEndDrag: ((Boolean) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val dragKey = "${shortcut.packageName}_${shortcut.shortcutInfo.id}"
     val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
-    val latestShortcut by rememberUpdatedState(shortcut)
-    val latestPin by rememberUpdatedState(onPin)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestEnd by rememberUpdatedState(onEndDrag)
 
     Row(
         modifier = Modifier
@@ -969,36 +963,27 @@ internal fun AppShortcutSearchResultRow(
             .background(palette.cardSurfaceSubtle)
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
             .clickable(onClick = onLaunch)
-            .pointerInput(dragKey) {
-                var movedDistance = 0f
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                        movedDistance = 0f
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val startCb = latestStart
-                        if (startCb != null) {
-                            val startRoot = posHolder.coords
-                                ?.takeIf { it.isAttached }
-                                ?.localToRoot(localOffset)
-                                ?: (posHolder.rootPosition + localOffset)
-                            startCb(DragPayload.SearchAppShortcut(latestShortcut), startRoot)
-                        } else {
-                            latestPin()
-                        }
-                    },
-                    onDrag = { change, dragAmount ->
-                        if (latestStart != null) {
-                            change.consume()
-                            movedDistance += dragAmount.getDistance()
-                        }
-                    },
-                    onDragEnd = {
-                        if (latestStart != null) {
-                            latestEnd?.invoke(movedDistance < dragSlopPx)
-                        }
+            .launcherLongPressDrag(
+                dragKey = dragKey,
+                resolveStartRoot = { localOffset ->
+                    posHolder.coords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                },
+                onDragStart = { startRoot ->
+                    if (onStartDrag != null) {
+                        onStartDrag(DragPayload.SearchAppShortcut(shortcut), startRoot)
+                    } else {
+                        onPin()
                     }
-                )
-            }
+                },
+                onDragEnd = { wasShort ->
+                    if (onStartDrag != null) {
+                        onEndDrag?.invoke(wasShort)
+                    }
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1096,14 +1081,8 @@ internal fun ContactSearchResultRow(
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val launchDynamicAction = LocalOnLaunchContactDynamicAction.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val posHolder = remember(contact.lookupKey) { DrawerTilePositionHolder() }
-    val latestContact by rememberUpdatedState(contact)
-    val latestLongClick by rememberUpdatedState(onLongClick)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestEnd by rememberUpdatedState(onEndDrag)
     val primaryPerApp = remember(contact.dynamicActions) {
         if (contact.dynamicActions.isEmpty()) {
             emptyList()
@@ -1127,36 +1106,28 @@ internal fun ContactSearchResultRow(
             .background(palette.cardSurfaceSubtle)
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
             .clickable(onClick = onOpen)
-            .pointerInput(contact.lookupKey) {
-                var movedDistance = 0f
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                        movedDistance = 0f
-                        val startCb = latestStart
-                        if (startCb != null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            val startRoot = posHolder.coords
-                                ?.takeIf { it.isAttached }
-                                ?.localToRoot(localOffset)
-                                ?: (posHolder.rootPosition + localOffset)
-                            startCb(DragPayload.SearchContact(latestContact), startRoot)
-                        } else {
-                            latestLongClick()
-                        }
-                    },
-                    onDrag = { change, dragAmount ->
-                        if (latestStart != null) {
-                            change.consume()
-                            movedDistance += dragAmount.getDistance()
-                        }
-                    },
-                    onDragEnd = {
-                        if (latestStart != null) {
-                            latestEnd?.invoke(movedDistance < dragSlopPx)
-                        }
+            .launcherLongPressDrag(
+                dragKey = contact.lookupKey,
+                performHaptic = onStartDrag != null,
+                resolveStartRoot = { localOffset ->
+                    posHolder.coords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                },
+                onDragStart = { startRoot ->
+                    if (onStartDrag != null) {
+                        onStartDrag(DragPayload.SearchContact(contact), startRoot)
+                    } else {
+                        onLongClick()
                     }
-                )
-            }
+                },
+                onDragEnd = { wasShort ->
+                    if (onStartDrag != null) {
+                        onEndDrag?.invoke(wasShort)
+                    }
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(
@@ -1310,12 +1281,7 @@ internal fun DraggableDrawerTile(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val posHolder = remember(boundsKey) { DrawerTilePositionHolder() }
-    val latestPayload by rememberUpdatedState(payload)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestEnd by rememberUpdatedState(onEndDrag)
     val disposeForKey = onDisposeBounds
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
@@ -1348,27 +1314,17 @@ internal fun DraggableDrawerTile(
                 }
             )
             .clickable(onClick = onClick)
-            .pointerInput(boundsKey) {
-                var movedDistance = 0f
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { localOffset ->
-                        movedDistance = 0f
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val startRoot = posHolder.coords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(localOffset)
-                            ?: (posHolder.rootPosition + localOffset)
-                        latestStart(latestPayload, startRoot)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        movedDistance += dragAmount.getDistance()
-                    },
-                    onDragEnd = {
-                        latestEnd(movedDistance < dragSlopPx)
-                    }
-                )
-            }
+            .launcherLongPressDrag(
+                dragKey = boundsKey,
+                resolveStartRoot = { localOffset ->
+                    posHolder.coords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                },
+                onDragStart = { startRoot -> onStartDrag(payload, startRoot) },
+                onDragEnd = onEndDrag
+            )
             .padding(tilePadding),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1385,38 +1341,22 @@ internal fun Modifier.drawerTileClickAndDrag(
     onStartDrag: (DragPayload, Offset) -> Unit,
     onEndDrag: (wasShortLongPress: Boolean) -> Unit
 ): Modifier {
-    val haptic = LocalHapticFeedback.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
     val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
-    val latestPayload by rememberUpdatedState(payload)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestEnd by rememberUpdatedState(onEndDrag)
-
     return this
         .onGloballyPositioned { coords ->
             posHolder.coords = coords
             posHolder.rootPosition = coords.positionInRoot()
         }
         .clickable(onClick = onClick)
-        .pointerInput(dragKey) {
-            var movedDistance = 0f
-            detectDragGesturesAfterLongPress(
-                onDragStart = { localOffset ->
-                    movedDistance = 0f
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val startRoot = posHolder.coords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(localOffset)
-                        ?: (posHolder.rootPosition + localOffset)
-                    latestStart(latestPayload, startRoot)
-                },
-                onDrag = { change, dragAmount ->
-                    change.consume()
-                    movedDistance += dragAmount.getDistance()
-                },
-                onDragEnd = {
-                    latestEnd(movedDistance < dragSlopPx)
-                }
-            )
-        }
+        .launcherLongPressDrag(
+            dragKey = dragKey,
+            resolveStartRoot = { localOffset ->
+                posHolder.coords
+                    ?.takeIf { it.isAttached }
+                    ?.localToRoot(localOffset)
+                    ?: (posHolder.rootPosition + localOffset)
+            },
+            onDragStart = { startRoot -> onStartDrag(payload, startRoot) },
+            onDragEnd = onEndDrag
+        )
 }

@@ -74,7 +74,6 @@ import com.anu.launcher.R
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette

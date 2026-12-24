@@ -22,12 +22,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,7 +141,7 @@ fun WeatherConfigDialog(
                     Icon(
                         painter = painterResource(R.drawable.ic_link),
                         contentDescription = null,
-                        tint = palette.primary,
+                        tint = palette.onPrimaryContainer,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -152,7 +150,7 @@ fun WeatherConfigDialog(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         textDecoration = TextDecoration.Underline,
-                        color = palette.primary
+                        color = palette.onPrimaryContainer
                     )
                 }
 

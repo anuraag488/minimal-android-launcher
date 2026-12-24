@@ -529,6 +529,7 @@ internal fun rememberAppDrawerCatalog(
     val searchMatchingFolders = remember(
         isSearching,
         searchQuery,
+        filterMode,
         state.folders,
         state.settings.showFrequentFolderInDrawer,
         state.settings.showNotificationsFolderInDrawer,
@@ -573,10 +574,14 @@ internal fun rememberAppDrawerCatalog(
         }
     }
 
+    val appNameByPkg = remember(effectiveApps) {
+        effectiveApps.associate { it.packageName to it.label }
+    }
     val searchMatchingTiles = remember(
         isSearching,
         searchQuery,
         effectiveApps,
+        appNameByPkg,
         state.pinnedShortcuts,
         state.cachedContacts,
         state.drawerContactLookupKeys,
@@ -591,7 +596,6 @@ internal fun rememberAppDrawerCatalog(
             emptyList()
         } else {
             val q = searchQuery.trim()
-            val appNameByPkg = effectiveApps.associate { it.packageName to it.label }
             val ranked = mutableListOf<Pair<Int, DrawerTile>>()
 
             state.pinnedShortcuts.values
@@ -642,26 +646,25 @@ internal fun rememberAppDrawerCatalog(
     val azResult = remember(selectedAzLetter, browseAllTiles, isSearching, filterMode) {
         val letter = selectedAzLetter?.takeIf { !isSearching && filterMode == DrawerFilterMode.ALL && it != "★" }
             ?: return@remember null
+        // browseAllTiles is already sorted by sortLabel.lowercase()
         if (letter == "#") {
-            val starts = browseAllTiles
-                .filter { tile ->
-                    val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
-                    ch != null && ch !in 'A'..'Z'
-                }
-                .sortedBy { it.sortLabel.lowercase() }
+            val starts = browseAllTiles.filter { tile ->
+                val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
+                ch != null && ch !in 'A'..'Z'
+            }
             val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-            val contains = browseAllTiles
-                .filter { it.stableKey !in startsKeys && it.sortLabel.any { c -> c.isDigit() } }
-                .sortedBy { it.sortLabel.lowercase() }
+            val contains = browseAllTiles.filter {
+                it.stableKey !in startsKeys && it.sortLabel.any { c -> c.isDigit() }
+            }
             DrawerAzResult(letter = letter, startsWith = starts, contains = contains)
         } else {
             val targetChar = letter.firstOrNull()?.uppercaseChar()
             if (targetChar == null) {
                 DrawerAzResult(letter = letter, startsWith = emptyList(), contains = emptyList())
             } else {
-                val starts = browseAllTiles
-                    .filter { it.sortLabel.trimStart().firstOrNull()?.uppercaseChar() == targetChar }
-                    .sortedBy { it.sortLabel.lowercase() }
+                val starts = browseAllTiles.filter {
+                    it.sortLabel.trimStart().firstOrNull()?.uppercaseChar() == targetChar
+                }
                 val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
                 val contains = browseAllTiles
                     .filter { it.stableKey !in startsKeys && it.sortLabel.contains(targetChar, ignoreCase = true) }
@@ -697,7 +700,7 @@ internal fun rememberAppDrawerCatalog(
             emptyList()
         } else {
             when (sortMode) {
-                DrawerSortMode.SMART, DrawerSortMode.NAME -> browseAllTiles.sortedBy { it.sortLabel.lowercase() }
+                DrawerSortMode.SMART, DrawerSortMode.NAME -> browseAllTiles
                 DrawerSortMode.RECENTLY_INSTALLED -> browseAllTiles.sortedWith(
                     compareByDescending<DrawerTile> { tile ->
                         if (tile is DrawerTile.AppTile) tile.app.firstInstallTime else -1L

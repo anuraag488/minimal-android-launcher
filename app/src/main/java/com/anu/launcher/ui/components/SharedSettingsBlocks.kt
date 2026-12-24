@@ -34,7 +34,6 @@ import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationWidgetConfig
-import com.anu.launcher.model.WeatherConfig
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue

@@ -355,8 +355,8 @@ internal fun DockEditorDialog(
                             Text(
                                 text = "Enable",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
+                                fontWeight = FontWeight.Bold,
+                                color = palette.onPrimaryContainer
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))

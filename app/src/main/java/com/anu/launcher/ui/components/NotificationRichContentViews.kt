@@ -98,7 +98,7 @@ private fun hasOwnVisibleBackground(view: View): Boolean {
 private fun adaptRemoteViewsTextContrast(root: View, palette: LauncherPalette) {
     val effectiveCardBg = ColorMath.compositeOver(
         palette.cardSurfaceElevated,
-        if (palette.isDark) Color(0xFF121620) else Color(0xFFF3F5F9)
+        palette.dialogSurface.copy(alpha = 1f)
     )
     val primaryArgb = palette.textPrimary.toArgb()
     val secondaryArgb = palette.textSecondary.toArgb()

@@ -451,7 +451,7 @@ internal fun ThemeLivePreviewCard(
         val c1 = palette.extractedWallpaperColors.getOrNull(0) ?: palette.primary
         val c2 = palette.extractedWallpaperColors.getOrNull(1) ?: palette.secondary
         val c3 = palette.extractedWallpaperColors.getOrNull(2) ?: palette.tertiary
-        val backdropBase = if (palette.isDark) Color(0xFF0E131F) else Color(0xFFE7ECF5)
+        val backdropBase = palette.dialogSurface.copy(alpha = 1f)
         androidx.compose.ui.graphics.Brush.linearGradient(
             colors = listOf(
                 ColorMath.mixOklab(backdropBase, c1, 0.42f),

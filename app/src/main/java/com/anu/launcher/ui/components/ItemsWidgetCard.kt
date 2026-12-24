@@ -72,13 +72,9 @@ import androidx.compose.runtime.DisposableEffect
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderPreviewStyle
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import com.anu.launcher.model.DragPayload
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -198,31 +194,18 @@ internal fun ItemsWidgetCard(
             expanded = false
         }
     }
-    val shape = RoundedCornerShape(cardCornerRadius)
+    val shape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val iconShape = bridge.launcherState.settings.iconShape
     val state = bridge.launcherState
 
     val cardSurfaceMod = Modifier
         .wallpaperBlurBackdrop(shape = shape)
-        .then(
-            if (palette.isTransparentTheme) {
-                Modifier.frostedGlassSurface(
-                    palette = palette,
-                    shape = shape,
-                    surfaceColor = palette.cardSurfaceSubtle,
-                    borderWidth = 0.75.dp,
-                    elevatedSheen = false
-                )
-            } else {
-                Modifier
-                    .clip(shape)
-                    .background(palette.cardSurfaceSubtle)
-                    .border(
-                        width = 0.75.dp,
-                        color = palette.borderSubtle,
-                        shape = shape
-                    )
-            }
+        .frostedGlassSurface(
+            palette = palette,
+            shape = shape,
+            surfaceColor = palette.cardSurfaceSubtle,
+            borderWidth = 0.75.dp,
+            elevatedSheen = false
         )
         .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
 
@@ -963,51 +946,36 @@ internal fun Modifier.itemsWidgetTileClickAndDrag(
     onFallbackLongPress: () -> Unit,
     overrideShortLongPress: (() -> Unit)? = null
 ): Modifier {
-    val haptic = LocalHapticFeedback.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
-    val latestTile by rememberUpdatedState(tile)
-    val latestBridge by rememberUpdatedState(bridge)
-    val latestFallback by rememberUpdatedState(onFallbackLongPress)
-    val latestOverrideShort by rememberUpdatedState(overrideShortLongPress)
     val surfaceBounds = remember(tileKey) { ItemsWidgetBoundsHolder() }
-
     return this
         .onGloballyPositioned { coords ->
             surfaceBounds.coords = coords
             surfaceBounds.rootPosition = coords.positionInRoot()
         }
         .clickable(onClick = onClick)
-        .pointerInput(tileKey) {
-            var movedDistance = 0f
-            detectDragGesturesAfterLongPress(
-                onDragStart = { localOffset ->
-                    movedDistance = 0f
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val startCb = latestBridge.onStartDrag
-                    if (startCb != null) {
-                        val activeCoords = surfaceBounds.coords?.takeIf { it.isAttached }
-                            ?: boundsHolder.coords?.takeIf { it.isAttached }
-                        val startRoot = activeCoords?.localToRoot(localOffset)
-                            ?: (surfaceBounds.rootPosition + localOffset)
-                        startCb(itemsWidgetTileToDragPayload(latestTile), startRoot)
-                        latestOverrideShort?.invoke()
-                    } else {
-                        latestFallback()
-                    }
-                },
-                onDrag = { change, dragAmount ->
-                    if (latestBridge.onStartDrag != null) {
-                        change.consume()
-                        movedDistance += dragAmount.getDistance()
-                    }
-                },
-                onDragEnd = {
-                    if (latestBridge.onStartDrag != null) {
-                        latestBridge.onEndDrag?.invoke(movedDistance < dragSlopPx)
-                    }
+        .launcherLongPressDrag(
+            dragKey = tileKey,
+            resolveStartRoot = { localOffset ->
+                val activeCoords = surfaceBounds.coords?.takeIf { it.isAttached }
+                    ?: boundsHolder.coords?.takeIf { it.isAttached }
+                activeCoords?.localToRoot(localOffset)
+                    ?: (surfaceBounds.rootPosition + localOffset)
+            },
+            onDragStart = { startRoot ->
+                val startCb = bridge.onStartDrag
+                if (startCb != null) {
+                    startCb(itemsWidgetTileToDragPayload(tile), startRoot)
+                    overrideShortLongPress?.invoke()
+                } else {
+                    onFallbackLongPress()
                 }
-            )
-        }
+            },
+            onDragEnd = { wasShort ->
+                if (bridge.onStartDrag != null) {
+                    bridge.onEndDrag?.invoke(wasShort)
+                }
+            }
+        )
 }
 
 @Composable

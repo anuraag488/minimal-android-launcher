@@ -1,6 +1,5 @@
 package com.anu.launcher.service
 
-import android.app.Notification
 import android.content.pm.LauncherApps
 import android.os.UserManager
 import android.content.ComponentCallbacks2

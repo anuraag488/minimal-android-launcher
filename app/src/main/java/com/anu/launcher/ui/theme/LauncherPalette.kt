@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.theme
 
+import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Immutable
@@ -43,7 +44,6 @@ data class LauncherPalette(
     val errorContainer: Color = Color(0xFF4C1D24),
     val onErrorContainer: Color = Color(0xFFFFDAD6),
     val warning: Color,
-    val onWarning: Color = Color(0xFF0A0F1A),
     val warningContainer: Color,
     val onWarningContainer: Color = Color(0xFFFDE68A),
     val success: Color = Color(0xFF16A34A),
@@ -143,54 +143,102 @@ fun Modifier.frostedGlassSurface(
             )
     }
 
+    val brushes = resolveGlassSurfaceBrushes(
+        palette = palette,
+        surfaceColor = surfaceColor,
+        elevatedSheen = elevatedSheen
+    )
+
+    return this
+        .clip(shape)
+        .background(brushes.baseFill)
+        .background(brushes.diagonalGlint)
+        .then(
+            if (effectiveBorderWidth > 0.dp) {
+                Modifier.border(effectiveBorderWidth, brushes.rim, shape)
+            } else {
+                Modifier
+            }
+        )
+}
+
+private data class GlassBrushCacheKey(
+    val isDark: Boolean,
+    val surfaceColor: Color,
+    val primary: Color,
+    val specularTop: Color,
+    val specularBottom: Color,
+    val rimTop: Color,
+    val rimMid: Color,
+    val rimBottom: Color,
+    val elevatedSheen: Boolean
+)
+
+private class GlassSurfaceBrushes(
+    val baseFill: Brush,
+    val diagonalGlint: Brush,
+    val rim: Brush
+)
+
+private val glassSurfaceBrushCache = LruCache<GlassBrushCacheKey, GlassSurfaceBrushes>(32)
+
+private fun resolveGlassSurfaceBrushes(
+    palette: LauncherPalette,
+    surfaceColor: Color,
+    elevatedSheen: Boolean
+): GlassSurfaceBrushes {
+    val key = GlassBrushCacheKey(
+        isDark = palette.isDark,
+        surfaceColor = surfaceColor,
+        primary = palette.primary,
+        specularTop = palette.glassSpecularTop,
+        specularBottom = palette.glassSpecularBottom,
+        rimTop = palette.glassRimTop,
+        rimMid = palette.glassRimMid,
+        rimBottom = palette.glassRimBottom,
+        elevatedSheen = elevatedSheen
+    )
+    glassSurfaceBrushCache.get(key)?.let { return it }
+
     val sheenBoost = if (elevatedSheen) 1.35f else 1.0f
     val topOverlay = palette.glassSpecularTop.copy(
         alpha = (palette.glassSpecularTop.alpha * sheenBoost).coerceAtMost(0.72f)
     )
-    val midBase = surfaceColor
     val bottomTint = ColorMath.mixOklab(
         surfaceColor,
         palette.glassSpecularBottom.copy(alpha = 1f),
         if (palette.isDark) 0.16f else 0.10f
     ).copy(alpha = (surfaceColor.alpha - if (palette.isDark) 0.02f else 0.04f).coerceAtLeast(0.12f))
 
-    val baseFillBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to ColorMath.compositeOver(topOverlay, surfaceColor).copy(
-                alpha = (surfaceColor.alpha + if (elevatedSheen) 0.09f else 0.05f).coerceAtMost(0.94f)
-            ),
-            0.42f to midBase,
-            1.0f to bottomTint
-        )
-    )
-    val diagonalGlintBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (palette.isDark) (if (elevatedSheen) 0.09f else 0.05f) else (if (elevatedSheen) 0.24f else 0.14f)),
-            Color.Transparent,
-            palette.primary.copy(alpha = if (palette.isDark) 0.045f else 0.035f)
+    val created = GlassSurfaceBrushes(
+        baseFill = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to ColorMath.compositeOver(topOverlay, surfaceColor).copy(
+                    alpha = (surfaceColor.alpha + if (elevatedSheen) 0.09f else 0.05f).coerceAtMost(0.94f)
+                ),
+                0.42f to surfaceColor,
+                1.0f to bottomTint
+            )
         ),
-        start = Offset.Zero,
-        end = Offset(900f, 1100f)
-    )
-    val rimBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to palette.glassRimTop.copy(
-                alpha = (palette.glassRimTop.alpha * if (elevatedSheen) 1.18f else 1f).coerceAtMost(0.98f)
+        diagonalGlint = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (palette.isDark) (if (elevatedSheen) 0.09f else 0.05f) else (if (elevatedSheen) 0.24f else 0.14f)),
+                Color.Transparent,
+                palette.primary.copy(alpha = if (palette.isDark) 0.045f else 0.035f)
             ),
-            0.35f to palette.glassRimMid,
-            1.0f to palette.glassRimBottom
+            start = Offset.Zero,
+            end = Offset(900f, 1100f)
+        ),
+        rim = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to palette.glassRimTop.copy(
+                    alpha = (palette.glassRimTop.alpha * if (elevatedSheen) 1.18f else 1f).coerceAtMost(0.98f)
+                ),
+                0.35f to palette.glassRimMid,
+                1.0f to palette.glassRimBottom
+            )
         )
     )
-
-    return this
-        .clip(shape)
-        .background(baseFillBrush)
-        .background(diagonalGlintBrush)
-        .then(
-            if (effectiveBorderWidth > 0.dp) {
-                Modifier.border(effectiveBorderWidth, rimBrush, shape)
-            } else {
-                Modifier
-            }
-        )
+    glassSurfaceBrushCache.put(key, created)
+    return created
 }

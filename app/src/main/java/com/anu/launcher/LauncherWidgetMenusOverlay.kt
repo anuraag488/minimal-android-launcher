@@ -15,7 +15,6 @@ import com.anu.launcher.data.setHomeItemPinMode
 import com.anu.launcher.data.toggleHomeWidgetPadding
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.WidgetDestination

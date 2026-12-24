@@ -14,8 +14,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -191,6 +198,49 @@ fun GridTileLabel(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * Shared long-press-to-drag gesture modifier used across Home, App Drawer, Folder, and Items
+ * Widget tiles. Root-level [LauncherRoot] tracks pointer motion once [onDragStart] populates
+ * `ui.activeDrag`, so child tiles only compute root start offset and short-press classification.
+ */
+@Composable
+internal fun Modifier.launcherLongPressDrag(
+    dragKey: Any,
+    dragSlopDp: Dp = 10.dp,
+    enabled: Boolean = true,
+    performHaptic: Boolean = true,
+    resolveStartRoot: (localOffset: Offset) -> Offset,
+    onDragStart: (startRoot: Offset) -> Unit,
+    onDragEnd: (wasShortLongPress: Boolean) -> Unit
+): Modifier {
+    if (!enabled) return this
+    val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { dragSlopDp.toPx() }
+    val latestResolveStartRoot by rememberUpdatedState(resolveStartRoot)
+    val latestStart by rememberUpdatedState(onDragStart)
+    val latestEnd by rememberUpdatedState(onDragEnd)
+
+    return this.pointerInput(dragKey) {
+        var movedDistance = 0f
+        detectDragGesturesAfterLongPress(
+            onDragStart = { localOffset ->
+                movedDistance = 0f
+                if (performHaptic) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                latestStart(latestResolveStartRoot(localOffset))
+            },
+            onDrag = { change, dragAmount ->
+                change.consume()
+                movedDistance += dragAmount.getDistance()
+            },
+            onDragEnd = {
+                latestEnd(movedDistance < dragSlopPx)
+            }
         )
     }
 }

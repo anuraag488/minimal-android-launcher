@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +64,6 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
-import kotlin.math.roundToInt
 
 @Immutable
 data class WeatherDisplayOptions(
@@ -100,28 +98,19 @@ internal fun WeatherCalendarCombinedCard(
     val onRequestCalendarPermission: () -> Unit = { dispatch(LauncherCommand.RequestCalendarPermission) }
     val onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit = { dispatch(LauncherCommand.OpenCalendarEvent(it)) }
     val onOpenCalendarApp: () -> Unit = { dispatch(LauncherCommand.OpenCalendarApp) }
-    val combinedShape = RoundedCornerShape(cardCornerRadius)
+    val combinedShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .wallpaperBlurBackdrop(shape = combinedShape)
-            .then(
-                if (palette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = combinedShape,
-                        surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = 0.75.dp,
-                        elevatedSheen = false
-                    )
-                } else {
-                    Modifier
-                        .clip(combinedShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, combinedShape)
-                }
+            .frostedGlassSurface(
+                palette = palette,
+                shape = combinedShape,
+                surfaceColor = palette.cardSurfaceSubtle,
+                borderWidth = 0.75.dp,
+                elevatedSheen = false
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = if (fillHeight) Alignment.CenterStart else Alignment.TopStart

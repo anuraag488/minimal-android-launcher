@@ -74,7 +74,7 @@ fun HomePagesOverviewOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (palette.isDark) 0.56f else 0.36f))
+            .background(palette.scrimOverlayLight.copy(alpha = if (palette.isDark) 0.56f else 0.36f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

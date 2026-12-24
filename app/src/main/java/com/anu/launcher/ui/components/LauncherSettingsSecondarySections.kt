@@ -33,7 +33,6 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.IconButton
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig

@@ -12,7 +12,6 @@ import com.anu.launcher.model.AppProfileType
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub

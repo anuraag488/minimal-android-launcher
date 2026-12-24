@@ -15,7 +15,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.os.SystemClock
-import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.widget.RemoteViews
 import android.widget.Toast

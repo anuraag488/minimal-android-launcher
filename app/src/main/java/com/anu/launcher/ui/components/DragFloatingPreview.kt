@@ -38,7 +38,6 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragOrigin
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DraggedEntity
-import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
