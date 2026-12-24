@@ -96,7 +96,10 @@ import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
@@ -113,7 +116,11 @@ fun AppDrawerOverlay(
     drag: AppDrawerOverlayDragState,
     actions: AppDrawerOverlayActions
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val drawerSurfaceOverride = LocalSurfaceColorOverrides.current.appDrawer
+    val palette = remember(basePalette, drawerSurfaceOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.APP_DRAWER, drawerSurfaceOverride)
+    }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -455,6 +462,7 @@ fun AppDrawerOverlay(
                 ) {}
         ) {
             CompositionLocalProvider(
+                LocalLauncherPalette provides palette,
                 LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur,
                 LocalOnLaunchContactDynamicAction provides drawerLaunchContactDynamicAction
             ) {

@@ -68,7 +68,10 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.FrequentEntry
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -408,7 +411,11 @@ fun FolderOpenOverlay(
     }
 
     // Keep modifier node structure constant across drag states so active pointerInput is never cancelled
-    val overlayPalette = LocalLauncherPalette.current
+    val baseOverlayPalette = LocalLauncherPalette.current
+    val folderSurfaceOverride = LocalSurfaceColorOverrides.current.folder
+    val overlayPalette = remember(baseOverlayPalette, folderSurfaceOverride) {
+        baseOverlayPalette.withSurfaceOverride(LauncherSurfaceTarget.FOLDER, folderSurfaceOverride)
+    }
     val density = LocalDensity.current
     val labelSizeSp = LocalIconLabelSizeSp.current.coerceIn(
         IconAppearanceConfig.MIN_LABEL_SIZE_SP,
@@ -466,7 +473,10 @@ fun FolderOpenOverlay(
             shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
         ) {
             val folderHasWallpaperBlur = LocalWallpaperBlurRenderState.current.isEnabled
-            CompositionLocalProvider(LocalParentHasWallpaperBlur provides folderHasWallpaperBlur) {
+            CompositionLocalProvider(
+                LocalLauncherPalette provides overlayPalette,
+                LocalParentHasWallpaperBlur provides folderHasWallpaperBlur
+            ) {
             Column(
                 modifier = Modifier
                     .wallpaperBlurBackdrop(

@@ -12,6 +12,7 @@ import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeMotionStyleOption
+import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ContactDefaultAction
@@ -51,7 +52,8 @@ data class LauncherThemeSlice(
     val widgetBlurGrainEnabled: Boolean,
     val cardCornerRadiusDp: Int,
     val iconShape: IconShapeOption,
-    val themeColorOverrides: ThemeColorOverrides
+    val themeColorOverrides: ThemeColorOverrides,
+    val surfaceColorOverrides: LauncherSurfaceColorOverrides
 )
 
 @Immutable
@@ -202,7 +204,8 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
         widgetBlurGrainEnabled = s.widgetBlurGrainEnabled,
         cardCornerRadiusDp = s.cardCornerRadiusDp,
         iconShape = s.iconShape,
-        themeColorOverrides = s.themeColorOverrides
+        themeColorOverrides = s.themeColorOverrides,
+        surfaceColorOverrides = s.surfaceColorOverrides
     )
 }
 

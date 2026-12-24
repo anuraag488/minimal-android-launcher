@@ -326,11 +326,17 @@ private val LauncherSettingsCodec: JsonObjectCodec<LauncherSettings> = jsonObjec
     bool("showWidgetBorders", { it.showWidgetBorders }, { copy(showWidgetBorders = it) })
     custom(
         read = { s, acc ->
-            acc.copy(themeColorOverrides = ThemePresetCodec.parseColorOverridesJson(s.optJSONObject("themeColorOverrides")))
+            acc.copy(
+                themeColorOverrides = ThemePresetCodec.parseColorOverridesJson(s.optJSONObject("themeColorOverrides")),
+                surfaceColorOverrides = ThemePresetCodec.parseSurfaceOverridesJson(s.optJSONObject("surfaceColorOverrides"))
+            )
         },
         write = { out, v ->
             if (!v.themeColorOverrides.isEmpty) {
                 out.put("themeColorOverrides", ThemePresetCodec.colorOverridesToJson(v.themeColorOverrides))
+            }
+            if (!v.surfaceColorOverrides.isEmpty) {
+                out.put("surfaceColorOverrides", ThemePresetCodec.surfaceOverridesToJson(v.surfaceColorOverrides))
             }
         }
     )

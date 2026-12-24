@@ -56,7 +56,10 @@ import com.anu.launcher.ui.screens.DrawerAzPadCell
 import com.anu.launcher.ui.screens.EmbeddedAppDrawerWidgetCard
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
@@ -276,9 +279,10 @@ private fun StandaloneWeatherCalendarCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val contentPalette = remember(palette, behavior.showWidgetBorders) {
+    val wcOverride = LocalSurfaceColorOverrides.current.weatherCalendar
+    val contentPalette = remember(palette, behavior.showWidgetBorders, wcOverride) {
         resolveBuiltinWidgetContentPalette(
-            palette = palette,
+            palette = palette.withSurfaceOverride(LauncherSurfaceTarget.WEATHER_CALENDAR, wcOverride),
             hideOuterBackground = true,
             showWidgetBorders = behavior.showWidgetBorders
         )
@@ -343,7 +347,11 @@ private fun StandaloneNotificationsCard(
     outerPaddingDp: Int,
     onLongPressCard: () -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val notifSurfaceOverride = LocalSurfaceColorOverrides.current.notifications
+    val palette = remember(basePalette, notifSurfaceOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.NOTIFICATIONS, notifSurfaceOverride)
+    }
     val behavior = LocalNotificationWidgetBehavior.current
     val widgetBridge = LocalBuiltinWidgetBridge.current
     val dispatch = LocalLauncherDispatch.current
@@ -749,7 +757,11 @@ private fun StandaloneDockWidgetCard(
     outerPaddingDp: Int,
     onLongPressCard: () -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val dockOverride = LocalSurfaceColorOverrides.current.dock
+    val palette = remember(basePalette, dockOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.DOCK, dockOverride)
+    }
     val behavior = LocalNotificationWidgetBehavior.current
     val bridge = LocalBuiltinWidgetBridge.current
     val showBg = bridge.launcherState.settings.dockShowBackground
@@ -762,7 +774,11 @@ private fun StandaloneDockWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val dockSurfaceColor = if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
+    val dockSurfaceColor = if (palette.isTransparentTheme && dockOverride.backgroundArgb == null) {
+        palette.cardSurfaceSubtle
+    } else {
+        palette.cardSurface
+    }
     val dockOuterBlurred = showBg && LocalWallpaperBlurRenderState.current.current != null
     val bgMod = if (!showBg) {
         Modifier
@@ -791,7 +807,10 @@ private fun StandaloneDockWidgetCard(
             ),
         contentAlignment = Alignment.Center
     ) {
-        CompositionLocalProvider(LocalParentHasWallpaperBlur provides dockOuterBlurred) {
+        CompositionLocalProvider(
+            LocalLauncherPalette provides palette,
+            LocalParentHasWallpaperBlur provides dockOuterBlurred
+        ) {
             LauncherBottomDockRow(
                 state = bridge.launcherState,
                 azPadRows = azPadRows,

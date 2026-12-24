@@ -253,6 +253,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
+                surfaceColorOverrides = themeSlice.surfaceColorOverrides,
                 solidWindowBackground = true,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick

@@ -114,7 +114,7 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key colors & saved presets)", "theme editor key colors primary secondary tertiary neutral variant error preset save import export json studio"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key color tones, per-surface & text colors)", "theme editor key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),
@@ -239,8 +239,9 @@ private fun buildLauncherSettingsSummaries(
         }
         append(" • $surfaceLabel")
         append(" • ${settings.themeAccent.label}")
-        if (!settings.themeColorOverrides.isEmpty) {
-            append(" • ${settings.themeColorOverrides.overrideCount} custom")
+        val totalCustomColors = settings.themeColorOverrides.overrideCount + settings.surfaceColorOverrides.overrideCount
+        if (totalCustomColors > 0) {
+            append(" • $totalCustomColors custom")
         }
         if (!isSolidSurface) {
             append(" • ${settings.surfaceOpacityPercent}% ${if (settings.transparentSurfaces) "frost" else "opacity"}")

@@ -281,6 +281,7 @@ class MainActivity : ComponentActivity() {
                 cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
+                surfaceColorOverrides = themeSlice.surfaceColorOverrides,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick
             ) {

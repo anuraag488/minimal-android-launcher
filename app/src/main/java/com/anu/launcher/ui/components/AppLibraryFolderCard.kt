@@ -31,7 +31,10 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.ui.draw.alpha
@@ -82,7 +85,11 @@ fun AppLibraryFolderCard(
     folderSurfaceModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val folderOverride = LocalSurfaceColorOverrides.current.folder
+    val palette = remember(basePalette, folderOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.FOLDER, folderOverride)
+    }
     val badgeAppearance = LocalIconBadgeAppearance.current
     val sortContext = LocalFolderPreviewSortContext.current
     val iconSizePercent = LocalIconSizePercent.current

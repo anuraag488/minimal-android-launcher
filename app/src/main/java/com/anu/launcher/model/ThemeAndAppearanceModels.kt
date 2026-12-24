@@ -144,7 +144,8 @@ object ThemeAppearanceConfig {
 
     const val DEFAULT_CUSTOM_ACCENT_COLOR_ARGB: Int = 0xFF6366F1.toInt()
     const val MAX_WALLPAPER_SWATCH_COUNT: Int = 6
-    const val MAX_SAVED_THEME_PRESETS: Int = 30
+    const val MIN_KEY_TONE: Int = 0
+    const val MAX_KEY_TONE: Int = 100
 }
 
 enum class ThemeColorRole(
@@ -153,12 +154,12 @@ enum class ThemeColorRole(
     val subtitle: String,
     val isNeutralKey: Boolean = false
 ) : StorageKeyEnum {
-    PRIMARY("primary", "Primary", "Main key color — auto-generates primary accents, buttons & containers"),
-    SECONDARY("secondary", "Secondary", "Supporting key color — auto-generates secondary pills, badges & rings"),
-    TERTIARY("tertiary", "Tertiary", "Complementary key color — auto-generates tertiary highlights & containers"),
-    NEUTRAL("neutral", "Neutral", "Surface key tone — auto-sets Dock, card, Drawer, dialog backgrounds & text", isNeutralKey = true),
-    NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Outline key tone — auto-sets borders, dividers & secondary/muted text", isNeutralKey = true),
-    ERROR("error", "Error", "Alert key color — auto-sets delete actions, danger pills & error containers");
+    PRIMARY("primary", "Primary", "Main key color & tone for accents, buttons & containers"),
+    SECONDARY("secondary", "Secondary", "Supporting key color & tone for secondary pills & badges"),
+    TERTIARY("tertiary", "Tertiary", "Complementary key color & tone for highlights & smart badges"),
+    NEUTRAL("neutral", "Neutral", "Base surface key color & tone for cards, drawer & dialogs", isNeutralKey = true),
+    NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Outline key color & tone for borders, dividers & muted text", isNeutralKey = true),
+    ERROR("error", "Error", "Alert key color & tone for delete & danger controls");
 
     companion object {
         fun fromStorageKeyOrNull(key: String?): ThemeColorRole? =
@@ -173,7 +174,14 @@ data class ThemeColorOverrides(
     val tertiaryArgb: Int? = null,
     val neutralArgb: Int? = null,
     val neutralVariantArgb: Int? = null,
-    val errorArgb: Int? = null
+    val errorArgb: Int? = null,
+    val primaryTone: Int? = null,
+    val secondaryTone: Int? = null,
+    val tertiaryTone: Int? = null,
+    val neutralTone: Int? = null,
+    val neutralVariantTone: Int? = null,
+    val errorTone: Int? = null,
+    val textPrimaryArgb: Int? = null
 ) {
     val overrideCount: Int
         get() = listOf(
@@ -182,7 +190,14 @@ data class ThemeColorOverrides(
             tertiaryArgb,
             neutralArgb,
             neutralVariantArgb,
-            errorArgb
+            errorArgb,
+            primaryTone,
+            secondaryTone,
+            tertiaryTone,
+            neutralTone,
+            neutralVariantTone,
+            errorTone,
+            textPrimaryArgb
         ).count { it != null }
 
     val isEmpty: Boolean get() = overrideCount == 0
@@ -196,6 +211,18 @@ data class ThemeColorOverrides(
         ThemeColorRole.ERROR -> errorArgb
     }
 
+    fun toneFor(role: ThemeColorRole): Int? = when (role) {
+        ThemeColorRole.PRIMARY -> primaryTone
+        ThemeColorRole.SECONDARY -> secondaryTone
+        ThemeColorRole.TERTIARY -> tertiaryTone
+        ThemeColorRole.NEUTRAL -> neutralTone
+        ThemeColorRole.NEUTRAL_VARIANT -> neutralVariantTone
+        ThemeColorRole.ERROR -> errorTone
+    }
+
+    fun hasRoleOverride(role: ThemeColorRole): Boolean =
+        colorFor(role) != null || toneFor(role) != null
+
     fun withRole(role: ThemeColorRole, argb: Int?): ThemeColorOverrides {
         val opaque = argb?.let { it or (0xFF shl 24) }
         return when (role) {
@@ -207,224 +234,83 @@ data class ThemeColorOverrides(
             ThemeColorRole.ERROR -> copy(errorArgb = opaque)
         }
     }
+
+    fun withTone(role: ThemeColorRole, tone: Int?): ThemeColorOverrides {
+        val clamped = tone?.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
+        return when (role) {
+            ThemeColorRole.PRIMARY -> copy(primaryTone = clamped)
+            ThemeColorRole.SECONDARY -> copy(secondaryTone = clamped)
+            ThemeColorRole.TERTIARY -> copy(tertiaryTone = clamped)
+            ThemeColorRole.NEUTRAL -> copy(neutralTone = clamped)
+            ThemeColorRole.NEUTRAL_VARIANT -> copy(neutralVariantTone = clamped)
+            ThemeColorRole.ERROR -> copy(errorTone = clamped)
+        }
+    }
+
+    fun resetRole(role: ThemeColorRole): ThemeColorOverrides =
+        withRole(role, null).withTone(role, null)
 }
 
-@Immutable
-data class SavedThemePreset(
-    val id: String,
-    val name: String,
-    val themeMode: ThemeModeOption = ThemeModeOption.DARK,
-    val transparentSurfaces: Boolean = false,
-    val useAmoledInDarkMode: Boolean = false,
-    val themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
-    val themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
-    val customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
-    val wallpaperSwatchIndex: Int = 0,
-    val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
-    val themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
-    val themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
-    val transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
-    val themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
-    val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
-    val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
-    val blurBehindFolder: Boolean = true,
-    val blurBehindAppDrawer: Boolean = true,
-    val widgetBlurEnabled: Boolean = false,
-    val widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
-    val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
-    val widgetBlurGrainEnabled: Boolean = true,
-    val cardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    val showWidgetBorders: Boolean = true,
-    val transparentStatusBar: Boolean = true,
-    val transparentNavigationBar: Boolean = true,
-    val colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
-    val isBuiltIn: Boolean = false
-) {
-    fun applyTo(settings: LauncherSettings): LauncherSettings = settings.copy(
-        themeMode = themeMode,
-        transparentSurfaces = transparentSurfaces,
-        useAmoledInDarkMode = useAmoledInDarkMode,
-        themeAccent = themeAccent,
-        themeSchemeStyle = themeSchemeStyle,
-        customAccentColorArgb = customAccentColorArgb or (0xFF shl 24),
-        wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
-        themeContrast = themeContrast,
-        themeSurfaceTint = themeSurfaceTint,
-        themeMotionStyle = themeMotionStyle,
-        transitionDurationMs = transitionDurationMs.coerceIn(
-            ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
-            ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS
-        ),
-        themeFontStyle = themeFontStyle,
-        surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(
-            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        ),
-        glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
-            ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
-        ),
-        blurBehindFolder = blurBehindFolder,
-        blurBehindAppDrawer = blurBehindAppDrawer,
-        widgetBlurEnabled = widgetBlurEnabled,
-        widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(
-            ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
-            ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
-        ),
-        widgetBlurVibrancyPercent = widgetBlurVibrancyPercent.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
-            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
-        ),
-        widgetBlurGrainEnabled = widgetBlurGrainEnabled,
-        cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(
-            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-        ),
-        showWidgetBorders = showWidgetBorders,
-        transparentStatusBar = transparentStatusBar,
-        transparentNavigationBar = transparentNavigationBar,
-        themeColorOverrides = colorOverrides
-    )
+enum class LauncherSurfaceTarget(
+    override val storageKey: String,
+    val label: String,
+    val subtitle: String
+) : StorageKeyEnum {
+    APP_DRAWER("appDrawer", "App Drawer", "Full App Drawer & embedded Drawer widget"),
+    DOCK("dock", "Dock", "Dock container bar & dock buttons"),
+    FOLDER("folder", "Folder", "Open folder popup, folder icons & App Library cards"),
+    WEATHER_CALENDAR("weatherCalendar", "Weather & Calendar", "Weather & Calendar combined widget card"),
+    NOTIFICATIONS("notifications", "Notifications", "Notifications outer frame, rows & headers");
 
     companion object {
-        fun fromSettings(
-            id: String,
-            name: String,
-            settings: LauncherSettings
-        ): SavedThemePreset = SavedThemePreset(
-            id = id,
-            name = name.trim().ifEmpty { "Custom Theme" },
-            themeMode = settings.themeMode,
-            transparentSurfaces = settings.transparentSurfaces,
-            useAmoledInDarkMode = settings.useAmoledInDarkMode,
-            themeAccent = settings.themeAccent,
-            themeSchemeStyle = settings.themeSchemeStyle,
-            customAccentColorArgb = settings.customAccentColorArgb or (0xFF shl 24),
-            wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
-            themeContrast = settings.themeContrast,
-            themeSurfaceTint = settings.themeSurfaceTint,
-            themeMotionStyle = settings.themeMotionStyle,
-            transitionDurationMs = settings.transitionDurationMs,
-            themeFontStyle = settings.themeFontStyle,
-            surfaceOpacityPercent = settings.surfaceOpacityPercent,
-            glassBlurRadiusDp = settings.glassBlurRadiusDp,
-            blurBehindFolder = settings.blurBehindFolder,
-            blurBehindAppDrawer = settings.blurBehindAppDrawer,
-            widgetBlurEnabled = settings.widgetBlurEnabled,
-            widgetBlurRadiusDp = settings.widgetBlurRadiusDp,
-            widgetBlurVibrancyPercent = settings.widgetBlurVibrancyPercent,
-            widgetBlurGrainEnabled = settings.widgetBlurGrainEnabled,
-            cardCornerRadiusDp = settings.cardCornerRadiusDp,
-            showWidgetBorders = settings.showWidgetBorders,
-            transparentStatusBar = settings.transparentStatusBar,
-            transparentNavigationBar = settings.transparentNavigationBar,
-            colorOverrides = settings.themeColorOverrides,
-            isBuiltIn = false
-        )
+        fun fromStorageKeyOrNull(key: String?): LauncherSurfaceTarget? =
+            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
     }
 }
 
-object BuiltInThemePresets {
-    val ALL: List<SavedThemePreset> = listOf(
-        SavedThemePreset(
-            id = "builtin_midnight_cobalt",
-            name = "Midnight Cobalt",
-            themeMode = ThemeModeOption.DARK,
-            transparentSurfaces = false,
-            useAmoledInDarkMode = false,
-            themeAccent = ThemeAccentOption.COBALT,
-            themeSchemeStyle = ThemeSchemeStyleOption.TONAL_SPOT,
-            themeSurfaceTint = ThemeSurfaceTintOption.SUBTLE,
-            surfaceOpacityPercent = 85,
-            cardCornerRadiusDp = 16,
-            isBuiltIn = true
-        ),
-        SavedThemePreset(
-            id = "builtin_amoled_obsidian",
-            name = "AMOLED Obsidian",
-            themeMode = ThemeModeOption.DARK,
-            transparentSurfaces = false,
-            useAmoledInDarkMode = true,
-            themeAccent = ThemeAccentOption.INDIGO,
-            themeSchemeStyle = ThemeSchemeStyleOption.VIBRANT,
-            themeSurfaceTint = ThemeSurfaceTintOption.NEUTRAL,
-            surfaceOpacityPercent = 100,
-            cardCornerRadiusDp = 14,
-            colorOverrides = ThemeColorOverrides(
-                primaryArgb = 0xFF818CF8.toInt(),
-                secondaryArgb = 0xFF38BDF8.toInt(),
-                neutralArgb = 0xFF475569.toInt()
-            ),
-            isBuiltIn = true
-        ),
-        SavedThemePreset(
-            id = "builtin_paper_light",
-            name = "Paper Light",
-            themeMode = ThemeModeOption.LIGHT,
-            transparentSurfaces = false,
-            useAmoledInDarkMode = false,
-            themeAccent = ThemeAccentOption.SAGE,
-            themeSchemeStyle = ThemeSchemeStyleOption.TONAL_SPOT,
-            themeSurfaceTint = ThemeSurfaceTintOption.TINTED,
-            surfaceOpacityPercent = 100,
-            cardCornerRadiusDp = 16,
-            isBuiltIn = true
-        ),
-        SavedThemePreset(
-            id = "builtin_frosted_aurora",
-            name = "Frosted Aurora",
-            themeMode = ThemeModeOption.DARK,
-            transparentSurfaces = true,
-            useAmoledInDarkMode = false,
-            themeAccent = ThemeAccentOption.VIOLET,
-            themeSchemeStyle = ThemeSchemeStyleOption.EXPRESSIVE,
-            themeSurfaceTint = ThemeSurfaceTintOption.TINTED,
-            surfaceOpacityPercent = 55,
-            widgetBlurEnabled = true,
-            widgetBlurRadiusDp = 18,
-            cardCornerRadiusDp = 20,
-            isBuiltIn = true
-        ),
-        SavedThemePreset(
-            id = "builtin_nordic_slate",
-            name = "Nordic Slate",
-            themeMode = ThemeModeOption.DARK,
-            transparentSurfaces = false,
-            useAmoledInDarkMode = false,
-            themeAccent = ThemeAccentOption.TEAL,
-            themeSchemeStyle = ThemeSchemeStyleOption.CONTENT,
-            themeSurfaceTint = ThemeSurfaceTintOption.TINTED,
-            surfaceOpacityPercent = 85,
-            cardCornerRadiusDp = 14,
-            colorOverrides = ThemeColorOverrides(
-                primaryArgb = 0xFF2DD4BF.toInt(),
-                secondaryArgb = 0xFF60A5FA.toInt(),
-                tertiaryArgb = 0xFFF59E0B.toInt(),
-                neutralArgb = 0xFF52667A.toInt(),
-                neutralVariantArgb = 0xFF5C738A.toInt()
-            ),
-            isBuiltIn = true
-        ),
-        SavedThemePreset(
-            id = "builtin_warm_terracotta",
-            name = "Warm Terracotta",
-            themeMode = ThemeModeOption.LIGHT,
-            transparentSurfaces = false,
-            useAmoledInDarkMode = false,
-            themeAccent = ThemeAccentOption.TERRACOTTA,
-            themeSchemeStyle = ThemeSchemeStyleOption.FIDELITY,
-            themeSurfaceTint = ThemeSurfaceTintOption.RICH,
-            surfaceOpacityPercent = 100,
-            cardCornerRadiusDp = 18,
-            colorOverrides = ThemeColorOverrides(
-                primaryArgb = 0xFFC2573A.toInt(),
-                secondaryArgb = 0xFF8C6D46.toInt(),
-                neutralArgb = 0xFF8E7B6D.toInt(),
-                neutralVariantArgb = 0xFF9C8474.toInt()
-            ),
-            isBuiltIn = true
-        )
-    )
+@Immutable
+data class SurfaceColorOverride(
+    val backgroundArgb: Int? = null,
+    val textArgb: Int? = null
+) {
+    val overrideCount: Int
+        get() = (if (backgroundArgb != null) 1 else 0) + (if (textArgb != null) 1 else 0)
+
+    val isEmpty: Boolean get() = backgroundArgb == null && textArgb == null
+}
+
+@Immutable
+data class LauncherSurfaceColorOverrides(
+    val appDrawer: SurfaceColorOverride = SurfaceColorOverride(),
+    val dock: SurfaceColorOverride = SurfaceColorOverride(),
+    val folder: SurfaceColorOverride = SurfaceColorOverride(),
+    val weatherCalendar: SurfaceColorOverride = SurfaceColorOverride(),
+    val notifications: SurfaceColorOverride = SurfaceColorOverride()
+) {
+    val overrideCount: Int
+        get() = appDrawer.overrideCount +
+            dock.overrideCount +
+            folder.overrideCount +
+            weatherCalendar.overrideCount +
+            notifications.overrideCount
+
+    val isEmpty: Boolean get() = overrideCount == 0
+
+    fun forTarget(target: LauncherSurfaceTarget): SurfaceColorOverride = when (target) {
+        LauncherSurfaceTarget.APP_DRAWER -> appDrawer
+        LauncherSurfaceTarget.DOCK -> dock
+        LauncherSurfaceTarget.FOLDER -> folder
+        LauncherSurfaceTarget.WEATHER_CALENDAR -> weatherCalendar
+        LauncherSurfaceTarget.NOTIFICATIONS -> notifications
+    }
+
+    fun withTarget(target: LauncherSurfaceTarget, value: SurfaceColorOverride): LauncherSurfaceColorOverrides = when (target) {
+        LauncherSurfaceTarget.APP_DRAWER -> copy(appDrawer = value)
+        LauncherSurfaceTarget.DOCK -> copy(dock = value)
+        LauncherSurfaceTarget.FOLDER -> copy(folder = value)
+        LauncherSurfaceTarget.WEATHER_CALENDAR -> copy(weatherCalendar = value)
+        LauncherSurfaceTarget.NOTIFICATIONS -> copy(notifications = value)
+    }
 }
 
 enum class IconShapeOption(

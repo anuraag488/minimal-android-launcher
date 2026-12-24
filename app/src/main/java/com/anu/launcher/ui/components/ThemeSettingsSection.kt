@@ -125,12 +125,12 @@ internal fun ThemeAndSystemBarsSettingsSection(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        val overrideCount = settings.themeColorOverrides.overrideCount
-        val savedPresetCount = stateHolder.state.savedThemePresets.size
+        val keyCount = settings.themeColorOverrides.overrideCount
+        val surfCount = settings.surfaceColorOverrides.overrideCount
         val editorBadge = buildList {
-            if (overrideCount > 0) add("$overrideCount override${if (overrideCount == 1) "" else "s"}")
-            if (savedPresetCount > 0) add("$savedPresetCount saved")
-        }.joinToString(" • ").ifEmpty { "Colors & Presets" }
+            if (keyCount > 0) add("$keyCount key")
+            if (surfCount > 0) add("$surfCount surface")
+        }.joinToString(" • ").ifEmpty { "Key Colors & Surfaces" }
         ActionMenuRow(
             iconRes = R.drawable.ic_edit,
             label = "Open Theme Editor ($editorBadge)",
@@ -714,7 +714,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.widgetBlurGrainEnabled != themeDefaults.widgetBlurGrainEnabled ||
             settings.transparentStatusBar != themeDefaults.transparentStatusBar ||
             settings.transparentNavigationBar != themeDefaults.transparentNavigationBar ||
-            !settings.themeColorOverrides.isEmpty
+            !settings.themeColorOverrides.isEmpty ||
+            !settings.surfaceColorOverrides.isEmpty
 
         Spacer(modifier = Modifier.height(8.dp))
         ActionMenuRow(

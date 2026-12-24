@@ -34,7 +34,10 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.ui.draw.alpha
@@ -276,7 +279,11 @@ fun FolderPreviewIcon(
             limit = previewLimit
         ).map { it.toMiniPreviewItem(shortcutIcons, cachedContactPhotos) }
     }
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val folderOverride = LocalSurfaceColorOverrides.current.folder
+    val palette = remember(basePalette, folderOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.FOLDER, folderOverride)
+    }
     val hasWidgets = folder.widgets.isNotEmpty()
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotificationsSmart = SmartFolders.isNotificationsFolder(folder.id)

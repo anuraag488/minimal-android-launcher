@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.ThemeContrastOption
 
 @Immutable
@@ -93,6 +94,7 @@ data class LauncherPalette(
 
 val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP }
 val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
+val LocalSurfaceColorOverrides = staticCompositionLocalOf { LauncherSurfaceColorOverrides() }
 
 val LocalHomePreviewPalette = staticCompositionLocalOf {
     val defaultScheme = buildTonalColorScheme(

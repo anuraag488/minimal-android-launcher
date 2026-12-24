@@ -80,7 +80,10 @@ import com.anu.launcher.ui.components.LocalNotificationWidgetBehavior
 import com.anu.launcher.ui.components.LocalBuiltinWidgetBridge
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.BuiltinWidgetBridge
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -126,7 +129,10 @@ internal fun EmbeddedAppDrawerWidgetCard(
     ).dp
     val sectionHeaderCornerRadius = (safeRadiusDp * 0.54f).roundToInt().dp
 
-    val cardPalette = palette
+    val drawerSurfaceOverride = LocalSurfaceColorOverrides.current.appDrawer
+    val cardPalette = remember(palette, drawerSurfaceOverride) {
+        palette.withSurfaceOverride(LauncherSurfaceTarget.APP_DRAWER, drawerSurfaceOverride)
+    }
     val drawerWidgetBlurred = LocalWallpaperBlurRenderState.current.isEnabled
 
     var searchQuery by remember(item.id) { mutableStateOf("") }
@@ -361,9 +367,9 @@ internal fun EmbeddedAppDrawerWidgetCard(
                     ignoreParentBlur = true
                 )
                 .frostedGlassSurface(
-                    palette = palette,
+                    palette = cardPalette,
                     shape = outerShape,
-                    surfaceColor = palette.drawerBackground,
+                    surfaceColor = cardPalette.drawerBackground,
                     borderWidth = if (behavior.showWidgetBorders) 1.dp else 0.dp,
                     elevatedSheen = false
                 )

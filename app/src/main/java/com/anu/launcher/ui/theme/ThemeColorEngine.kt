@@ -9,6 +9,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.LauncherSurfaceTarget
+import com.anu.launcher.model.SurfaceColorOverride
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
@@ -398,7 +400,7 @@ internal fun buildTonalColorScheme(
         style = style,
         contrastLevel = contrastValue
     )
-    return applySurfaceTintIntensity(
+    val tinted = applySurfaceTintIntensity(
         scheme = base,
         neutralTint = overrideNeutral ?: overridePrimary ?: seeds.neutralTint,
         isDark = isDark,
@@ -407,6 +409,102 @@ internal fun buildTonalColorScheme(
         surfaceTint = surfaceTint,
         preserveSurfaceVariant = overrideNeutralVariant != null
     )
+    return applyKeyColorToneOverrides(
+        scheme = tinted,
+        overrides = keyColorOverrides,
+        neutralSeed = overrideNeutral ?: overridePrimary ?: seeds.neutralTint,
+        neutralVariantSeed = overrideNeutralVariant ?: overrideNeutral ?: overridePrimary ?: seeds.neutralTint,
+        isDark = isDark,
+        isAmoled = isAmoled
+    )
+}
+
+private fun applyKeyColorToneOverrides(
+    scheme: ColorScheme,
+    overrides: ThemeColorOverrides,
+    neutralSeed: Color,
+    neutralVariantSeed: Color,
+    isDark: Boolean,
+    isAmoled: Boolean
+): ColorScheme {
+    var out = scheme
+    overrides.primaryTone?.let { tone ->
+        val p = TonalPalette.from(out.primary).toneColor(tone.coerceIn(0, 100))
+        val cTone = if (isDark) (tone - 46).coerceIn(14, 42) else (tone + 46).coerceIn(72, 95)
+        val pCont = TonalPalette.from(out.primary).toneColor(cTone)
+        out = out.copy(
+            primary = p,
+            onPrimary = ColorMath.bestOnColor(p),
+            primaryContainer = pCont,
+            onPrimaryContainer = ColorMath.bestOnColor(pCont)
+        )
+    }
+    overrides.secondaryTone?.let { tone ->
+        val s = TonalPalette.from(out.secondary).toneColor(tone.coerceIn(0, 100))
+        val cTone = if (isDark) (tone - 46).coerceIn(14, 42) else (tone + 46).coerceIn(72, 95)
+        val sCont = TonalPalette.from(out.secondary).toneColor(cTone)
+        out = out.copy(
+            secondary = s,
+            onSecondary = ColorMath.bestOnColor(s),
+            secondaryContainer = sCont,
+            onSecondaryContainer = ColorMath.bestOnColor(sCont)
+        )
+    }
+    overrides.tertiaryTone?.let { tone ->
+        val t = TonalPalette.from(out.tertiary).toneColor(tone.coerceIn(0, 100))
+        val cTone = if (isDark) (tone - 46).coerceIn(14, 42) else (tone + 46).coerceIn(72, 95)
+        val tCont = TonalPalette.from(out.tertiary).toneColor(cTone)
+        out = out.copy(
+            tertiary = t,
+            onTertiary = ColorMath.bestOnColor(t),
+            tertiaryContainer = tCont,
+            onTertiaryContainer = ColorMath.bestOnColor(tCont)
+        )
+    }
+    overrides.errorTone?.let { tone ->
+        val e = TonalPalette.from(out.error).toneColor(tone.coerceIn(0, 100))
+        val cTone = if (isDark) (tone - 46).coerceIn(14, 42) else (tone + 46).coerceIn(72, 95)
+        val eCont = TonalPalette.from(out.error).toneColor(cTone)
+        out = out.copy(
+            error = e,
+            onError = ColorMath.bestOnColor(e),
+            errorContainer = eCont,
+            onErrorContainer = ColorMath.bestOnColor(eCont)
+        )
+    }
+    overrides.neutralTone?.let { tone ->
+        val t = tone.coerceIn(0, 100)
+        val np = TonalPalette.from(neutralSeed)
+        val darkTarget = t < 50
+        val surf = if (isAmoled && t == 0) Color.Black else np.toneColor(t)
+        val low = np.toneColor(if (darkTarget) (t + 4).coerceAtMost(100) else (t - 2).coerceAtLeast(0))
+        val cont = np.toneColor(if (darkTarget) (t + 7).coerceAtMost(100) else (t - 5).coerceAtLeast(0))
+        val high = np.toneColor(if (darkTarget) (t + 11).coerceAtMost(100) else (t - 8).coerceAtLeast(0))
+        val highest = np.toneColor(if (darkTarget) (t + 15).coerceAtMost(100) else (t - 11).coerceAtLeast(0))
+        val lowest = np.toneColor(if (darkTarget) (t - 4).coerceAtLeast(0) else (t + 3).coerceAtMost(100))
+        val onSurf = if (darkTarget) np.toneColor(92) else np.toneColor(10)
+        out = out.copy(
+            background = surf,
+            surface = surf,
+            surfaceContainerLowest = lowest,
+            surfaceContainerLow = low,
+            surfaceContainer = cont,
+            surfaceContainerHigh = high,
+            surfaceContainerHighest = highest,
+            onBackground = onSurf,
+            onSurface = onSurf
+        )
+    }
+    overrides.neutralVariantTone?.let { tone ->
+        val nvp = TonalPalette.from(neutralVariantSeed)
+        val nvColor = nvp.toneColor(tone.coerceIn(0, 100))
+        out = out.copy(
+            onSurfaceVariant = nvColor,
+            outline = nvColor,
+            outlineVariant = nvColor.copy(alpha = 0.55f)
+        )
+    }
+    return out
 }
 
 internal fun tuneDynamicColorScheme(
@@ -741,18 +839,25 @@ internal fun buildPaletteFromColorScheme(
             minRatio = minContrastRatio
         )
 
-        val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
-        val textSecondary = if (isDark) {
+        val globalTextOverride = colorOverrides.textPrimaryArgb?.let { Color(it or (0xFF shl 24)) }
+        val textPrimary = globalTextOverride ?: if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
+        val textSecondary = if (globalTextOverride != null) {
+            globalTextOverride.copy(alpha = (0.88f + contrastBoost * 0.4f).coerceAtMost(1f))
+        } else if (isDark) {
             Color(0xFFE5ECF6).copy(alpha = (0.90f + contrastBoost * 0.5f).coerceAtMost(1f))
         } else {
             Color(0xFF1E293B).copy(alpha = (0.92f + contrastBoost * 0.4f).coerceAtMost(1f))
         }
-        val textMuted = if (isDark) {
+        val textMuted = if (globalTextOverride != null) {
+            globalTextOverride.copy(alpha = (0.74f + contrastBoost * 0.6f).coerceAtMost(0.94f))
+        } else if (isDark) {
             Color(0xFFCBD5E1).copy(alpha = (0.82f + contrastBoost * 0.7f).coerceAtMost(0.96f))
         } else {
             Color(0xFF334155).copy(alpha = (0.82f + contrastBoost * 0.7f).coerceAtMost(0.96f))
         }
-        val textHint = if (isDark) {
+        val textHint = if (globalTextOverride != null) {
+            globalTextOverride.copy(alpha = (0.56f + contrastBoost * 0.6f).coerceAtMost(0.84f))
+        } else if (isDark) {
             Color(0xFF94A3B8).copy(alpha = (0.76f + contrastBoost * 0.7f).coerceAtMost(0.92f))
         } else {
             Color(0xFF475569).copy(alpha = (0.74f + contrastBoost * 0.7f).coerceAtMost(0.90f))
@@ -971,10 +1076,13 @@ internal fun buildPaletteFromColorScheme(
         mediaRowSurface = mediaBase.copy(alpha = elevAlpha),
         outgoingBubbleSurface = scheme.primaryContainer.copy(alpha = if (isDark) 0.84f else 0.95f),
         outgoingBubbleBorder = scheme.primary.copy(alpha = (0.48f + contrastBoost).coerceAtMost(0.82f)),
-        textPrimary = onSurf,
-        textSecondary = scheme.onSurfaceVariant.copy(alpha = (0.94f + contrastBoost * 0.3f).coerceAtMost(1f)),
-        textMuted = scheme.onSurfaceVariant.copy(alpha = (0.76f + contrastBoost * 0.8f).coerceAtMost(0.95f)),
-        textHint = onSurf.copy(alpha = (0.50f + contrastBoost * 0.85f).coerceAtMost(0.74f)),
+        textPrimary = colorOverrides.textPrimaryArgb?.let { Color(it or (0xFF shl 24)) } ?: onSurf,
+        textSecondary = colorOverrides.textPrimaryArgb?.let { Color(it or (0xFF shl 24)).copy(alpha = (0.88f + contrastBoost * 0.3f).coerceAtMost(1f)) }
+            ?: scheme.onSurfaceVariant.copy(alpha = (0.94f + contrastBoost * 0.3f).coerceAtMost(1f)),
+        textMuted = colorOverrides.textPrimaryArgb?.let { Color(it or (0xFF shl 24)).copy(alpha = (0.72f + contrastBoost * 0.6f).coerceAtMost(0.94f)) }
+            ?: scheme.onSurfaceVariant.copy(alpha = (0.76f + contrastBoost * 0.8f).coerceAtMost(0.95f)),
+        textHint = colorOverrides.textPrimaryArgb?.let { Color(it or (0xFF shl 24)).copy(alpha = (0.52f + contrastBoost * 0.6f).coerceAtMost(0.76f)) }
+            ?: onSurf.copy(alpha = (0.50f + contrastBoost * 0.85f).coerceAtMost(0.74f)),
         homeTextPrimary = homeTextPrimary,
         homeTextMuted = homeTextMuted,
         homeTextShadow = homeTextShadow,
@@ -988,6 +1096,91 @@ internal fun buildPaletteFromColorScheme(
         pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
         contrastLevel = contrast
     )
+}
+
+/**
+ * Applies a per-surface background & text color override to this [LauncherPalette] for a specific
+ * launcher surface ([LauncherSurfaceTarget]) while preserving surface opacity/glass alpha and
+ * ensuring readable ink when only background color is customized.
+ */
+internal fun LauncherPalette.withSurfaceOverride(
+    target: LauncherSurfaceTarget,
+    override: SurfaceColorOverride
+): LauncherPalette {
+    if (override.isEmpty) return this
+    var out = this
+    override.backgroundArgb?.let { argb ->
+        val bg = Color(argb or (0xFF shl 24))
+        val bgIsDark = ColorMath.wcagLuminance(bg) < 0.32f
+        val subtleRgb = if (bgIsDark) {
+            ColorMath.mixOklab(bg, Color.White, 0.065f)
+        } else {
+            ColorMath.mixOklab(bg, Color.Black, 0.045f)
+        }
+        val elevRgb = if (bgIsDark) {
+            ColorMath.mixOklab(bg, Color.White, 0.115f)
+        } else if (bg == Color.White) {
+            Color(0xFFF6F7F9)
+        } else {
+            ColorMath.mixOklab(bg, Color.White, 0.36f)
+        }
+        val mediaRgb = ColorMath.mixOklab(elevRgb, out.primary, if (bgIsDark) 0.20f else 0.14f)
+        val glassCardAlpha = out.cardSurfaceSubtle.alpha.coerceAtLeast(0.24f)
+        out = when (target) {
+            LauncherSurfaceTarget.APP_DRAWER -> out.copy(
+                drawerBackground = bg.copy(alpha = out.drawerBackground.alpha),
+                cardSurface = bg.copy(alpha = out.cardSurface.alpha),
+                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
+            )
+            LauncherSurfaceTarget.DOCK -> out.copy(
+                cardSurface = bg.copy(alpha = if (out.isTransparentTheme) glassCardAlpha else out.cardSurface.alpha),
+                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
+            )
+            LauncherSurfaceTarget.FOLDER -> out.copy(
+                dialogSurface = bg.copy(alpha = out.dialogSurface.alpha),
+                folderIconSurface = bg.copy(alpha = out.folderIconSurface.alpha),
+                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
+            )
+            LauncherSurfaceTarget.WEATHER_CALENDAR -> out.copy(
+                cardSurface = bg.copy(alpha = if (out.isTransparentTheme) glassCardAlpha else out.cardSurface.alpha),
+                cardSurfaceSubtle = bg.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
+            )
+            LauncherSurfaceTarget.NOTIFICATIONS -> out.copy(
+                cardSurface = bg.copy(alpha = if (out.isTransparentTheme) glassCardAlpha else out.cardSurface.alpha),
+                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha),
+                mediaRowSurface = mediaRgb.copy(alpha = out.mediaRowSurface.alpha)
+            )
+        }
+        // Auto-protect ink & border legibility if user chose a contrasting background without a custom text color
+        if (override.textArgb == null && ColorMath.contrastRatio(out.textPrimary, bg) < 4.5f) {
+            val autoInk = if (bgIsDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
+            out = out.copy(
+                textPrimary = autoInk,
+                textSecondary = autoInk.copy(alpha = 0.88f),
+                textMuted = autoInk.copy(alpha = 0.72f),
+                textHint = autoInk.copy(alpha = 0.54f),
+                borderSubtle = autoInk.copy(alpha = if (bgIsDark) 0.22f else 0.16f),
+                borderStrong = autoInk.copy(alpha = if (bgIsDark) 0.42f else 0.32f),
+                divider = autoInk.copy(alpha = if (bgIsDark) 0.16f else 0.12f),
+                folderIconBorder = autoInk.copy(alpha = if (bgIsDark) 0.30f else 0.24f)
+            )
+        }
+    }
+    override.textArgb?.let { argb ->
+        val txt = Color(argb or (0xFF shl 24))
+        out = out.copy(
+            textPrimary = txt,
+            textSecondary = txt.copy(alpha = 0.88f),
+            textMuted = txt.copy(alpha = 0.72f),
+            textHint = txt.copy(alpha = 0.54f)
+        )
+    }
+    return out
 }
 
 /**

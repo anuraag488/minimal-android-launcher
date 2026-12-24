@@ -273,8 +273,7 @@ class LauncherStorage(context: Context) {
             cachedContacts = contactsMap,
             contactDefaultActions = parseContactDefaultActionsJson(root.optJSONObject("contactDefaultActions")),
             rememberedAppLabels = parseStringMapJson(root.optJSONObject("rememberedAppLabels")),
-            notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules")),
-            savedThemePresets = ThemePresetCodec.parsePresetsJsonArray(root.optJSONArray("savedThemePresets"))
+            notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
         )
     }
 
@@ -506,9 +505,6 @@ class LauncherStorage(context: Context) {
         }
 
         put("notificationRules", notificationRulesToJson(state.notificationRules))
-        if (state.savedThemePresets.isNotEmpty()) {
-            put("savedThemePresets", ThemePresetCodec.presetsToJsonArray(state.savedThemePresets))
-        }
     }
 
     companion object {

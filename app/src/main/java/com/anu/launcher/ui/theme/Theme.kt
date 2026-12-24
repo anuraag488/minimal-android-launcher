@@ -38,6 +38,7 @@ import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
@@ -243,6 +244,7 @@ fun MinimalLauncherTheme(
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
+    surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
     solidWindowBackground: Boolean = false,
     themeRefreshTick: Int = 0,
     resumeTick: Int = 0,
@@ -464,6 +466,7 @@ fun MinimalLauncherTheme(
     CompositionLocalProvider(
         LocalHomePreviewPalette provides homePalette,
         LocalLauncherPalette provides palette,
+        LocalSurfaceColorOverrides provides surfaceColorOverrides,
         LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
         LocalLauncherIconShape provides iconShape,
         LocalLauncherTransitions provides transitions,
