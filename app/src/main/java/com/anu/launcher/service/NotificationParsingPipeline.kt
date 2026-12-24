@@ -550,6 +550,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
     sbnKey: String,
     token: MediaSession.Token
 ): ActiveMediaSessionHandle? {
+    if (isServiceDestroyed || NotificationHub.activeService !== this) return null
     val existing = mediaSessions[sbnKey]
     if (existing != null && existing.token == token) {
         return existing
@@ -577,6 +578,12 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
         controller.registerCallback(callback, mainHandler)
         val created = ActiveMediaSessionHandle(token, controller, callback)
         mediaSessions[sbnKey] = created
+        if (isServiceDestroyed || NotificationHub.activeService !== this) {
+            if (mediaSessions.remove(sbnKey, created)) {
+                runCatching { controller.unregisterCallback(callback) }
+            }
+            return@runCatching null
+        }
         created
     }.onFailure { err ->
         LauncherLogger.w(LauncherNotificationListenerService.TAG, "Failed to attach MediaController for $sbnKey", err)

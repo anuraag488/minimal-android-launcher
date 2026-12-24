@@ -291,7 +291,7 @@ private fun SwipeableNotificationRowContent(
         0f
     }
 
-    val cardShape = RoundedCornerShape(cardCornerRadius)
+    val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val highlightArgb = notification.ruleHighlightColorArgb
     val effectiveAccentArgb = highlightArgb ?: notification.accentColorArgb
     val baseRowBackground = if (notification.isMedia) palette.mediaRowSurface else palette.cardSurfaceElevated
@@ -472,14 +472,19 @@ private fun SwipeableNotificationRowContent(
                 )
             }
 
-            val actionCornerRadius = (cardCornerRadius * 0.78f).coerceAtLeast(0.dp)
-            val actionShape = RoundedCornerShape(actionCornerRadius)
-            val mediaBtnShape = if (cardCornerRadius >= 18.dp) {
-                CircleShape
-            } else {
-                RoundedCornerShape((cardCornerRadius * 0.85f).coerceAtLeast(0.dp))
+            val actionShape = remember(cardCornerRadius) {
+                RoundedCornerShape((cardCornerRadius * 0.78f).coerceAtLeast(0.dp))
             }
-            val replyInputShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+            val mediaBtnShape = remember(cardCornerRadius) {
+                if (cardCornerRadius >= 18.dp) {
+                    CircleShape
+                } else {
+                    RoundedCornerShape((cardCornerRadius * 0.85f).coerceAtLeast(0.dp))
+                }
+            }
+            val replyInputShape = remember(cardCornerRadius) {
+                RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+            }
 
             val callInfo = notification.callInfo
             if (

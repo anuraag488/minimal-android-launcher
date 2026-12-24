@@ -230,20 +230,21 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
 
+        val appCtx = applicationContext
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
-        appWidgetManager = AppWidgetManager.getInstance(this)
-        appWidgetHost = LauncherAppWidgetHost(this, LauncherAppWidgetHost.HOST_ID)
+        appWidgetManager = AppWidgetManager.getInstance(appCtx)
+        val widgetHost = LauncherAppWidgetHost(appCtx, LauncherAppWidgetHost.HOST_ID)
+        appWidgetHost = widgetHost
         stateHolder = LauncherStateHolder(
-            storage = LauncherStorage(this),
+            storage = LauncherStorage(appCtx),
             onDeleteWidgetId = { widgetId ->
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runCatching { widgetHost.deleteAppWidgetId(widgetId) }
             },
             loadAsync = true,
             onInitialStateLoaded = {
                 LauncherLogger.i(LIFECYCLE_TAG, createMsg)
             }
         )
-        val appCtx = applicationContext
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
         screenOffReceiverRegistered = runCatching {
             ContextCompat.registerReceiver(

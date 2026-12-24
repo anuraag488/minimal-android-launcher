@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -1024,6 +1025,13 @@ private fun LauncherWidgetAzPadOverlayHost(
         enter = EnterTransition.None,
         exit = transitions.azPadExit()
     ) {
+        DisposableEffect(Unit) {
+            onDispose {
+                if (ui.activeWidgetAzPadOverlay == null || ui.isDrawerOpen) {
+                    lastPadHolder[0] = null
+                }
+            }
+        }
         val padState = livePad ?: lastPadHolder[0] ?: return@AnimatedVisibility
         DrawerAzPadOverlay(
             rows = padState.rows,

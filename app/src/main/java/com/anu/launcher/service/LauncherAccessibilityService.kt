@@ -1,6 +1,7 @@
 package com.anu.launcher.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 
@@ -23,6 +24,13 @@ class LauncherAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         // No-op
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {

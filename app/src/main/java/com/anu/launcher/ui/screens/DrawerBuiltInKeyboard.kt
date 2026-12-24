@@ -78,7 +78,9 @@ internal fun DrawerBuiltInKeyboard(
     var symbolsMode by remember(mode) { mutableStateOf(false) }
 
     val cornerRadiusDp = LocalLauncherCornerRadiusDp.current
-    val panelShape = RoundedCornerShape((cornerRadiusDp * 0.85f).roundToInt().coerceIn(0, 22).dp)
+    val panelShape = remember(cornerRadiusDp) {
+        RoundedCornerShape((cornerRadiusDp * 0.85f).roundToInt().coerceIn(0, 22).dp)
+    }
     val keyHeight = if (compact) 36.dp else 44.dp
     val t9KeyHeight = if (compact) 40.dp else 48.dp
     val rowGap = if (compact) 4.dp else 6.dp
@@ -469,7 +471,9 @@ private fun KeyboardUtilityKey(
 ) {
     val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    val shape = remember(kbCornerRadiusDp) {
+        RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    }
     val bg = if (highlighted) palette.primaryContainer else palette.cardSurfaceElevated.copy(alpha = 0.72f)
     val border = if (highlighted) palette.primary else palette.borderSubtle
     val fg = textColor ?: if (highlighted) palette.onPrimaryContainer else palette.textPrimary
@@ -509,7 +513,9 @@ private fun KeyboardIconKey(
 ) {
     val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    val shape = remember(kbCornerRadiusDp) {
+        RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    }
     Box(
         modifier = modifier
             .height(height)

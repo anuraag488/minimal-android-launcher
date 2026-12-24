@@ -548,7 +548,12 @@ private fun scaleBitmapPreservingAspect(
             val scale = maxDimPx.toFloat() / maxOf(w, h).toFloat()
             val dstW = (w * scale).toInt().coerceAtLeast(1)
             val dstH = (h * scale).toInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(src, dstW, dstH, true)
+            val scaled = try {
+                Bitmap.createScaledBitmap(src, dstW, dstH, true)
+            } catch (t: Throwable) {
+                if (copiedFromHardware && !src.isRecycled) src.recycle()
+                throw t
+            }
             if (copiedFromHardware && scaled !== src) src.recycle()
             scaled
         } else {

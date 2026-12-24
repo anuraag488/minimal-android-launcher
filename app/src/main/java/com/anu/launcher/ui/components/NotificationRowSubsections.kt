@@ -183,7 +183,9 @@ internal fun NotificationRowHeader(
             modifier = Modifier.weight(1f)
         )
 
-        val badgeShape = RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+        val badgeShape = remember(cardCornerRadius) {
+            RoundedCornerShape((cardCornerRadius * 0.75f).coerceAtLeast(0.dp))
+        }
         if (notification.profileType != AppProfileType.PERSONAL) {
             val profileIconRes = when (notification.profileType) {
                 AppProfileType.WORK -> R.drawable.ic_cat_work
@@ -464,7 +466,9 @@ internal fun NotificationRowBody(
 
     val bigPic = notification.bigPicture
     if (bigPic != null && bigPic.width > 0 && bigPic.height > 0) {
-        val picShape = RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
+        val picShape = remember(cardCornerRadius) {
+            RoundedCornerShape((cardCornerRadius * 0.72f).coerceAtLeast(0.dp))
+        }
         val aspect = (bigPic.width.toFloat() / bigPic.height.toFloat()).coerceIn(0.35f, 4.0f)
         Spacer(modifier = Modifier.height(6.dp))
         BoxWithConstraints(

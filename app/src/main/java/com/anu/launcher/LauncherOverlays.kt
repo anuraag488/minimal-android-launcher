@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import androidx.compose.ui.graphics.ImageBitmap
@@ -106,6 +107,14 @@ internal fun LauncherInWindowOverlays(
         enter = EnterTransition.None,
         exit = if (wasDraggingFolderOutHolder[0]) ExitTransition.None else transitions.popupExit()
     ) {
+        DisposableEffect(Unit) {
+            onDispose {
+                if (ui.openFolderTarget == null) {
+                    lastFolderHolder[0] = null
+                    wasDraggingFolderOutHolder[0] = false
+                }
+            }
+        }
         val target = liveFolderTarget ?: lastFolderHolder[0] ?: return@AnimatedVisibility
         LauncherFolderOverlayHost(
             target = target,
@@ -138,6 +147,13 @@ internal fun LauncherInWindowOverlays(
         enter = EnterTransition.None,
         exit = if (ui.activeDrag?.hasEnteredDragMode == true) ExitTransition.None else transitions.popupExit()
     ) {
+        DisposableEffect(Unit) {
+            onDispose {
+                if (ui.activeContextMenu == null) {
+                    lastMenuHolder[0] = null
+                }
+            }
+        }
         when (val menu = activeMenu ?: lastMenuHolder[0]) {
             is ContextMenuTarget.App -> LauncherAppMenuOverlay(
                 target = menu.target,

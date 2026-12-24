@@ -195,12 +195,13 @@ private fun LauncherPackageAndAppSyncEffects(
         packageEventSignal.trySend(Unit)
     }
 
-    DisposableEffect(context) {
+    val appCtx = context.applicationContext
+    DisposableEffect(appCtx) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 val action = intent?.action ?: return
                 val pkg = intent.data?.schemeSpecificPart.orEmpty()
-                if (pkg == context.packageName) return
+                if (pkg == appCtx.packageName) return
                 if (
                     action == Intent.ACTION_PACKAGE_REMOVED &&
                     intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
@@ -233,7 +234,7 @@ private fun LauncherPackageAndAppSyncEffects(
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         val profileReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -254,10 +255,10 @@ private fun LauncherPackageAndAppSyncEffects(
             addAction("android.intent.action.PROFILE_ACCESSIBLE")
             addAction("android.intent.action.PROFILE_INACCESSIBLE")
         }
-        ContextCompat.registerReceiver(context, profileReceiver, profileFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(appCtx, profileReceiver, profileFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
-        val launcherApps = context.getSystemService(LauncherApps::class.java)
-        val userManager = context.getSystemService(UserManager::class.java)
+        val launcherApps = appCtx.getSystemService(LauncherApps::class.java)
+        val userManager = appCtx.getSystemService(UserManager::class.java)
         val myHandle = Process.myUserHandle()
         val launcherAppsCallback = if (launcherApps != null) {
             object : LauncherApps.Callback() {
@@ -299,8 +300,8 @@ private fun LauncherPackageAndAppSyncEffects(
         }
 
         onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
-            runCatching { context.unregisterReceiver(profileReceiver) }
+            runCatching { appCtx.unregisterReceiver(receiver) }
+            runCatching { appCtx.unregisterReceiver(profileReceiver) }
             if (launcherApps != null && launcherAppsCallback != null) {
                 runCatching { launcherApps.unregisterCallback(launcherAppsCallback) }
             }
@@ -516,10 +517,11 @@ private fun LauncherPackageAndAppSyncEffects(
     }
 
     var contactsObserverTick by remember { mutableIntStateOf(0) }
-    DisposableEffect(context, hasContactsPermission) {
+    DisposableEffect(appCtx, hasContactsPermission) {
         if (!hasContactsPermission) {
             return@DisposableEffect onDispose {}
         }
+        val resolver = appCtx.contentResolver
         val observer = object : ContentObserver(SharedMainHandler) {
             override fun onChange(selfChange: Boolean) {
                 ContactsRepository.invalidateSearchCache()
@@ -527,14 +529,14 @@ private fun LauncherPackageAndAppSyncEffects(
             }
         }
         runCatching {
-            context.contentResolver.registerContentObserver(
+            resolver.registerContentObserver(
                 ContactsContract.Contacts.CONTENT_URI,
                 true,
                 observer
             )
         }
         onDispose {
-            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            runCatching { resolver.unregisterContentObserver(observer) }
         }
     }
 

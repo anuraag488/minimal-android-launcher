@@ -167,7 +167,7 @@ internal fun NotificationRemoteViewsHost(
         h = 31 * h + palette.textSecondary.hashCode()
         31 * h + palette.cardSurfaceElevated.hashCode()
     }
-    val clipShape = RoundedCornerShape(cornerRadius)
+    val clipShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     key(notificationKey, palette.isDark) {
         AndroidView(
@@ -634,7 +634,7 @@ private fun MessageBubbleBody(
         (bubbleBehavior.imageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f) *
             (bubbleBehavior.chatPhotoScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT) / 100f)
         )
-    val attachShape = RoundedCornerShape(attachmentCornerRadius)
+    val attachShape = remember(attachmentCornerRadius) { RoundedCornerShape(attachmentCornerRadius) }
     Column(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
     ) {

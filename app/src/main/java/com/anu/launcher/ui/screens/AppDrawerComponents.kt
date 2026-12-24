@@ -153,7 +153,8 @@ internal fun DrawerSearchAndOverflowRow(
     val density = LocalDensity.current
     val iconShape = LocalLauncherIconShape.current
     val compactBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val searchBarShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp)
+    val searchBarRadiusDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22)
+    val searchBarShape = remember(searchBarRadiusDp) { RoundedCornerShape(searchBarRadiusDp.dp) }
     val barHeight = 44.dp
     val iconSize = 20.dp
     val swipeUpTriggerPx = with(density) { 16.dp.toPx() }

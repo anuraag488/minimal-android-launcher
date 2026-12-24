@@ -1234,6 +1234,13 @@ fun AppDrawerOverlay(
             enter = EnterTransition.None,
             exit = transitions.azPadExit()
         ) {
+            DisposableEffect(Unit) {
+                onDispose {
+                    if (activeAzPadOverlay == null) {
+                        lastDrawerAzPad[0] = null
+                    }
+                }
+            }
             val padState = activeAzPadOverlay ?: lastDrawerAzPad[0] ?: return@AnimatedVisibility
             DrawerAzPadOverlay(
                 rows = padState.rows,

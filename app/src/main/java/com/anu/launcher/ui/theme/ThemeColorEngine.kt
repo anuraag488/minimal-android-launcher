@@ -17,6 +17,8 @@ import com.materialkolor.material3.dynamicColorScheme
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.materialkolor.ktx.from
 import com.materialkolor.ktx.harmonize
@@ -53,7 +55,7 @@ internal suspend fun readWallpaperColorsAsync(context: Context): WallpaperColors
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
     return withContext(Dispatchers.IO) {
         runCatching {
-            WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            WallpaperManager.getInstance(context.applicationContext).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
         }.getOrNull()
     }?.also { cachedWallpaperColors = it }
 }
@@ -136,7 +138,7 @@ internal suspend fun extractQuantizedWallpaperSwatches(
             return@withContext emptyList()
         }
         runCatching {
-            val wm = WallpaperManager.getInstance(context)
+            val wm = WallpaperManager.getInstance(context.applicationContext)
             if (wm.wallpaperInfo != null) {
                 invalidateQuantizedWallpaperSwatchCache()
                 return@runCatching emptyList()
@@ -157,8 +159,22 @@ internal suspend fun extractQuantizedWallpaperSwatches(
             val bmp = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
             try {
                 val canvas = Canvas(bmp)
-                drawable.setBounds(0, 0, sampleSize, sampleSize)
-                drawable.draw(canvas)
+                if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
+                    val rawBmp = drawable.bitmap
+                    val safeBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && rawBmp.config == Bitmap.Config.HARDWARE) {
+                        rawBmp.copy(Bitmap.Config.ARGB_8888, false)
+                    } else {
+                        rawBmp
+                    } ?: return@runCatching emptyList()
+                    try {
+                        canvas.drawBitmap(safeBmp, null, Rect(0, 0, sampleSize, sampleSize), null)
+                    } finally {
+                        if (safeBmp !== rawBmp) safeBmp.recycle()
+                    }
+                } else {
+                    drawable.setBounds(0, 0, sampleSize, sampleSize)
+                    drawable.draw(canvas)
+                }
                 val pixels = IntArray(sampleSize * sampleSize)
                 bmp.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
                 val quantized = QuantizerCelebi.quantize(pixels, 32)

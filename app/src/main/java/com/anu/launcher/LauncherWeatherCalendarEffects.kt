@@ -370,10 +370,12 @@ internal fun LauncherCalendarSyncEffects(
     val anyHomeWidgetNeedsCalendar = calendarSlice.anyHomeWidgetNeedsCalendar
     var calendarScheduleTick by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(context, isActivityStarted, anyHomeWidgetNeedsCalendar, hasCalendarPermission) {
+    val appCtx = context.applicationContext
+    DisposableEffect(appCtx, isActivityStarted, anyHomeWidgetNeedsCalendar, hasCalendarPermission) {
         if (!isActivityStarted || !anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             return@DisposableEffect onDispose {}
         }
+        val resolver = appCtx.contentResolver
         val bumpRunnable = Runnable { calendarScheduleTick++ }
         val observer = object : ContentObserver(SharedMainHandler) {
             override fun onChange(selfChange: Boolean) {
@@ -382,7 +384,7 @@ internal fun LauncherCalendarSyncEffects(
             }
         }
         val registered = runCatching {
-            context.contentResolver.registerContentObserver(
+            resolver.registerContentObserver(
                 CalendarContract.Events.CONTENT_URI,
                 true,
                 observer
@@ -392,7 +394,7 @@ internal fun LauncherCalendarSyncEffects(
         onDispose {
             SharedMainHandler.removeCallbacks(bumpRunnable)
             if (registered) {
-                runCatching { context.contentResolver.unregisterContentObserver(observer) }
+                runCatching { resolver.unregisterContentObserver(observer) }
             }
         }
     }

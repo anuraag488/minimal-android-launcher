@@ -392,7 +392,7 @@ internal fun ItemsWidgetCard(
                     )
                 }
                 val chipCols = CompactChipConfig.sanitizeColumns(container.chipColumns)
-                val chipShape = RoundedCornerShape(chipMetrics.cornerRadiusDp.dp)
+                val chipShape = remember(chipMetrics.cornerRadiusDp) { RoundedCornerShape(chipMetrics.cornerRadiusDp.dp) }
                 val badgesByPackage = LocalNotificationBadgesByPackage.current
                 val chipBg = palette.cardSurfaceElevated.copy(alpha = if (palette.isTransparentTheme) 0.78f else 0.95f)
                 val chipLabelStyle = MaterialTheme.typography.labelMedium.copy(

@@ -481,9 +481,9 @@ private fun rememberWallpaperColorState(
     var wallpaperTick by remember { mutableIntStateOf(0) }
     var wallpaperColors by remember { mutableStateOf(cachedWallpaperColors) }
 
-    DisposableEffect(context) {
+    DisposableEffect(context.applicationContext) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
+            val wm = runCatching { WallpaperManager.getInstance(context.applicationContext) }.getOrNull()
             val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
                 if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
                     WallpaperBlurRepository.invalidateCache()

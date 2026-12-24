@@ -67,7 +67,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     @Volatile
     private var syncHandler: Handler? = null
     @Volatile
-    private var isServiceDestroyed: Boolean = false
+    internal var isServiceDestroyed: Boolean = false
     @Volatile
     private var syncPending: Boolean = false
     @Volatile
@@ -251,7 +251,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             }
         }
         return runCatching {
-            icon.loadDrawable(this@LauncherNotificationListenerService)?.toImageBitmap(sizePx)
+            icon.loadDrawable(applicationContext)?.toImageBitmap(sizePx)
         }.getOrNull()
     }
 

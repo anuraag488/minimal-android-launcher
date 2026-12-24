@@ -101,7 +101,7 @@ internal fun NotificationsSectionHeader(
     val highlightCollapsedUnseen = hasUnseen && !expanded
     val drawHeaderCardSurface = !embeddedInContainer
     val highlightHeaderBorder = !embeddedInContainer && highlightCollapsedUnseen
-    val headerCardShape = RoundedCornerShape(cardCornerRadius)
+    val headerCardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -480,7 +480,7 @@ private fun EmptyNotificationsRow(
     embeddedInContainer: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
-    val emptyCardShape = RoundedCornerShape(cardCornerRadius)
+    val emptyCardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -634,7 +634,7 @@ private fun NotificationsTruncatedFooter(
     onOpenAll: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val footerShape = RoundedCornerShape(innerRadius)
+    val footerShape = remember(innerRadius) { RoundedCornerShape(innerRadius) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -809,7 +809,7 @@ private fun GroupedAppNotificationCard(
             NotificationUiRuntimeStore.markNotificationsSeen(items)
         }
     }
-    val shape = RoundedCornerShape(cardCornerRadius)
+    val shape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val latest = items.first()
     val unseenCount = items.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val hasUnseen = unseenCount > 0
