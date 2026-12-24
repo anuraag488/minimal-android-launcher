@@ -14,8 +14,8 @@ enum class BuiltinWidgetType(
         storageKey = "weather_calendar",
         defaultTitle = "Weather & Calendar",
         subtitle = "Live weather forecast & upcoming calendar events",
-        defaultHomeRowSpan = 3,
-        pickerSubtitle = "4×1.5 cells • Standalone live weather & upcoming events",
+        defaultHomeRowSpan = HomeGridConfig.SUBGRID_SCALE,
+        pickerSubtitle = "4×1 cells • Standalone live weather & upcoming events",
         pickerSearchKeywords = "weather forecast temperature calendar events schedule agenda date"
     ),
     NOTIFICATIONS(

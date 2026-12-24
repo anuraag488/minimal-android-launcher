@@ -415,11 +415,16 @@ private fun StandaloneNotificationsCard(
             NotificationWidgetConfig.MAX_CARD_PADDING_DP
         ).dp
     }
+    val outerNotifSurfaceColor = if (palette.isTransparentTheme && notifSurfaceOverride.background == null) {
+        palette.cardSurfaceSubtle
+    } else {
+        palette.cardSurface
+    }
     val showFrostedFrame = !effectiveHideOuterBackground && palette.isTransparentTheme && behavior.showWidgetBorders
     val showWidgetBorder = !effectiveHideOuterBackground &&
         behavior.showWidgetBorders &&
         !palette.isTransparentTheme &&
-        palette.cardSurface.alpha > 0.02f
+        outerNotifSurfaceColor.alpha > 0.02f
     val cardPalette = remember(palette, effectiveHideOuterBackground, behavior.showWidgetBorders) {
         resolveBuiltinWidgetContentPalette(
             palette = palette,
@@ -429,8 +434,9 @@ private fun StandaloneNotificationsCard(
     }
     val outerCardHasFrame = !isResizing && !effectiveHideOuterBackground && (
         showFrostedFrame ||
+            palette.isTransparentTheme ||
             LocalWallpaperBlurRenderState.current.isEnabled ||
-            (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
+            outerNotifSurfaceColor.alpha > 0.02f
     )
     val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurRenderState.current.current != null
 
@@ -548,7 +554,7 @@ private fun StandaloneNotificationsCard(
                             showFrostedFrame -> Modifier.frostedGlassSurface(
                                 palette = palette,
                                 shape = outerShape,
-                                surfaceColor = palette.cardSurface,
+                                surfaceColor = outerNotifSurfaceColor,
                                 borderWidth = if (highlightCollapsed) 0.dp else 1.dp,
                                 elevatedSheen = false
                             ).then(
@@ -557,15 +563,22 @@ private fun StandaloneNotificationsCard(
                             )
                             showWidgetBorder -> Modifier
                                 .clip(outerShape)
-                                .background(palette.cardSurface)
+                                .background(outerNotifSurfaceColor)
                                 .border(
                                     width = if (highlightCollapsed) 1.25.dp else 1.dp,
                                     color = if (highlightCollapsed) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
                                     shape = outerShape
                                 )
+                            !effectiveHideOuterBackground && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                                palette = palette,
+                                shape = outerShape,
+                                surfaceColor = outerNotifSurfaceColor,
+                                borderWidth = 0.dp,
+                                elevatedSheen = false
+                            )
                             !effectiveHideOuterBackground -> Modifier
                                 .clip(outerShape)
-                                .background(palette.cardSurface)
+                                .background(outerNotifSurfaceColor)
                             else -> Modifier
                         }
                     )
