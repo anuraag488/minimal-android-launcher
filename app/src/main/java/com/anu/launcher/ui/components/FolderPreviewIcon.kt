@@ -296,43 +296,28 @@ fun FolderPreviewIcon(
             modifier = Modifier
                 .fillMaxSize()
                 .wallpaperBlurBackdrop(shape = folderShape, enabled = size >= 30.dp)
+                .frostedGlassSurface(
+                    palette = palette,
+                    shape = folderShape,
+                    surfaceColor = palette.folderIconSurface,
+                    borderWidth = if (palette.isTransparentTheme && !hasAccentBorder) 1.dp else 0.dp,
+                    elevatedSheen = true
+                )
                 .then(
                     if (palette.isTransparentTheme && !hasAccentBorder) {
-                        Modifier.frostedGlassSurface(
-                            palette = palette,
-                            shape = folderShape,
-                            surfaceColor = palette.folderIconSurface,
-                            borderWidth = 1.dp,
-                            elevatedSheen = true
-                        )
-                    } else {
                         Modifier
-                            .then(
-                                if (palette.isTransparentTheme) {
-                                    Modifier.frostedGlassSurface(
-                                        palette = palette,
-                                        shape = folderShape,
-                                        surfaceColor = palette.folderIconSurface,
-                                        borderWidth = 0.dp,
-                                        elevatedSheen = true
-                                    )
-                                } else {
-                                    Modifier
-                                        .clip(folderShape)
-                                        .background(palette.folderIconSurface)
-                                }
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = when {
-                                    isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                                    isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
-                                    isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                                    isLinked -> palette.primary.copy(alpha = 0.8f)
-                                    else -> palette.folderIconBorder
-                                },
-                                shape = folderShape
-                            )
+                    } else {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = when {
+                                isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                                isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
+                                isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                                isLinked -> palette.primary.copy(alpha = 0.8f)
+                                else -> palette.folderIconBorder
+                            },
+                            shape = folderShape
+                        )
                     }
                 )
                 .padding(innerPadding),

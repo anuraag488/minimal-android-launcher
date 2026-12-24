@@ -627,7 +627,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Expressive uses spring physics; automatically switches to Standard when animations are off",
+                        text = "Expressive uses emphasized spring & deceleration curves; Standard uses calmer linear-damped motion",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted
                     )

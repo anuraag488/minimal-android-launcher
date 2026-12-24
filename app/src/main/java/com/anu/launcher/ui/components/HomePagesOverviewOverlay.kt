@@ -92,9 +92,14 @@ fun HomePagesOverviewOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(topBarShape)
-                    .background(palette.dialogSurface.copy(alpha = 0.92f))
-                    .border(1.dp, palette.borderSubtle, topBarShape)
+                    .wallpaperBlurBackdrop(shape = topBarShape, ignoreParentBlur = true)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = topBarShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -234,8 +239,8 @@ private fun PageOverviewCard(
             .frostedGlassSurface(
                 palette = palette,
                 shape = cardShape,
-                surfaceColor = palette.dialogSurface.copy(alpha = 0.88f),
-                borderWidth = if (isCurrent) 2.dp else 1.dp,
+                surfaceColor = palette.dialogSurface,
+                borderWidth = if (isCurrent) 0.dp else 1.dp,
                 elevatedSheen = isCurrent
             )
             .then(

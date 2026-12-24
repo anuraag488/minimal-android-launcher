@@ -387,9 +387,11 @@ fun MinimalLauncherTheme(
         }
     }
 
+    val effectiveWidgetBlurEnabled = widgetBlurEnabled &&
+        (isTransparentTheme || surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT)
     val (blurRenderState, widgetBlurStatus) = rememberWallpaperBlurBackdropState(
         context = context,
-        widgetBlurEnabled = widgetBlurEnabled,
+        widgetBlurEnabled = effectiveWidgetBlurEnabled,
         widgetBlurRadiusDp = widgetBlurRadiusDp,
         widgetBlurVibrancyPercent = widgetBlurVibrancyPercent,
         widgetBlurGrainEnabled = widgetBlurGrainEnabled,

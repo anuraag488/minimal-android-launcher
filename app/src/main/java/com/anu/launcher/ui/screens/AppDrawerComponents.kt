@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,6 +84,7 @@ import com.anu.launcher.ui.components.LauncherPopupMenuDivider
 import com.anu.launcher.ui.components.LauncherPopupMenuItem
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import androidx.compose.foundation.horizontalScroll
@@ -506,7 +506,6 @@ internal fun DrawerSearchAndOverflowRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerSortButton(
     sortMode: DrawerSortMode,
@@ -531,15 +530,16 @@ internal fun DrawerSortButton(
             internalExpanded = next
         }
     }
+    val transitions = LocalLauncherTransitions.current
     val isActive = highlighted || expanded || sortMode != DrawerSortMode.SMART
     val bgColor by animateColorAsState(
         targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "drawer_sort_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isActive) palette.primary else palette.borderSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "drawer_sort_border"
     )
 
@@ -591,7 +591,6 @@ internal fun DrawerSortButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerFilterButton(
     filterMode: DrawerFilterMode,
@@ -619,15 +618,16 @@ internal fun DrawerFilterButton(
             internalExpanded = next
         }
     }
+    val transitions = LocalLauncherTransitions.current
     val isActive = highlighted || expanded || filterMode != DrawerFilterMode.ALL
     val bgColor by animateColorAsState(
         targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "drawer_filter_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isActive) palette.primary else palette.borderSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "drawer_filter_border"
     )
 
@@ -711,7 +711,6 @@ internal fun DrawerFilterButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DrawerOverflowMenuButton(
     overflowMenuExpanded: Boolean,
@@ -739,15 +738,16 @@ internal fun DrawerOverflowMenuButton(
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
     val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val transitions = LocalLauncherTransitions.current
     val isActive = highlighted || overflowMenuExpanded
     val bgColor by animateColorAsState(
         targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "drawer_overflow_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isActive) palette.primary else palette.borderSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "drawer_overflow_border"
     )
     Box(modifier = modifier.size(btnSize)) {

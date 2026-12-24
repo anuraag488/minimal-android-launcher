@@ -306,9 +306,14 @@ private fun StandaloneWeatherCalendarCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(outerShape)
-                        .background(contentPalette.cardSurfaceSubtle)
-                        .border(0.75.dp, contentPalette.borderSubtle, outerShape)
+                        .wallpaperBlurBackdrop(shape = outerShape, ignoreParentBlur = true)
+                        .frostedGlassSurface(
+                            palette = contentPalette,
+                            shape = outerShape,
+                            surfaceColor = contentPalette.cardSurfaceSubtle,
+                            borderWidth = 0.75.dp,
+                            elevatedSheen = false
+                        )
                         .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
@@ -419,7 +424,7 @@ private fun StandaloneNotificationsCard(
     }
     val outerCardHasFrame = !isResizing && !effectiveHideOuterBackground && (
         showFrostedFrame ||
-            (palette.isTransparentTheme && LocalWallpaperBlurRenderState.current.isEnabled) ||
+            LocalWallpaperBlurRenderState.current.isEnabled ||
             (!palette.isTransparentTheme && palette.cardSurface.alpha > 0.02f)
     )
     val outerCardBlurred = outerCardHasFrame && LocalWallpaperBlurRenderState.current.current != null
@@ -539,7 +544,7 @@ private fun StandaloneNotificationsCard(
                                 palette = palette,
                                 shape = outerShape,
                                 surfaceColor = palette.cardSurface,
-                                borderWidth = if (highlightCollapsed) 1.25.dp else 1.dp,
+                                borderWidth = if (highlightCollapsed) 0.dp else 1.dp,
                                 elevatedSheen = false
                             ).then(
                                 if (highlightCollapsed) Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), outerShape)
@@ -705,7 +710,6 @@ private fun StandaloneItemsWidgetCard(
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
     val outerRadius = safeRadiusDp.dp
-    val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
     val padDp = outerPaddingDp.coerceIn(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
@@ -758,33 +762,20 @@ private fun StandaloneDockWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val showFrostedFrame = showBg && palette.isTransparentTheme && behavior.showWidgetBorders
-    val showSolidBorder = showBg && behavior.showWidgetBorders && !palette.isTransparentTheme
-    val bgMod = when {
-        !showBg -> Modifier
-        showFrostedFrame -> Modifier
+    val dockSurfaceColor = if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
+    val dockOuterBlurred = showBg && LocalWallpaperBlurRenderState.current.current != null
+    val bgMod = if (!showBg) {
+        Modifier
+    } else {
+        Modifier
             .wallpaperBlurBackdrop(shape = outerShape, enabled = true, ignoreParentBlur = true)
             .frostedGlassSurface(
                 palette = palette,
                 shape = outerShape,
-                surfaceColor = palette.cardSurfaceSubtle,
-                borderWidth = 1.dp,
+                surfaceColor = dockSurfaceColor,
+                borderWidth = if (behavior.showWidgetBorders) 1.dp else 0.dp,
                 elevatedSheen = false
             )
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-        palette.isTransparentTheme -> Modifier
-            .wallpaperBlurBackdrop(shape = outerShape, enabled = true, ignoreParentBlur = true)
-            .clip(outerShape)
-            .background(palette.cardSurfaceSubtle)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-        showSolidBorder -> Modifier
-            .clip(outerShape)
-            .background(palette.cardSurface)
-            .border(1.dp, palette.borderSubtle, outerShape)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-        else -> Modifier
-            .clip(outerShape)
-            .background(palette.cardSurface)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     }
     Box(
@@ -800,12 +791,14 @@ private fun StandaloneDockWidgetCard(
             ),
         contentAlignment = Alignment.Center
     ) {
-        LauncherBottomDockRow(
-            state = bridge.launcherState,
-            azPadRows = azPadRows,
-            onLongPressDock = onLongPressCard,
-            modifier = Modifier.fillMaxWidth()
-        )
+        CompositionLocalProvider(LocalParentHasWallpaperBlur provides dockOuterBlurred) {
+            LauncherBottomDockRow(
+                state = bridge.launcherState,
+                azPadRows = azPadRows,
+                onLongPressDock = onLongPressCard,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

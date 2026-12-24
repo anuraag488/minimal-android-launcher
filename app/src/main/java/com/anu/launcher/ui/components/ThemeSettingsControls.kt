@@ -49,6 +49,7 @@ import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.fontFamilyForStyle
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlin.math.roundToInt
@@ -371,13 +372,13 @@ internal fun ThemeMotionStylePickerRow(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThemeFontStylePickerRow(
     selectedFontStyle: ThemeFontStyleOption,
     onSelectFontStyle: (ThemeFontStyleOption) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val transitions = LocalLauncherTransitions.current
     val baseRadius = LocalLauncherCornerRadiusDp.current
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -393,17 +394,17 @@ internal fun ThemeFontStylePickerRow(
                 } else {
                     (baseRadius * 0.52f).roundToInt().coerceIn(4, 13).dp
                 },
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                animationSpec = transitions.spatialSpec(0.75f),
                 label = "font_chip_radius"
             )
             val chipBg by animateColorAsState(
                 targetValue = if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = transitions.effectsSpec(0.75f),
                 label = "font_chip_bg"
             )
             val chipBorder by animateColorAsState(
                 targetValue = if (isSelected) palette.primary else palette.borderSubtle,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = transitions.effectsSpec(0.75f),
                 label = "font_chip_border"
             )
             val chipShape = RoundedCornerShape(chipRadius)

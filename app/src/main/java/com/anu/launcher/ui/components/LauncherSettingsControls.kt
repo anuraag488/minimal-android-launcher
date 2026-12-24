@@ -245,7 +245,6 @@ internal fun <T> ExpressiveConnectedButtonGroup(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExpressiveOptionChip(
     label: String,
@@ -258,6 +257,7 @@ internal fun ExpressiveOptionChip(
     compactText: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
+    val transitions = LocalLauncherTransitions.current
     val baseRadius = LocalLauncherCornerRadiusDp.current
     val chipRadius by animateDpAsState(
         targetValue = if (baseRadius == 0) {
@@ -267,17 +267,17 @@ internal fun ExpressiveOptionChip(
         } else {
             (baseRadius * 0.52f).roundToInt().coerceIn(4, 13).dp
         },
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = transitions.spatialSpec(0.75f),
         label = "expr_chip_radius"
     )
     val chipBg by animateColorAsState(
         targetValue = if (selected) palette.primaryContainer else unselectedSurface,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "expr_chip_bg"
     )
     val chipBorder by animateColorAsState(
         targetValue = if (selected) palette.primary else palette.borderSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "expr_chip_border"
     )
     val chipShape = RoundedCornerShape(chipRadius)
@@ -333,7 +333,6 @@ internal fun <T> SettingsSegmentedOptionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingsFilterChip(
     label: String,
@@ -343,6 +342,7 @@ internal fun SettingsFilterChip(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val transitions = LocalLauncherTransitions.current
     val baseRadius = LocalLauncherCornerRadiusDp.current
     val chipRadius by animateDpAsState(
         targetValue = if (baseRadius == 0) {
@@ -352,17 +352,17 @@ internal fun SettingsFilterChip(
         } else {
             (baseRadius * 0.52f).roundToInt().coerceIn(4, 13).dp
         },
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = transitions.spatialSpec(0.75f),
         label = "filter_chip_radius"
     )
     val chipBg by animateColorAsState(
         targetValue = if (selected) palette.primaryContainer else palette.cardSurfaceElevated,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "filter_chip_bg"
     )
     val chipBorder by animateColorAsState(
         targetValue = if (selected) palette.primary else palette.borderSubtle,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "filter_chip_border"
     )
     val chipShape = RoundedCornerShape(chipRadius)
@@ -597,13 +597,13 @@ internal fun SettingToggleRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun IconShapePickerGrid(
     selectedShape: IconShapeOption,
     onSelectShape: (IconShapeOption) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val transitions = LocalLauncherTransitions.current
     val baseRadius = LocalLauncherCornerRadiusDp.current
     val rows = remember { IconShapeOption.entries.chunked(3) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -623,17 +623,17 @@ internal fun IconShapePickerGrid(
                         } else {
                             (baseRadius * 0.55f).roundToInt().coerceIn(4, 14).dp
                         },
-                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        animationSpec = transitions.spatialSpec(0.75f),
                         label = "icon_shape_tile_radius"
                     )
                     val tileBg by animateColorAsState(
                         targetValue = if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        animationSpec = transitions.effectsSpec(0.75f),
                         label = "icon_shape_tile_bg"
                     )
                     val tileBorder by animateColorAsState(
                         targetValue = if (isSelected) palette.primary else palette.borderSubtle,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        animationSpec = transitions.effectsSpec(0.75f),
                         label = "icon_shape_tile_border"
                     )
                     val tileShape = RoundedCornerShape(tileRadius)

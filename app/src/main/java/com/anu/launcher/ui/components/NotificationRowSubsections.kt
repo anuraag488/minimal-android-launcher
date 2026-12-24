@@ -65,6 +65,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationProgressInfo
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.model.AppProfileType
 
 private val ConsumeHorizontalNestedScroll = object : NestedScrollConnection {
@@ -802,9 +803,10 @@ internal fun NotificationProgressSection(
             trackColor = palette.borderSubtle
         )
     } else {
+        val transitions = LocalLauncherTransitions.current
         val animatedFraction by animateFloatAsState(
             targetValue = progress.fraction,
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            animationSpec = transitions.effectsSpec(0.75f),
             label = "notif_determinate_progress"
         )
         Row(

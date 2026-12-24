@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -152,7 +151,11 @@ fun GridTileLabel(
     } else if (palette.isTransparentTheme && !showLabelBg) {
         baseStyle.copy(
             shadow = Shadow(
-                color = if (palette.isDark) Color(0x88000000) else Color(0x66FFFFFF),
+                color = if (palette.isDark) {
+                    palette.scrimOverlayLight.copy(alpha = 0.54f)
+                } else {
+                    palette.glassRimTop.copy(alpha = 0.42f)
+                },
                 offset = Offset(0f, 1.0f),
                 blurRadius = 3.5f
             )

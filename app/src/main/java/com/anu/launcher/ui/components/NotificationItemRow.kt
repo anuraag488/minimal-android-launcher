@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -225,7 +225,7 @@ private fun rememberNotificationRowScaleMetrics(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeableNotificationRowContent(
     notification: ActiveNotificationItem,
@@ -246,8 +246,9 @@ private fun SwipeableNotificationRowContent(
     val metrics = rememberNotificationRowScaleMetrics(LocalNotificationWidgetBehavior.current)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val swipeDismissSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val swipeRecoilSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val transitions = LocalLauncherTransitions.current
+    val swipeDismissSpec = transitions.effectsSpec<Float>(0.75f)
+    val swipeRecoilSpec = transitions.spatialSpec<Float>(0.85f)
     val offsetX = remember(notification.key) { Animatable(0f) }
     var rowWidthPx by remember { mutableFloatStateOf(300f) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)

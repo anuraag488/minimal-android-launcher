@@ -74,6 +74,7 @@ import com.anu.launcher.service.NotificationMessageItem
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -770,10 +771,11 @@ internal fun MediaProgressSection(
         0f
     }
 
+    val transitions = LocalLauncherTransitions.current
     val isWaving = isLauncherStarted && progress.isPlaying
     val waveAmplitude by animateFloatAsState(
         targetValue = if (isWaving) 1f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.75f),
         label = "media_wave_amplitude"
     )
 

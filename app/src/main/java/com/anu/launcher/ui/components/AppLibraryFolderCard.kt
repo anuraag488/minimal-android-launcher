@@ -222,43 +222,28 @@ fun AppLibraryFolderCard(
                 modifier = Modifier
                     .matchParentSize()
                     .wallpaperBlurBackdrop(shape = cardShape, enabled = true)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = cardShape,
+                        surfaceColor = palette.folderIconSurface,
+                        borderWidth = if (palette.isTransparentTheme && !hasAccentBorder) 1.dp else 0.dp,
+                        elevatedSheen = true
+                    )
                     .then(
                         if (palette.isTransparentTheme && !hasAccentBorder) {
-                            Modifier.frostedGlassSurface(
-                                palette = palette,
-                                shape = cardShape,
-                                surfaceColor = palette.folderIconSurface,
-                                borderWidth = 1.dp,
-                                elevatedSheen = true
-                            )
-                        } else {
                             Modifier
-                                .then(
-                                    if (palette.isTransparentTheme) {
-                                        Modifier.frostedGlassSurface(
-                                            palette = palette,
-                                            shape = cardShape,
-                                            surfaceColor = palette.folderIconSurface,
-                                            borderWidth = 0.dp,
-                                            elevatedSheen = true
-                                        )
-                                    } else {
-                                        Modifier
-                                            .clip(cardShape)
-                                            .background(palette.folderIconSurface)
-                                    }
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = when {
-                                        isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                                        isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
-                                        isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                                        isLinked -> palette.primary.copy(alpha = 0.8f)
-                                        else -> palette.folderIconBorder
-                                    },
-                                    shape = cardShape
-                                )
+                        } else {
+                            Modifier.border(
+                                width = 1.dp,
+                                color = when {
+                                    isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                                    isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
+                                    isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                                    isLinked -> palette.primary.copy(alpha = 0.8f)
+                                    else -> palette.folderIconBorder
+                                },
+                                shape = cardShape
+                            )
                         }
                     )
                     .then(folderSurfaceModifier)
