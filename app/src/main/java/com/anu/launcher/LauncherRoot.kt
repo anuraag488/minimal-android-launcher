@@ -104,7 +104,6 @@ import com.anu.launcher.ui.components.FolderPreviewSortContext
 import com.anu.launcher.ui.components.LocalFolderPreviewSortContext
 import com.anu.launcher.ui.components.LocalIconSizePercent
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LauncherRoot(
     stateHolder: LauncherStateHolder,

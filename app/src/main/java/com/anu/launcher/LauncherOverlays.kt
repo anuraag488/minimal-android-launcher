@@ -752,7 +752,7 @@ private fun LauncherContactMenuOverlay(
 
 @Composable
 private fun LauncherShortcutMenuOverlay(
-    target: ShortcutMenuTarget,
+    target: PinnedShortcutMenuTarget,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
