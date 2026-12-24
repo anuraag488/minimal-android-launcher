@@ -1,4 +1,6 @@
 package com.anu.launcher.model
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -32,6 +34,7 @@ object HomeGridConfig {
     }
 }
 
+@Serializable
 enum class HomeGestureAction(
     override val storageKey: String,
     val label: String,
@@ -346,6 +349,7 @@ object LauncherBuiltinShortcuts {
 }
 
 @Immutable
+@Serializable
 data class PinnedShortcut(
     val id: String,
     val label: String,
@@ -362,6 +366,7 @@ data class PinnedShortcut(
  * Persisted summary for a contact cached in Most Used.
  */
 @Immutable
+@Serializable
 data class CachedContact(
     val lookupKey: String,
     val contactId: Long,
@@ -370,6 +375,7 @@ data class CachedContact(
     val photoUri: String? = null
 )
 
+@Serializable
 enum class ContactDefaultActionType(
     override val storageKey: String,
     val label: String
@@ -386,6 +392,7 @@ enum class ContactDefaultActionType(
 }
 
 @Immutable
+@Serializable
 data class ContactDefaultAction(
     val type: ContactDefaultActionType,
     val phoneNumber: String? = null,
@@ -478,6 +485,7 @@ data class ContactInfo(
  * [providerComponent] is persisted in backups so widgets can be re-bound in-place after a clean restore.
  */
 @Immutable
+@Serializable
 data class FolderWidget(
     val id: String,
     val appWidgetId: Int,
@@ -492,10 +500,11 @@ data class FolderWidget(
  * Dragging a folder from Drawer to Home links the same [id] so name, apps, and folder widgets stay synced.
  */
 @Immutable
+@Serializable
 data class LauncherFolder(
     val id: String,
     val name: String,
-    val appKeys: List<String>,
+    val appKeys: List<String> = emptyList(),
     val widgets: List<FolderWidget> = emptyList(),
     val shortcutIds: List<String> = emptyList(),
     val contactLookupKeys: List<String> = emptyList(),
@@ -511,6 +520,7 @@ data class LauncherFolder(
  * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units
  * where 2 units = 1 full grid cell (0.5-cell precision).
  */
+@Serializable
 enum class HomeItemPinMode(
     override val storageKey: String,
     val label: String
@@ -527,6 +537,7 @@ enum class HomeItemPinMode(
 }
 
 @Immutable
+@Serializable
 sealed interface HomeItem {
     val id: String
     val col: Int
@@ -537,9 +548,12 @@ sealed interface HomeItem {
 
     fun gridRect(): GridRect = GridRect(col, row, colSpan, rowSpan)
 
+    @Serializable
     sealed interface Resizable : HomeItem
 
     @Immutable
+    @Serializable
+    @SerialName("app")
     data class AppShortcut(
         override val id: String,
         val appKey: String,
@@ -551,6 +565,8 @@ sealed interface HomeItem {
     }
 
     @Immutable
+    @Serializable
+    @SerialName("folder")
     data class FolderRef(
         override val id: String,
         val folderId: String,
@@ -564,6 +580,8 @@ sealed interface HomeItem {
     }
 
     @Immutable
+    @Serializable
+    @SerialName("widget")
     data class Widget(
         override val id: String,
         val appWidgetId: Int,
@@ -577,6 +595,8 @@ sealed interface HomeItem {
     ) : Resizable
 
     @Immutable
+    @Serializable
+    @SerialName("builtin_widget")
     data class BuiltinWidget(
         override val id: String,
         val type: BuiltinWidgetType,
@@ -590,6 +610,8 @@ sealed interface HomeItem {
     ) : Resizable
 
     @Immutable
+    @Serializable
+    @SerialName("shortcut")
     data class PinnedShortcutRef(
         override val id: String,
         val shortcutId: String,
@@ -601,6 +623,8 @@ sealed interface HomeItem {
     }
 
     @Immutable
+    @Serializable
+    @SerialName("contact")
     data class ContactRef(
         override val id: String,
         val lookupKey: String,
@@ -613,6 +637,7 @@ sealed interface HomeItem {
 }
 
 @Immutable
+@Serializable
 data class HomePage(
     val id: String,
     val items: List<HomeItem> = emptyList(),

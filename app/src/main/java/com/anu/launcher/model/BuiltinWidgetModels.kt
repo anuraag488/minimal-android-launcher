@@ -1,5 +1,7 @@
 package com.anu.launcher.model
+import kotlinx.serialization.Serializable
 
+@Serializable
 enum class BuiltinWidgetType(
     val storageKey: String,
     val defaultTitle: String,

@@ -1,7 +1,9 @@
 package com.anu.launcher.model
+import kotlinx.serialization.Serializable
 
 import androidx.compose.runtime.Immutable
 
+@Serializable
 enum class ThemeModeOption(
     override val storageKey: String,
     val label: String
@@ -15,6 +17,7 @@ enum class ThemeModeOption(
     }
 }
 
+@Serializable
 enum class ThemeAccentOption(
     override val storageKey: String,
     val label: String,
@@ -43,6 +46,7 @@ enum class ThemeAccentOption(
     }
 }
 
+@Serializable
 enum class ThemeSchemeStyleOption(
     override val storageKey: String,
     val label: String,
@@ -63,6 +67,7 @@ enum class ThemeSchemeStyleOption(
     }
 }
 
+@Serializable
 enum class ThemeContrastOption(
     override val storageKey: String,
     val label: String
@@ -76,6 +81,7 @@ enum class ThemeContrastOption(
     }
 }
 
+@Serializable
 enum class ThemeSurfaceTintOption(
     override val storageKey: String,
     val label: String
@@ -90,6 +96,7 @@ enum class ThemeSurfaceTintOption(
     }
 }
 
+@Serializable
 enum class ThemeMotionStyleOption(
     override val storageKey: String,
     val label: String
@@ -102,6 +109,7 @@ enum class ThemeMotionStyleOption(
     }
 }
 
+@Serializable
 enum class ThemeFontStyleOption(
     override val storageKey: String,
     val label: String
@@ -148,6 +156,7 @@ object ThemeAppearanceConfig {
     const val MAX_KEY_TONE: Int = 100
 }
 
+@Serializable
 enum class ThemeColorRole(
     override val storageKey: String,
     val label: String,
@@ -167,6 +176,7 @@ enum class ThemeColorRole(
     }
 }
 
+@Serializable
 enum class ThemeToneSlot(
     override val storageKey: String,
     val keyRole: ThemeColorRole,
@@ -210,6 +220,7 @@ enum class ThemeToneSlot(
 }
 
 @Immutable
+@Serializable
 data class ThemeColorOverrides(
     val slotTones: Map<ThemeToneSlot, Int> = emptyMap()
 ) {
@@ -238,11 +249,13 @@ data class ThemeColorOverrides(
 }
 
 @Immutable
+@Serializable
 data class KeyColorToneRef(
     val keyRole: ThemeColorRole,
     val tone: Int
 )
 
+@Serializable
 enum class LauncherSurfaceTarget(
     override val storageKey: String,
     val label: String,
@@ -265,6 +278,7 @@ enum class LauncherSurfaceTarget(
 }
 
 @Immutable
+@Serializable
 data class SurfaceColorOverride(
     val background: KeyColorToneRef? = null,
     val text: KeyColorToneRef? = null
@@ -276,6 +290,7 @@ data class SurfaceColorOverride(
 }
 
 @Immutable
+@Serializable
 data class LauncherSurfaceColorOverrides(
     val appDrawer: SurfaceColorOverride = SurfaceColorOverride(),
     val dock: SurfaceColorOverride = SurfaceColorOverride(),
@@ -325,6 +340,7 @@ data class LauncherSurfaceColorOverrides(
     }
 }
 
+@Serializable
 enum class IconShapeOption(
     override val storageKey: String,
     val label: String
@@ -359,6 +375,7 @@ object IconAppearanceConfig {
     const val LABEL_SIZE_STEP_SP = 1
 }
 
+@Serializable
 enum class IconBadgeType(
     override val storageKey: String,
     val label: String
@@ -377,6 +394,7 @@ enum class IconBadgeType(
     }
 }
 
+@Serializable
 enum class BadgeCornerPosition(
     override val storageKey: String,
     val label: String,

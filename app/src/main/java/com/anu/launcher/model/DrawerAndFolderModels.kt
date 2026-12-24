@@ -1,4 +1,5 @@
 package com.anu.launcher.model
+import kotlinx.serialization.Serializable
 
 import kotlin.math.ln
 import kotlin.math.pow
@@ -58,6 +59,7 @@ object UsageKeys {
  * [frecencyScore] blends log-compressed frequency with multi-scale short-term recency decay.
  */
 @Immutable
+@Serializable
 data class ItemUsageStats(
     val score: Double,
     val lastLaunchMillis: Long,
@@ -125,6 +127,7 @@ object SmartFolders {
             .mapTo(LinkedHashSet()) { it.key }
 }
 
+@Serializable
 enum class FolderPreviewStyle(
     override val storageKey: String,
     val label: String
@@ -145,6 +148,7 @@ object DrawerLayoutConfig {
     const val AZ_PAD_WIDTH_STEP_PERCENT = 5
 }
 
+@Serializable
 enum class DrawerSearchBarPosition(
     override val storageKey: String,
     val label: String
@@ -157,6 +161,7 @@ enum class DrawerSearchBarPosition(
     }
 }
 
+@Serializable
 enum class DrawerKeyboardMode(
     override val storageKey: String,
     val label: String
@@ -215,6 +220,7 @@ object FolderGridConfig {
         if (rows <= AUTO_ROWS) "Auto" else "$rows"
 }
 
+@Serializable
 enum class FolderSortMode(
     override val storageKey: String,
     val label: String
@@ -289,6 +295,7 @@ enum class DrawerFilterMode(
     HIDDEN("Hidden")
 }
 
+@Serializable
 enum class DrawerSortMode(
     override val storageKey: String,
     val label: String
@@ -303,6 +310,7 @@ enum class DrawerSortMode(
     }
 }
 
+@Serializable
 enum class DrawerViewType(
     override val storageKey: String,
     val label: String
@@ -315,6 +323,7 @@ enum class DrawerViewType(
     }
 }
 
+@Serializable
 enum class DrawerBrowseSection(
     override val storageKey: String,
     val label: String

@@ -1,6 +1,8 @@
 package com.anu.launcher.model
+import kotlinx.serialization.Serializable
 import androidx.compose.runtime.Immutable
 
+@Serializable
 enum class NotificationSwipeAction(
     override val storageKey: String,
     val label: String
@@ -92,6 +94,7 @@ object WeatherConfig {
     }
 }
 
+@Serializable
 enum class NotificationTextMatchMode(
     override val storageKey: String,
     val label: String
@@ -106,6 +109,7 @@ enum class NotificationTextMatchMode(
     }
 }
 
+@Serializable
 enum class NotificationFlagFilter(
     override val storageKey: String,
     val label: String
@@ -121,6 +125,7 @@ enum class NotificationFlagFilter(
     }
 }
 
+@Serializable
 enum class NotificationCategoryFilter(
     override val storageKey: String,
     val label: String,
@@ -165,6 +170,7 @@ enum class NotificationCategoryFilter(
     }
 }
 
+@Serializable
 enum class ItemsWidgetSource(
     override val storageKey: String,
     val label: String
@@ -186,6 +192,7 @@ enum class ItemsWidgetSource(
     }
 }
 
+@Serializable
 enum class ItemsWidgetStyle(
     override val storageKey: String,
     val label: String
@@ -199,6 +206,7 @@ enum class ItemsWidgetStyle(
     }
 }
 
+@Serializable
 enum class ItemsWidgetSortMode(
     override val storageKey: String,
     val label: String
@@ -354,6 +362,7 @@ object ItemsWidgetDefaults {
 }
 
 @Immutable
+@Serializable
 data class ItemsWidgetConfig(
     val id: String,
     val title: String,
@@ -405,6 +414,7 @@ object NotificationRuleDefaults {
 }
 
 @Immutable
+@Serializable
 data class NotificationRule(
     val id: String,
     val name: String,

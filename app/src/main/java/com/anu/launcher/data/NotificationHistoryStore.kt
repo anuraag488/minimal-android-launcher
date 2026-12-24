@@ -9,11 +9,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.UUID
 
+@Serializable
 data class NotificationHistoryEntry(
     val id: String,
     val notificationKey: String,
@@ -237,62 +239,16 @@ object NotificationHistoryStore {
 
     private fun writeToDisk(appCtx: Context, list: List<NotificationHistoryEntry>) {
         runCatching {
-            val arr = JSONArray()
-            list.forEach { e ->
-                arr.put(
-                    JSONObject().apply {
-                        put("id", e.id)
-                        put("notificationKey", e.notificationKey)
-                        put("packageName", e.packageName)
-                        put("appName", e.appName)
-                        put("title", e.title)
-                        put("text", e.text)
-                        put("postTime", e.postTime)
-                        put("dismissed", e.dismissed)
-                        if (e.dismissedAtMillis != null) put("dismissedAtMillis", e.dismissedAtMillis)
-                        if (!e.matchedRuleName.isNullOrBlank()) put("matchedRuleName", e.matchedRuleName)
-                        if (!e.matchedRuleActions.isNullOrBlank()) put("matchedRuleActions", e.matchedRuleActions)
-                        if (!e.channelId.isNullOrBlank()) put("channelId", e.channelId)
-                        if (!e.channelName.isNullOrBlank()) put("channelName", e.channelName)
-                    }
-                )
-            }
-            val root = JSONObject().put("entries", arr)
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = File(appCtx.filesDir, FILE_NAME),
                 tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
-                payload = root.toString()
+                payload = LauncherJson.encodeToString(list)
             )
         }.onFailure { LauncherLogger.e(TAG, "Failed to write notification_history.json", it) }
     }
 
-    private fun parseJson(raw: String): List<NotificationHistoryEntry> {
-        val root = JSONObject(raw)
-        val arr = root.optJSONArray("entries") ?: return emptyList()
-        return buildList {
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
-                val pkg = obj.optString("packageName")
-                if (pkg.isBlank()) continue
-                add(
-                    NotificationHistoryEntry(
-                        id = id,
-                        notificationKey = obj.optString("notificationKey", id),
-                        packageName = pkg,
-                        appName = obj.optString("appName", pkg),
-                        title = obj.optString("title", ""),
-                        text = obj.optString("text", ""),
-                        postTime = obj.optLong("postTime", 0L),
-                        dismissed = obj.optBoolean("dismissed", true),
-                        dismissedAtMillis = obj.optLongOrNull("dismissedAtMillis"),
-                        matchedRuleName = obj.optStringOrNull("matchedRuleName"),
-                        matchedRuleActions = obj.optStringOrNull("matchedRuleActions"),
-                        channelId = obj.optStringOrNull("channelId"),
-                        channelName = obj.optStringOrNull("channelName")
-                    )
-                )
-            }
-        }.sortedByDescending { it.postTime }
-    }
+    private fun parseJson(raw: String): List<NotificationHistoryEntry> =
+        LauncherJson.decodeFromString<List<NotificationHistoryEntry>>(raw)
+            .filter { it.packageName.isNotBlank() }
+            .sortedByDescending { it.postTime }
 }

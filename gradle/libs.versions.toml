@@ -7,6 +7,7 @@ composeBom = "2026.12.00"
 profileinstaller = "1.4.1"
 lifecycleRuntimeCompose = "2.11.1"
 coroutines = "1.11.0"
+kotlinxSerialization = "1.13.0"
 graphicsShapes = "1.1.0"
 materialKolor = "6.1.0"
 
@@ -24,8 +25,10 @@ androidx-graphics-shapes = { group = "androidx.graphics", name = "graphics-shape
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleRuntimeCompose" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 materialkolor-material3 = { group = "com.materialkolor", name = "material-kolor-material3", version.ref = "materialKolor" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

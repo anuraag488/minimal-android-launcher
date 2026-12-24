@@ -2,26 +2,117 @@ package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.ContactDefaultAction
-import com.anu.launcher.model.ContactDefaultActionType
+import com.anu.launcher.model.CompactChipConfig
+import com.anu.launcher.model.DockAppearanceConfig
+import com.anu.launcher.model.DockTokens
+import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerHiddenItemKeys
+import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderGridConfig
-import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
+import com.anu.launcher.model.FrequentConfig
+import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.HomePage
+import com.anu.launcher.model.IconAppearanceConfig
+import com.anu.launcher.model.IconBadgeConfig
+import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.ItemUsageStats
+import com.anu.launcher.model.ItemsWidgetConfig
+import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetSource
+import com.anu.launcher.model.ItemsWidgetStyle
+import com.anu.launcher.model.KeyColorToneRef
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
+import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.UsageKeys
+import com.anu.launcher.model.LauncherSurfaceColorOverrides
+import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.NewlyInstalledConfig
+import com.anu.launcher.model.NotificationRule
+import com.anu.launcher.model.NotificationRuleDefaults
+import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
-import org.json.JSONArray
-import org.json.JSONObject
+import com.anu.launcher.model.SurfaceColorOverride
+import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeColorOverrides
+import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.CalendarWidgetConfig
+import com.anu.launcher.service.AppLockConfig
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import java.io.File
 import java.util.UUID
+
+@Serializable
+private data class LauncherTelemetryPayload(
+    val usageStats: Map<String, ItemUsageStats> = emptyMap()
+)
+
+@Serializable
+private data class LauncherBackupEnvelope(
+    val backupFormat: String = LauncherStorage.BACKUP_FORMAT,
+    val backupVersion: Int = LauncherStorage.BACKUP_VERSION,
+    val exportedAtMillis: Long = 0L,
+    val state: LauncherState
+)
+
+internal fun defaultItemsWidgetConfig(id: String = UUID.randomUUID().toString()): ItemsWidgetConfig =
+    ItemsWidgetConfig(
+        id = id,
+        title = "Items",
+        enabled = true,
+        sources = listOf(ItemsWidgetSource.FREQUENT),
+        style = ItemsWidgetStyle.HORIZONTAL_ROW,
+        columns = 4,
+        maxItems = 12,
+        showHeader = false
+    )
+
+private fun seedDefaultHomeWidgets(settings: LauncherSettings): List<HomeItem> {
+    val subCols = settings.subColumns
+    val subRows = settings.subRows
+    val wSpan = (4 * HomeGridConfig.SUBGRID_SCALE).coerceIn(3.coerceAtMost(subCols), subCols)
+    val wcRows = BuiltinWidgetType.WEATHER_CALENDAR.defaultHomeRowSpan.coerceIn(2.coerceAtMost(subRows), subRows)
+    val items = mutableListOf<HomeItem>(
+        HomeItem.BuiltinWidget(
+            id = UUID.randomUUID().toString(),
+            type = BuiltinWidgetType.WEATHER_CALENDAR,
+            col = 0,
+            row = 0,
+            colSpan = wSpan,
+            rowSpan = wcRows
+        )
+    )
+    val remainingRows = (subRows - wcRows).coerceAtLeast(0)
+    if (remainingRows >= 2) {
+        val notifRows = BuiltinWidgetType.NOTIFICATIONS.defaultHomeRowSpan.coerceIn(2, remainingRows)
+        items.add(
+            HomeItem.BuiltinWidget(
+                id = UUID.randomUUID().toString(),
+                type = BuiltinWidgetType.NOTIFICATIONS,
+                col = 0,
+                row = wcRows,
+                colSpan = wSpan,
+                rowSpan = notifRows
+            )
+        )
+    }
+    return items
+}
+
+internal fun normalizeHomePages(
+    pages: List<HomePage>,
+    settings: LauncherSettings = LauncherSettings()
+): List<HomePage> = pages.ifEmpty {
+    listOf(HomePage(id = "page_default", items = seedDefaultHomeWidgets(settings)))
+}
 
 class LauncherStorage(context: Context) {
 
@@ -52,7 +143,7 @@ class LauncherStorage(context: Context) {
                 LauncherLogger.e(TAG, "Failed to load backup launcher_state.json.bak; falling back to default state", err)
             }
         ) { raw ->
-            parseJson(raw).getOrThrow()
+            LauncherJson.decodeFromString<LauncherState>(raw).sanitized()
         } ?: LauncherState()
 
         val telemetry = loadTelemetryIfPresent() ?: return@synchronized baseState
@@ -68,10 +159,17 @@ class LauncherStorage(context: Context) {
             saveTelemetry(state)
         }
         runCatching {
+            val payload = LauncherJson.encodeToString(
+                state.copy(
+                    pinnedDrawerItemOrder = state.orderedPinnedDrawerItemTokens(),
+                    primaryPageIndex = state.safePrimaryPageIndex,
+                    usageStats = emptyMap()
+                )
+            )
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = stateFile,
                 tempFile = tempFile,
-                payload = toJsonObject(state, resolveProvider = null, includeTelemetry = false).toString(),
+                payload = payload,
                 backupFile = backupFile
             )
         }.onFailure { err ->
@@ -79,19 +177,15 @@ class LauncherStorage(context: Context) {
         }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
     }
 
-    /**
-     * Persists volatile launch-usage stats and recently used items into a dedicated lightweight file
-     * without rewriting or backing up the full launcher_state.json layout.
-     */
     fun saveTelemetry(state: LauncherState) = synchronized(telemetryLock) {
         runCatching {
-            val root = JSONObject().apply {
-                put("usageStats", usageStatsToJson(state.usageStats))
-            }
+            val nowMs = System.currentTimeMillis()
+            val cleaned = filterValidUsageStats(state.usageStats, nowMs)
+            val payload = LauncherJson.encodeToString(LauncherTelemetryPayload(usageStats = cleaned))
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = telemetryFile,
                 tempFile = telemetryTempFile,
-                payload = root.toString()
+                payload = payload
             )
         }.onFailure { err ->
             LauncherLogger.e(TAG, "Failed to save launcher_telemetry.json", err)
@@ -101,8 +195,9 @@ class LauncherStorage(context: Context) {
     private fun loadTelemetryIfPresent(): Map<String, ItemUsageStats>? = synchronized(telemetryLock) {
         if (!telemetryFile.exists()) return@synchronized null
         runCatching {
-            val root = JSONObject(telemetryFile.readText(Charsets.UTF_8))
-            parseUsageStatsJson(root.optJSONObject("usageStats"))
+            val raw = telemetryFile.readText(Charsets.UTF_8)
+            val parsed = LauncherJson.decodeFromString<LauncherTelemetryPayload>(raw)
+            filterValidUsageStats(parsed.usageStats, System.currentTimeMillis())
         }.onFailure { err ->
             LauncherLogger.e(TAG, "Failed to load launcher_telemetry.json; using fallback telemetry", err)
         }.getOrNull()
@@ -113,398 +208,63 @@ class LauncherStorage(context: Context) {
         resolveProvider: (Int) -> String?,
         includeApiKeys: Boolean = false
     ): String {
-        val root = toJsonObject(state, resolveProvider = resolveProvider, includeTelemetry = true)
-        if (!includeApiKeys) {
-            root.optJSONObject("settings")?.remove("weatherApiKey")
-        }
-        root.put("backupFormat", BACKUP_FORMAT)
-        root.put("backupVersion", BACKUP_VERSION)
-        root.put("exportedAtMillis", System.currentTimeMillis())
-        return root.toString(2)
-    }
-
-    fun parseBackupJson(rawJson: String): Result<LauncherState> = parseJson(rawJson, requireLauncherKeys = true)
-
-    private fun parseJson(
-        rawJson: String,
-        requireLauncherKeys: Boolean = false
-    ): Result<LauncherState> = runCatching {
-        val root = JSONObject(rawJson)
-        if (requireLauncherKeys) {
-            val hasRecognizedKey = root.has("pages") ||
-                root.has("folders") ||
-                root.has("settings") ||
-                root.optString("backupFormat") == BACKUP_FORMAT
-            require(hasRecognizedKey) { "File is not a valid Minimal Launcher backup" }
-            val backupVersion = root.optInt("backupVersion", 0)
-            if (backupVersion > BACKUP_VERSION) {
-                LauncherLogger.w(
-                    TAG,
-                    "Restoring backup from newer format v$backupVersion (supported v$BACKUP_VERSION); unknown fields will be ignored"
-                )
-            }
-        }
-
-        val settingsObj = root.optJSONObject("settings")
-        val settings = parseLauncherSettingsJson(settingsObj)
-        if (!requireLauncherKeys) {
-            LauncherLogger.mirrorDebugToLogcat = settings.enableDebugLogging
-        }
-
-        val shortcutsMap = linkedMapOf<String, PinnedShortcut>()
-        root.optJSONArray("pinnedShortcuts").forEachObject { obj ->
-            val id = obj.optString("id")
-            if (id.isBlank()) return@forEachObject
-            val shortcutId = obj.optStringOrNull("shortcutId")
-            val intentUri = obj.optStringOrNull("intentUri")
-            val popupWidgetId = obj.optInt("popupWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
-            val popupWidgetProvider = obj.optStringOrNull("popupWidgetProvider")
-            if (shortcutId != null || intentUri != null || popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID || popupWidgetProvider != null) {
-                shortcutsMap[id] = PinnedShortcut(
-                    id = id,
-                    label = obj.optString("label").ifBlank { "Shortcut" },
-                    packageName = obj.optString("packageName"),
-                    shortcutId = shortcutId,
-                    intentUri = intentUri,
-                    iconBase64 = obj.optStringOrNull("iconBase64"),
-                    popupWidgetId = popupWidgetId,
-                    popupWidgetProvider = popupWidgetProvider,
-                    popupWidgetHeightDp = obj.optInt("popupWidgetHeightDp", LauncherBuiltinShortcuts.DEFAULT_POPUP_WIDGET_HEIGHT_DP)
-                        .coerceIn(LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP, LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP)
-                )
-            }
-        }
-
-        val contactsMap = linkedMapOf<String, CachedContact>()
-        root.optJSONArray("cachedContacts").forEachObject { cObj ->
-            val lookupKey = cObj.optString("lookupKey")
-            val contactId = cObj.optLong("contactId", -1L)
-            val displayName = cObj.optString("displayName")
-            if (lookupKey.isBlank() || displayName.isBlank() || contactId <= 0L) return@forEachObject
-            contactsMap[lookupKey] = CachedContact(
-                lookupKey = lookupKey,
-                contactId = contactId,
-                displayName = displayName,
-                primaryPhone = cObj.optStringOrNull("primaryPhone"),
-                photoUri = cObj.optStringOrNull("photoUri")
-            )
-        }
-
-        val foldersMap = linkedMapOf<String, LauncherFolder>()
-        val rawChildFolderIds = linkedMapOf<String, List<String>>()
-        root.optJSONArray("folders").forEachObject { obj ->
-            val id = obj.optString("id")
-            if (id.isBlank()) return@forEachObject
-            val folderWidgets = obj.optJSONArray("widgets").mapObjects { wObj ->
-                val appWidgetId = wObj.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID)
-                val providerComponent = wObj.optStringOrNull("providerComponent")
-                if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && providerComponent == null) return@mapObjects null
-                FolderWidget(
-                    id = wObj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                    appWidgetId = appWidgetId,
-                    heightDp = wObj.optInt("heightDp", 160).coerceIn(90, 480),
-                    providerComponent = providerComponent,
-                    removePadding = wObj.optBooleanOrNull("removePadding")
-                )
-            }
-            val childIds = obj.optNonBlankStringList("childFolderIds").filter { it != id }
-            if (childIds.isNotEmpty()) rawChildFolderIds[id] = childIds
-            foldersMap[id] = LauncherFolder(
-                id = id,
-                name = obj.optString("name").ifBlank { "Folder" },
-                appKeys = obj.optNonBlankStringList("appKeys", distinct = false),
-                widgets = folderWidgets,
-                shortcutIds = obj.optNonBlankStringList("shortcutIds", distinct = false).filter { it in shortcutsMap },
-                contactLookupKeys = obj.optNonBlankStringList("contactLookupKeys", distinct = false).filter { it in contactsMap },
-                childFolderIds = emptyList(),
-                sortMode = obj.optStringOrNull("sortMode")?.let(FolderSortMode::fromStorageKeyOrNull),
-                gridColumns = obj.optIntOrNull("gridColumns")?.let(FolderGridConfig::sanitizeColumns),
-                gridRows = obj.optIntOrNull("gridRows")?.let(FolderGridConfig::sanitizeRows),
-                showSections = obj.optBooleanOrNull("showSections"),
-                customItemOrder = obj.optStringListOrNull("customItemOrder").orEmpty()
-            )
-        }
-        attachAcyclicChildFolders(foldersMap, rawChildFolderIds)
-
-        val drawerFolderIds = root.optNonBlankStringList("drawerFolderIds").filter { it in foldersMap }
-        val drawerShortcutIds = root.optNonBlankStringList("drawerShortcutIds").filter { it in shortcutsMap }
-        val drawerContactLookupKeys = root.optNonBlankStringList("drawerContactLookupKeys").filter { it in contactsMap }
-        val pinnedDrawerItemOrder = root.optNonBlankStringList("pinnedDrawerItemOrder").filter { token ->
-            val ak = DrawerPinnedItemKeys.appKeyFrom(token)
-            val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-            val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
-            ak != null || (sid != null && sid in shortcutsMap) || (lk != null && lk in contactsMap)
-        }
-
-        val drawerFolderSet = drawerFolderIds.toSet()
-        val drawerShortcutSet = drawerShortcutIds.toSet()
-        val drawerContactSet = drawerContactLookupKeys.toSet()
-        val hiddenDrawerItemKeys = root.optNonBlankStringList("hiddenDrawerItemKeys").filterTo(LinkedHashSet()) { token ->
-            val fid = DrawerHiddenItemKeys.folderIdFrom(token)
-            val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
-            val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
-            when {
-                fid != null -> fid in drawerFolderSet
-                sid != null -> sid in drawerShortcutSet
-                lk != null -> lk in drawerContactSet
-                else -> true
-            }
-        }
-        val lockedAppKeys = root.optNonBlankStringList("lockedAppKeys")
-            .map { it.trim() }
-            .filterTo(LinkedHashSet()) { '/' in it }
-
-        val rawPagesArr = root.optJSONArray("pages")
-        val pages = parseHomePagesJson(rawPagesArr, foldersMap, shortcutsMap, contactsMap, settings)
-
-        LauncherState(
-            folders = foldersMap,
-            drawerFolderIds = drawerFolderIds,
-            drawerShortcutIds = drawerShortcutIds,
-            drawerContactLookupKeys = drawerContactLookupKeys,
-            pinnedDrawerItemOrder = pinnedDrawerItemOrder,
-            hiddenDrawerItemKeys = hiddenDrawerItemKeys,
-            lockedAppKeys = lockedAppKeys,
-            pages = pages,
-            primaryPageIndex = root.optInt("primaryPageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
-            settings = settings,
-            usageStats = parseUsageStatsJson(root.optJSONObject("usageStats")),
-            pinnedShortcuts = shortcutsMap,
-            cachedContacts = contactsMap,
-            contactDefaultActions = parseContactDefaultActionsJson(root.optJSONObject("contactDefaultActions")),
-            rememberedAppLabels = parseStringMapJson(root.optJSONObject("rememberedAppLabels")),
-            notificationRules = parseNotificationRulesJson(root.optJSONArray("notificationRules"))
-        )
-    }
-
-    private fun attachAcyclicChildFolders(
-        foldersMap: MutableMap<String, LauncherFolder>,
-        rawChildFolderIds: Map<String, List<String>>
-    ) {
-        if (rawChildFolderIds.isEmpty()) return
-        fun wouldCreateCycle(parentId: String, childId: String): Boolean {
-            if (parentId == childId) return true
-            val visited = HashSet<String>().apply { add(childId) }
-            val queue = ArrayDeque<String>().apply { add(childId) }
-            while (queue.isNotEmpty()) {
-                val cur = queue.removeFirst()
-                for (next in foldersMap[cur]?.childFolderIds.orEmpty()) {
-                    if (next == parentId) return true
-                    if (visited.add(next)) queue.addLast(next)
-                }
-            }
-            return false
-        }
-        rawChildFolderIds.forEach { (parentId, candidateChildren) ->
-            val parent = foldersMap[parentId] ?: return@forEach
-            val validChildren = mutableListOf<String>()
-            for (cid in candidateChildren) {
-                if (cid in foldersMap && !SmartFolders.isSmartFolder(cid) && !wouldCreateCycle(parentId, cid)) {
-                    validChildren.add(cid)
-                    foldersMap[parentId] = parent.copy(childFolderIds = validChildren.toList())
-                }
-            }
-        }
-    }
-
-    private fun parseContactDefaultActionsJson(cdaObj: JSONObject?): Map<String, ContactDefaultAction> {
-        if (cdaObj == null) return emptyMap()
-        val result = linkedMapOf<String, ContactDefaultAction>()
-        val keys = cdaObj.keys()
-        while (keys.hasNext()) {
-            val lookupKey = keys.next()
-            if (lookupKey.isBlank()) continue
-            val entry = cdaObj.optJSONObject(lookupKey) ?: continue
-            val type = ContactDefaultActionType.fromStorageKeyOrNull(entry.optString("type")) ?: continue
-            val email = entry.optStringOrNull("emailAddress")?.trim()?.takeIf { it.isNotEmpty() }
-            val pkg = entry.optStringOrNull("packageName")?.trim()?.takeIf { it.isNotEmpty() }
-            val mime = entry.optStringOrNull("mimeType")?.trim()?.takeIf { it.isNotEmpty() }
-            val valid = when (type) {
-                ContactDefaultActionType.DYNAMIC_APP -> pkg != null && mime != null
-                ContactDefaultActionType.EMAIL -> email != null
-                else -> true
-            }
-            if (valid) {
-                result[lookupKey] = ContactDefaultAction(
-                    type = type,
-                    phoneNumber = entry.optStringOrNull("phoneNumber")?.trim()?.takeIf { it.isNotEmpty() },
-                    emailAddress = email,
-                    packageName = pkg,
-                    mimeType = mime,
-                    appName = entry.optStringOrNull("appName")?.trim()?.takeIf { it.isNotEmpty() },
-                    actionLabel = entry.optStringOrNull("actionLabel")?.trim()?.takeIf { it.isNotEmpty() }
-                )
-            }
-        }
-        return result
-    }
-
-    private fun parseStringMapJson(obj: JSONObject?): Map<String, String> {
-        if (obj == null) return emptyMap()
-        val result = linkedMapOf<String, String>()
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            val v = obj.optString(k).trim()
-            if (k.isNotBlank() && v.isNotEmpty()) result[k] = v
-        }
-        return result
-    }
-
-    private fun parseUsageStatsJson(statsObj: JSONObject?): Map<String, ItemUsageStats> {
-        if (statsObj == null) return emptyMap()
-        val usageStats = linkedMapOf<String, ItemUsageStats>()
-        val nowMillis = System.currentTimeMillis()
-        val keys = statsObj.keys()
-        while (keys.hasNext()) {
-            val appKey = keys.next()
-            val entry = statsObj.optJSONObject(appKey) ?: continue
-            val score = entry.optDouble("score", 0.0)
-            val lastLaunch = entry.optLong("lastLaunchMillis", nowMillis).coerceAtLeast(0L)
-            val hasPositiveScore = score.isFinite() && score > 0.0
-            val isValidTombstone = score == 0.0 &&
-                !UsageKeys.isShortcutKey(appKey) &&
-                !UsageKeys.isContactKey(appKey) &&
-                !UsageKeys.isFolderKey(appKey) &&
-                lastLaunch > 0L &&
-                (nowMillis - lastLaunch) in 0L until NewlyInstalledConfig.WINDOW_MS
-            if (appKey.isNotBlank() && (hasPositiveScore || isValidTombstone)) {
-                val total = entry.optInt("totalLaunches", if (hasPositiveScore) 1 else 0)
-                    .coerceAtLeast(if (hasPositiveScore) 1 else 0)
-                usageStats[appKey] = ItemUsageStats(
-                    score = if (hasPositiveScore) score else 0.0,
-                    lastLaunchMillis = lastLaunch,
-                    totalLaunches = total
-                )
-            }
-        }
-        return usageStats
-    }
-
-    private fun usageStatsToJson(usageStats: Map<String, ItemUsageStats>): JSONObject = JSONObject().apply {
-        val nowMillis = System.currentTimeMillis()
-        usageStats.forEach { (appKey, stats) ->
-            if (appKey.isNotBlank() && stats.shouldPersist(appKey, nowMillis)) {
-                put(
-                    appKey,
-                    JSONObject().apply {
-                        put("score", if (stats.isActiveUsage) stats.score else 0.0)
-                        put("lastLaunchMillis", stats.lastLaunchMillis)
-                        put("totalLaunches", if (stats.isActiveUsage) stats.totalLaunches else 0)
+        val nowMs = System.currentTimeMillis()
+        val exportState = state.copy(
+            settings = if (includeApiKeys) state.settings else state.settings.copy(weatherApiKey = ""),
+            pinnedDrawerItemOrder = state.orderedPinnedDrawerItemTokens(),
+            primaryPageIndex = state.safePrimaryPageIndex,
+            usageStats = filterValidUsageStats(state.usageStats, nowMs),
+            folders = state.folders.mapValues { (_, folder) ->
+                folder.copy(
+                    widgets = folder.widgets.map { fw ->
+                        fw.copy(providerComponent = fw.providerComponent ?: resolveProvider(fw.appWidgetId))
                     }
                 )
-            }
-        }
-    }
-
-    private fun toJsonObject(
-        state: LauncherState,
-        resolveProvider: ((Int) -> String?)?,
-        includeTelemetry: Boolean = true
-    ): JSONObject = JSONObject().apply {
-        put("settings", launcherSettingsToJson(state.settings))
-        put(
-            "folders",
-            state.folders.values.toJsonObjectArray { folder ->
-                put("id", folder.id)
-                put("name", folder.name)
-                put("appKeys", JSONArray(folder.appKeys))
-                put(
-                    "widgets",
-                    folder.widgets.toJsonObjectArray { fw ->
-                        put("id", fw.id)
-                        put("appWidgetId", fw.appWidgetId)
-                        put("heightDp", fw.heightDp)
-                        putIfNotBlank("providerComponent", fw.providerComponent ?: resolveProvider?.invoke(fw.appWidgetId))
-                        putIfNotNull("removePadding", fw.removePadding)
-                    }
-                )
-                put("shortcutIds", JSONArray(folder.shortcutIds))
-                put("contactLookupKeys", JSONArray(folder.contactLookupKeys))
-                putNonEmptyStrings("childFolderIds", folder.childFolderIds, distinct = false)
-                putIfNotNull("sortMode", folder.sortMode?.storageKey)
-                putIfNotNull("gridColumns", folder.gridColumns)
-                putIfNotNull("gridRows", folder.gridRows)
-                putIfNotNull("showSections", folder.showSections)
-                putNonEmptyStrings("customItemOrder", folder.customItemOrder, distinct = false)
-            }
-        )
-        put("drawerFolderIds", JSONArray(state.drawerFolderIds))
-        put("drawerShortcutIds", JSONArray(state.drawerShortcutIds))
-        put("drawerContactLookupKeys", JSONArray(state.drawerContactLookupKeys))
-        putNonEmptyStrings("pinnedDrawerItemOrder", state.orderedPinnedDrawerItemTokens(), distinct = false)
-        putNonEmptyStrings("hiddenDrawerItemKeys", state.hiddenDrawerItemKeys, distinct = false)
-        putNonEmptyStrings("lockedAppKeys", state.lockedAppKeys, distinct = false)
-        put("pages", homePagesToJson(state.pages, resolveProvider))
-        put("primaryPageIndex", state.safePrimaryPageIndex)
-        if (includeTelemetry) put("usageStats", usageStatsToJson(state.usageStats))
-
-        put(
-            "pinnedShortcuts",
-            state.pinnedShortcuts.values.toJsonObjectArray { sc ->
-                put("id", sc.id)
-                put("label", sc.label)
-                put("packageName", sc.packageName)
-                putIfNotBlank("shortcutId", sc.shortcutId)
-                putIfNotBlank("intentUri", sc.intentUri)
-                putIfNotBlank("iconBase64", sc.iconBase64)
-                if (LauncherBuiltinShortcuts.isPopupWidget(sc)) {
-                    put("popupWidgetId", sc.popupWidgetId)
-                    val resolvedPopupProvider = sc.popupWidgetProvider
-                        ?: if (sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) resolveProvider?.invoke(sc.popupWidgetId) else null
-                    putIfNotBlank("popupWidgetProvider", resolvedPopupProvider)
-                    put(
-                        "popupWidgetHeightDp",
-                        sc.popupWidgetHeightDp.coerceIn(
-                            LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
-                            LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
-                        )
-                    )
-                }
-            }
-        )
-
-        put(
-            "cachedContacts",
-            state.cachedContacts.values.toJsonObjectArray { c ->
-                put("lookupKey", c.lookupKey)
-                put("contactId", c.contactId)
-                put("displayName", c.displayName)
-                putIfNotBlank("primaryPhone", c.primaryPhone)
-                putIfNotBlank("photoUri", c.photoUri)
-            }
-        )
-
-        if (state.contactDefaultActions.isNotEmpty()) {
-            val cdaObj = JSONObject()
-            state.contactDefaultActions.forEach { (lookupKey, action) ->
-                if (lookupKey.isNotBlank()) {
-                    cdaObj.put(
-                        lookupKey,
-                        JSONObject().apply {
-                            put("type", action.type.storageKey)
-                            putIfNotBlank("phoneNumber", action.phoneNumber)
-                            putIfNotBlank("emailAddress", action.emailAddress)
-                            putIfNotBlank("packageName", action.packageName)
-                            putIfNotBlank("mimeType", action.mimeType)
-                            putIfNotBlank("appName", action.appName)
-                            putIfNotBlank("actionLabel", action.actionLabel)
+            },
+            pages = state.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.Widget) {
+                            item.copy(providerComponent = item.providerComponent ?: resolveProvider(item.appWidgetId))
+                        } else {
+                            item
                         }
-                    )
+                    }
+                )
+            },
+            pinnedShortcuts = state.pinnedShortcuts.mapValues { (_, sc) ->
+                if (LauncherBuiltinShortcuts.isPopupWidget(sc) &&
+                    sc.popupWidgetProvider == null &&
+                    sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+                ) {
+                    sc.copy(popupWidgetProvider = resolveProvider(sc.popupWidgetId))
+                } else {
+                    sc
                 }
             }
-            put("contactDefaultActions", cdaObj)
-        }
+        )
+        return LauncherPrettyJson.encodeToString(
+            LauncherBackupEnvelope(
+                backupFormat = BACKUP_FORMAT,
+                backupVersion = BACKUP_VERSION,
+                exportedAtMillis = nowMs,
+                state = exportState
+            )
+        )
+    }
 
-        if (state.rememberedAppLabels.isNotEmpty()) {
-            val remLabelsObj = JSONObject()
-            state.rememberedAppLabels.forEach { (appKey, lbl) ->
-                if (appKey.isNotBlank() && lbl.isNotBlank()) remLabelsObj.put(appKey, lbl)
-            }
-            put("rememberedAppLabels", remLabelsObj)
+    fun parseBackupJson(rawJson: String): Result<LauncherState> = runCatching {
+        val envelope = LauncherJson.decodeFromString<LauncherBackupEnvelope>(rawJson)
+        require(envelope.backupFormat == BACKUP_FORMAT) {
+            "File is not a valid Minimal Launcher backup"
         }
-
-        put("notificationRules", notificationRulesToJson(state.notificationRules))
+        if (envelope.backupVersion > BACKUP_VERSION) {
+            LauncherLogger.w(
+                TAG,
+                "Importing backup from newer format v${envelope.backupVersion} (supported v$BACKUP_VERSION); unknown fields will be ignored"
+            )
+        }
+        envelope.state.sanitized()
     }
 
     companion object {
@@ -512,6 +272,358 @@ class LauncherStorage(context: Context) {
         private val ioLock = Any()
         private val telemetryLock = Any()
         const val BACKUP_FORMAT = "minimal-launcher-backup"
-        const val BACKUP_VERSION = 7
+        const val BACKUP_VERSION = 8
     }
+}
+
+private fun filterValidUsageStats(
+    raw: Map<String, ItemUsageStats>,
+    nowMs: Long
+): Map<String, ItemUsageStats> {
+    if (raw.isEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, ItemUsageStats>(raw.size)
+    raw.forEach { (key, stats) ->
+        if (key.isBlank()) return@forEach
+        val clean = stats.copy(
+            score = if (stats.score.isFinite() && stats.score >= 0.0) stats.score else 0.0,
+            lastLaunchMillis = stats.lastLaunchMillis.coerceAtLeast(0L),
+            totalLaunches = stats.totalLaunches.coerceAtLeast(0)
+        )
+        if (clean.shouldPersist(key, nowMs)) {
+            out[key] = clean
+        }
+    }
+    return out
+}
+
+private fun LauncherSettings.sanitized(): LauncherSettings = copy(
+    homeHorizontalMarginDp = homeHorizontalMarginDp.coerceIn(LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP, LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP),
+    homeVerticalMarginDp = homeVerticalMarginDp.coerceIn(LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP, LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP),
+    iconTilePaddingDp = iconTilePaddingDp.coerceIn(LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP, LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP),
+    widgetPaddingDp = widgetPaddingDp.coerceIn(LayoutSpacingConfig.MIN_WIDGET_PADDING_DP, LayoutSpacingConfig.MAX_WIDGET_PADDING_DP),
+    homeColumns = homeColumns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS),
+    homeRows = homeRows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS),
+    drawerColumns = drawerColumns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS),
+    folderColumns = FolderGridConfig.sanitizeColumns(folderColumns),
+    folderRows = FolderGridConfig.sanitizeRows(folderRows),
+    appLibraryFolderColumns = appLibraryFolderColumns.coerceIn(2, 3),
+    compactChipSizePercent = CompactChipConfig.sanitizeSizePercent(compactChipSizePercent),
+    compactChipCornerRadiusDp = CompactChipConfig.sanitizeCornerRadiusDp(compactChipCornerRadiusDp),
+    drawerAzPadWidthPercent = drawerAzPadWidthPercent.coerceIn(DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT, DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT),
+    drawerSectionOrder = DrawerBrowseSection.sanitizeOrder(drawerSectionOrder),
+    hiddenDrawerSections = hiddenDrawerSections.distinct(),
+    notificationSnoozeMinutes = notificationSnoozeMinutes.coerceIn(NotificationWidgetConfig.MIN_SNOOZE_MINUTES, NotificationWidgetConfig.MAX_SNOOZE_MINUTES),
+    notificationControlButtonScalePercent = notificationControlButtonScalePercent.coerceIn(NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT, NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT),
+    notificationActionButtonScalePercent = notificationActionButtonScalePercent.coerceIn(NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT, NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT),
+    cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP),
+    notificationTextScalePercent = notificationTextScalePercent.coerceIn(NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT),
+    notificationHeaderTextScalePercent = notificationHeaderTextScalePercent.coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+    notificationTitleTextScalePercent = notificationTitleTextScalePercent.coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+    notificationBodyTextScalePercent = notificationBodyTextScalePercent.coerceIn(NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT),
+    notificationImageScalePercent = notificationImageScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+    notificationAppIconScalePercent = notificationAppIconScalePercent.coerceIn(NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT),
+    notificationThumbScalePercent = notificationThumbScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+    notificationBigPictureScalePercent = notificationBigPictureScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+    notificationChatPhotoScalePercent = notificationChatPhotoScalePercent.coerceIn(NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT),
+    notificationItemSpacingDp = notificationItemSpacingDp.coerceIn(NotificationWidgetConfig.MIN_ITEM_SPACING_DP, NotificationWidgetConfig.MAX_ITEM_SPACING_DP),
+    notificationCardPaddingDp = notificationCardPaddingDp.coerceIn(NotificationWidgetConfig.MIN_CARD_PADDING_DP, NotificationWidgetConfig.MAX_CARD_PADDING_DP),
+    notificationMaxVisibleCount = notificationMaxVisibleCount.coerceIn(NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT),
+    notificationHistoryLimit = notificationHistoryLimit.coerceIn(NotificationWidgetConfig.MIN_HISTORY_LIMIT, NotificationWidgetConfig.MAX_HISTORY_LIMIT),
+    dockTokens = DockTokens.sanitize(dockTokens),
+    dockIconSizePercent = DockAppearanceConfig.sanitizeIconSizePercent(dockIconSizePercent),
+    notificationIncludePackages = notificationIncludePackages.filter { it.isNotBlank() }.distinct(),
+    notificationExcludePackages = notificationExcludePackages.filter { it.isNotBlank() }.distinct(),
+    notificationsFolderGridColumns = notificationsFolderGridColumns?.let(FolderGridConfig::sanitizeColumns),
+    notificationsFolderGridRows = notificationsFolderGridRows?.let(FolderGridConfig::sanitizeRows),
+    otherAppsFolderGridColumns = otherAppsFolderGridColumns?.let(FolderGridConfig::sanitizeColumns),
+    otherAppsFolderGridRows = otherAppsFolderGridRows?.let(FolderGridConfig::sanitizeRows),
+    frequentFolderGridColumns = frequentFolderGridColumns?.let(FolderGridConfig::sanitizeColumns),
+    frequentFolderGridRows = frequentFolderGridRows?.let(FolderGridConfig::sanitizeRows),
+    frequentDrawerLimit = FrequentConfig.sanitizeDrawerLimit(frequentDrawerLimit),
+    frequentFolderLimit = frequentFolderLimit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
+    iconSizePercent = iconSizePercent.coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
+    iconLabelSizeSp = iconLabelSizeSp.coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
+    iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(iconBadgeSizePercent),
+    iconBadgeOrder = IconBadgeType.sanitizeOrder(iconBadgeOrder),
+    customAccentColorArgb = customAccentColorArgb or (0xFF shl 24),
+    wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
+    transitionDurationMs = transitionDurationMs.coerceIn(ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS, ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS),
+    surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT),
+    glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP),
+    widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP),
+    widgetBlurVibrancyPercent = widgetBlurVibrancyPercent.coerceIn(ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT),
+    themeColorOverrides = ThemeColorOverrides(
+        slotTones = themeColorOverrides.slotTones.mapValues { (_, t) ->
+            t.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
+        }
+    ),
+    surfaceColorOverrides = surfaceColorOverrides.sanitized(),
+    weatherUpdateIntervalMinutes = weatherUpdateIntervalMinutes.coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
+    calendarEventCount = calendarEventCount.coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT),
+    appLockTimeoutSeconds = AppLockConfig.sanitizeTimeoutSeconds(appLockTimeoutSeconds)
+)
+
+private fun KeyColorToneRef.sanitized(): KeyColorToneRef =
+    copy(tone = tone.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE))
+
+private fun SurfaceColorOverride.sanitized(): SurfaceColorOverride = copy(
+    background = background?.sanitized(),
+    text = text?.sanitized()
+)
+
+private fun LauncherSurfaceColorOverrides.sanitized(): LauncherSurfaceColorOverrides = copy(
+    appDrawer = appDrawer.sanitized(),
+    dock = dock.sanitized(),
+    folder = folder.sanitized(),
+    weatherCalendar = weatherCalendar.sanitized(),
+    notifications = notifications.sanitized(),
+    itemsWidget = itemsWidget.sanitized(),
+    menusAndSheets = menusAndSheets.sanitized(),
+    azPad = azPad.sanitized(),
+    pagesOverview = pagesOverview.sanitized()
+)
+
+private fun ItemsWidgetConfig.sanitized(fallbackId: String): ItemsWidgetConfig {
+    val cleanId = id.ifBlank { fallbackId }
+    return copy(
+        id = cleanId,
+        title = title.ifBlank { "Items" },
+        sources = sources.distinct().ifEmpty { listOf(ItemsWidgetSource.FREQUENT) },
+        columns = columns.coerceIn(ItemsWidgetDefaults.MIN_COLUMNS, ItemsWidgetDefaults.MAX_COLUMNS),
+        maxItems = maxItems.coerceIn(ItemsWidgetDefaults.MIN_MAX_ITEMS, ItemsWidgetDefaults.MAX_MAX_ITEMS),
+        manualItemTokens = manualItemTokens.filter { it.isNotBlank() }.distinct(),
+        customItemOrder = customItemOrder.filter { it.isNotBlank() }.distinct(),
+        excludedContainerIds = excludedContainerIds.filter { it.isNotBlank() && it != cleanId }.distinct(),
+        excludedSources = excludedSources.distinct(),
+        excludedItemTokens = excludedItemTokens.filter { it.isNotBlank() }.distinct(),
+        chipSizePercent = chipSizePercent?.let(CompactChipConfig::sanitizeSizePercent),
+        chipColumns = CompactChipConfig.sanitizeColumns(chipColumns),
+        sourceMaxItems = sourceMaxItems.mapValues { (_, q) -> q.coerceIn(0, ItemsWidgetDefaults.MAX_MAX_ITEMS) },
+        sourceFolderIds = sourceFolderIds.filter { it.isNotBlank() }.distinct(),
+        stripRows = stripRows.coerceIn(ItemsWidgetDefaults.MIN_STRIP_ROWS, ItemsWidgetDefaults.MAX_STRIP_ROWS),
+        newlyInstalledDays = newlyInstalledDays.coerceIn(NewlyInstalledConfig.MIN_WINDOW_DAYS, NewlyInstalledConfig.MAX_WINDOW_DAYS)
+    )
+}
+
+private fun NotificationRule.sanitized(): NotificationRule = copy(
+    id = id.ifBlank { UUID.randomUUID().toString() },
+    name = name.ifBlank { "Rule" },
+    packageNames = effectivePackageNames,
+    appLabels = effectiveAppLabels,
+    startMinuteOfDay = startMinuteOfDay.coerceIn(0, 24 * 60 - 1),
+    endMinuteOfDay = endMinuteOfDay.coerceIn(0, 24 * 60 - 1),
+    snoozeDurationMinutes = snoozeDurationMinutes.coerceIn(NotificationRuleDefaults.MIN_SNOOZE_MINUTES, NotificationRuleDefaults.MAX_SNOOZE_MINUTES)
+)
+
+private fun attachAcyclicChildFolders(
+    foldersMap: MutableMap<String, LauncherFolder>,
+    rawChildFolderIds: Map<String, List<String>>
+) {
+    if (rawChildFolderIds.isEmpty()) return
+    fun wouldCreateCycle(parentId: String, childId: String): Boolean {
+        if (parentId == childId) return true
+        val visited = HashSet<String>().apply { add(childId) }
+        val queue = ArrayDeque<String>().apply { add(childId) }
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            for (next in foldersMap[cur]?.childFolderIds.orEmpty()) {
+                if (next == parentId) return true
+                if (visited.add(next)) queue.addLast(next)
+            }
+        }
+        return false
+    }
+    rawChildFolderIds.forEach { (parentId, candidateChildren) ->
+        val parent = foldersMap[parentId] ?: return@forEach
+        val validChildren = mutableListOf<String>()
+        for (cid in candidateChildren) {
+            if (cid in foldersMap && !SmartFolders.isSmartFolder(cid) && !wouldCreateCycle(parentId, cid)) {
+                validChildren.add(cid)
+                foldersMap[parentId] = parent.copy(childFolderIds = validChildren.toList())
+            }
+        }
+    }
+}
+
+private fun LauncherState.sanitized(): LauncherState {
+    val cleanSettings = settings.sanitized()
+    val nowMs = System.currentTimeMillis()
+
+    val shortcutsMap = LinkedHashMap<String, PinnedShortcut>()
+    pinnedShortcuts.values.forEach { sc ->
+        if (sc.id.isBlank()) return@forEach
+        val hasTarget = !sc.shortcutId.isNullOrBlank() ||
+            !sc.intentUri.isNullOrBlank() ||
+            sc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID ||
+            !sc.popupWidgetProvider.isNullOrBlank()
+        if (hasTarget) {
+            shortcutsMap[sc.id] = sc.copy(
+                label = sc.label.ifBlank { "Shortcut" },
+                popupWidgetHeightDp = sc.popupWidgetHeightDp.coerceIn(
+                    LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
+                    LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
+                )
+            )
+        }
+    }
+
+    val contactsMap = LinkedHashMap<String, CachedContact>()
+    cachedContacts.values.forEach { c ->
+        if (c.lookupKey.isNotBlank() && c.displayName.isNotBlank() && c.contactId > 0L) {
+            contactsMap[c.lookupKey] = c
+        }
+    }
+
+    val foldersMap = LinkedHashMap<String, LauncherFolder>()
+    val rawChildFolderIds = LinkedHashMap<String, List<String>>()
+    folders.values.forEach { f ->
+        if (f.id.isBlank()) return@forEach
+        val cleanWidgets = f.widgets.mapNotNull { fw ->
+            if (fw.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && fw.providerComponent.isNullOrBlank()) null
+            else FolderWidget(
+                id = fw.id.ifBlank { UUID.randomUUID().toString() },
+                appWidgetId = fw.appWidgetId,
+                heightDp = fw.heightDp.coerceIn(90, 480),
+                providerComponent = fw.providerComponent?.takeIf { it.isNotBlank() },
+                removePadding = fw.removePadding
+            )
+        }
+        val childIds = f.childFolderIds.filter { it.isNotBlank() && it != f.id }.distinct()
+        if (childIds.isNotEmpty()) rawChildFolderIds[f.id] = childIds
+        foldersMap[f.id] = f.copy(
+            name = f.name.ifBlank { "Folder" },
+            appKeys = f.appKeys.filter { it.isNotBlank() },
+            widgets = cleanWidgets,
+            shortcutIds = f.shortcutIds.filter { it in shortcutsMap },
+            contactLookupKeys = f.contactLookupKeys.filter { it in contactsMap },
+            childFolderIds = emptyList(),
+            gridColumns = f.gridColumns?.let(FolderGridConfig::sanitizeColumns),
+            gridRows = f.gridRows?.let(FolderGridConfig::sanitizeRows)
+        )
+    }
+    attachAcyclicChildFolders(foldersMap, rawChildFolderIds)
+
+    val cleanDrawerFolders = drawerFolderIds.filter { it in foldersMap }.distinct()
+    val cleanDrawerShortcuts = drawerShortcutIds.filter { it in shortcutsMap }.distinct()
+    val cleanDrawerContacts = drawerContactLookupKeys.filter { it in contactsMap }.distinct()
+    val cleanPinnedOrder = pinnedDrawerItemOrder.filter { token ->
+        val ak = DrawerPinnedItemKeys.appKeyFrom(token)
+        val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
+        val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
+        ak != null || (sid != null && sid in shortcutsMap) || (lk != null && lk in contactsMap)
+    }.distinct()
+
+    val drawerFolderSet = cleanDrawerFolders.toSet()
+    val drawerShortcutSet = cleanDrawerShortcuts.toSet()
+    val drawerContactSet = cleanDrawerContacts.toSet()
+    val cleanHidden = hiddenDrawerItemKeys.filterTo(LinkedHashSet()) { token ->
+        if (token.isBlank()) return@filterTo false
+        val fid = DrawerHiddenItemKeys.folderIdFrom(token)
+        val sid = DrawerHiddenItemKeys.shortcutIdFrom(token)
+        val lk = DrawerHiddenItemKeys.contactLookupKeyFrom(token)
+        when {
+            fid != null -> fid in drawerFolderSet
+            sid != null -> sid in drawerShortcutSet
+            lk != null -> lk in drawerContactSet
+            else -> true
+        }
+    }
+    val cleanLocked = lockedAppKeys.map { it.trim() }.filterTo(LinkedHashSet()) { '/' in it }
+
+    val subCols = cleanSettings.subColumns
+    val iconSpan = HomeGridConfig.SUBGRID_SCALE
+    val cleanPages = normalizeHomePages(
+        pages.map { page ->
+            val maxSubRows = if (page.verticalScrollEnabled) {
+                maxOf(cleanSettings.subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
+            } else {
+                cleanSettings.subRows
+            }
+            val cleanItems = page.items.mapNotNull { item ->
+                val cleanId = item.id.ifBlank { UUID.randomUUID().toString() }
+                when (item) {
+                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else item.copy(
+                        id = cleanId,
+                        col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
+                        row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
+                    )
+                    is HomeItem.FolderRef -> if (item.folderId !in foldersMap) null else {
+                        val cSpan = item.colSpan.coerceIn(iconSpan, subCols)
+                        val rSpan = item.rowSpan.coerceIn(iconSpan, maxSubRows)
+                        item.copy(
+                            id = cleanId,
+                            col = item.col.coerceIn(0, subCols - cSpan),
+                            row = item.row.coerceIn(0, maxSubRows - rSpan),
+                            colSpan = cSpan,
+                            rowSpan = rSpan
+                        )
+                    }
+                    is HomeItem.Widget -> if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && item.providerComponent.isNullOrBlank()) null else {
+                        val cSpan = item.colSpan.coerceIn(1, subCols)
+                        val rSpan = item.rowSpan.coerceIn(1, maxSubRows)
+                        item.copy(
+                            id = cleanId,
+                            col = item.col.coerceIn(0, subCols - cSpan),
+                            row = item.row.coerceIn(0, maxSubRows - rSpan),
+                            colSpan = cSpan,
+                            rowSpan = rSpan
+                        )
+                    }
+                    is HomeItem.BuiltinWidget -> {
+                        val minC = if (item.type == BuiltinWidgetType.APP_DRAWER) 4.coerceAtMost(subCols) else 2.coerceAtMost(subCols)
+                        val minR = if (item.type == BuiltinWidgetType.APP_DRAWER) 4.coerceAtMost(maxSubRows) else 2.coerceAtMost(maxSubRows)
+                        val cSpan = item.colSpan.coerceIn(minC, subCols)
+                        val rSpan = item.rowSpan.coerceIn(minR, maxSubRows)
+                        val cfg = if (item.type == BuiltinWidgetType.ITEMS) {
+                            (item.itemsConfig ?: defaultItemsWidgetConfig(cleanId)).sanitized(cleanId)
+                        } else {
+                            null
+                        }
+                        item.copy(
+                            id = cleanId,
+                            col = item.col.coerceIn(0, subCols - cSpan),
+                            row = item.row.coerceIn(0, maxSubRows - rSpan),
+                            colSpan = cSpan,
+                            rowSpan = rSpan,
+                            itemsConfig = cfg
+                        )
+                    }
+                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else item.copy(
+                        id = cleanId,
+                        col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
+                        row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
+                    )
+                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else item.copy(
+                        id = cleanId,
+                        col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
+                        row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
+                    )
+                }
+            }
+            page.copy(
+                id = page.id.ifBlank { UUID.randomUUID().toString() },
+                items = cleanItems
+            )
+        },
+        cleanSettings
+    )
+
+    return copy(
+        folders = foldersMap,
+        drawerFolderIds = cleanDrawerFolders,
+        drawerShortcutIds = cleanDrawerShortcuts,
+        drawerContactLookupKeys = cleanDrawerContacts,
+        pinnedDrawerItemOrder = cleanPinnedOrder,
+        hiddenDrawerItemKeys = cleanHidden,
+        lockedAppKeys = cleanLocked,
+        pages = cleanPages,
+        primaryPageIndex = primaryPageIndex.coerceIn(0, (cleanPages.size - 1).coerceAtLeast(0)),
+        settings = cleanSettings,
+        usageStats = filterValidUsageStats(usageStats, nowMs),
+        pinnedShortcuts = shortcutsMap,
+        cachedContacts = contactsMap,
+        contactDefaultActions = contactDefaultActions.filterKeys { it.isNotBlank() },
+        rememberedAppLabels = rememberedAppLabels.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() },
+        notificationRules = notificationRules.map { it.sanitized() }
+    )
 }

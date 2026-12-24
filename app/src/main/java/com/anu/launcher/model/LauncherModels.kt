@@ -1,8 +1,10 @@
 package com.anu.launcher.model
+import kotlinx.serialization.Serializable
 import com.anu.launcher.service.AppLockConfig
 import androidx.compose.runtime.Immutable
 
 @Immutable
+@Serializable
 data class LauncherSettings(
     val showPageIndicator: Boolean = true,
     val autoRemoveEmptyPages: Boolean = false,
@@ -166,6 +168,7 @@ data class LauncherSettings(
 }
 
 @Immutable
+@Serializable
 data class LauncherState(
     val folders: Map<String, LauncherFolder> = emptyMap(),
     val drawerFolderIds: List<String> = emptyList(),
