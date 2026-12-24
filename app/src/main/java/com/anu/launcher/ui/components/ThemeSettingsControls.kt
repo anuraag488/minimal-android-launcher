@@ -447,8 +447,9 @@ internal fun ThemeLivePreviewCard(
     contrastLabel: String
 ) {
     val palette = LocalHomePreviewPalette.current
-    val cardShape = RoundedCornerShape(cornerRadiusDp.coerceIn(8, 28).dp)
-    val chipShape = RoundedCornerShape(999.dp)
+    val clampedRadiusDp = cornerRadiusDp.coerceIn(8, 28)
+    val cardShape = remember(clampedRadiusDp) { RoundedCornerShape(clampedRadiusDp.dp) }
+    val chipShape = remember { RoundedCornerShape(999.dp) }
     val previewWallpaperBrush = remember(palette.extractedWallpaperColors, palette.isDark, palette.primary) {
         val c1 = palette.extractedWallpaperColors.getOrNull(0) ?: palette.primary
         val c2 = palette.extractedWallpaperColors.getOrNull(1) ?: palette.secondary

@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +43,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.R
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
@@ -59,7 +63,11 @@ fun PopupWidgetDialog(
     onAdjustHeightDp: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
+    val palette = remember(basePalette, menuOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
+    }
     val packageRefreshEpoch = LocalAppPackageRefreshEpoch.current
     val providerInfo = remember(shortcut.popupWidgetId, packageRefreshEpoch) {
         if (shortcut.popupWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
@@ -102,6 +110,7 @@ fun PopupWidgetDialog(
                 color = Color.Transparent,
                 shadowElevation = if (palette.isTransparentTheme) 0.dp else 20.dp
             ) {
+                CompositionLocalProvider(LocalLauncherPalette provides palette) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -276,6 +285,7 @@ fun PopupWidgetDialog(
                             )
                         }
                     }
+                }
                 }
             }
         }

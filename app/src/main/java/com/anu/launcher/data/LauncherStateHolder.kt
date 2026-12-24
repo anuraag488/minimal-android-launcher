@@ -152,19 +152,6 @@ class LauncherStateHolder(
         telemetryWriter.flush(awaitCompletion = awaitCompletion)
     }
 
-    fun shutdown(awaitCompletion: Boolean = false) {
-        initialLoadJob?.cancel()
-        initialLoadJob = null
-        initialLoadReady.cancel()
-        synchronized(preLoadUpdatesLock) {
-            pendingPreLoadUpdates.clear()
-        }
-        if (isStateLoaded) {
-            diskWriter.flush(awaitCompletion = awaitCompletion)
-            telemetryWriter.flush(awaitCompletion = awaitCompletion)
-        }
-    }
-
     fun updateSettings(
         pruneEmptyPages: Boolean = false,
         debounceSaveMs: Long = 0L,

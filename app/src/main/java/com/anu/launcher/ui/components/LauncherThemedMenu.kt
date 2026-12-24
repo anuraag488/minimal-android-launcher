@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,7 +42,10 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.anu.launcher.R
 import kotlinx.coroutines.launch
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -101,7 +105,11 @@ fun LauncherPopupMenu(
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (!expanded) return
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
+    val palette = remember(basePalette, menuOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
+    }
     val density = LocalDensity.current
     val shape = MaterialTheme.shapes.medium
     val preferAbove = alignment == Alignment.BottomStart ||
@@ -165,7 +173,9 @@ fun LauncherPopupMenu(
                     .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(vertical = 6.dp)
             ) {
-                content()
+                CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                    content()
+                }
             }
         }
     }

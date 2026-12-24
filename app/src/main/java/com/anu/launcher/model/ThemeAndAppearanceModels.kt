@@ -252,7 +252,11 @@ enum class LauncherSurfaceTarget(
     DOCK("dock", "Dock", "Dock container bar & dock buttons"),
     FOLDER("folder", "Folder", "Open folder popup, folder icons & App Library cards"),
     WEATHER_CALENDAR("weatherCalendar", "Weather & Calendar", "Weather & Calendar combined widget card"),
-    NOTIFICATIONS("notifications", "Notifications", "Notifications outer frame, rows & headers");
+    NOTIFICATIONS("notifications", "Notifications", "Notifications outer frame, rows & headers"),
+    ITEMS_WIDGET("itemsWidget", "Items Widget", "Pinned, Frequent & custom Items widget cards"),
+    MENUS_AND_SHEETS("menusAndSheets", "Menus, Popups & Sheets", "Context menus, bottom sheets, dialogs & popup widgets"),
+    AZ_PAD("azPad", "A–Z Quick Pad", "Hold-and-drag A–Z quick jump pad overlay"),
+    PAGES_OVERVIEW("pagesOverview", "Pages Overview", "Home pages overview header & page preview cards");
 
     companion object {
         fun fromStorageKeyOrNull(key: String?): LauncherSurfaceTarget? =
@@ -277,14 +281,22 @@ data class LauncherSurfaceColorOverrides(
     val dock: SurfaceColorOverride = SurfaceColorOverride(),
     val folder: SurfaceColorOverride = SurfaceColorOverride(),
     val weatherCalendar: SurfaceColorOverride = SurfaceColorOverride(),
-    val notifications: SurfaceColorOverride = SurfaceColorOverride()
+    val notifications: SurfaceColorOverride = SurfaceColorOverride(),
+    val itemsWidget: SurfaceColorOverride = SurfaceColorOverride(),
+    val menusAndSheets: SurfaceColorOverride = SurfaceColorOverride(),
+    val azPad: SurfaceColorOverride = SurfaceColorOverride(),
+    val pagesOverview: SurfaceColorOverride = SurfaceColorOverride()
 ) {
     val overrideCount: Int
         get() = appDrawer.overrideCount +
             dock.overrideCount +
             folder.overrideCount +
             weatherCalendar.overrideCount +
-            notifications.overrideCount
+            notifications.overrideCount +
+            itemsWidget.overrideCount +
+            menusAndSheets.overrideCount +
+            azPad.overrideCount +
+            pagesOverview.overrideCount
 
     val isEmpty: Boolean get() = overrideCount == 0
 
@@ -294,6 +306,10 @@ data class LauncherSurfaceColorOverrides(
         LauncherSurfaceTarget.FOLDER -> folder
         LauncherSurfaceTarget.WEATHER_CALENDAR -> weatherCalendar
         LauncherSurfaceTarget.NOTIFICATIONS -> notifications
+        LauncherSurfaceTarget.ITEMS_WIDGET -> itemsWidget
+        LauncherSurfaceTarget.MENUS_AND_SHEETS -> menusAndSheets
+        LauncherSurfaceTarget.AZ_PAD -> azPad
+        LauncherSurfaceTarget.PAGES_OVERVIEW -> pagesOverview
     }
 
     fun withTarget(target: LauncherSurfaceTarget, value: SurfaceColorOverride): LauncherSurfaceColorOverrides = when (target) {
@@ -302,6 +318,10 @@ data class LauncherSurfaceColorOverrides(
         LauncherSurfaceTarget.FOLDER -> copy(folder = value)
         LauncherSurfaceTarget.WEATHER_CALENDAR -> copy(weatherCalendar = value)
         LauncherSurfaceTarget.NOTIFICATIONS -> copy(notifications = value)
+        LauncherSurfaceTarget.ITEMS_WIDGET -> copy(itemsWidget = value)
+        LauncherSurfaceTarget.MENUS_AND_SHEETS -> copy(menusAndSheets = value)
+        LauncherSurfaceTarget.AZ_PAD -> copy(azPad = value)
+        LauncherSurfaceTarget.PAGES_OVERVIEW -> copy(pagesOverview = value)
     }
 }
 

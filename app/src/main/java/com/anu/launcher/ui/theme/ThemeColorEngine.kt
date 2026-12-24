@@ -4,9 +4,10 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.background
+import android.util.LruCache
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.LauncherSurfaceTarget
@@ -999,8 +1000,23 @@ internal fun buildPaletteFromColorScheme(
     }
 }
 
+private val tonalPaletteCacheLock = Any()
+private val tonalPaletteCache = LruCache<Int, TonalPalette>(32)
+
+private fun cachedTonalPalette(seed: Color): TonalPalette {
+    val key = seed.toArgb() or (0xFF shl 24)
+    synchronized(tonalPaletteCacheLock) {
+        tonalPaletteCache.get(key)?.let { return it }
+    }
+    val created = TonalPalette.from(Color(key))
+    synchronized(tonalPaletteCacheLock) {
+        tonalPaletteCache.put(key, created)
+    }
+    return created
+}
+
 internal fun LauncherPalette.resolveKeyColorTone(role: ThemeColorRole, tone: Int): Color =
-    TonalPalette.from(keySeedFor(role)).toneColor(tone.coerceIn(0, 100))
+    cachedTonalPalette(keySeedFor(role)).toneColor(tone.coerceIn(0, 100))
 
 private fun applySlotToneOverridesToPalette(
     base: LauncherPalette,
@@ -1173,6 +1189,18 @@ internal fun LauncherPalette.withSurfaceOverride(
                 cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
                 cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha),
                 mediaRowSurface = mediaRgb.copy(alpha = out.mediaRowSurface.alpha)
+            )
+            LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
+                cardSurface = bg.copy(alpha = if (out.isTransparentTheme) glassCardAlpha else out.cardSurface.alpha),
+                cardSurfaceSubtle = bg.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
+            )
+            LauncherSurfaceTarget.MENUS_AND_SHEETS,
+            LauncherSurfaceTarget.AZ_PAD,
+            LauncherSurfaceTarget.PAGES_OVERVIEW -> out.copy(
+                dialogSurface = bg.copy(alpha = out.dialogSurface.alpha),
+                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
             )
         }
         // Auto-protect ink & border legibility if user changed background without setting custom text tone

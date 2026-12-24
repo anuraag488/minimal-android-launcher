@@ -125,10 +125,6 @@ internal class CoalescingDiskWriter<T : Any>(
         }
     }
 
-    fun shutdown() {
-        flush(awaitCompletion = true)
-    }
-
     private fun triggerDrain() {
         if (drainScheduled.compareAndSet(false, true)) {
             scope.launch { drainLoop() }

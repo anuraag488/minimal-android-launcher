@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,10 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
@@ -66,11 +70,16 @@ fun HomePagesOverviewOverlay(
     onRemovePage: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val pagesOverride = LocalSurfaceColorOverrides.current.pagesOverview
+    val palette = remember(basePalette, pagesOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.PAGES_OVERVIEW, pagesOverride)
+    }
     val isEditLocked = state.settings.lockLayoutEditing
     val pages = state.pages
     val primaryIdx = state.safePrimaryPageIndex
 
+    CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -207,6 +216,7 @@ fun HomePagesOverviewOverlay(
                 }
             }
         }
+    }
     }
 }
 

@@ -324,6 +324,7 @@ private fun buildLauncherSettingsSummaries(
 fun LauncherSettingsScreen(
     stateHolder: LauncherStateHolder,
     initialExpandedSection: LauncherSettingsSection? = null,
+    navigationTick: Int = 0,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasContactsPermission: Boolean,
@@ -334,39 +335,6 @@ fun LauncherSettingsScreen(
     shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
     onOpenThemeEditor: () -> Unit = {},
     onClose: () -> Unit
-) {
-    LauncherSettingsContent(
-        stateHolder = stateHolder,
-        initialExpandedSection = initialExpandedSection,
-        hasNotificationAccess = hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
-        hasContactsPermission = hasContactsPermission,
-        hasCallPhonePermission = hasCallPhonePermission,
-        uiCallbacks = uiCallbacks,
-        allApps = allApps,
-        appIconByPackage = appIconByPackage,
-        shortcutIcons = shortcutIcons,
-        onOpenThemeEditor = onOpenThemeEditor,
-        isFullScreen = true,
-        onDismiss = onClose
-    )
-}
-
-@Composable
-private fun LauncherSettingsContent(
-    stateHolder: LauncherStateHolder,
-    initialExpandedSection: LauncherSettingsSection? = null,
-    hasNotificationAccess: Boolean,
-    hasLockAccessibility: Boolean,
-    hasContactsPermission: Boolean,
-    hasCallPhonePermission: Boolean = false,
-    uiCallbacks: LauncherSettingsUiCallbacks,
-    allApps: List<AppInfo> = emptyList(),
-    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
-    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
-    onOpenThemeEditor: () -> Unit = {},
-    isFullScreen: Boolean = true,
-    onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val scope = rememberCoroutineScope()
@@ -385,7 +353,7 @@ private fun LauncherSettingsContent(
             debouncedSettingsSearchQuery = searchQuery
         }
     }
-    var expandedSections by remember(initialExpandedSection) {
+    var expandedSections by remember(initialExpandedSection, navigationTick) {
         mutableStateOf(
             if (initialExpandedSection != null) setOf(initialExpandedSection) else emptySet()
         )
@@ -403,7 +371,7 @@ private fun LauncherSettingsContent(
         searchMatches.groupBy({ it.section }, { it.label })
     }
 
-    LaunchedEffect(initialExpandedSection) {
+    LaunchedEffect(initialExpandedSection, navigationTick) {
         val target = initialExpandedSection ?: return@LaunchedEffect
         delay(40L)
         val y = sectionOffsetsY[target]
@@ -455,7 +423,6 @@ private fun LauncherSettingsContent(
             .imePadding()
     ) {
         LauncherSettingsHeaderBar(
-            isFullScreen = isFullScreen,
             isSearching = isSearching,
             allExpanded = allExpanded,
             onOpenThemeEditor = onOpenThemeEditor,
@@ -466,7 +433,7 @@ private fun LauncherSettingsContent(
                     LauncherSettingsSection.entries.toSet()
                 }
             },
-            onDismiss = onDismiss
+            onClose = onClose
         )
 
         LauncherSettingsSearchBar(
@@ -522,7 +489,7 @@ private fun LauncherSettingsContent(
                 }
             },
             onOpenThemeEditor = onOpenThemeEditor,
-            onDismiss = if (isFullScreen) ({}) else onDismiss,
+            onDismiss = {},
             onClearSavedLogs = {
                 hasSavedCrashLog = false
                 hasSavedErrorLog = false
@@ -555,18 +522,17 @@ private fun LauncherSettingsContent(
 
 @Composable
 private fun LauncherSettingsHeaderBar(
-    isFullScreen: Boolean,
     isSearching: Boolean,
     allExpanded: Boolean,
     onOpenThemeEditor: () -> Unit,
     onToggleExpandAll: () -> Unit,
-    onDismiss: () -> Unit
+    onClose: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (isFullScreen) 8.dp else 18.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -574,33 +540,15 @@ private fun LauncherSettingsHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            if (isFullScreen) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_up),
-                        contentDescription = stringResource(R.string.done),
-                        tint = palette.textPrimary,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .rotate(-90f)
-                    )
-                }
-            } else {
-                Box(
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_up),
+                    contentDescription = stringResource(R.string.done),
+                    tint = palette.textPrimary,
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(rememberLauncherIconShape())
-                        .background(palette.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = null,
-                        tint = palette.onPrimaryContainer,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
+                        .size(22.dp)
+                        .rotate(-90f)
+                )
             }
             Text(
                 text = "Launcher Settings",
@@ -654,7 +602,8 @@ private fun LauncherSettingsSearchBar(
             .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val settingsSearchShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 21).dp)
+        val searchRadiusDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 21)
+        val settingsSearchShape = remember(searchRadiusDp) { RoundedCornerShape(searchRadiusDp.dp) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

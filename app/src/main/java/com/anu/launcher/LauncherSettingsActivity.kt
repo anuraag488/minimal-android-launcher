@@ -315,15 +315,22 @@ class LauncherSettingsActivity : ComponentActivity() {
         var availableCreateShortcuts by remember { mutableStateOf<List<CreateShortcutActivityItem>>(emptyList()) }
         var isLoadingShortcuts by remember { mutableStateOf(false) }
 
+        var lastLoadedIconStyle by remember { mutableStateOf<com.anu.launcher.data.IconStyleSlice?>(null) }
         LaunchedEffect(iconStyle, resumeTick) {
-            if (allApps.isEmpty()) {
+            val cached = LauncherAppSession.cachedInstalledApps
+            val styleChanged = lastLoadedIconStyle != null && lastLoadedIconStyle != iconStyle
+            if (!styleChanged && cached.isNotEmpty() && allApps.isEmpty()) {
+                allApps = cached
+                lastLoadedIconStyle = iconStyle
+            } else if (styleChanged || allApps.isEmpty()) {
                 val loaded = AppRepository.loadLaunchableApps(
-                    context = this@LauncherSettingsActivity,
+                    context = applicationContext,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                     normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
                 allApps = loaded
+                lastLoadedIconStyle = iconStyle
                 LauncherAppSession.cachedInstalledApps = loaded
             }
         }
@@ -473,6 +480,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     LauncherSettingsScreen(
                         stateHolder = stateHolder,
                         initialExpandedSection = initialSection,
+                        navigationTick = navigationTick,
                         hasNotificationAccess = hasNotificationAccess,
                         hasLockAccessibility = hasLockAccessibility,
                         hasContactsPermission = hasContactsPermission,
@@ -1004,7 +1012,7 @@ class LauncherSettingsActivity : ComponentActivity() {
     }
 
     private fun showToast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
     }
 
     companion object {

@@ -116,6 +116,10 @@ private fun liveBackgroundForSurface(palette: LauncherPalette, target: LauncherS
     LauncherSurfaceTarget.FOLDER -> palette.dialogSurface
     LauncherSurfaceTarget.WEATHER_CALENDAR -> palette.cardSurfaceSubtle
     LauncherSurfaceTarget.NOTIFICATIONS -> if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
+    LauncherSurfaceTarget.ITEMS_WIDGET -> palette.cardSurfaceSubtle
+    LauncherSurfaceTarget.MENUS_AND_SHEETS -> palette.dialogSurface
+    LauncherSurfaceTarget.AZ_PAD -> palette.dialogSurface
+    LauncherSurfaceTarget.PAGES_OVERVIEW -> palette.dialogSurface
 }
 
 private fun approxToneOf(color: Color): Int =
@@ -295,7 +299,8 @@ private fun ThemeEditorHomePreviewCanvas(
     val cardShape = remember(cardRadius) { RoundedCornerShape(cardRadius) }
     val innerRadius = (cornerRadiusDp * 0.72f).roundToInt().coerceIn(0, 16).dp
     val innerShape = remember(innerRadius) { RoundedCornerShape(innerRadius) }
-    val pillShape = RoundedCornerShape(999.dp)
+    val outerFrameShape = remember { RoundedCornerShape(18.dp) }
+    val pillShape = remember { RoundedCornerShape(999.dp) }
 
     val wcPal = remember(homePalette, surfaceOverrides.weatherCalendar) {
         homePalette.withSurfaceOverride(LauncherSurfaceTarget.WEATHER_CALENDAR, surfaceOverrides.weatherCalendar)
@@ -313,16 +318,16 @@ private fun ThemeEditorHomePreviewCanvas(
         homePalette.withSurfaceOverride(LauncherSurfaceTarget.DOCK, surfaceOverrides.dock)
     }
 
-    val wallpaperBrush = remember(homePalette.extractedWallpaperColors, homePalette.isDark, homePalette.primary, homePalette.secondary) {
+    val wallpaperBrush = remember(homePalette.extractedWallpaperColors, homePalette.dialogSurface, homePalette.primary, homePalette.secondary, homePalette.tertiary) {
         val c1 = homePalette.extractedWallpaperColors.getOrNull(0) ?: homePalette.primary
         val c2 = homePalette.extractedWallpaperColors.getOrNull(1) ?: homePalette.secondary
         val c3 = homePalette.extractedWallpaperColors.getOrNull(2) ?: homePalette.tertiary
-        val base = if (homePalette.isDark) Color(0xFF0C1220) else Color(0xFFDCE6F4)
+        val base = homePalette.dialogSurface.copy(alpha = 1f)
         Brush.linearGradient(
             colors = listOf(
-                ColorMath.mixOklab(base, c1, 0.48f),
-                ColorMath.mixOklab(base, c2, 0.40f),
-                ColorMath.mixOklab(base, c3, 0.36f)
+                ColorMath.mixOklab(base, c1, 0.44f),
+                ColorMath.mixOklab(base, c2, 0.38f),
+                ColorMath.mixOklab(base, c3, 0.34f)
             )
         )
     }
@@ -331,9 +336,9 @@ private fun ThemeEditorHomePreviewCanvas(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(outerFrameShape)
                 .background(wallpaperBrush)
-                .border(0.75.dp, homePalette.borderSubtle, RoundedCornerShape(18.dp))
+                .border(0.75.dp, homePalette.borderSubtle, outerFrameShape)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -1052,6 +1057,7 @@ private fun TonalPaletteStripAndSlider(
         }
     }
 
+    val keySeedColor = homePreviewPalette.keySeedFor(keyRole)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1059,7 +1065,7 @@ private fun TonalPaletteStripAndSlider(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         QuickToneSteps.forEach { t ->
-            val toneColor = remember(homePreviewPalette, keyRole, t) {
+            val toneColor = remember(keySeedColor, keyRole, t) {
                 homePreviewPalette.resolveKeyColorTone(keyRole, t)
             }
             val isSelected = selectedTone == t

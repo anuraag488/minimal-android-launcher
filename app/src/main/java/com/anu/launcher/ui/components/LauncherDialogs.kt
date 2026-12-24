@@ -78,8 +78,11 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.model.HomeGridConfig
@@ -1232,7 +1235,11 @@ fun ConfirmDeleteItemDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
+    val palette = remember(basePalette, menuOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
+    }
     val dialogShape = MaterialTheme.shapes.extraLarge
     val previewShape = MaterialTheme.shapes.medium
     Dialog(

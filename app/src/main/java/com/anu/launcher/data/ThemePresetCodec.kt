@@ -89,7 +89,11 @@ internal object ThemePresetCodec {
             dock = parseOne(LauncherSurfaceTarget.DOCK.storageKey),
             folder = parseOne(LauncherSurfaceTarget.FOLDER.storageKey),
             weatherCalendar = parseOne(LauncherSurfaceTarget.WEATHER_CALENDAR.storageKey),
-            notifications = parseOne(LauncherSurfaceTarget.NOTIFICATIONS.storageKey)
+            notifications = parseOne(LauncherSurfaceTarget.NOTIFICATIONS.storageKey),
+            itemsWidget = parseOne(LauncherSurfaceTarget.ITEMS_WIDGET.storageKey),
+            menusAndSheets = parseOne(LauncherSurfaceTarget.MENUS_AND_SHEETS.storageKey),
+            azPad = parseOne(LauncherSurfaceTarget.AZ_PAD.storageKey),
+            pagesOverview = parseOne(LauncherSurfaceTarget.PAGES_OVERVIEW.storageKey)
         )
     }
 }

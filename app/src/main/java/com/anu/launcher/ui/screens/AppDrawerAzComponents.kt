@@ -52,7 +52,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.DrawerLayoutConfig
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -257,7 +260,11 @@ internal fun DrawerAzPadOverlay(
     hoveredLabelProvider: (() -> String?)? = null,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val azPadOverride = LocalSurfaceColorOverrides.current.azPad
+    val palette = remember(basePalette, azPadOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.AZ_PAD, azPadOverride)
+    }
     val density = LocalDensity.current
     val statusTopPx = WindowInsets.statusBars.getTop(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
@@ -340,7 +347,7 @@ internal fun DrawerAzPadOverlay(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = padShape,
-                        color = if (palette.isTransparentTheme) Color.Transparent else padSurfaceColor,
+                        color = Color.Transparent,
                         shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
                     ) {
                         BoxWithConstraints(
@@ -350,18 +357,15 @@ internal fun DrawerAzPadOverlay(
                                     shape = padShape,
                                     ignoreParentBlur = true
                                 )
+                                .frostedGlassSurface(
+                                    palette = palette,
+                                    shape = padShape,
+                                    surfaceColor = padSurfaceColor,
+                                    borderWidth = if (palette.isTransparentTheme) 1.dp else 0.dp,
+                                    elevatedSheen = true
+                                )
                                 .then(
-                                    if (palette.isTransparentTheme) {
-                                        Modifier.frostedGlassSurface(
-                                            palette = palette,
-                                            shape = padShape,
-                                            surfaceColor = padSurfaceColor,
-                                            borderWidth = 1.dp,
-                                            elevatedSheen = true
-                                        )
-                                    } else {
-                                        Modifier.border(1.dp, padBorderColor, padShape)
-                                    }
+                                    if (palette.isTransparentTheme) Modifier else Modifier.border(1.dp, padBorderColor, padShape)
                                 )
                                 .onGloballyPositioned { coords ->
                                     boundsHolder.padRect = coords.boundsInRoot()

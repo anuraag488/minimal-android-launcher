@@ -722,9 +722,10 @@ private fun StandaloneItemsWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val contentPalette = remember(palette, behavior.showWidgetBorders) {
+    val itemsOverride = LocalSurfaceColorOverrides.current.itemsWidget
+    val contentPalette = remember(palette, behavior.showWidgetBorders, itemsOverride) {
         resolveBuiltinWidgetContentPalette(
-            palette = palette,
+            palette = palette.withSurfaceOverride(LauncherSurfaceTarget.ITEMS_WIDGET, itemsOverride),
             hideOuterBackground = true,
             showWidgetBorders = behavior.showWidgetBorders
         )

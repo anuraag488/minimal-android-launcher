@@ -44,8 +44,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -200,7 +203,11 @@ internal fun LauncherBottomSheetDialog(
     borderWidth: Dp = 1.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
+    val palette = remember(basePalette, menuOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
+    }
     val density = LocalDensity.current
     val sheetShape = MaterialTheme.shapes.extraLarge
 
@@ -278,7 +285,10 @@ internal fun LauncherBottomSheetDialog(
                             }
                         )
                 ) {
-                    CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
+                    CompositionLocalProvider(
+                        LocalLauncherPalette provides palette,
+                        LocalParentHasWallpaperBlur provides true
+                    ) {
                         content()
                     }
                 }
@@ -301,7 +311,11 @@ internal fun AnchoredFrostedPopupCard(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = LocalLauncherPalette.current
+    val basePalette = LocalLauncherPalette.current
+    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
+    val palette = remember(basePalette, menuOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
+    }
     val popupShape = MaterialTheme.shapes.large
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
@@ -318,20 +332,22 @@ internal fun AnchoredFrostedPopupCard(
             color = Color.Transparent,
             shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
-            Column(
-                modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = popupShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(contentPadding),
-                content = content
-            )
+            CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                Column(
+                    modifier = Modifier
+                        .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
+                        .frostedGlassSurface(
+                            palette = palette,
+                            shape = popupShape,
+                            surfaceColor = palette.dialogSurface,
+                            borderWidth = 1.dp,
+                            elevatedSheen = true
+                        )
+                        .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                        .padding(contentPadding),
+                    content = content
+                )
+            }
         }
     }
 }

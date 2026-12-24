@@ -21,6 +21,7 @@ import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
+import com.anu.launcher.ui.components.SharedMainHandler
 
 internal fun MainActivity.launchApp(app: AppInfo) {
     val liveState = stateHolder.state
@@ -170,7 +171,7 @@ internal fun MainActivity.triggerNotificationAction(
         runCatching {
             sendPendingIntentCompat(action.actionIntent)
         }.onSuccess {
-            window.decorView.postDelayed({ NotificationHub.refresh() }, 350L)
+            SharedMainHandler.postDelayed({ NotificationHub.refresh() }, 350L)
         }.onFailure { err ->
             LauncherLogger.w(MainActivity.ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
             openNotificationContentDirect(item)
@@ -207,7 +208,7 @@ internal fun MainActivity.sendDirectReply(
             sendPendingIntentCompat(action.actionIntent, fillInIntent)
         }.onSuccess {
             showToast("Reply sent")
-            window.decorView.postDelayed({ NotificationHub.refresh() }, 450L)
+            SharedMainHandler.postDelayed({ NotificationHub.refresh() }, 450L)
         }.onFailure { err ->
             LauncherLogger.e(MainActivity.ERROR_TAG, "Direct reply failed for ${item.packageName}", err)
             showToast("Unable to send reply directly; opening app")
