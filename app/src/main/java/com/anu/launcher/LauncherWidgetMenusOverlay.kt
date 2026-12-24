@@ -195,7 +195,7 @@ internal fun LauncherWidgetMenusOverlay(
                         )
                     )
                 })
-                BuiltinWidgetType.APP_DRAWER -> ({ ui.openSettings(LauncherSettingsSection.FLOATING_SEARCH) })
+                BuiltinWidgetType.APP_DRAWER -> ({ LauncherSettingsActivity.launch(context, initialSection = LauncherSettingsSection.FLOATING_SEARCH) })
                 BuiltinWidgetType.DOCK -> ({ ui.openDialog(LauncherDialog.DockEditor) })
                 BuiltinWidgetType.EMPTY -> null
             }

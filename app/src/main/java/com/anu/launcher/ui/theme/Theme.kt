@@ -38,6 +38,7 @@ import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
@@ -241,6 +242,8 @@ fun MinimalLauncherTheme(
     widgetBlurGrainEnabled: Boolean = true,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
+    solidWindowBackground: Boolean = false,
     themeRefreshTick: Int = 0,
     resumeTick: Int = 0,
     content: @Composable () -> Unit
@@ -332,7 +335,7 @@ fun MinimalLauncherTheme(
     }
 
     val preferWallpaperGlassTint = themeAccent == ThemeAccentOption.WALLPAPER
-    val palette = remember(
+    val homePalette = remember(
         colorScheme,
         isDark,
         isAmoled,
@@ -343,7 +346,8 @@ fun MinimalLauncherTheme(
         themeSurfaceTint,
         preferWallpaperGlassTint,
         wallpaperSwatchIndex,
-        extractedSwatches
+        extractedSwatches,
+        colorOverrides
     ) {
         buildPaletteFromColorScheme(
             scheme = colorScheme,
@@ -356,8 +360,12 @@ fun MinimalLauncherTheme(
             surfaceTint = themeSurfaceTint,
             preferWallpaperGlassTint = preferWallpaperGlassTint,
             selectedWallpaperSwatchIndex = wallpaperSwatchIndex,
-            extractedWallpaperColors = extractedSwatches
+            extractedWallpaperColors = extractedSwatches,
+            colorOverrides = colorOverrides
         )
+    }
+    val palette = remember(homePalette, solidWindowBackground) {
+        if (solidWindowBackground) homePalette.toSolidSurfacePalette() else homePalette
     }
 
     val systemReducedMotion = remember(context, resumeTick, themeRefreshTick) {
@@ -388,6 +396,7 @@ fun MinimalLauncherTheme(
     }
 
     val effectiveWidgetBlurEnabled = widgetBlurEnabled &&
+        !solidWindowBackground &&
         (isTransparentTheme || surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT)
     val (blurRenderState, widgetBlurStatus) = rememberWallpaperBlurBackdropState(
         context = context,
@@ -417,8 +426,8 @@ fun MinimalLauncherTheme(
         }
         RippleConfiguration(color = rippleColor)
     }
-    val resolvedColorScheme = remember(colorScheme, palette) {
-        if (palette.isTransparentTheme) {
+    val resolvedColorScheme = remember(colorScheme, palette, colorOverrides, solidWindowBackground) {
+        if (palette.isTransparentTheme || !colorOverrides.isEmpty || solidWindowBackground) {
             colorScheme.copy(
                 primary = palette.primary,
                 onPrimary = palette.onPrimary,
@@ -436,6 +445,9 @@ fun MinimalLauncherTheme(
                 onError = palette.onDanger,
                 errorContainer = palette.errorContainer,
                 onErrorContainer = palette.onErrorContainer,
+                background = palette.dialogSurface.copy(alpha = 1f),
+                surface = palette.dialogSurface.copy(alpha = 1f),
+                onBackground = palette.textPrimary,
                 onSurface = palette.textPrimary,
                 onSurfaceVariant = palette.textSecondary,
                 outline = palette.borderStrong,
@@ -447,6 +459,7 @@ fun MinimalLauncherTheme(
     }
 
     CompositionLocalProvider(
+        LocalHomePreviewPalette provides homePalette,
         LocalLauncherPalette provides palette,
         LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
         LocalLauncherIconShape provides iconShape,

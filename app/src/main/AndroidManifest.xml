@@ -66,6 +66,19 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".LauncherSettingsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode|touchscreen"
+            android:exported="true"
+            android:label="Launcher Settings"
+            android:theme="@style/Theme.MinimalLauncher.Settings"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".service.InstallShortcutReceiver"
             android:exported="true">

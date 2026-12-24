@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -109,6 +114,7 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (color overrides & saved presets)", "theme editor custom colors per role override preset save import export json studio"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),
@@ -233,6 +239,9 @@ private fun buildLauncherSettingsSummaries(
         }
         append(" • $surfaceLabel")
         append(" • ${settings.themeAccent.label}")
+        if (!settings.themeColorOverrides.isEmpty) {
+            append(" • ${settings.themeColorOverrides.overrideCount} custom")
+        }
         if (!isSolidSurface) {
             append(" • ${settings.surfaceOpacityPercent}% ${if (settings.transparentSurfaces) "frost" else "opacity"}")
             if (settings.widgetBlurEnabled) {
@@ -311,7 +320,7 @@ private fun buildLauncherSettingsSummaries(
 }
 
 @Composable
-fun LauncherSettingsDialog(
+fun LauncherSettingsScreen(
     stateHolder: LauncherStateHolder,
     initialExpandedSection: LauncherSettingsSection? = null,
     hasNotificationAccess: Boolean,
@@ -322,6 +331,40 @@ fun LauncherSettingsDialog(
     allApps: List<AppInfo> = emptyList(),
     appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
+    onOpenThemeEditor: () -> Unit = {},
+    onClose: () -> Unit
+) {
+    LauncherSettingsContent(
+        stateHolder = stateHolder,
+        initialExpandedSection = initialExpandedSection,
+        hasNotificationAccess = hasNotificationAccess,
+        hasLockAccessibility = hasLockAccessibility,
+        hasContactsPermission = hasContactsPermission,
+        hasCallPhonePermission = hasCallPhonePermission,
+        uiCallbacks = uiCallbacks,
+        allApps = allApps,
+        appIconByPackage = appIconByPackage,
+        shortcutIcons = shortcutIcons,
+        onOpenThemeEditor = onOpenThemeEditor,
+        isFullScreen = true,
+        onDismiss = onClose
+    )
+}
+
+@Composable
+private fun LauncherSettingsContent(
+    stateHolder: LauncherStateHolder,
+    initialExpandedSection: LauncherSettingsSection? = null,
+    hasNotificationAccess: Boolean,
+    hasLockAccessibility: Boolean,
+    hasContactsPermission: Boolean,
+    hasCallPhonePermission: Boolean = false,
+    uiCallbacks: LauncherSettingsUiCallbacks,
+    allApps: List<AppInfo> = emptyList(),
+    appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
+    shortcutIcons: Map<String, ImageBitmap?> = emptyMap(),
+    onOpenThemeEditor: () -> Unit = {},
+    isFullScreen: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -402,10 +445,19 @@ fun LauncherSettingsDialog(
         )
     }
 
-    LauncherBottomSheetDialog(onDismiss = onDismiss) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.dialogSurface)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
         LauncherSettingsHeaderBar(
+            isFullScreen = isFullScreen,
             isSearching = isSearching,
             allExpanded = allExpanded,
+            onOpenThemeEditor = onOpenThemeEditor,
             onToggleExpandAll = {
                 expandedSections = if (allExpanded) {
                     emptySet()
@@ -439,7 +491,7 @@ fun LauncherSettingsDialog(
         LauncherSettingsSectionsList(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f),
             stateHolder = stateHolder,
             uiCallbacks = uiCallbacks,
             allApps = allApps,
@@ -468,7 +520,8 @@ fun LauncherSettingsDialog(
                     expandedSections + id
                 }
             },
-            onDismiss = onDismiss,
+            onOpenThemeEditor = onOpenThemeEditor,
+            onDismiss = if (isFullScreen) ({}) else onDismiss,
             onClearSavedLogs = {
                 hasSavedCrashLog = false
                 hasSavedErrorLog = false
@@ -480,19 +533,6 @@ fun LauncherSettingsDialog(
                 showResetAllSettingsConfirm = true
             }
         )
-
-        HorizontalDivider(color = palette.divider)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.done))
-            }
-        }
 
         if (showResetAllSettingsConfirm) {
             val currentSettings = stateHolder.state.settings
@@ -514,8 +554,10 @@ fun LauncherSettingsDialog(
 
 @Composable
 private fun LauncherSettingsHeaderBar(
+    isFullScreen: Boolean,
     isSearching: Boolean,
     allExpanded: Boolean,
+    onOpenThemeEditor: () -> Unit,
     onToggleExpandAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -523,7 +565,7 @@ private fun LauncherSettingsHeaderBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+            .padding(start = if (isFullScreen) 8.dp else 18.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -531,21 +573,34 @@ private fun LauncherSettingsHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(rememberLauncherIconShape())
-                    .background(palette.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_settings),
-                    contentDescription = null,
-                    tint = palette.onPrimaryContainer,
-                    modifier = Modifier.size(19.dp)
-                )
+            if (isFullScreen) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_up),
+                        contentDescription = stringResource(R.string.done),
+                        tint = palette.textPrimary,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(-90f)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(rememberLauncherIconShape())
+                        .background(palette.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = null,
+                        tint = palette.onPrimaryContainer,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
             }
-            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = "Launcher Settings",
                 style = MaterialTheme.typography.titleLarge,
@@ -556,29 +611,29 @@ private fun LauncherSettingsHeaderBar(
             )
         }
 
+        IconButton(
+            onClick = onOpenThemeEditor,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_wallpaper),
+                contentDescription = "Theme Editor",
+                tint = palette.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
         if (!isSearching) {
             TextButton(
                 onClick = onToggleExpandAll,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = if (allExpanded) "Collapse all" else "Expand all",
+                    text = if (allExpanded) "Collapse" else "Expand",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.primary
                 )
             }
-        }
-
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.done),
-                tint = palette.textSecondary,
-                modifier = Modifier.size(19.dp)
-            )
         }
     }
 }
@@ -720,6 +775,7 @@ private fun LauncherSettingsSectionsList(
     sectionOffsetsY: MutableMap<LauncherSettingsSection, Int>,
     onClearSearch: () -> Unit,
     onToggleSection: (LauncherSettingsSection) -> Unit,
+    onOpenThemeEditor: () -> Unit,
     onDismiss: () -> Unit,
     onClearSavedLogs: () -> Unit,
     onRequestResetAllSettings: () -> Unit
@@ -776,6 +832,7 @@ private fun LauncherSettingsSectionsList(
                     summary = effectiveSummary(LauncherSettingsSection.THEME, summaries.theme),
                     expanded = isSectionExpanded(LauncherSettingsSection.THEME),
                     onToggle = { onToggleSection(LauncherSettingsSection.THEME) },
+                    onOpenThemeEditor = onOpenThemeEditor,
                     onRequestWallpaperBlurPermission = uiCallbacks.onRequestWallpaperBlurPermission,
                     onShowToast = uiCallbacks.onShowToast
                 )

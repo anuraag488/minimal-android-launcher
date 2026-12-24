@@ -44,8 +44,6 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.ui.components.LauncherBottomSheetDialog
 import com.anu.launcher.ui.components.iconComposeShape
-import com.anu.launcher.ui.components.LauncherSettingsDialog
-import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -661,7 +659,6 @@ private fun LauncherHomeAndSettingsDialogsHost(
             ui.activeDialogs.any {
                 it is LauncherDialog.HomeMenu ||
                     it is LauncherDialog.RemovePageConfirm ||
-                    it is LauncherDialog.Settings ||
                     it is LauncherDialog.ReorderPinnedDrawer ||
                     it is LauncherDialog.BackupExportConfirm ||
                     it is LauncherDialog.WeatherConfig
@@ -669,9 +666,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
         }
     }
     if (!hasOwnDialog) return
+    val context = LocalContext.current
     val homeMenuOpen = ui.hasDialog<LauncherDialog.HomeMenu>()
     val removePageDialog = ui.findDialog<LauncherDialog.RemovePageConfirm>()
-    val settingsDialog = ui.findDialog<LauncherDialog.Settings>()
     val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
     val backupConfirmOpen = ui.hasDialog<LauncherDialog.BackupExportConfirm>()
     val weatherConfigOpen = ui.hasDialog<LauncherDialog.WeatherConfig>()
@@ -757,7 +754,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 }
             },
             onChangeWallpaper = callbacks.onChangeWallpaper,
-            onOpenSettings = { ui.openDialog(LauncherDialog.Settings()) }
+            onOpenThemeEditor = { LauncherSettingsActivity.launch(context, openThemeEditor = true) },
+            onOpenSettings = { LauncherSettingsActivity.launch(context) }
         )
     }
 
@@ -835,38 +833,6 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 }
             )
         }
-    }
-
-    if (settingsDialog != null) {
-        val settingsUiCallbacks = remember(ui, callbacks) {
-            LauncherSettingsUiCallbacks(
-                onPickGestureShortcut = { slot -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.GestureTarget(slot))) },
-                onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
-                onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
-                onRequestContactsPermission = callbacks.onRequestContactsPermission,
-                onRequestCallPhonePermission = callbacks.onRequestCallPhonePermission,
-                onAuthenticateUser = callbacks.onAuthenticateUser,
-                onExportDebugLogs = callbacks.onExportDebugLogs,
-                onExportErrorLogs = callbacks.onExportErrorLogs,
-                onClearCrashLog = callbacks.onClearCrashLog,
-                onOpenDefaultHomeSettings = callbacks.onOpenDefaultHomeSettings,
-                onRestartLauncher = callbacks.onRestartLauncher,
-                onShowToast = callbacks.onShowToast
-            )
-        }
-        LauncherSettingsDialog(
-            stateHolder = stateHolder,
-            initialExpandedSection = settingsDialog.initialSection,
-            hasNotificationAccess = hasNotificationAccess,
-            hasLockAccessibility = hasLockAccessibility,
-            hasContactsPermission = hasContactsPermission,
-            hasCallPhonePermission = hasCallPhonePermission,
-            uiCallbacks = settingsUiCallbacks,
-            allApps = ui.allApps,
-            appIconByPackage = appIconByPackage,
-            shortcutIcons = ui.shortcutIcons,
-            onDismiss = { ui.closeDialog<LauncherDialog.Settings>() }
-        )
     }
 
     if (reorderPinnedOpen) {

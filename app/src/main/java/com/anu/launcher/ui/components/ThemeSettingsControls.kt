@@ -48,6 +48,7 @@ import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import com.anu.launcher.ui.theme.LocalHomePreviewPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.fontFamilyForStyle
@@ -445,7 +446,7 @@ internal fun ThemeLivePreviewCard(
     paletteLabel: String,
     contrastLabel: String
 ) {
-    val palette = LocalLauncherPalette.current
+    val palette = LocalHomePreviewPalette.current
     val cardShape = RoundedCornerShape(cornerRadiusDp.coerceIn(8, 28).dp)
     val chipShape = RoundedCornerShape(999.dp)
     val previewWallpaperBrush = remember(palette.extractedWallpaperColors, palette.isDark, palette.primary) {

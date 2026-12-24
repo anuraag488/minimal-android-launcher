@@ -294,6 +294,7 @@ fun HomeBackgroundMenuDialog(
     onToggleLockLayoutEditing: (Boolean) -> Unit = {},
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
+    onOpenThemeEditor: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     LauncherBottomSheetDialog(
@@ -630,6 +631,10 @@ fun HomeBackgroundMenuDialog(
                 ActionMenuRow(R.drawable.ic_wallpaper, "Change wallpaper") {
                     onDismiss()
                     onChangeWallpaper()
+                }
+                ActionMenuRow(R.drawable.ic_edit, "Theme editor") {
+                    onDismiss()
+                    onOpenThemeEditor()
                 }
                 ActionMenuRow(R.drawable.ic_settings, "Launcher settings") {
                     onDismiss()

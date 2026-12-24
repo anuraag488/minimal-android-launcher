@@ -127,6 +127,7 @@ data class LauncherSettings(
     val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
     val widgetBlurGrainEnabled: Boolean = true,
     val showWidgetBorders: Boolean = true,
+    val themeColorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     val showWeatherWidget: Boolean = true,
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,
@@ -202,7 +203,8 @@ data class LauncherState(
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
     val contactDefaultActions: Map<String, ContactDefaultAction> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
-    val notificationRules: List<NotificationRule> = emptyList()
+    val notificationRules: List<NotificationRule> = emptyList(),
+    val savedThemePresets: List<SavedThemePreset> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows

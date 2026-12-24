@@ -37,7 +37,6 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
-import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.model.ContactDynamicAction
@@ -95,7 +94,6 @@ internal sealed interface LauncherDialog {
     data object HomeMenu : LauncherDialog
     data object HomeAddItemPicker : LauncherDialog
     data object BackupExportConfirm : LauncherDialog
-    data class Settings(val initialSection: LauncherSettingsSection? = null) : LauncherDialog
     data object WeatherConfig : LauncherDialog
     data object NotificationRules : LauncherDialog
     data class NotificationRuleEditor(val seed: RuleEditorSheetSeed) : LauncherDialog
@@ -323,10 +321,6 @@ internal class LauncherUiState {
 
     inline fun <reified T : LauncherDialog> hasDialog(): Boolean =
         activeDialogs.any { it is T }
-
-    fun openSettings(section: LauncherSettingsSection? = null) {
-        openDialog(LauncherDialog.Settings(section))
-    }
 
     fun openWeatherCalendarSectionSettings() {
         openDialog(LauncherDialog.WeatherCalendarSectionSettings)

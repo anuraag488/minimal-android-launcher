@@ -40,7 +40,6 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.addContactToDrawer
 import com.anu.launcher.data.addContactToFolder
@@ -232,19 +231,12 @@ class MainActivity : ComponentActivity() {
 
         val appCtx = applicationContext
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
-        appWidgetManager = AppWidgetManager.getInstance(appCtx)
-        val widgetHost = LauncherAppWidgetHost(appCtx, LauncherAppWidgetHost.HOST_ID)
-        appWidgetHost = widgetHost
-        stateHolder = LauncherStateHolder(
-            storage = LauncherStorage(appCtx),
-            onDeleteWidgetId = { widgetId ->
-                runCatching { widgetHost.deleteAppWidgetId(widgetId) }
-            },
-            loadAsync = true,
-            onInitialStateLoaded = {
-                LauncherLogger.i(LIFECYCLE_TAG, createMsg)
-            }
-        )
+        val (sharedHolder, sharedHost, sharedManager) = LauncherAppSession.getOrCreate(appCtx) {
+            LauncherLogger.i(LIFECYCLE_TAG, createMsg)
+        }
+        stateHolder = sharedHolder
+        appWidgetHost = sharedHost
+        appWidgetManager = sharedManager
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
         screenOffReceiverRegistered = runCatching {
             ContextCompat.registerReceiver(
@@ -288,6 +280,7 @@ class MainActivity : ComponentActivity() {
                 widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
                 cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
+                colorOverrides = themeSlice.themeColorOverrides,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick
             ) {
@@ -465,6 +458,10 @@ class MainActivity : ComponentActivity() {
             lastNightMode = curNightMode
             themeConfigTick++
         }
+        if (LauncherAppSession.consumePendingLauncherRestart()) {
+            restartLauncher()
+            return
+        }
         stateHolder.reloadFromStorage()
         lastAppliedWindowBlurPx = -1
         if (lastRequestedWindowBlurPx > 0) {
@@ -528,7 +525,7 @@ class MainActivity : ComponentActivity() {
         }
         deviceAuthHelper.cancelAndClear()
         cleanupPendingWidget()
-        stateHolder.shutdown()
+        stateHolder.flushPendingSave()
         activityIoScope.cancel()
         super.onDestroy()
     }

@@ -507,8 +507,10 @@ internal fun LauncherRoot(
                 LauncherCommand.OpenManageLockedApps -> ui.openDialog(LauncherDialog.ManageLockedApps)
                 LauncherCommand.OpenLogViewer -> ui.openDialog(LauncherDialog.LogViewer)
                 is LauncherCommand.OpenSettings -> {
-                    if (cmd.section != null) ui.openSettings(cmd.section)
-                    else ui.openDialog(LauncherDialog.Settings())
+                    LauncherSettingsActivity.launch(context, initialSection = cmd.section)
+                }
+                LauncherCommand.OpenThemeEditor -> {
+                    LauncherSettingsActivity.launch(context, openThemeEditor = true)
                 }
                 LauncherCommand.RequestBackupLayout -> requestBackupLayout()
                 LauncherCommand.RequestRestoreLayout -> callbacks.onRestoreLayout()

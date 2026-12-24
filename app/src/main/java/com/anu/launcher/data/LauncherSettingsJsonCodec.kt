@@ -324,6 +324,16 @@ private val LauncherSettingsCodec: JsonObjectCodec<LauncherSettings> = jsonObjec
     int("widgetBlurVibrancyPercent", { it.widgetBlurVibrancyPercent }, { copy(widgetBlurVibrancyPercent = it) }, ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT)
     bool("widgetBlurGrainEnabled", { it.widgetBlurGrainEnabled }, { copy(widgetBlurGrainEnabled = it) })
     bool("showWidgetBorders", { it.showWidgetBorders }, { copy(showWidgetBorders = it) })
+    custom(
+        read = { s, acc ->
+            acc.copy(themeColorOverrides = ThemePresetCodec.parseColorOverridesJson(s.optJSONObject("themeColorOverrides")))
+        },
+        write = { out, v ->
+            if (!v.themeColorOverrides.isEmpty) {
+                out.put("themeColorOverrides", ThemePresetCodec.colorOverridesToJson(v.themeColorOverrides))
+            }
+        }
+    )
 
     // Weather & Calendar
     custom(

@@ -62,6 +62,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    onOpenThemeEditor: () -> Unit = {},
     onRequestWallpaperBlurPermission: () -> Unit = {},
     onShowToast: (String) -> Unit = {}
 ) {
@@ -121,6 +122,20 @@ internal fun ThemeAndSystemBarsSettingsSection(
             themeModeLabel = previewSurfaceLabel,
             paletteLabel = previewPaletteLabel,
             contrastLabel = settings.themeContrast.label
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+        val overrideCount = settings.themeColorOverrides.overrideCount
+        val savedPresetCount = stateHolder.state.savedThemePresets.size
+        val editorBadge = buildList {
+            if (overrideCount > 0) add("$overrideCount override${if (overrideCount == 1) "" else "s"}")
+            if (savedPresetCount > 0) add("$savedPresetCount saved")
+        }.joinToString(" • ").ifEmpty { "Colors & Presets" }
+        ActionMenuRow(
+            iconRes = R.drawable.ic_edit,
+            label = "Open Theme Editor ($editorBadge)",
+            tint = palette.primary,
+            onClick = onOpenThemeEditor
         )
 
         // ------------------------------------------------------------------
@@ -698,7 +713,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.widgetBlurVibrancyPercent != themeDefaults.widgetBlurVibrancyPercent ||
             settings.widgetBlurGrainEnabled != themeDefaults.widgetBlurGrainEnabled ||
             settings.transparentStatusBar != themeDefaults.transparentStatusBar ||
-            settings.transparentNavigationBar != themeDefaults.transparentNavigationBar
+            settings.transparentNavigationBar != themeDefaults.transparentNavigationBar ||
+            !settings.themeColorOverrides.isEmpty
 
         Spacer(modifier = Modifier.height(8.dp))
         ActionMenuRow(

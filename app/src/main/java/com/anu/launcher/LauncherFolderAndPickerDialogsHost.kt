@@ -106,6 +106,7 @@ internal fun LauncherFolderManagementDialogsHost(
     val moveFolderDialog = ui.findDialog<LauncherDialog.MoveFolderToParent>()
     val folderSettingsDialog = ui.findDialog<LauncherDialog.FolderSettings>()
     val renameFolderDialog = ui.findDialog<LauncherDialog.RenameFolder>()
+    val context = LocalContext.current
     val launcherState = stateHolder.state
     val notifiedAppKeys = LocalNotifiedAppKeys.current
 
@@ -383,7 +384,7 @@ internal fun LauncherFolderManagementDialogsHost(
                 },
                 onOpenGlobalSettings = {
                     ui.openFolderTarget = null
-                    ui.openDialog(LauncherDialog.Settings())
+                    LauncherSettingsActivity.launch(context)
                 }
             )
         }

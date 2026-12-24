@@ -9,6 +9,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.materialkolor.Contrast
@@ -584,6 +585,46 @@ internal fun buildPaletteFromColorScheme(
     surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     preferWallpaperGlassTint: Boolean = true,
     selectedWallpaperSwatchIndex: Int = 0,
+    extractedWallpaperColors: List<Color>,
+    colorOverrides: ThemeColorOverrides = ThemeColorOverrides()
+): LauncherPalette {
+    val rawPalette = buildBasePaletteFromColorScheme(
+        scheme = scheme,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        isTransparentTheme = isTransparentTheme,
+        homeUsesDarkText = homeUsesDarkText,
+        surfaceOpacityPercent = surfaceOpacityPercent,
+        contrast = contrast,
+        surfaceTint = surfaceTint,
+        preferWallpaperGlassTint = preferWallpaperGlassTint,
+        selectedWallpaperSwatchIndex = selectedWallpaperSwatchIndex,
+        extractedWallpaperColors = extractedWallpaperColors
+    )
+    if (colorOverrides.isEmpty) return rawPalette
+    val minContrastRatio = when (contrast) {
+        ThemeContrastOption.STANDARD -> 4.5f
+        ThemeContrastOption.MEDIUM -> 5.6f
+        ThemeContrastOption.HIGH -> 7.0f
+    }
+    return applyThemeColorOverrides(
+        base = rawPalette,
+        overrides = colorOverrides,
+        minContrastRatio = minContrastRatio
+    )
+}
+
+private fun buildBasePaletteFromColorScheme(
+    scheme: ColorScheme,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    isTransparentTheme: Boolean,
+    homeUsesDarkText: Boolean,
+    surfaceOpacityPercent: Int,
+    contrast: ThemeContrastOption,
+    surfaceTint: ThemeSurfaceTintOption,
+    preferWallpaperGlassTint: Boolean,
+    selectedWallpaperSwatchIndex: Int,
     extractedWallpaperColors: List<Color>
 ): LauncherPalette {
     val contrastBoost = when (contrast) {
@@ -969,5 +1010,176 @@ internal fun buildPaletteFromColorScheme(
         folderIconBorder = onSurf.copy(alpha = (borderSubtleAlpha + 0.12f).coerceAtMost(0.54f)),
         pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
         contrastLevel = contrast
+    )
+}
+
+private fun applyThemeColorOverrides(
+    base: LauncherPalette,
+    overrides: ThemeColorOverrides,
+    minContrastRatio: Float
+): LauncherPalette {
+    var out = base
+    val isDark = base.isDark
+    val refBackdrop = base.dialogSurface.copy(alpha = 1f)
+
+    fun deriveAccentContainer(accent: Color, baseContainerAlpha: Float): Pair<Color, Color> {
+        val contRgb = if (isDark) {
+            ColorMath.mixOklab(refBackdrop, accent, 0.34f)
+        } else {
+            ColorMath.mixOklab(Color.White, accent, 0.22f)
+        }
+        val cont = contRgb.copy(alpha = baseContainerAlpha.coerceIn(0.45f, 1f))
+        val contOpaque = ColorMath.compositeOver(cont, refBackdrop)
+        val onCont = ColorMath.ensureContrast(
+            foreground = if (isDark) ColorMath.mixOklab(accent, Color.White, 0.78f) else ColorMath.mixOklab(accent, Color(0xFF0A0F1A), 0.54f),
+            background = contOpaque,
+            minRatio = minContrastRatio,
+            preferLighter = isDark
+        )
+        return cont to onCont
+    }
+
+    overrides.dialogSurfaceArgb?.let { argb ->
+        val c = Color(argb or (0xFF shl 24))
+        out = out.copy(
+            dialogSurface = c.copy(alpha = out.dialogSurface.alpha),
+            drawerBackground = c.copy(alpha = out.drawerBackground.alpha)
+        )
+    }
+
+    overrides.cardSurfaceArgb?.let { argb ->
+        val c = Color(argb or (0xFF shl 24))
+        out = if (out.isTransparentTheme) {
+            out.copy(
+                cardSurfaceSubtle = c.copy(alpha = out.cardSurfaceSubtle.alpha),
+                folderIconSurface = c.copy(alpha = out.folderIconSurface.alpha),
+                pillBackground = c.copy(alpha = out.pillBackground.alpha)
+            )
+        } else {
+            val subtleMix = ColorMath.mixOklab(c, out.cardSurfaceSubtle.copy(alpha = 1f), 0.35f)
+            out.copy(
+                cardSurface = c.copy(alpha = out.cardSurface.alpha),
+                cardSurfaceSubtle = subtleMix.copy(alpha = out.cardSurfaceSubtle.alpha),
+                folderIconSurface = c.copy(alpha = out.folderIconSurface.alpha)
+            )
+        }
+    }
+
+    overrides.elevatedSurfaceArgb?.let { argb ->
+        val c = Color(argb or (0xFF shl 24))
+        val mediaMix = ColorMath.mixOklab(c, out.primary, if (isDark) 0.16f else 0.12f)
+        out = out.copy(
+            cardSurfaceElevated = c.copy(alpha = out.cardSurfaceElevated.alpha),
+            mediaRowSurface = mediaMix.copy(alpha = out.mediaRowSurface.alpha)
+        )
+    }
+
+    overrides.primaryArgb?.let { argb ->
+        val p = Color(argb or (0xFF shl 24))
+        val (pCont, onPCont) = deriveAccentContainer(p, out.primaryContainer.alpha)
+        out = out.copy(
+            primary = p,
+            onPrimary = ColorMath.bestOnColor(p),
+            primaryContainer = pCont,
+            onPrimaryContainer = onPCont,
+            outgoingBubbleSurface = pCont.copy(alpha = out.outgoingBubbleSurface.alpha),
+            outgoingBubbleBorder = p.copy(alpha = out.outgoingBubbleBorder.alpha),
+            pillBackground = if (overrides.cardSurfaceArgb == null && !out.isTransparentTheme) {
+                p.copy(alpha = if (isDark) 0.22f else 0.14f)
+            } else {
+                out.pillBackground
+            }
+        )
+    }
+
+    overrides.secondaryArgb?.let { argb ->
+        val s = Color(argb or (0xFF shl 24))
+        val (sCont, onSCont) = deriveAccentContainer(s, out.secondaryContainer.alpha)
+        out = out.copy(
+            secondary = s,
+            onSecondary = ColorMath.bestOnColor(s),
+            secondaryContainer = sCont,
+            onSecondaryContainer = onSCont
+        )
+    }
+
+    overrides.tertiaryArgb?.let { argb ->
+        val t = Color(argb or (0xFF shl 24))
+        val (tCont, onTCont) = deriveAccentContainer(t, out.tertiaryContainer.alpha)
+        out = out.copy(
+            tertiary = t,
+            onTertiary = ColorMath.bestOnColor(t),
+            tertiaryContainer = tCont,
+            onTertiaryContainer = onTCont
+        )
+    }
+
+    overrides.borderArgb?.let { argb ->
+        val b = Color(argb or (0xFF shl 24))
+        out = out.copy(
+            borderSubtle = b.copy(alpha = out.borderSubtle.alpha.coerceAtLeast(0.45f)),
+            borderStrong = b.copy(alpha = out.borderStrong.alpha.coerceAtLeast(0.75f)),
+            divider = b.copy(alpha = out.divider.alpha.coerceAtLeast(0.32f)),
+            folderIconBorder = b.copy(alpha = out.folderIconBorder.alpha.coerceAtLeast(0.55f))
+        )
+    }
+
+    overrides.textPrimaryArgb?.let { argb ->
+        val txt = Color(argb or (0xFF shl 24))
+        out = out.copy(
+            textPrimary = txt,
+            textSecondary = txt.copy(alpha = 0.88f),
+            textMuted = txt.copy(alpha = 0.72f),
+            textHint = txt.copy(alpha = 0.54f)
+        )
+    }
+
+    return out
+}
+
+/**
+ * Produces an opaque, crisp solid-surface variant of this palette for dedicated full-screen
+ * activities (such as [com.anu.launcher.LauncherSettingsActivity]) where no live wallpaper sits
+ * behind the window, while preserving all accent colors, text hierarchy, and per-role overrides.
+ */
+internal fun LauncherPalette.toSolidSurfacePalette(): LauncherPalette {
+    val baseBg = dialogSurface.copy(alpha = 1f)
+    val liftTarget = if (isDark) Color.White else Color.Black
+    val cardSolid = if (cardSurface.alpha > 0.05f) {
+        ColorMath.compositeOver(cardSurface, baseBg)
+    } else {
+        ColorMath.mixOklab(baseBg, liftTarget, if (isDark) 0.045f else 0.025f)
+    }
+    val subtleSolid = ColorMath.mixOklab(
+        ColorMath.compositeOver(cardSurfaceSubtle, baseBg),
+        liftTarget,
+        if (isDark) 0.055f else 0.03f
+    )
+    val elevSolid = ColorMath.mixOklab(
+        ColorMath.compositeOver(cardSurfaceElevated, baseBg),
+        if (isDark) Color.White else Color.White,
+        if (isDark) 0.09f else 0.35f
+    )
+    val subtleBorder = if (isTransparentTheme) textPrimary.copy(alpha = if (isDark) 0.16f else 0.14f) else borderSubtle
+    val strongBorder = if (isTransparentTheme) textPrimary.copy(alpha = if (isDark) 0.32f else 0.28f) else borderStrong
+    val divColor = if (isTransparentTheme) textPrimary.copy(alpha = if (isDark) 0.12f else 0.11f) else divider
+    return copy(
+        isTransparentTheme = false,
+        dialogSurface = baseBg,
+        drawerBackground = baseBg,
+        cardSurface = cardSolid,
+        cardSurfaceSubtle = subtleSolid,
+        cardSurfaceElevated = elevSolid,
+        mediaRowSurface = ColorMath.compositeOver(mediaRowSurface, baseBg),
+        primaryContainer = ColorMath.compositeOver(primaryContainer, baseBg),
+        secondaryContainer = ColorMath.compositeOver(secondaryContainer, baseBg),
+        tertiaryContainer = ColorMath.compositeOver(tertiaryContainer, baseBg),
+        warningContainer = ColorMath.compositeOver(warningContainer, baseBg),
+        successContainer = ColorMath.compositeOver(successContainer, baseBg),
+        errorContainer = ColorMath.compositeOver(errorContainer, baseBg),
+        pillBackground = ColorMath.compositeOver(pillBackground, baseBg),
+        borderSubtle = subtleBorder,
+        borderStrong = strongBorder,
+        divider = divColor
     )
 }

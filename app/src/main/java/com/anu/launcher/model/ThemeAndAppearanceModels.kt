@@ -142,6 +142,296 @@ object ThemeAppearanceConfig {
 
     const val DEFAULT_CUSTOM_ACCENT_COLOR_ARGB: Int = 0xFF6366F1.toInt()
     const val MAX_WALLPAPER_SWATCH_COUNT: Int = 6
+    const val MAX_SAVED_THEME_PRESETS: Int = 30
+}
+
+enum class ThemeColorRole(
+    override val storageKey: String,
+    val label: String,
+    val subtitle: String,
+    val isSurfaceRole: Boolean = false
+) : StorageKeyEnum {
+    PRIMARY("primary", "Primary accent", "Buttons, active chips, highlights & links"),
+    SECONDARY("secondary", "Secondary accent", "Folder merge rings & secondary accents"),
+    TERTIARY("tertiary", "Tertiary accent", "Smart folder badges & tertiary accents"),
+    CARD_SURFACE("cardSurface", "Dock & card surface", "Dock background & Notifications outer frame", isSurfaceRole = true),
+    ELEVATED_SURFACE("elevatedSurface", "Notification & elevated cards", "Notification rows, chips & raised controls", isSurfaceRole = true),
+    DIALOG_SURFACE("dialogSurface", "Drawer & dialog surface", "App Drawer, open folders, menus & sheets", isSurfaceRole = true),
+    BORDER("border", "Borders & dividers", "Card outlines, frames & subtle dividers"),
+    TEXT_PRIMARY("textPrimary", "Primary text & icons", "Headings, labels & icons on themed surfaces");
+
+    companion object {
+        fun fromStorageKeyOrNull(key: String?): ThemeColorRole? =
+            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
+    }
+}
+
+@Immutable
+data class ThemeColorOverrides(
+    val primaryArgb: Int? = null,
+    val secondaryArgb: Int? = null,
+    val tertiaryArgb: Int? = null,
+    val cardSurfaceArgb: Int? = null,
+    val elevatedSurfaceArgb: Int? = null,
+    val dialogSurfaceArgb: Int? = null,
+    val borderArgb: Int? = null,
+    val textPrimaryArgb: Int? = null
+) {
+    val overrideCount: Int
+        get() = listOf(
+            primaryArgb,
+            secondaryArgb,
+            tertiaryArgb,
+            cardSurfaceArgb,
+            elevatedSurfaceArgb,
+            dialogSurfaceArgb,
+            borderArgb,
+            textPrimaryArgb
+        ).count { it != null }
+
+    val isEmpty: Boolean get() = overrideCount == 0
+
+    fun colorFor(role: ThemeColorRole): Int? = when (role) {
+        ThemeColorRole.PRIMARY -> primaryArgb
+        ThemeColorRole.SECONDARY -> secondaryArgb
+        ThemeColorRole.TERTIARY -> tertiaryArgb
+        ThemeColorRole.CARD_SURFACE -> cardSurfaceArgb
+        ThemeColorRole.ELEVATED_SURFACE -> elevatedSurfaceArgb
+        ThemeColorRole.DIALOG_SURFACE -> dialogSurfaceArgb
+        ThemeColorRole.BORDER -> borderArgb
+        ThemeColorRole.TEXT_PRIMARY -> textPrimaryArgb
+    }
+
+    fun withRole(role: ThemeColorRole, argb: Int?): ThemeColorOverrides {
+        val opaque = argb?.let { it or (0xFF shl 24) }
+        return when (role) {
+            ThemeColorRole.PRIMARY -> copy(primaryArgb = opaque)
+            ThemeColorRole.SECONDARY -> copy(secondaryArgb = opaque)
+            ThemeColorRole.TERTIARY -> copy(tertiaryArgb = opaque)
+            ThemeColorRole.CARD_SURFACE -> copy(cardSurfaceArgb = opaque)
+            ThemeColorRole.ELEVATED_SURFACE -> copy(elevatedSurfaceArgb = opaque)
+            ThemeColorRole.DIALOG_SURFACE -> copy(dialogSurfaceArgb = opaque)
+            ThemeColorRole.BORDER -> copy(borderArgb = opaque)
+            ThemeColorRole.TEXT_PRIMARY -> copy(textPrimaryArgb = opaque)
+        }
+    }
+}
+
+@Immutable
+data class SavedThemePreset(
+    val id: String,
+    val name: String,
+    val themeMode: ThemeModeOption = ThemeModeOption.DARK,
+    val transparentSurfaces: Boolean = false,
+    val useAmoledInDarkMode: Boolean = false,
+    val themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
+    val themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
+    val customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
+    val wallpaperSwatchIndex: Int = 0,
+    val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    val themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    val themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    val transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
+    val themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
+    val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
+    val blurBehindFolder: Boolean = true,
+    val blurBehindAppDrawer: Boolean = true,
+    val widgetBlurEnabled: Boolean = false,
+    val widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
+    val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+    val widgetBlurGrainEnabled: Boolean = true,
+    val cardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val showWidgetBorders: Boolean = true,
+    val transparentStatusBar: Boolean = true,
+    val transparentNavigationBar: Boolean = true,
+    val colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
+    val isBuiltIn: Boolean = false
+) {
+    fun applyTo(settings: LauncherSettings): LauncherSettings = settings.copy(
+        themeMode = themeMode,
+        transparentSurfaces = transparentSurfaces,
+        useAmoledInDarkMode = useAmoledInDarkMode,
+        themeAccent = themeAccent,
+        themeSchemeStyle = themeSchemeStyle,
+        customAccentColorArgb = customAccentColorArgb or (0xFF shl 24),
+        wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
+        themeContrast = themeContrast,
+        themeSurfaceTint = themeSurfaceTint,
+        themeMotionStyle = themeMotionStyle,
+        transitionDurationMs = transitionDurationMs.coerceIn(
+            ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
+            ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS
+        ),
+        themeFontStyle = themeFontStyle,
+        surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ),
+        glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(
+            ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+            ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
+        ),
+        blurBehindFolder = blurBehindFolder,
+        blurBehindAppDrawer = blurBehindAppDrawer,
+        widgetBlurEnabled = widgetBlurEnabled,
+        widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(
+            ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+            ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
+        ),
+        widgetBlurVibrancyPercent = widgetBlurVibrancyPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+        ),
+        widgetBlurGrainEnabled = widgetBlurGrainEnabled,
+        cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(
+            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+        ),
+        showWidgetBorders = showWidgetBorders,
+        transparentStatusBar = transparentStatusBar,
+        transparentNavigationBar = transparentNavigationBar,
+        themeColorOverrides = colorOverrides
+    )
+
+    companion object {
+        fun fromSettings(
+            id: String,
+            name: String,
+            settings: LauncherSettings
+        ): SavedThemePreset = SavedThemePreset(
+            id = id,
+            name = name.trim().ifEmpty { "Custom Theme" },
+            themeMode = settings.themeMode,
+            transparentSurfaces = settings.transparentSurfaces,
+            useAmoledInDarkMode = settings.useAmoledInDarkMode,
+            themeAccent = settings.themeAccent,
+            themeSchemeStyle = settings.themeSchemeStyle,
+            customAccentColorArgb = settings.customAccentColorArgb or (0xFF shl 24),
+            wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
+            themeContrast = settings.themeContrast,
+            themeSurfaceTint = settings.themeSurfaceTint,
+            themeMotionStyle = settings.themeMotionStyle,
+            transitionDurationMs = settings.transitionDurationMs,
+            themeFontStyle = settings.themeFontStyle,
+            surfaceOpacityPercent = settings.surfaceOpacityPercent,
+            glassBlurRadiusDp = settings.glassBlurRadiusDp,
+            blurBehindFolder = settings.blurBehindFolder,
+            blurBehindAppDrawer = settings.blurBehindAppDrawer,
+            widgetBlurEnabled = settings.widgetBlurEnabled,
+            widgetBlurRadiusDp = settings.widgetBlurRadiusDp,
+            widgetBlurVibrancyPercent = settings.widgetBlurVibrancyPercent,
+            widgetBlurGrainEnabled = settings.widgetBlurGrainEnabled,
+            cardCornerRadiusDp = settings.cardCornerRadiusDp,
+            showWidgetBorders = settings.showWidgetBorders,
+            transparentStatusBar = settings.transparentStatusBar,
+            transparentNavigationBar = settings.transparentNavigationBar,
+            colorOverrides = settings.themeColorOverrides,
+            isBuiltIn = false
+        )
+    }
+}
+
+object BuiltInThemePresets {
+    val ALL: List<SavedThemePreset> = listOf(
+        SavedThemePreset(
+            id = "builtin_midnight_cobalt",
+            name = "Midnight Cobalt",
+            themeMode = ThemeModeOption.DARK,
+            transparentSurfaces = false,
+            useAmoledInDarkMode = false,
+            themeAccent = ThemeAccentOption.COBALT,
+            themeSchemeStyle = ThemeSchemeStyleOption.TONAL_SPOT,
+            themeSurfaceTint = ThemeSurfaceTintOption.SUBTLE,
+            surfaceOpacityPercent = 85,
+            cardCornerRadiusDp = 16,
+            isBuiltIn = true
+        ),
+        SavedThemePreset(
+            id = "builtin_amoled_obsidian",
+            name = "AMOLED Obsidian",
+            themeMode = ThemeModeOption.DARK,
+            transparentSurfaces = false,
+            useAmoledInDarkMode = true,
+            themeAccent = ThemeAccentOption.INDIGO,
+            themeSchemeStyle = ThemeSchemeStyleOption.VIBRANT,
+            themeSurfaceTint = ThemeSurfaceTintOption.NEUTRAL,
+            surfaceOpacityPercent = 100,
+            cardCornerRadiusDp = 14,
+            colorOverrides = ThemeColorOverrides(
+                cardSurfaceArgb = 0xFF000000.toInt(),
+                elevatedSurfaceArgb = 0xFF10131A.toInt(),
+                borderArgb = 0xFF2B3242.toInt()
+            ),
+            isBuiltIn = true
+        ),
+        SavedThemePreset(
+            id = "builtin_paper_light",
+            name = "Paper Light",
+            themeMode = ThemeModeOption.LIGHT,
+            transparentSurfaces = false,
+            useAmoledInDarkMode = false,
+            themeAccent = ThemeAccentOption.SAGE,
+            themeSchemeStyle = ThemeSchemeStyleOption.TONAL_SPOT,
+            themeSurfaceTint = ThemeSurfaceTintOption.TINTED,
+            surfaceOpacityPercent = 100,
+            cardCornerRadiusDp = 16,
+            isBuiltIn = true
+        ),
+        SavedThemePreset(
+            id = "builtin_frosted_aurora",
+            name = "Frosted Aurora",
+            themeMode = ThemeModeOption.DARK,
+            transparentSurfaces = true,
+            useAmoledInDarkMode = false,
+            themeAccent = ThemeAccentOption.VIOLET,
+            themeSchemeStyle = ThemeSchemeStyleOption.EXPRESSIVE,
+            themeSurfaceTint = ThemeSurfaceTintOption.TINTED,
+            surfaceOpacityPercent = 55,
+            widgetBlurEnabled = true,
+            widgetBlurRadiusDp = 18,
+            cardCornerRadiusDp = 20,
+            isBuiltIn = true
+        ),
+        SavedThemePreset(
+            id = "builtin_nordic_slate",
+            name = "Nordic Slate",
+            themeMode = ThemeModeOption.DARK,
+            transparentSurfaces = false,
+            useAmoledInDarkMode = false,
+            themeAccent = ThemeAccentOption.TEAL,
+            themeSchemeStyle = ThemeSchemeStyleOption.CONTENT,
+            themeSurfaceTint = ThemeSurfaceTintOption.TINTED,
+            surfaceOpacityPercent = 85,
+            cardCornerRadiusDp = 14,
+            colorOverrides = ThemeColorOverrides(
+                primaryArgb = 0xFF5EEAD4.toInt(),
+                cardSurfaceArgb = 0xFF131B24.toInt(),
+                elevatedSurfaceArgb = 0xFF1B2633.toInt(),
+                dialogSurfaceArgb = 0xFF101720.toInt(),
+                borderArgb = 0xFF33475B.toInt()
+            ),
+            isBuiltIn = true
+        ),
+        SavedThemePreset(
+            id = "builtin_warm_terracotta",
+            name = "Warm Terracotta",
+            themeMode = ThemeModeOption.LIGHT,
+            transparentSurfaces = false,
+            useAmoledInDarkMode = false,
+            themeAccent = ThemeAccentOption.TERRACOTTA,
+            themeSchemeStyle = ThemeSchemeStyleOption.FIDELITY,
+            themeSurfaceTint = ThemeSurfaceTintOption.RICH,
+            surfaceOpacityPercent = 100,
+            cardCornerRadiusDp = 18,
+            colorOverrides = ThemeColorOverrides(
+                cardSurfaceArgb = 0xFFF5EBE3.toInt(),
+                elevatedSurfaceArgb = 0xFFFBF6F1.toInt(),
+                dialogSurfaceArgb = 0xFFF2E6DC.toInt()
+            ),
+            isBuiltIn = true
+        )
+    )
 }
 
 enum class IconShapeOption(

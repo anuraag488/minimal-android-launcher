@@ -52,6 +52,7 @@ sealed interface LauncherCommand {
     data object OpenManageLockedApps : LauncherCommand
     data object OpenLogViewer : LauncherCommand
     data class OpenSettings(val section: LauncherSettingsSection? = null) : LauncherCommand
+    data object OpenThemeEditor : LauncherCommand
     data object RequestBackupLayout : LauncherCommand
     data object RequestRestoreLayout : LauncherCommand
 

@@ -1,6 +1,10 @@
 package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
+import com.anu.launcher.model.SavedThemePreset
+import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemeColorOverrides
+import com.anu.launcher.model.ThemeColorRole
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
@@ -630,9 +634,83 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             widgetBlurVibrancyPercent = defaults.widgetBlurVibrancyPercent,
             widgetBlurGrainEnabled = defaults.widgetBlurGrainEnabled,
             transparentStatusBar = defaults.transparentStatusBar,
-            transparentNavigationBar = defaults.transparentNavigationBar
+            transparentNavigationBar = defaults.transparentNavigationBar,
+            themeColorOverrides = defaults.themeColorOverrides
         )
     }
+}
+
+fun LauncherStateHolder.updateThemeColorOverride(
+    role: ThemeColorRole,
+    colorArgb: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        copy(themeColorOverrides = themeColorOverrides.withRole(role, colorArgb))
+    }
+}
+
+fun LauncherStateHolder.clearThemeColorOverrides() {
+    updateSettings { copy(themeColorOverrides = ThemeColorOverrides()) }
+}
+
+fun LauncherStateHolder.applyThemePreset(preset: SavedThemePreset) {
+    updateSettings { preset.applyTo(this) }
+}
+
+fun LauncherStateHolder.saveCurrentThemeAsPreset(
+    name: String,
+    overwriteId: String? = null
+): SavedThemePreset {
+    val cleanName = name.trim().ifEmpty { "Custom Theme" }.take(40)
+    val resolvedId = overwriteId?.takeIf { it.isNotBlank() && !it.startsWith("builtin_") }
+        ?: "theme_${UUID.randomUUID().toString().take(8)}"
+    val preset = SavedThemePreset.fromSettings(
+        id = resolvedId,
+        name = cleanName,
+        settings = state.settings
+    )
+    update { current ->
+        val existingIdx = current.savedThemePresets.indexOfFirst { it.id == resolvedId }
+        val nextList = if (existingIdx >= 0) {
+            current.savedThemePresets.toMutableList().apply { this[existingIdx] = preset }
+        } else {
+            (listOf(preset) + current.savedThemePresets).take(ThemeAppearanceConfig.MAX_SAVED_THEME_PRESETS)
+        }
+        current.copy(savedThemePresets = nextList)
+    }
+    return preset
+}
+
+fun LauncherStateHolder.renameThemePreset(id: String, newName: String) {
+    val clean = newName.trim().take(40)
+    if (clean.isEmpty()) return
+    update { current ->
+        val next = current.savedThemePresets.map { p ->
+            if (p.id == id) p.copy(name = clean) else p
+        }
+        if (next == current.savedThemePresets) current else current.copy(savedThemePresets = next)
+    }
+}
+
+fun LauncherStateHolder.deleteThemePreset(id: String) {
+    update { current ->
+        val next = current.savedThemePresets.filterNot { it.id == id }
+        if (next.size == current.savedThemePresets.size) current else current.copy(savedThemePresets = next)
+    }
+}
+
+fun LauncherStateHolder.importThemePresetJson(rawJson: String): Result<SavedThemePreset> {
+    val parsed = ThemePresetCodec.parseSinglePresetJson(rawJson).getOrElse { return Result.failure(it) }
+    update { current ->
+        val nextList = (listOf(parsed) + current.savedThemePresets)
+            .take(ThemeAppearanceConfig.MAX_SAVED_THEME_PRESETS)
+        current.copy(
+            settings = parsed.applyTo(current.settings),
+            savedThemePresets = nextList
+        )
+    }
+    return Result.success(parsed)
 }
 
 fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean = true) {

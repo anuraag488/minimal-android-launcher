@@ -297,7 +297,7 @@ internal fun rememberLauncherActionHandlers(
 ): LauncherActionHandlers {
     val context = LocalContext.current
     val latestAppsByKey by rememberUpdatedState(appsByKey)
-    val executeLauncherAction: (LauncherActionType) -> Unit = remember(ui, callbacks) {
+    val executeLauncherAction: (LauncherActionType) -> Unit = remember(ui, context, callbacks) {
         { action ->
             when (action) {
                 LauncherActionType.LOCK_SCREEN -> callbacks.onLockScreen()
@@ -334,7 +334,7 @@ internal fun rememberLauncherActionHandlers(
                     ui.resizingWidgetId = null
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
-                    ui.openDialog(LauncherDialog.Settings())
+                    LauncherSettingsActivity.launch(context)
                 }
                 LauncherActionType.LOCK_ALL_APPS -> {
                     AppLockSessionStore.lockAllNow()

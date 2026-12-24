@@ -452,6 +452,7 @@ private fun LauncherPackageAndAppSyncEffects(
                 if (anyAppsChanged) {
                     ContactsRepository.invalidateSearchCache()
                     ui.allApps = currentApps
+                    LauncherAppSession.cachedInstalledApps = currentApps
                     stateHolder.reconcileInstalledApps(currentApps)
                 }
                 val latestShortcuts = stateHolder.state.pinnedShortcuts
@@ -495,6 +496,7 @@ private fun LauncherPackageAndAppSyncEffects(
             normalizeIconSizes = iconStyle.normalizeIconSizes
         )
         ui.allApps = loadedApps
+        LauncherAppSession.cachedInstalledApps = loadedApps
         stateHolder.reconcileInstalledApps(loadedApps)
         LauncherLogger.d(
             "LauncherData",

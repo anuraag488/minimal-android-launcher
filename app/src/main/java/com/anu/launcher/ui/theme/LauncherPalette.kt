@@ -94,6 +94,24 @@ data class LauncherPalette(
 val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP }
 val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
 
+val LocalHomePreviewPalette = staticCompositionLocalOf {
+    val defaultScheme = buildTonalColorScheme(
+        seeds = DefaultDarkSeeds,
+        isDark = true,
+        isAmoled = false,
+        contrast = ThemeContrastOption.STANDARD
+    )
+    buildPaletteFromColorScheme(
+        scheme = defaultScheme,
+        isDark = true,
+        isAmoled = false,
+        homeUsesDarkText = false,
+        surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+        contrast = ThemeContrastOption.STANDARD,
+        extractedWallpaperColors = emptyList()
+    )
+}
+
 val LocalLauncherPalette = staticCompositionLocalOf {
     val defaultScheme = buildTonalColorScheme(
         seeds = DefaultDarkSeeds,
