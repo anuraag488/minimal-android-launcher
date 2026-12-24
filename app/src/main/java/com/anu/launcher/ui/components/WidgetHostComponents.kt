@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.model.HomeGridConfig
+
 import androidx.compose.runtime.DisposableEffect
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager

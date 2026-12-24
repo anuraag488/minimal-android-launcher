@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.HomeGridConfig
+
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

@@ -1,5 +1,7 @@
 package com.anu.launcher
 
+import com.anu.launcher.model.NotificationWidgetConfig
+
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import com.anu.launcher.data.AppRepository
