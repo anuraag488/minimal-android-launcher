@@ -348,12 +348,12 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     frequentFolderLimit = frequentFolderLimit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT),
     iconSizePercent = iconSizePercent.coerceIn(IconAppearanceConfig.MIN_SIZE_PERCENT, IconAppearanceConfig.MAX_SIZE_PERCENT),
     iconLabelSizeSp = iconLabelSizeSp.coerceIn(IconAppearanceConfig.MIN_LABEL_SIZE_SP, IconAppearanceConfig.MAX_LABEL_SIZE_SP),
-    customIconShape = customIconShape.sanitized(),
     iconBadgeSizePercent = IconBadgeConfig.sanitizeSizePercent(iconBadgeSizePercent),
     iconBadgeOrder = IconBadgeType.sanitizeOrder(iconBadgeOrder),
     customAccentColorArgb = customAccentColorArgb or (0xFF shl 24),
     wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
     transitionDurationMs = transitionDurationMs.coerceIn(ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS, ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS),
+    themeTextScalePercent = themeTextScalePercent.coerceIn(ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT, ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT),
     surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT),
     glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP),
     widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP),
@@ -374,7 +374,15 @@ private fun KeyColorToneRef.sanitized(): KeyColorToneRef =
 
 private fun SurfaceColorOverride.sanitized(): SurfaceColorOverride = copy(
     background = background?.sanitized(),
-    text = text?.sanitized()
+    text = text?.sanitized(),
+    secondaryText = secondaryText?.sanitized(),
+    accentText = accentText?.sanitized(),
+    textScalePercent = textScalePercent
+        ?.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
+        )
+        ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT }
 )
 
 private fun LauncherSurfaceColorOverrides.sanitized(): LauncherSurfaceColorOverrides = copy(

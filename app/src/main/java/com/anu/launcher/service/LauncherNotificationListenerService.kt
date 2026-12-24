@@ -342,6 +342,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearMediaSessions()
         clearIncrementalState()
         clearCaches()
+        mainHandler.removeCallbacksAndMessages(null)
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
         }

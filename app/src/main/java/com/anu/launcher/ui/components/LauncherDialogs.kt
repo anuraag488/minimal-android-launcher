@@ -86,6 +86,7 @@ import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -1274,6 +1275,7 @@ fun ConfirmDeleteItemDialog(
                 color = Color.Transparent,
                 shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
             ) {
+                ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
                 CompositionLocalProvider(LocalLauncherPalette provides palette) {
                 Column(
                     modifier = Modifier
@@ -1376,6 +1378,7 @@ fun ConfirmDeleteItemDialog(
                             )
                         }
                     }
+                }
                 }
                 }
             }

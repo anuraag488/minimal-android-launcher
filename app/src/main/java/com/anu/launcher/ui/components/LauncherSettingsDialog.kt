@@ -1,5 +1,4 @@
 package com.anu.launcher.ui.components
-import com.anu.launcher.model.IconShapeOption
 
 import com.anu.launcher.model.ThemeAppearanceConfig
 
@@ -115,7 +114,7 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key color tones, per-surface & text colors)", "theme editor key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key color tones, per-surface colors & text sizes)", "theme editor key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color secondary accent text size font scale"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),
@@ -132,7 +131,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
 
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon size & label size", "font size sp scale"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon label background", "pill backdrop text shadow"),
-    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape & custom shape", "circle squircle rounded square soft square custom corners polygon star hexagon diamond triangle flower teardrop system cookie clover burst sunny arch pentagon expressive"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square soft square teardrop system cookie clover burst sunny arch pentagon expressive"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "favourite favourites pin count link shortcut owner badge pill size scale order corner hide show"),
@@ -240,6 +239,9 @@ private fun buildLauncherSettingsSummaries(
         }
         append(" • $surfaceLabel")
         append(" • ${settings.themeAccent.label}")
+        if (settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) {
+            append(" • ${settings.themeTextScalePercent}% text")
+        }
         val totalCustomColors = settings.themeColorOverrides.overrideCount + settings.surfaceColorOverrides.overrideCount
         if (totalCustomColors > 0) {
             append(" • $totalCustomColors custom")
@@ -255,12 +257,7 @@ private fun buildLauncherSettingsSummaries(
     }
 
     val iconsSummary = buildString {
-        val shapeLabel = if (settings.iconShape == IconShapeOption.CUSTOM) {
-            "Custom (${settings.customIconShape.summaryLabel()})"
-        } else {
-            settings.iconShape.label
-        }
-        append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • $shapeLabel")
+        append("${settings.iconSizePercent}% • ${settings.iconLabelSizeSp}sp • ${settings.iconShape.label}")
         append(" • Chips ${settings.compactChipSizePercent}% (${settings.compactChipCornerRadiusDp}dp)")
         val hasCustomBadges = settings.iconBadgeSizePercent != IconBadgeConfig.DEFAULT_SIZE_PERCENT ||
             IconBadgeType.sanitizeOrder(settings.iconBadgeOrder) != IconBadgeType.DEFAULT_ORDER ||

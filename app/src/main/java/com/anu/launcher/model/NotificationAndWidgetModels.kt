@@ -182,6 +182,26 @@ enum class ItemsWidgetStyle(
 }
 
 @Serializable
+enum class ItemsWidgetHorizontalAlignment(
+    val storageKey: String,
+    val label: String
+) {
+    START("start", "Left"),
+    CENTER("center", "Center"),
+    END("end", "Right")
+}
+
+@Serializable
+enum class ItemsWidgetVerticalAlignment(
+    val storageKey: String,
+    val label: String
+) {
+    TOP("top", "Top"),
+    CENTER("center", "Center"),
+    BOTTOM("bottom", "Bottom")
+}
+
+@Serializable
 enum class ItemsWidgetSortMode(
     val storageKey: String,
     val label: String
@@ -363,7 +383,9 @@ data class ItemsWidgetConfig(
     val includeContacts: Boolean = true,
     val includeFolders: Boolean = true,
     val includeSmartFolders: Boolean = true,
-    val fitToHeight: Boolean = false
+    val fitToHeight: Boolean = false,
+    val horizontalAlignment: ItemsWidgetHorizontalAlignment = ItemsWidgetHorizontalAlignment.START,
+    val verticalAlignment: ItemsWidgetVerticalAlignment = ItemsWidgetVerticalAlignment.TOP
 ) {
     val hasAnyExclusion: Boolean
         get() = excludedContainerIds.isNotEmpty() ||

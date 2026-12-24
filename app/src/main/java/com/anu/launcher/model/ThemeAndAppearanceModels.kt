@@ -126,6 +126,15 @@ object ThemeAppearanceConfig {
     const val MAX_WALLPAPER_SWATCH_COUNT: Int = 6
     const val MIN_KEY_TONE: Int = 0
     const val MAX_KEY_TONE: Int = 100
+
+    const val DEFAULT_TEXT_SCALE_PERCENT = 100
+    const val MIN_TEXT_SCALE_PERCENT = 80
+    const val MAX_TEXT_SCALE_PERCENT = 130
+    const val TEXT_SCALE_STEP_PERCENT = 5
+
+    const val MIN_SURFACE_TEXT_SCALE_PERCENT = 75
+    const val MAX_SURFACE_TEXT_SCALE_PERCENT = 140
+    const val SURFACE_TEXT_SCALE_STEP_PERCENT = 5
 }
 
 @Serializable
@@ -234,19 +243,32 @@ enum class LauncherSurfaceTarget(
     ITEMS_WIDGET("itemsWidget", "Items Widget", "Pinned, Frequent & custom Items widget cards"),
     MENUS_AND_SHEETS("menusAndSheets", "Menus, Popups & Sheets", "Context menus, bottom sheets, dialogs & popup widgets"),
     AZ_PAD("azPad", "A–Z Quick Pad", "Hold-and-drag A–Z quick jump pad overlay"),
-    PAGES_OVERVIEW("pagesOverview", "Pages Overview", "Home pages overview header & page preview cards")
+    PAGES_OVERVIEW("pagesOverview", "Pages Overview", "Home pages overview header & page preview cards");
+
+    val supportsSecondaryText: Boolean
+        get() = this != DOCK
+
+    val supportsAccentText: Boolean
+        get() = this != ITEMS_WIDGET
 }
 
 @Immutable
 @Serializable
 data class SurfaceColorOverride(
     val background: KeyColorToneRef? = null,
-    val text: KeyColorToneRef? = null
+    val text: KeyColorToneRef? = null,
+    val secondaryText: KeyColorToneRef? = null,
+    val accentText: KeyColorToneRef? = null,
+    val textScalePercent: Int? = null
 ) {
     val overrideCount: Int
-        get() = (if (background != null) 1 else 0) + (if (text != null) 1 else 0)
+        get() = (if (background != null) 1 else 0) +
+            (if (text != null) 1 else 0) +
+            (if (secondaryText != null) 1 else 0) +
+            (if (accentText != null) 1 else 0) +
+            (if (textScalePercent != null && textScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) 1 else 0)
 
-    val isEmpty: Boolean get() = background == null && text == null
+    val isEmpty: Boolean get() = overrideCount == 0
 }
 
 @Immutable
@@ -317,115 +339,7 @@ enum class IconShapeOption(
     SOFT_BURST("soft_burst", "Burst"),
     SUNNY("sunny", "Sunny"),
     ARCH("arch", "Arch"),
-    PENTAGON("pentagon", "Pentagon"),
-    CUSTOM("custom", "Custom")
-}
-
-@Serializable
-enum class CustomIconShapeMode(
-    val storageKey: String,
-    val label: String
-) {
-    CORNERS("corners", "Corners"),
-    POLYGON("polygon", "Polygon")
-}
-
-@Immutable
-@Serializable
-data class CustomIconShapeConfig(
-    val mode: CustomIconShapeMode = CustomIconShapeMode.CORNERS,
-    val uniformCorners: Boolean = true,
-    val cornerRadiusPercent: Int = 18,
-    val topLeftPercent: Int = 18,
-    val topRightPercent: Int = 18,
-    val bottomRightPercent: Int = 18,
-    val bottomLeftPercent: Int = 18,
-    val squircleEnabled: Boolean = false,
-    val squirclePowerTenths: Int = 42,
-    val polygonSides: Int = 6,
-    val polygonRoundingPercent: Int = 22,
-    val polygonInnerRadiusPercent: Int = 100,
-    val polygonRotationDegrees: Int = 0
-) {
-    fun sanitized(): CustomIconShapeConfig = copy(
-        cornerRadiusPercent = cornerRadiusPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
-        topLeftPercent = topLeftPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
-        topRightPercent = topRightPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
-        bottomRightPercent = bottomRightPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
-        bottomLeftPercent = bottomLeftPercent.coerceIn(MIN_CORNER_PERCENT, MAX_CORNER_PERCENT),
-        squirclePowerTenths = squirclePowerTenths.coerceIn(MIN_SQUIRCLE_POWER_TENTHS, MAX_SQUIRCLE_POWER_TENTHS),
-        polygonSides = polygonSides.coerceIn(MIN_POLYGON_SIDES, MAX_POLYGON_SIDES),
-        polygonRoundingPercent = polygonRoundingPercent.coerceIn(MIN_POLYGON_ROUNDING_PERCENT, MAX_POLYGON_ROUNDING_PERCENT),
-        polygonInnerRadiusPercent = polygonInnerRadiusPercent.coerceIn(MIN_POLYGON_INNER_PERCENT, MAX_POLYGON_INNER_PERCENT),
-        polygonRotationDegrees = polygonRotationDegrees.coerceIn(MIN_POLYGON_ROTATION_DEG, MAX_POLYGON_ROTATION_DEG)
-    )
-
-    fun cacheSignature(): String = when (mode) {
-        CustomIconShapeMode.CORNERS -> when {
-            squircleEnabled -> "sq:$squirclePowerTenths"
-            uniformCorners -> "cu:$cornerRadiusPercent"
-            else -> "ca:$topLeftPercent,$topRightPercent,$bottomRightPercent,$bottomLeftPercent"
-        }
-        CustomIconShapeMode.POLYGON ->
-            "pg:$polygonSides:$polygonRoundingPercent:$polygonInnerRadiusPercent:$polygonRotationDegrees"
-    }
-
-    fun summaryLabel(): String = when (mode) {
-        CustomIconShapeMode.CORNERS -> when {
-            squircleEnabled -> "Squircle ${squirclePowerTenths / 10}.${squirclePowerTenths % 10}"
-            uniformCorners -> "${cornerRadiusPercent}% corners"
-            else -> "$topLeftPercent/$topRightPercent/$bottomRightPercent/$bottomLeftPercent%"
-        }
-        CustomIconShapeMode.POLYGON -> buildString {
-            append("${polygonSides}-sided")
-            if (polygonInnerRadiusPercent < 100) append(" star")
-            if (polygonRoundingPercent > 0) append(" • ${polygonRoundingPercent}% soft")
-        }
-    }
-
-    fun estimatedCoverageArea(): Float = when (mode) {
-        CustomIconShapeMode.CORNERS -> if (squircleEnabled) {
-            val p = (squirclePowerTenths / 10f).coerceIn(2f, 8f)
-            (0.785f + ((p - 2f) / 6f) * 0.175f).coerceIn(0.78f, 0.96f)
-        } else {
-            val avgR = if (uniformCorners) {
-                cornerRadiusPercent / 100f
-            } else {
-                (topLeftPercent + topRightPercent + bottomRightPercent + bottomLeftPercent) / 400f
-            }
-            (1f - 0.8584f * avgR * avgR).coerceIn(0.76f, 0.96f)
-        }
-        CustomIconShapeMode.POLYGON -> {
-            val inner = (polygonInnerRadiusPercent / 100f).coerceIn(0.5f, 1f)
-            val sidesFactor = when {
-                polygonSides <= 3 -> 0.62f
-                polygonSides == 4 -> 0.72f
-                polygonSides == 5 -> 0.74f
-                else -> 0.78f
-            }
-            (sidesFactor * (0.65f + 0.35f * inner)).coerceIn(0.60f, 0.88f)
-        }
-    }
-
-    companion object {
-        const val MIN_CORNER_PERCENT = 0
-        const val MAX_CORNER_PERCENT = 50
-        const val CORNER_STEP_PERCENT = 2
-        const val MIN_SQUIRCLE_POWER_TENTHS = 20
-        const val MAX_SQUIRCLE_POWER_TENTHS = 80
-        const val SQUIRCLE_POWER_STEP_TENTHS = 2
-        const val MIN_POLYGON_SIDES = 3
-        const val MAX_POLYGON_SIDES = 12
-        const val MIN_POLYGON_ROUNDING_PERCENT = 0
-        const val MAX_POLYGON_ROUNDING_PERCENT = 100
-        const val POLYGON_ROUNDING_STEP_PERCENT = 5
-        const val MIN_POLYGON_INNER_PERCENT = 50
-        const val MAX_POLYGON_INNER_PERCENT = 100
-        const val POLYGON_INNER_STEP_PERCENT = 2
-        const val MIN_POLYGON_ROTATION_DEG = 0
-        const val MAX_POLYGON_ROTATION_DEG = 90
-        const val POLYGON_ROTATION_STEP_DEG = 5
-    }
+    PENTAGON("pentagon", "Pentagon")
 }
 
 object IconAppearanceConfig {

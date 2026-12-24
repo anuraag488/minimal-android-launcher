@@ -99,6 +99,7 @@ import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
@@ -461,6 +462,7 @@ fun AppDrawerOverlay(
                     indication = null
                 ) {}
         ) {
+            ProvideSurfaceTextScale(LauncherSurfaceTarget.APP_DRAWER) {
             CompositionLocalProvider(
                 LocalLauncherPalette provides palette,
                 LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur,
@@ -1232,6 +1234,7 @@ fun AppDrawerOverlay(
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
                     )
                 }
+            }
             }
         }
 

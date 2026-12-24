@@ -48,6 +48,7 @@ import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -285,11 +286,13 @@ internal fun LauncherBottomSheetDialog(
                             }
                         )
                 ) {
-                    CompositionLocalProvider(
-                        LocalLauncherPalette provides palette,
-                        LocalParentHasWallpaperBlur provides true
-                    ) {
-                        content()
+                    ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
+                        CompositionLocalProvider(
+                            LocalLauncherPalette provides palette,
+                            LocalParentHasWallpaperBlur provides true
+                        ) {
+                            content()
+                        }
                     }
                 }
             }
@@ -332,21 +335,23 @@ internal fun AnchoredFrostedPopupCard(
             color = Color.Transparent,
             shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
-            CompositionLocalProvider(LocalLauncherPalette provides palette) {
-                Column(
-                    modifier = Modifier
-                        .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                        .frostedGlassSurface(
-                            palette = palette,
-                            shape = popupShape,
-                            surfaceColor = palette.dialogSurface,
-                            borderWidth = 1.dp,
-                            elevatedSheen = true
-                        )
-                        .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                        .padding(contentPadding),
-                    content = content
-                )
+            ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
+                CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                    Column(
+                        modifier = Modifier
+                            .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
+                            .frostedGlassSurface(
+                                palette = palette,
+                                shape = popupShape,
+                                surfaceColor = palette.dialogSurface,
+                                borderWidth = 1.dp,
+                                elevatedSheen = true
+                            )
+                            .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                            .padding(contentPadding),
+                        content = content
+                    )
+                }
             }
         }
     }

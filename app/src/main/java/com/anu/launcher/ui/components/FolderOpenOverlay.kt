@@ -71,6 +71,7 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -473,6 +474,7 @@ fun FolderOpenOverlay(
             shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
         ) {
             val folderHasWallpaperBlur = LocalWallpaperBlurRenderState.current.isEnabled
+            ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
             CompositionLocalProvider(
                 LocalLauncherPalette provides overlayPalette,
                 LocalParentHasWallpaperBlur provides folderHasWallpaperBlur
@@ -1263,6 +1265,7 @@ fun FolderOpenOverlay(
                         }
                     }
                 }
+            }
             }
             }
         }

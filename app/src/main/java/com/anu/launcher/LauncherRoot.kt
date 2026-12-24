@@ -276,6 +276,13 @@ internal fun LauncherRoot(
         ui.layout.pageScrollControllers.keys.toList().forEach { pid ->
             if (pid !in activePageIds) ui.layout.pageScrollControllers.remove(pid)
         }
+        val pageCount = launcherState.pages.size
+        ui.layout.pageGridBounds.keys.toList().forEach { idx ->
+            if (idx >= 0 && idx >= pageCount) ui.layout.pageGridBounds.remove(idx)
+        }
+        ui.layout.pageScrollOffsetProviders.keys.toList().forEach { idx ->
+            if (idx >= pageCount) ui.layout.pageScrollOffsetProviders.remove(idx)
+        }
     }
 
     LauncherBackHandler(

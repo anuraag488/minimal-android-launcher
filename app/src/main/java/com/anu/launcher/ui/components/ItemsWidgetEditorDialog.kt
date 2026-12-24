@@ -42,9 +42,11 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetHorizontalAlignment
 import com.anu.launcher.model.ItemsWidgetSource
 import com.anu.launcher.model.ItemsWidgetSortMode
 import com.anu.launcher.model.ItemsWidgetStyle
+import com.anu.launcher.model.ItemsWidgetVerticalAlignment
 import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
@@ -593,6 +595,34 @@ fun ItemsWidgetEditorDialog(
                         }
                     }
 
+                    Text(
+                        text = "Horizontal alignment",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    ExpressiveConnectedButtonGroup(
+                        options = ItemsWidgetHorizontalAlignment.entries,
+                        selected = horizontalAlignment,
+                        labelOf = { it.label },
+                        onSelect = { horizontalAlignment = it }
+                    )
+
+                    if (!(style == ItemsWidgetStyle.GRID && fitToHeight)) {
+                        Text(
+                            text = "Vertical alignment",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                        ExpressiveConnectedButtonGroup(
+                            options = ItemsWidgetVerticalAlignment.entries,
+                            selected = verticalAlignment,
+                            labelOf = { it.label },
+                            onSelect = { verticalAlignment = it }
+                        )
+                    }
+
                     GridStepperRow(
                         title = if (maxItems == 0) "Max items (All)" else "Max items",
                         value = maxItems,
@@ -718,7 +748,9 @@ fun ItemsWidgetEditorDialog(
                                     includeContacts = includeContacts,
                                     includeFolders = includeFolders,
                                     includeSmartFolders = includeSmartFolders,
-                                    fitToHeight = style == ItemsWidgetStyle.GRID && fitToHeight
+                                    fitToHeight = style == ItemsWidgetStyle.GRID && fitToHeight,
+                                    horizontalAlignment = horizontalAlignment,
+                                    verticalAlignment = verticalAlignment
                                 )
                             )
                         }

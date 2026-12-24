@@ -701,6 +701,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.themeMotionStyle != themeDefaults.themeMotionStyle ||
             settings.transitionDurationMs != themeDefaults.transitionDurationMs ||
             settings.themeFontStyle != themeDefaults.themeFontStyle ||
+            settings.themeTextScalePercent != themeDefaults.themeTextScalePercent ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
             settings.blurBehindFolder != themeDefaults.blurBehindFolder ||

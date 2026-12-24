@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -173,8 +174,10 @@ fun LauncherPopupMenu(
                     .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
                     .padding(vertical = 6.dp)
             ) {
-                CompositionLocalProvider(LocalLauncherPalette provides palette) {
-                    content()
+                ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
+                    CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                        content()
+                    }
                 }
             }
         }

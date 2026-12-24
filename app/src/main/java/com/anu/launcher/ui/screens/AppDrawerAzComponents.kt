@@ -56,6 +56,7 @@ import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -330,6 +331,7 @@ internal fun DrawerAzPadOverlay(
                 }
             ),
         content = {
+            ProvideSurfaceTextScale(LauncherSurfaceTarget.AZ_PAD) {
             CompositionLocalProvider(LocalLauncherPalette provides palette) {
             Column(
                 modifier = Modifier
@@ -448,6 +450,7 @@ internal fun DrawerAzPadOverlay(
                     Spacer(modifier = Modifier.height(8.dp))
                     PadGridCard()
                 }
+            }
             }
             }
         }

@@ -83,6 +83,7 @@ import com.anu.launcher.ui.components.BuiltinWidgetBridge
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
@@ -149,7 +150,6 @@ internal fun EmbeddedAppDrawerWidgetCard(
     LaunchedEffect(
         searchQuery,
         state.settings.iconShape,
-        state.settings.customIconShape,
         state.settings.reshapeLegacyIcons,
         state.settings.normalizeIconSizes
     ) {
@@ -282,6 +282,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
     val showMenuBar = !state.settings.hideAppDrawerWidgetMenuBar
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
 
+    ProvideSurfaceTextScale(LauncherSurfaceTarget.APP_DRAWER) {
     CompositionLocalProvider(
         LocalParentHasWallpaperBlur provides drawerWidgetBlurred,
         LocalLauncherPalette provides cardPalette
@@ -744,6 +745,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 EmbeddedControlBar(isAtTop = false)
             }
         }
+    }
     }
 }
 

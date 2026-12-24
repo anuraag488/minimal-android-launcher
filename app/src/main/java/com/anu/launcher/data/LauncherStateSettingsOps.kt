@@ -626,6 +626,7 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             themeMotionStyle = defaults.themeMotionStyle,
             transitionDurationMs = defaults.transitionDurationMs,
             themeFontStyle = defaults.themeFontStyle,
+            themeTextScalePercent = defaults.themeTextScalePercent,
             surfaceOpacityPercent = defaults.surfaceOpacityPercent,
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
             blurBehindFolder = defaults.blurBehindFolder,
@@ -683,6 +684,45 @@ fun LauncherStateHolder.updateSurfaceTextTone(
     updateSettings(debounceSaveMs = debounceSaveMs) {
         val cur = surfaceColorOverrides.forTarget(target)
         copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(text = ref)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceSecondaryTextTone(
+    target: LauncherSurfaceTarget,
+    ref: KeyColorToneRef?,
+    debounceSaveMs: Long = 0L
+) {
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(secondaryText = ref)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceAccentTextTone(
+    target: LauncherSurfaceTarget,
+    ref: KeyColorToneRef?,
+    debounceSaveMs: Long = 0L
+) {
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(accentText = ref)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceTextScalePercent(
+    target: LauncherSurfaceTarget,
+    scalePercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = scalePercent
+        ?.coerceIn(
+            com.anu.launcher.model.ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
+            com.anu.launcher.model.ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
+        )
+        ?.takeIf { it != com.anu.launcher.model.ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT }
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(textScalePercent = clean)))
     }
 }
 

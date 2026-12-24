@@ -1,5 +1,4 @@
 package com.anu.launcher.data
-import com.anu.launcher.ui.components.CustomIconShapeRegistry
 import java.io.File
 
 import android.content.ComponentName
@@ -155,11 +154,7 @@ object AppRepository {
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
-            systemIconMask = when (iconShape) {
-                IconShapeOption.SYSTEM -> readSystemIconMaskSignature()
-                IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeSignature()
-                else -> ""
-            }
+            systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
         )
         invalidateShortcutSearchCache()
         synchronized(iconCacheLock) {
@@ -523,11 +518,7 @@ object AppRepository {
             reshapeLegacyIcons = reshapeLegacyIcons,
             normalizeIconSizes = normalizeIconSizes,
             iconSizePx = iconSizePx,
-            systemIconMask = when (iconShape) {
-                IconShapeOption.SYSTEM -> readSystemIconMaskSignature()
-                IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeSignature()
-                else -> ""
-            }
+            systemIconMask = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
         )
         invalidateShortcutSearchCache()
         val pkgPrefix = "$packageName/"
@@ -783,11 +774,7 @@ object AppRepository {
 
         val densityDpi = context.resources.displayMetrics.densityDpi
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
-        val systemMaskSig = when (iconShape) {
-            IconShapeOption.SYSTEM -> readSystemIconMaskSignature()
-            IconShapeOption.CUSTOM -> CustomIconShapeRegistry.activeSignature()
-            else -> ""
-        }
+        val systemMaskSig = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
         val styleSuffix = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx|$systemMaskSig"
 
         fun cacheKeyFor(pinned: PinnedShortcut): String =

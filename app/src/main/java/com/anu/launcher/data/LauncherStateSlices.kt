@@ -1,6 +1,4 @@
 package com.anu.launcher.data
-import com.anu.launcher.model.CustomIconShapeConfig
-
 
 import com.anu.launcher.model.HomeScreenPlacedItems
 
@@ -46,6 +44,7 @@ data class LauncherThemeSlice(
     val themeMotionStyle: ThemeMotionStyleOption,
     val transitionDurationMs: Int,
     val themeFontStyle: ThemeFontStyleOption,
+    val themeTextScalePercent: Int,
     val surfaceOpacityPercent: Int,
     val widgetBlurEnabled: Boolean,
     val widgetBlurRadiusDp: Int,
@@ -53,7 +52,6 @@ data class LauncherThemeSlice(
     val widgetBlurGrainEnabled: Boolean,
     val cardCornerRadiusDp: Int,
     val iconShape: IconShapeOption,
-    val customIconShape: CustomIconShapeConfig,
     val themeColorOverrides: ThemeColorOverrides,
     val surfaceColorOverrides: LauncherSurfaceColorOverrides
 )
@@ -85,7 +83,6 @@ data class CalendarEffectsSlice(
 @Immutable
 data class IconStyleSlice(
     val iconShape: IconShapeOption,
-    val customIconShape: CustomIconShapeConfig,
     val reshapeLegacyIcons: Boolean,
     val normalizeIconSizes: Boolean
 )
@@ -200,6 +197,7 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
         themeMotionStyle = s.themeMotionStyle,
         transitionDurationMs = s.transitionDurationMs,
         themeFontStyle = s.themeFontStyle,
+        themeTextScalePercent = s.themeTextScalePercent,
         surfaceOpacityPercent = s.surfaceOpacityPercent,
         widgetBlurEnabled = s.widgetBlurEnabled,
         widgetBlurRadiusDp = s.widgetBlurRadiusDp,
@@ -207,7 +205,6 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
         widgetBlurGrainEnabled = s.widgetBlurGrainEnabled,
         cardCornerRadiusDp = s.cardCornerRadiusDp,
         iconShape = s.iconShape,
-        customIconShape = s.customIconShape,
         themeColorOverrides = s.themeColorOverrides,
         surfaceColorOverrides = s.surfaceColorOverrides
     )
@@ -250,7 +247,6 @@ internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
 internal fun LauncherState.toIconStyleSlice(): IconStyleSlice =
     IconStyleSlice(
         iconShape = settings.iconShape,
-        customIconShape = settings.customIconShape,
         reshapeLegacyIcons = settings.reshapeLegacyIcons,
         normalizeIconSizes = settings.normalizeIconSizes
     )

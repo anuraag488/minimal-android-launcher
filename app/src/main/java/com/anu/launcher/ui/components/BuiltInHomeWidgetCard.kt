@@ -59,6 +59,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
@@ -285,45 +286,47 @@ private fun StandaloneWeatherCalendarCard(
         )
     }
 
-    CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padDp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            if (showWeather || showCalendar) {
-                WeatherCalendarCombinedCard(
-                    showWeather = showWeather,
-                    weatherState = weatherState,
-                    showCalendar = showCalendar,
-                    hasCalendarPermission = hasCalendarPermission,
-                    upcomingEvents = upcomingEvents,
-                    cardCornerRadius = outerRadius,
-                    fillHeight = true,
-                    onLongPress = onLongPressCard
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .wallpaperBlurBackdrop(shape = outerShape, ignoreParentBlur = true)
-                        .frostedGlassSurface(
-                            palette = contentPalette,
-                            shape = outerShape,
-                            surfaceColor = contentPalette.cardSurfaceSubtle,
-                            borderWidth = 0.75.dp,
-                            elevatedSheen = false
-                        )
-                        .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Enable Weather or Calendar in settings",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentPalette.textMuted
+    ProvideSurfaceTextScale(LauncherSurfaceTarget.WEATHER_CALENDAR) {
+        CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padDp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                if (showWeather || showCalendar) {
+                    WeatherCalendarCombinedCard(
+                        showWeather = showWeather,
+                        weatherState = weatherState,
+                        showCalendar = showCalendar,
+                        hasCalendarPermission = hasCalendarPermission,
+                        upcomingEvents = upcomingEvents,
+                        cardCornerRadius = outerRadius,
+                        fillHeight = true,
+                        onLongPress = onLongPressCard
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .wallpaperBlurBackdrop(shape = outerShape, ignoreParentBlur = true)
+                            .frostedGlassSurface(
+                                palette = contentPalette,
+                                shape = outerShape,
+                                surfaceColor = contentPalette.cardSurfaceSubtle,
+                                borderWidth = 0.75.dp,
+                                elevatedSheen = false
+                            )
+                            .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Enable Weather or Calendar in settings",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentPalette.textMuted
+                        )
+                    }
                 }
             }
         }
@@ -400,13 +403,10 @@ private fun StandaloneNotificationsCard(
         NotificationWidgetConfig.MAX_ITEM_SPACING_DP
     ).dp
     val baseDensity = LocalDensity.current
-    val scaledDensity = remember(baseDensity, behavior.textScalePercent) {
-        val factor = behavior.textScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
-        ) / 100f
-        Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
-    }
+    val notifExtraScale = behavior.textScalePercent.coerceIn(
+        NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
+        NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
+    ) / 100f
     val innerPadDp = if (effectiveHideOuterBackground) {
         0.dp
     } else {
@@ -526,8 +526,11 @@ private fun StandaloneNotificationsCard(
     var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        ProvideSurfaceTextScale(
+            target = LauncherSurfaceTarget.NOTIFICATIONS,
+            extraScale = notifExtraScale
+        ) {
         CompositionLocalProvider(
-            LocalDensity provides scaledDensity,
             LocalNotificationTextDensityApplied provides true,
             LocalParentHasWallpaperBlur provides outerCardBlurred,
             LocalLauncherPalette provides cardPalette,
@@ -680,30 +683,32 @@ private fun StandaloneNotificationsCard(
                 }
             }
 
-            menuNotification?.let { selected ->
-                val liveSelected = notifications.firstOrNull { it.key == selected.key } ?: selected
-                CompositionLocalProvider(LocalLauncherPalette provides palette) {
-                    NotificationItemOptionsDialog(
-                        notification = liveSelected,
-                        onDismiss = { menuNotification = null },
-                        onOpenNotification = {
-                            menuNotification = null
-                            onOpenNotificationWithAutoCollapse(liveSelected)
-                        },
-                        onDismissNotification = {
-                            menuNotification = null
-                            onDismissNotification(liveSelected.key)
-                        },
-                        onCreateRule = {
-                            menuNotification = null
-                            dispatch(LauncherCommand.CreateRuleFromNotification(liveSelected))
-                        },
-                        onResizeWidget = {
-                            menuNotification = null
-                            onLongPressCard()
-                        }
-                    )
-                }
+        }
+        }
+
+        menuNotification?.let { selected ->
+            val liveSelected = notifications.firstOrNull { it.key == selected.key } ?: selected
+            CompositionLocalProvider(LocalLauncherPalette provides basePalette) {
+                NotificationItemOptionsDialog(
+                    notification = liveSelected,
+                    onDismiss = { menuNotification = null },
+                    onOpenNotification = {
+                        menuNotification = null
+                        onOpenNotificationWithAutoCollapse(liveSelected)
+                    },
+                    onDismissNotification = {
+                        menuNotification = null
+                        onDismissNotification(liveSelected.key)
+                    },
+                    onCreateRule = {
+                        menuNotification = null
+                        dispatch(LauncherCommand.CreateRuleFromNotification(liveSelected))
+                    },
+                    onResizeWidget = {
+                        menuNotification = null
+                        onLongPressCard()
+                    }
+                )
             }
         }
     }
@@ -738,21 +743,23 @@ private fun StandaloneItemsWidgetCard(
         )
     }
 
-    CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padDp)
-        ) {
-            ItemsWidgetCard(
-                container = container,
-                bridge = bridge,
-                cardCornerRadius = outerRadius,
-                cardId = item.id,
-                onLongPressCard = onLongPressCard,
-                fillContainerHeight = true,
-                hideWhenEmpty = false
-            )
+    ProvideSurfaceTextScale(LauncherSurfaceTarget.ITEMS_WIDGET) {
+        CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padDp)
+            ) {
+                ItemsWidgetCard(
+                    container = container,
+                    bridge = bridge,
+                    cardCornerRadius = outerRadius,
+                    cardId = item.id,
+                    onLongPressCard = onLongPressCard,
+                    fillContainerHeight = true,
+                    hideWhenEmpty = false
+                )
+            }
         }
     }
 }
@@ -815,16 +822,18 @@ private fun StandaloneDockWidgetCard(
             ),
         contentAlignment = Alignment.Center
     ) {
-        CompositionLocalProvider(
-            LocalLauncherPalette provides palette,
-            LocalParentHasWallpaperBlur provides dockOuterBlurred
-        ) {
-            LauncherBottomDockRow(
-                state = bridge.launcherState,
-                azPadRows = azPadRows,
-                onLongPressDock = onLongPressCard,
-                modifier = Modifier.fillMaxWidth()
-            )
+        ProvideSurfaceTextScale(LauncherSurfaceTarget.DOCK) {
+            CompositionLocalProvider(
+                LocalLauncherPalette provides palette,
+                LocalParentHasWallpaperBlur provides dockOuterBlurred
+            ) {
+                LauncherBottomDockRow(
+                    state = bridge.launcherState,
+                    azPadRows = azPadRows,
+                    onLongPressDock = onLongPressCard,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

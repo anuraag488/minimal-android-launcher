@@ -655,14 +655,14 @@ internal fun IconShapePickerGrid(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(previewShape)
-                                .background(if (isSelected) LocalLauncherPalette.current.primary else LocalLauncherPalette.current.textHint)
-                                .border(1.dp, if (isSelected) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.borderStrong, previewShape)
+                                .background(if (isSelected) palette.primary else palette.textHint)
+                                .border(1.dp, if (isSelected) palette.onPrimaryContainer else palette.borderStrong, previewShape)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = option.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) LocalLauncherPalette.current.textPrimary else LocalLauncherPalette.current.textSecondary,
+                            color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

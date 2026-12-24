@@ -1,6 +1,4 @@
 package com.anu.launcher
-import kotlinx.coroutines.delay
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.BackupExportConfirmDialog
 
 import android.Manifest
@@ -225,6 +223,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 themeMotionStyle = themeSlice.themeMotionStyle,
                 transitionDurationMs = themeSlice.transitionDurationMs,
                 themeFontStyle = themeSlice.themeFontStyle,
+                themeTextScalePercent = themeSlice.themeTextScalePercent,
                 surfaceOpacityPercent = themeSlice.surfaceOpacityPercent,
                 widgetBlurEnabled = themeSlice.widgetBlurEnabled,
                 widgetBlurRadiusDp = themeSlice.widgetBlurRadiusDp,
@@ -232,7 +231,6 @@ class LauncherSettingsActivity : ComponentActivity() {
                 widgetBlurGrainEnabled = themeSlice.widgetBlurGrainEnabled,
                 cornerRadiusDp = themeSlice.cardCornerRadiusDp,
                 iconShape = themeSlice.iconShape,
-                customIconShape = themeSlice.customIconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
                 surfaceColorOverrides = themeSlice.surfaceColorOverrides,
                 solidWindowBackground = true,
@@ -317,9 +315,6 @@ class LauncherSettingsActivity : ComponentActivity() {
                 allApps = cached
                 lastLoadedIconStyle = iconStyle
             } else if (styleChanged || allApps.isEmpty()) {
-                if (styleChanged && iconStyle.iconShape == IconShapeOption.CUSTOM) {
-                    delay(180L)
-                }
                 val loaded = AppRepository.loadLaunchableApps(
                     context = applicationContext,
                     iconShape = iconStyle.iconShape,
@@ -344,7 +339,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 emptyMap()
             }
         }
-        LaunchedEffect(showReorderFavourites, launcherState.cachedContacts, iconStyle.iconShape, iconStyle.customIconShape, permissionTick) {
+        LaunchedEffect(showReorderFavourites, launcherState.cachedContacts, iconStyle.iconShape, permissionTick) {
             cachedContactPhotos = if (
                 showReorderFavourites &&
                 launcherState.cachedContacts.isNotEmpty() &&

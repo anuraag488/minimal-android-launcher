@@ -3,9 +3,16 @@ package com.anu.launcher.ui.theme
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.anu.launcher.model.LauncherSurfaceTarget
+import kotlin.math.abs
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -112,6 +119,39 @@ data class LauncherPalette(
 val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP }
 val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
 val LocalSurfaceColorOverrides = staticCompositionLocalOf { LauncherSurfaceColorOverrides() }
+val LocalBaseFontScale = staticCompositionLocalOf { 1f }
+
+/**
+ * Applies a per-surface text size scale relative to [LocalBaseFontScale] so nested overlays
+ * (menus inside folders, sheets inside widgets) never double-scale.
+ */
+@Composable
+fun ProvideSurfaceTextScale(
+    target: LauncherSurfaceTarget,
+    extraScale: Float = 1f,
+    content: @Composable () -> Unit
+) {
+    val currentDensity = LocalDensity.current
+    val baseFontScale = LocalBaseFontScale.current
+    val surfaceScalePct = LocalSurfaceColorOverrides.current.forTarget(target).textScalePercent
+    val surfaceFactor = if (surfaceScalePct != null) {
+        surfaceScalePct.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
+        ) / 100f
+    } else {
+        1f
+    }
+    val targetFontScale = (baseFontScale * surfaceFactor * extraScale).coerceIn(0.5f, 3.0f)
+    if (abs(currentDensity.fontScale - targetFontScale) < 0.001f) {
+        content()
+    } else {
+        val scaledDensity = remember(currentDensity.density, targetFontScale) {
+            Density(density = currentDensity.density, fontScale = targetFontScale)
+        }
+        CompositionLocalProvider(LocalDensity provides scaledDensity, content = content)
+    }
+}
 
 val LocalHomePreviewPalette = staticCompositionLocalOf {
     val defaultScheme = buildTonalColorScheme(

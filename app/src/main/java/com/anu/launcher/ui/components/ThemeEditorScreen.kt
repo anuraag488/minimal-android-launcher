@@ -52,9 +52,13 @@ import com.anu.launcher.data.clearAllSurfaceColorOverrides
 import com.anu.launcher.data.clearThemeColorOverrides
 import com.anu.launcher.data.resetSurfaceColorOverride
 import com.anu.launcher.data.resetThemeKeyColorRole
+import com.anu.launcher.data.updateSurfaceAccentTextTone
 import com.anu.launcher.data.updateSurfaceBackgroundTone
+import com.anu.launcher.data.updateSurfaceSecondaryTextTone
+import com.anu.launcher.data.updateSurfaceTextScalePercent
 import com.anu.launcher.data.updateSurfaceTextTone
 import com.anu.launcher.data.updateThemeSlotTone
+import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.KeyColorToneRef
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
@@ -62,6 +66,7 @@ import com.anu.launcher.model.SurfaceColorOverride
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeColorRole
+import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeToneSlot
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LauncherPalette
@@ -69,6 +74,7 @@ import com.anu.launcher.ui.theme.LocalHomePreviewPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.resolveKeyColorTone
 import com.anu.launcher.ui.theme.withSurfaceOverride
@@ -76,12 +82,15 @@ import kotlin.math.roundToInt
 
 private enum class ThemeEditorTab(val label: String) {
     KEY_COLORS("Key Colors"),
-    SURFACES("Surfaces")
+    SURFACES("Surfaces"),
+    TEXT("Text")
 }
 
 private enum class SurfaceChannelTab(val label: String) {
-    BACKGROUND("Background"),
-    TEXT("Text")
+    BACKGROUND("BG"),
+    PRIMARY_TEXT("Primary"),
+    SECONDARY_TEXT("Secondary"),
+    ACCENT_TEXT("Accent")
 }
 
 private val QuickToneSteps = listOf(0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100)
@@ -136,6 +145,9 @@ fun ThemeEditorScreen(
     val surfaceOverrides = LocalSurfaceColorOverrides.current
     val settings = stateHolder.state.settings
     val keyOverrides = settings.themeColorOverrides
+    val hasCustomGlobalText = settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
+        settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
+        settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
 
     var activeTab by rememberSaveable { mutableStateOf(ThemeEditorTab.KEY_COLORS) }
     var expandedKeyRole by remember { mutableStateOf<ThemeColorRole?>(ThemeColorRole.PRIMARY) }
@@ -180,9 +192,12 @@ fun ThemeEditorScreen(
                     append(settings.themeMode.label)
                     append(" • ")
                     append(settings.themeAccent.label)
+                    if (settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) {
+                        append(" • ${settings.themeTextScalePercent}% text")
+                    }
                     val total = keyOverrides.overrideCount + surfaceOverrides.overrideCount
                     if (total > 0) {
-                        append(" • $total custom tone${if (total == 1) "" else "s"}")
+                        append(" • $total custom")
                     }
                 }
                 Text(
@@ -193,12 +208,19 @@ fun ThemeEditorScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (!keyOverrides.isEmpty || !surfaceOverrides.isEmpty) {
+            if (!keyOverrides.isEmpty || !surfaceOverrides.isEmpty || hasCustomGlobalText) {
                 TextButton(
                     onClick = {
                         stateHolder.clearThemeColorOverrides()
                         stateHolder.clearAllSurfaceColorOverrides()
-                        onShowToast("Reset all key color & surface tones")
+                        stateHolder.updateSettings {
+                            copy(
+                                themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+                                themeFontStyle = ThemeFontStyleOption.SYSTEM,
+                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                            )
+                        }
+                        onShowToast("Reset all theme colors & text sizes")
                     }
                 ) {
                     Text("Reset all", style = MaterialTheme.typography.labelMedium, color = uiPalette.danger)
@@ -218,7 +240,7 @@ fun ThemeEditorScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 2 Clean Tabs: Key Colors | Surfaces
+        // 3 Clean Tabs: Key Colors | Surfaces | Text
         Box(modifier = Modifier.padding(horizontal = 14.dp)) {
             ExpressiveConnectedButtonGroup(
                 options = ThemeEditorTab.entries,
@@ -273,13 +295,30 @@ fun ThemeEditorScreen(
                         onSetSurfaceText = { target, ref, debounceMs ->
                             stateHolder.updateSurfaceTextTone(target, ref, debounceSaveMs = debounceMs)
                         },
+                        onSetSurfaceSecondaryText = { target, ref, debounceMs ->
+                            stateHolder.updateSurfaceSecondaryTextTone(target, ref, debounceSaveMs = debounceMs)
+                        },
+                        onSetSurfaceAccentText = { target, ref, debounceMs ->
+                            stateHolder.updateSurfaceAccentTextTone(target, ref, debounceSaveMs = debounceMs)
+                        },
+                        onSetSurfaceTextScale = { target, pct, debounceMs ->
+                            stateHolder.updateSurfaceTextScalePercent(target, pct, debounceSaveMs = debounceMs)
+                        },
                         onResetSurface = { target ->
                             stateHolder.resetSurfaceColorOverride(target)
                         },
                         onClearAllSurfaces = {
                             stateHolder.clearAllSurfaceColorOverrides()
-                            onShowToast("Reset all surface tones to auto")
+                            onShowToast("Reset all surface colors & text sizes to auto")
                         }
+                    )
+                }
+
+                ThemeEditorTab.TEXT -> {
+                    ThemeEditorTextTab(
+                        stateHolder = stateHolder,
+                        surfaceOverrides = surfaceOverrides,
+                        onShowToast = onShowToast
                     )
                 }
             }
@@ -348,135 +387,158 @@ private fun ThemeEditorHomePreviewCanvas(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .frostedGlassSurface(
-                            palette = wcPal,
-                            shape = cardShape,
-                            surfaceColor = wcPal.cardSurfaceSubtle,
-                            borderWidth = if (showWidgetBorders) 0.75.dp else 0.dp,
-                            elevatedSheen = false
+                ProvideSurfaceTextScale(LauncherSurfaceTarget.WEATHER_CALENDAR) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .frostedGlassSurface(
+                                palette = wcPal,
+                                shape = cardShape,
+                                surfaceColor = wcPal.cardSurfaceSubtle,
+                                borderWidth = if (showWidgetBorders) 0.75.dp else 0.dp,
+                                elevatedSheen = false
+                            )
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_weather),
+                            contentDescription = null,
+                            tint = wcPal.tertiary,
+                            modifier = Modifier.size(15.dp)
                         )
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_weather),
-                        contentDescription = null,
-                        tint = wcPal.primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "24° • Calendar",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = wcPal.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "24° • Sunny",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = wcPal.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Feels 25° • 3:00 PM",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = wcPal.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .frostedGlassSurface(
-                            palette = folderPal,
-                            shape = cardShape,
-                            surfaceColor = folderPal.dialogSurface,
-                            borderWidth = 0.75.dp,
-                            elevatedSheen = true
+                ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
+                    Row(
+                        modifier = Modifier
+                            .frostedGlassSurface(
+                                palette = folderPal,
+                                shape = cardShape,
+                                surfaceColor = folderPal.dialogSurface,
+                                borderWidth = 0.75.dp,
+                                elevatedSheen = true
+                            )
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_folder),
+                            contentDescription = null,
+                            tint = folderPal.primary,
+                            modifier = Modifier.size(14.dp)
                         )
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_folder),
-                        contentDescription = null,
-                        tint = folderPal.secondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Folder",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = folderPal.textPrimary,
-                        maxLines = 1
-                    )
+                        Column {
+                            Text(
+                                text = "Folder",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = folderPal.textPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Apps",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = folderPal.textMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
 
             // Row 2: Notifications Widget Preview
-            val outerNotifBg = if (notifPal.isTransparentTheme && surfaceOverrides.notifications.background == null) {
-                notifPal.cardSurfaceSubtle
-            } else {
-                notifPal.cardSurface
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .frostedGlassSurface(
-                        palette = notifPal,
-                        shape = cardShape,
-                        surfaceColor = outerNotifBg,
-                        borderWidth = if (showWidgetBorders) 1.dp else 0.dp,
-                        elevatedSheen = false
-                    )
-                    .padding(7.dp)
-            ) {
-                Row(
+            ProvideSurfaceTextScale(LauncherSurfaceTarget.NOTIFICATIONS) {
+                val outerNotifBg = if (notifPal.isTransparentTheme && surfaceOverrides.notifications.background == null) {
+                    notifPal.cardSurfaceSubtle
+                } else {
+                    notifPal.cardSurface
+                }
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(innerShape)
-                        .background(notifPal.cardSurfaceElevated)
-                        .border(0.75.dp, notifPal.borderSubtle, innerShape)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        .frostedGlassSurface(
+                            palette = notifPal,
+                            shape = cardShape,
+                            surfaceColor = outerNotifBg,
+                            borderWidth = if (showWidgetBorders) 1.dp else 0.dp,
+                            elevatedSheen = false
+                        )
+                        .padding(7.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(notifPal.primaryContainer),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clip(innerShape)
+                            .background(notifPal.cardSurfaceElevated)
+                            .border(0.75.dp, notifPal.borderSubtle, innerShape)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = null,
-                            tint = notifPal.onPrimaryContainer,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Notifications",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = notifPal.textPrimary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "Surface, elevated row & on* text",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = notifPal.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(pillShape)
-                            .background(notifPal.primary)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "Reply",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = notifPal.onPrimary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(notifPal.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_notifications),
+                                contentDescription = null,
+                                tint = notifPal.onPrimaryContainer,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Notifications",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = notifPal.textPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Secondary body & muted timestamp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = notifPal.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .background(notifPal.primary)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "Reply",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = notifPal.onPrimary
+                            )
+                        }
                     }
                 }
             }
@@ -487,34 +549,43 @@ private fun ThemeEditorHomePreviewCanvas(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .frostedGlassSurface(
-                            palette = drawerPal,
-                            shape = cardShape,
-                            surfaceColor = drawerPal.drawerBackground,
-                            borderWidth = 0.75.dp,
-                            elevatedSheen = false
+                ProvideSurfaceTextScale(LauncherSurfaceTarget.APP_DRAWER) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .frostedGlassSurface(
+                                palette = drawerPal,
+                                shape = cardShape,
+                                surfaceColor = drawerPal.drawerBackground,
+                                borderWidth = 0.75.dp,
+                                elevatedSheen = false
+                            )
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search),
+                            contentDescription = null,
+                            tint = drawerPal.primary,
+                            modifier = Modifier.size(14.dp)
                         )
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = null,
-                        tint = drawerPal.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "App Drawer",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = drawerPal.textPrimary,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f)
-                    )
+                        Text(
+                            text = "App Drawer",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = drawerPal.textPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Search…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = drawerPal.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 val dockBg = if (dockPal.isTransparentTheme && surfaceOverrides.dock.background == null) {
@@ -535,19 +606,19 @@ private fun ThemeEditorHomePreviewCanvas(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(R.drawable.ic_apps, R.drawable.ic_search, R.drawable.ic_settings).forEach { iconRes ->
+                    listOf(R.drawable.ic_apps, R.drawable.ic_search, R.drawable.ic_settings).forEachIndexed { idx, iconRes ->
                         Box(
                             modifier = Modifier
                                 .size(21.dp)
                                 .clip(CircleShape)
-                                .background(dockPal.cardSurfaceSubtle)
+                                .background(if (idx == 0) dockPal.primaryContainer else dockPal.cardSurfaceSubtle)
                                 .border(0.75.dp, dockPal.borderSubtle, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(iconRes),
                                 contentDescription = null,
-                                tint = dockPal.textPrimary,
+                                tint = if (idx == 0) dockPal.onPrimaryContainer else dockPal.textPrimary,
                                 modifier = Modifier.size(12.dp)
                             )
                         }
@@ -691,7 +762,6 @@ private fun ThemeEditorKeyColorsTab(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                // Mini dots showing all active role colors under this key palette
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -744,7 +814,6 @@ private fun ThemeEditorKeyColorsTab(
                 ) {
                     HorizontalDivider(color = palette.divider)
 
-                    // Role selector chips (e.g. Primary | On Primary | Container | On Container)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -789,6 +858,9 @@ private fun ThemeEditorSurfacesTab(
     onToggleSurface: (LauncherSurfaceTarget) -> Unit,
     onSetSurfaceBg: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
     onSetSurfaceText: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
+    onSetSurfaceSecondaryText: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
+    onSetSurfaceAccentText: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
+    onSetSurfaceTextScale: (LauncherSurfaceTarget, Int?, Long) -> Unit,
     onResetSurface: (LauncherSurfaceTarget) -> Unit,
     onClearAllSurfaces: () -> Unit
 ) {
@@ -801,7 +873,7 @@ private fun ThemeEditorSurfacesTab(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "Pick a Key Color & Tone (T0–T100) for each surface background & text",
+            text = "Customize background, primary/secondary/accent text colors & text size per surface",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
             modifier = Modifier.weight(1f)
@@ -820,9 +892,20 @@ private fun ThemeEditorSurfacesTab(
         }
         val liveBg = liveBackgroundForSurface(liveSurfacePal, target).copy(alpha = 1f)
         val liveTxt = liveSurfacePal.textPrimary.copy(alpha = 1f)
+        val liveSecTxt = liveSurfacePal.textSecondary.copy(alpha = 1f)
+        val liveAccTxt = liveSurfacePal.primary.copy(alpha = 1f)
         val isExpanded = expandedSurface == target
         val cardShape = MaterialTheme.shapes.medium
+        val availableChannels = remember(target) {
+            buildList {
+                add(SurfaceChannelTab.BACKGROUND)
+                add(SurfaceChannelTab.PRIMARY_TEXT)
+                if (target.supportsSecondaryText) add(SurfaceChannelTab.SECONDARY_TEXT)
+                if (target.supportsAccentText) add(SurfaceChannelTab.ACCENT_TEXT)
+            }
+        }
         var channel by rememberSaveable(target.storageKey) { mutableStateOf(SurfaceChannelTab.BACKGROUND) }
+        val activeChannel = if (channel in availableChannels) channel else SurfaceChannelTab.BACKGROUND
 
         Column(
             modifier = Modifier
@@ -842,7 +925,7 @@ private fun ThemeEditorSurfacesTab(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Dual preview badge: surface background with "Aa" in surface text color
+                // Multi-color badge: surface background with "Aa" in Primary Text
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -867,8 +950,11 @@ private fun ThemeEditorSurfacesTab(
                         color = palette.textPrimary
                     )
                     val summaryLine = buildList {
-                        ov.background?.let { add("BG: ${it.keyRole.shortLabel} T${it.tone}") }
-                        ov.text?.let { add("Text: ${it.keyRole.shortLabel} T${it.tone}") }
+                        ov.background?.let { add("BG ${it.keyRole.shortLabel} T${it.tone}") }
+                        ov.text?.let { add("Pri ${it.keyRole.shortLabel} T${it.tone}") }
+                        ov.secondaryText?.let { add("Sec ${it.keyRole.shortLabel} T${it.tone}") }
+                        ov.accentText?.let { add("Acc ${it.keyRole.shortLabel} T${it.tone}") }
+                        ov.textScalePercent?.let { add("$it%") }
                     }.joinToString(" • ").ifEmpty { "Auto (${target.subtitle})" }
                     Text(
                         text = summaryLine,
@@ -877,6 +963,31 @@ private fun ThemeEditorSurfacesTab(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                // Mini dots showing secondary & accent text colors on this surface
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    if (target.supportsSecondaryText) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(liveSecTxt)
+                                .border(0.5.dp, palette.borderStrong, CircleShape)
+                        )
+                    }
+                    if (target.supportsAccentText) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(liveAccTxt)
+                                .border(0.5.dp, palette.borderStrong, CircleShape)
+                        )
+                    }
                 }
                 if (!ov.isEmpty) {
                     IconButton(onClick = { onResetSurface(target) }, modifier = Modifier.size(30.dp)) {
@@ -901,13 +1012,33 @@ private fun ThemeEditorSurfacesTab(
                 enter = transitions.expandEnter(),
                 exit = transitions.shrinkExit()
             ) {
-                val activeRef = if (channel == SurfaceChannelTab.BACKGROUND) ov.background else ov.text
-                val defaultTone = if (channel == SurfaceChannelTab.BACKGROUND) {
-                    approxToneOf(liveBg)
-                } else {
-                    approxToneOf(liveTxt)
+                val activeRef = when (activeChannel) {
+                    SurfaceChannelTab.BACKGROUND -> ov.background
+                    SurfaceChannelTab.PRIMARY_TEXT -> ov.text
+                    SurfaceChannelTab.SECONDARY_TEXT -> ov.secondaryText
+                    SurfaceChannelTab.ACCENT_TEXT -> ov.accentText
                 }
-                val activeRole = activeRef?.keyRole ?: ThemeColorRole.NEUTRAL
+                val defaultTone = when (activeChannel) {
+                    SurfaceChannelTab.BACKGROUND -> approxToneOf(liveBg)
+                    SurfaceChannelTab.PRIMARY_TEXT -> approxToneOf(liveTxt)
+                    SurfaceChannelTab.SECONDARY_TEXT -> approxToneOf(liveSecTxt)
+                    SurfaceChannelTab.ACCENT_TEXT -> approxToneOf(liveAccTxt)
+                }
+                val defaultRole = when (activeChannel) {
+                    SurfaceChannelTab.BACKGROUND, SurfaceChannelTab.PRIMARY_TEXT -> ThemeColorRole.NEUTRAL
+                    SurfaceChannelTab.SECONDARY_TEXT -> ThemeColorRole.NEUTRAL_VARIANT
+                    SurfaceChannelTab.ACCENT_TEXT -> ThemeColorRole.PRIMARY
+                }
+                val activeRole = activeRef?.keyRole ?: defaultRole
+
+                fun applyChannelRef(nextRef: KeyColorToneRef?, debounceMs: Long) {
+                    when (activeChannel) {
+                        SurfaceChannelTab.BACKGROUND -> onSetSurfaceBg(target, nextRef, debounceMs)
+                        SurfaceChannelTab.PRIMARY_TEXT -> onSetSurfaceText(target, nextRef, debounceMs)
+                        SurfaceChannelTab.SECONDARY_TEXT -> onSetSurfaceSecondaryText(target, nextRef, debounceMs)
+                        SurfaceChannelTab.ACCENT_TEXT -> onSetSurfaceAccentText(target, nextRef, debounceMs)
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -917,21 +1048,26 @@ private fun ThemeEditorSurfacesTab(
                 ) {
                     HorizontalDivider(color = palette.divider)
 
-                    // Background | Text switch
+                    // Channel selector: BG | Primary | Secondary | Accent
                     ExpressiveConnectedButtonGroup(
-                        options = SurfaceChannelTab.entries,
-                        selected = channel,
+                        options = availableChannels,
+                        selected = activeChannel,
                         labelOf = { it.label },
                         onSelect = { channel = it }
                     )
 
-                    // Key Color Palette Picker (Auto + 6 Key Colors)
                     Text(
-                        text = "Key color palette",
+                        text = when (activeChannel) {
+                            SurfaceChannelTab.BACKGROUND -> "Surface background palette"
+                            SurfaceChannelTab.PRIMARY_TEXT -> "Primary text & titles palette"
+                            SurfaceChannelTab.SECONDARY_TEXT -> "Secondary, body & muted text palette"
+                            SurfaceChannelTab.ACCENT_TEXT -> "Accent text, headers & icons palette"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = palette.textSecondary
                     )
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -942,13 +1078,7 @@ private fun ThemeEditorSurfacesTab(
                         ExpressiveOptionChip(
                             label = "Auto",
                             selected = activeRef == null,
-                            onClick = {
-                                if (channel == SurfaceChannelTab.BACKGROUND) {
-                                    onSetSurfaceBg(target, null, 0L)
-                                } else {
-                                    onSetSurfaceText(target, null, 0L)
-                                }
-                            },
+                            onClick = { applyChannelRef(null, 0L) },
                             horizontalPadding = 10.dp,
                             verticalPadding = 6.dp,
                             compactText = true
@@ -971,11 +1101,7 @@ private fun ThemeEditorSurfacesTab(
                                             keyRole = role,
                                             tone = activeRef?.tone ?: defaultTone
                                         )
-                                        if (channel == SurfaceChannelTab.BACKGROUND) {
-                                            onSetSurfaceBg(target, nextRef, 0L)
-                                        } else {
-                                            onSetSurfaceText(target, nextRef, 0L)
-                                        }
+                                        applyChannelRef(nextRef, 0L)
                                     }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -998,7 +1124,6 @@ private fun ThemeEditorSurfacesTab(
                         }
                     }
 
-                    // Tone Strip & Slider for the selected Key Color
                     TonalPaletteStripAndSlider(
                         homePreviewPalette = homePreviewPalette,
                         keyRole = activeRole,
@@ -1011,16 +1136,210 @@ private fun ThemeEditorSurfacesTab(
                         fallbackTone = defaultTone,
                         onSelectTone = { nextTone, debounceMs ->
                             val nextRef = nextTone?.let { KeyColorToneRef(keyRole = activeRole, tone = it) }
-                            if (channel == SurfaceChannelTab.BACKGROUND) {
-                                onSetSurfaceBg(target, nextRef, debounceMs)
-                            } else {
-                                onSetSurfaceText(target, nextRef, debounceMs)
-                            }
+                            applyChannelRef(nextRef, debounceMs)
+                        }
+                    )
+
+                    HorizontalDivider(color = palette.divider)
+
+                    // Per-surface text size slider
+                    SurfaceTextSizeSliderRow(
+                        title = "Surface text size",
+                        subtitle = if (ov.textScalePercent == null) {
+                            "Following global text size (100%)"
+                        } else {
+                            "Custom text size override for ${target.label}"
+                        },
+                        scalePercent = ov.textScalePercent,
+                        onChange = { nextPct, debounceMs ->
+                            onSetSurfaceTextScale(target, nextPct, debounceMs)
                         }
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ThemeEditorTextTab(
+    stateHolder: LauncherStateHolder,
+    surfaceOverrides: LauncherSurfaceColorOverrides,
+    onShowToast: (String) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val settings = stateHolder.state.settings
+    val cardShape = MaterialTheme.shapes.medium
+
+    // Global typography controls card
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(palette.cardSurfaceSubtle)
+            .border(1.dp, palette.borderSubtle, cardShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Global text & font",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
+            )
+            if (
+                settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
+                settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
+                settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+            ) {
+                TextButton(
+                    onClick = {
+                        stateHolder.updateSettings {
+                            copy(
+                                themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+                                themeFontStyle = ThemeFontStyleOption.SYSTEM,
+                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                            )
+                        }
+                        onShowToast("Global text settings reset")
+                    }
+                ) {
+                    Text("Reset", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                }
+            }
+        }
+
+        SettingSliderRow(
+            title = "Global text size",
+            subtitle = "Master text scale across launcher widgets, drawer, folders, menus & dialogs",
+            value = settings.themeTextScalePercent,
+            min = ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
+            max = ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT,
+            step = ThemeAppearanceConfig.TEXT_SCALE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { next ->
+                stateHolder.updateClampedInt(
+                    next,
+                    ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
+                    ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT,
+                    LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
+                ) { copy(themeTextScalePercent = it) }
+            }
+        )
+
+        SettingSliderRow(
+            title = "Icon label size",
+            subtitle = "App, folder, shortcut & contact labels on Home, Drawer & Folders",
+            value = settings.iconLabelSizeSp,
+            min = IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+            max = IconAppearanceConfig.MAX_LABEL_SIZE_SP,
+            step = IconAppearanceConfig.LABEL_SIZE_STEP_SP,
+            valueSuffix = "sp",
+            onValueChange = { next ->
+                stateHolder.updateClampedInt(
+                    next,
+                    IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+                    IconAppearanceConfig.MAX_LABEL_SIZE_SP,
+                    LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
+                ) { copy(iconLabelSizeSp = it) }
+            }
+        )
+
+        Text(
+            text = "Font style",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.textPrimary
+        )
+        ThemeFontStylePickerRow(
+            selectedFontStyle = settings.themeFontStyle,
+            onSelectFontStyle = { stateHolder.updateSettings { copy(themeFontStyle = it) } }
+        )
+    }
+
+    // Per-surface text size cards
+    Text(
+        text = "Per-surface text size",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = palette.primary,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+    Text(
+        text = "Fine-tune text size independently for any launcher surface (Auto = 100% of global text size)",
+        style = MaterialTheme.typography.bodySmall,
+        color = palette.textMuted
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(palette.cardSurfaceSubtle)
+            .border(1.dp, palette.borderSubtle, cardShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        LauncherSurfaceTarget.entries.forEachIndexed { idx, target ->
+            if (idx > 0) {
+                HorizontalDivider(color = palette.divider)
+            }
+            val currentPct = surfaceOverrides.forTarget(target).textScalePercent
+            SurfaceTextSizeSliderRow(
+                title = target.label,
+                subtitle = if (currentPct == null) "Auto (100%)" else "Custom scale",
+                scalePercent = currentPct,
+                onChange = { nextPct, debounceMs ->
+                    stateHolder.updateSurfaceTextScalePercent(target, nextPct, debounceSaveMs = debounceMs)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SurfaceTextSizeSliderRow(
+    title: String,
+    subtitle: String,
+    scalePercent: Int?,
+    onChange: (Int?, Long) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val effectiveVal = (scalePercent ?: ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT).coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (scalePercent != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = { onChange(null, 0L) }
+                ) {
+                    Text("Reset to Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                }
+            }
+        }
+        SettingSliderRow(
+            title = title,
+            subtitle = subtitle,
+            value = effectiveVal,
+            min = ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
+            max = ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT,
+            step = ThemeAppearanceConfig.SURFACE_TEXT_SCALE_STEP_PERCENT,
+            valueSuffix = "%",
+            valueFormatter = { v -> if (scalePercent == null) "Auto" else "$v%" },
+            onValueChange = { next ->
+                val resolved = if (next == ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) null else next
+                onChange(resolved, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
+            }
+        )
     }
 }
 

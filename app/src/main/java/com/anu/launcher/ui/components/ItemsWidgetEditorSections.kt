@@ -49,9 +49,11 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetHorizontalAlignment
 import com.anu.launcher.model.ItemsWidgetSource
 import com.anu.launcher.model.ItemsWidgetSortMode
 import com.anu.launcher.model.ItemsWidgetStyle
+import com.anu.launcher.model.ItemsWidgetVerticalAlignment
 import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.runtime.Stable
@@ -83,6 +85,8 @@ internal class ContainerEditorDraft(existing: ItemsWidgetConfig?) {
     var includeFolders by mutableStateOf(existing?.includeFolders ?: true)
     var includeSmartFolders by mutableStateOf(existing?.includeSmartFolders ?: true)
     var fitToHeight by mutableStateOf(existing?.fitToHeight ?: false)
+    var horizontalAlignment by mutableStateOf(existing?.horizontalAlignment ?: ItemsWidgetHorizontalAlignment.START)
+    var verticalAlignment by mutableStateOf(existing?.verticalAlignment ?: ItemsWidgetVerticalAlignment.TOP)
     var manualTokens by mutableStateOf(existing?.manualItemTokens ?: emptyList())
     var sortMode by mutableStateOf(existing?.sortMode ?: ItemsWidgetSortMode.SOURCE_ORDER)
     var customItemOrder by mutableStateOf(existing?.customItemOrder ?: emptyList())

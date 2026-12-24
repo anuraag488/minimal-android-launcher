@@ -297,8 +297,7 @@ private fun applySurfaceTintIntensity(
     isDark: Boolean,
     isAmoled: Boolean,
     isMonochrome: Boolean,
-    surfaceTint: ThemeSurfaceTintOption,
-    preserveSurfaceVariant: Boolean = false
+    surfaceTint: ThemeSurfaceTintOption
 ): ColorScheme {
     if (isMonochrome || surfaceTint == ThemeSurfaceTintOption.SUBTLE) {
         return scheme
@@ -338,7 +337,7 @@ private fun applySurfaceTintIntensity(
             surfaceContainer = if (isAmoled) amoledElevated(Color(0xFF101319), 14) else neutralRamp.tone(20),
             surfaceContainerHigh = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24),
             surfaceContainerHighest = if (isAmoled) amoledElevated(Color(0xFF1F2430), 24) else neutralRamp.tone(29),
-            surfaceVariant = if (preserveSurfaceVariant) scheme.surfaceVariant else if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24)
+            surfaceVariant = if (isAmoled) amoledElevated(Color(0xFF171B24), 19) else neutralRamp.tone(24)
         )
     } else {
         scheme.copy(
@@ -351,7 +350,7 @@ private fun applySurfaceTintIntensity(
             surfaceContainer = neutralRamp.tone(92),
             surfaceContainerHigh = neutralRamp.tone(89),
             surfaceContainerHighest = neutralRamp.tone(85),
-            surfaceVariant = if (preserveSurfaceVariant) scheme.surfaceVariant else neutralRamp.tone(89)
+            surfaceVariant = neutralRamp.tone(89)
         )
     }
 }
@@ -1203,14 +1202,14 @@ internal fun LauncherPalette.withSurfaceOverride(
                 cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
             )
         }
-        // Auto-protect ink & border legibility if user changed background without setting custom text tone
+        // Auto-protect ink & border legibility if user changed background without setting custom text tones
         if (override.text == null && ColorMath.contrastRatio(out.textPrimary, bg) < 4.5f) {
             val autoInk = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 92 else 10)
             out = out.copy(
                 textPrimary = autoInk,
-                textSecondary = autoInk.copy(alpha = 0.88f),
-                textMuted = autoInk.copy(alpha = 0.72f),
-                textHint = autoInk.copy(alpha = 0.54f),
+                textSecondary = if (override.secondaryText == null) autoInk.copy(alpha = 0.88f) else out.textSecondary,
+                textMuted = if (override.secondaryText == null) autoInk.copy(alpha = 0.72f) else out.textMuted,
+                textHint = if (override.secondaryText == null) autoInk.copy(alpha = 0.54f) else out.textHint,
                 borderSubtle = autoInk.copy(alpha = if (bgIsDark) 0.22f else 0.16f),
                 borderStrong = autoInk.copy(alpha = if (bgIsDark) 0.42f else 0.32f),
                 divider = autoInk.copy(alpha = if (bgIsDark) 0.16f else 0.12f),
@@ -1220,12 +1219,74 @@ internal fun LauncherPalette.withSurfaceOverride(
     }
     override.text?.let { txtRef ->
         val txt = resolveKeyColorTone(txtRef.keyRole, txtRef.tone)
+        out = if (override.secondaryText == null) {
+            out.copy(
+                textPrimary = txt,
+                textSecondary = txt.copy(alpha = 0.88f),
+                textMuted = txt.copy(alpha = 0.72f),
+                textHint = txt.copy(alpha = 0.54f)
+            )
+        } else {
+            out.copy(textPrimary = txt)
+        }
+    }
+    override.secondaryText?.let { secRef ->
+        val sec = resolveKeyColorTone(secRef.keyRole, secRef.tone)
         out = out.copy(
-            textPrimary = txt,
-            textSecondary = txt.copy(alpha = 0.88f),
-            textMuted = txt.copy(alpha = 0.72f),
-            textHint = txt.copy(alpha = 0.54f)
+            textSecondary = sec,
+            textMuted = sec.copy(alpha = 0.84f),
+            textHint = sec.copy(alpha = 0.64f)
         )
+    }
+    override.accentText?.let { accRef ->
+        val acc = resolveKeyColorTone(accRef.keyRole, accRef.tone)
+        val onAcc = ColorMath.bestOnColor(acc)
+        val pillBg = acc.copy(alpha = if (out.isDark) 0.22f else 0.14f)
+        val containerBackdrop = ColorMath.compositeOver(
+            out.primaryContainer,
+            out.cardSurfaceElevated.copy(alpha = 1f)
+        )
+        val safeOnPrimaryContainer = ColorMath.ensureContrast(
+            foreground = acc,
+            background = containerBackdrop,
+            minRatio = 4.5f,
+            preferLighter = ColorMath.wcagLuminance(containerBackdrop) < 0.35f
+        )
+        out = when (target) {
+            LauncherSurfaceTarget.WEATHER_CALENDAR,
+            LauncherSurfaceTarget.FOLDER,
+            LauncherSurfaceTarget.APP_DRAWER,
+            LauncherSurfaceTarget.MENUS_AND_SHEETS,
+            LauncherSurfaceTarget.PAGES_OVERVIEW -> out.copy(
+                primary = acc,
+                onPrimary = onAcc,
+                secondary = acc,
+                onSecondary = onAcc,
+                tertiary = acc,
+                onTertiary = onAcc,
+                onPrimaryContainer = safeOnPrimaryContainer,
+                pillBackground = pillBg
+            )
+            LauncherSurfaceTarget.NOTIFICATIONS -> out.copy(
+                primary = acc,
+                onPrimary = onAcc,
+                onPrimaryContainer = safeOnPrimaryContainer,
+                outgoingBubbleBorder = acc.copy(alpha = out.outgoingBubbleBorder.alpha),
+                pillBackground = pillBg
+            )
+            LauncherSurfaceTarget.DOCK,
+            LauncherSurfaceTarget.AZ_PAD -> out.copy(
+                primary = acc,
+                onPrimary = onAcc,
+                onPrimaryContainer = safeOnPrimaryContainer,
+                pillBackground = pillBg
+            )
+            LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
+                primary = acc,
+                onPrimary = onAcc,
+                pillBackground = pillBg
+            )
+        }
     }
     return out
 }

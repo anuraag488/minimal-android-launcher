@@ -1,5 +1,4 @@
 package com.anu.launcher.data
-import com.anu.launcher.ui.components.CustomIconShapeRegistry
 
 import android.appwidget.AppWidgetManager
 import androidx.compose.runtime.derivedStateOf
@@ -97,7 +96,6 @@ class LauncherStateHolder(
                     val queued = synchronized(preLoadUpdatesLock) {
                         if (isStateLoaded) return@withContext
                         state = loaded
-                        CustomIconShapeRegistry.update(loaded.settings.customIconShape)
                         lastKnownDiskTimestamp = diskMod
                         isStateLoaded = true
                         if (pendingPreLoadUpdates.isEmpty()) {
@@ -118,7 +116,6 @@ class LauncherStateHolder(
                 }
             }
         } else {
-            CustomIconShapeRegistry.update(state.settings.customIconShape)
             initialLoadReady.complete(Unit)
             onInitialStateLoaded?.invoke(state)
         }
@@ -249,9 +246,6 @@ class LauncherStateHolder(
             next.rememberedAppLabels !== previousState.rememberedAppLabels ||
             next.notificationRules !== previousState.notificationRules
         state = next
-        if (next.settings.customIconShape != previousState.settings.customIconShape) {
-            CustomIconShapeRegistry.update(next.settings.customIconShape)
-        }
         enqueueSave(
             nextState = next,
             debounceMs = debounceSaveMs,
@@ -284,7 +278,6 @@ class LauncherStateHolder(
             } else {
                 reloaded
             }
-            CustomIconShapeRegistry.update(state.settings.customIconShape)
             lastKnownDiskTimestamp = loadedMod
         }
     }
@@ -353,7 +346,6 @@ class LauncherStateHolder(
         initialLoadReady.complete(Unit)
         prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
         state = prepared.cleanedState
-        CustomIconShapeRegistry.update(prepared.cleanedState.settings.customIconShape)
         LauncherLogger.mirrorDebugToLogcat = prepared.cleanedState.settings.enableDebugLogging
         enqueueSave(prepared.cleanedState)
         flushPendingSave()

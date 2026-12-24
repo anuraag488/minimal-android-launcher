@@ -1,5 +1,4 @@
 package com.anu.launcher
-import com.anu.launcher.model.IconShapeOption
 
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -301,6 +300,7 @@ private fun LauncherPackageAndAppSyncEffects(
         }
 
         onDispose {
+            packageEventSignal.close()
             runCatching { appCtx.unregisterReceiver(receiver) }
             runCatching { appCtx.unregisterReceiver(profileReceiver) }
             if (launcherApps != null && launcherAppsCallback != null) {
@@ -310,7 +310,9 @@ private fun LauncherPackageAndAppSyncEffects(
     }
 
     LaunchedEffect(appCtx, resumeTick, ui.profileRefreshTick) {
-        val latestProfiles = UserProfileRepository.loadProfiles(appCtx)
+        val latestProfiles = withContext(Dispatchers.IO) {
+            UserProfileRepository.loadProfiles(appCtx)
+        }
         val prevProfiles = ui.deviceProfiles
         ui.deviceProfiles = latestProfiles
         if (prevProfiles.isNotEmpty() && prevProfiles != latestProfiles) {
@@ -487,7 +489,7 @@ private fun LauncherPackageAndAppSyncEffects(
         ui.refreshTrigger,
         iconStyle
     ) {
-        if (ui.refreshTrigger > 0 || (iconStyle.iconShape == IconShapeOption.CUSTOM && ui.allApps.isNotEmpty())) {
+        if (ui.refreshTrigger > 0) {
             delay(150L)
         }
         val loadedApps = AppRepository.loadLaunchableApps(
@@ -568,7 +570,6 @@ private fun LauncherPackageAndAppSyncEffects(
         cachedContacts,
         hasContactsPermission,
         iconStyle.iconShape,
-        iconStyle.customIconShape,
         permissionTick,
         contactsObserverTick
     ) {
@@ -620,7 +621,6 @@ private fun LauncherSearchAndPickerEffects(
         ui.drawerSearchQuery,
         hasContactsPermission,
         iconStyle.iconShape,
-        iconStyle.customIconShape,
         ui.refreshTrigger,
         ui.widgetPackageRefreshEpoch,
         resumeTick,

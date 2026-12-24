@@ -1,7 +1,4 @@
 package com.anu.launcher.ui.components
-import com.anu.launcher.model.IconShapeOption
-
-
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,19 +110,6 @@ internal fun IconsAppearanceSettingsSection(
             selectedShape = settings.iconShape,
             onSelectShape = { stateHolder.updateSettings { copy(iconShape = it) } }
         )
-
-        if (settings.iconShape == IconShapeOption.CUSTOM) {
-            Spacer(modifier = Modifier.height(10.dp))
-            CustomIconShapeEditorCard(
-                config = settings.customIconShape,
-                onUpdateConfig = { debounceMs, nextCfg ->
-                    val sanitized = nextCfg.sanitized()
-                    stateHolder.updateSettings(debounceSaveMs = debounceMs) {
-                        copy(customIconShape = sanitized)
-                    }
-                }
-            )
-        }
 
         Spacer(modifier = Modifier.height(10.dp))
 

@@ -50,6 +50,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -79,6 +80,7 @@ fun HomePagesOverviewOverlay(
     val pages = state.pages
     val primaryIdx = state.safePrimaryPageIndex
 
+    ProvideSurfaceTextScale(LauncherSurfaceTarget.PAGES_OVERVIEW) {
     CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(
         modifier = Modifier
@@ -216,6 +218,7 @@ fun HomePagesOverviewOverlay(
                 }
             }
         }
+    }
     }
     }
 }

@@ -125,15 +125,16 @@ internal fun LauncherWeatherSyncEffects(
     }
 
     // Automatically retry weather once internet connectivity becomes validated after an offline error
+    val weatherAppCtx = remember(context) { context.applicationContext }
     DisposableEffect(
-        context,
+        weatherAppCtx,
         isActivityStarted,
         anyHomeWidgetNeedsWeather
     ) {
         if (!isActivityStarted || !anyHomeWidgetNeedsWeather) {
             return@DisposableEffect onDispose {}
         }
-        val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+        val cm = weatherAppCtx.getSystemService(ConnectivityManager::class.java)
             ?: return@DisposableEffect onDispose {}
         val retryRunnable = Runnable {
             if (isActivityStarted && isScreenInteractive() && ui.weatherState is WeatherUiState.Error) {

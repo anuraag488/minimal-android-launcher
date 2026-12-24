@@ -161,17 +161,12 @@ object DebugLogExporter {
             appendLine()
 
             appendLine("=== Settings Snapshot (Secrets Redacted) ===")
-            appendLine("Theme: mode=${settings.themeMode.storageKey}, accent=${settings.themeAccent.storageKey}, style=${settings.themeSchemeStyle.storageKey}, swatchIdx=${settings.wallpaperSwatchIndex}, contrast=${settings.themeContrast.storageKey}, surfaceTint=${settings.themeSurfaceTint.storageKey}, motion=${settings.themeMotionStyle.storageKey}, transitionMs=${settings.transitionDurationMs}, font=${settings.themeFontStyle.storageKey}, transparent=${settings.transparentSurfaces}, amoledDark=${settings.useAmoledInDarkMode}, opacity=${settings.surfaceOpacityPercent}%, blur=${settings.glassBlurRadiusDp}dp, widgetBlur=${settings.widgetBlurEnabled}(${settings.widgetBlurRadiusDp}dp, vibrancy=${settings.widgetBlurVibrancyPercent}%, grain=${settings.widgetBlurGrainEnabled})")
+            appendLine("Theme: mode=${settings.themeMode.storageKey}, accent=${settings.themeAccent.storageKey}, style=${settings.themeSchemeStyle.storageKey}, swatchIdx=${settings.wallpaperSwatchIndex}, contrast=${settings.themeContrast.storageKey}, surfaceTint=${settings.themeSurfaceTint.storageKey}, motion=${settings.themeMotionStyle.storageKey}, transitionMs=${settings.transitionDurationMs}, font=${settings.themeFontStyle.storageKey}, textScale=${settings.themeTextScalePercent}%, transparent=${settings.transparentSurfaces}, amoledDark=${settings.useAmoledInDarkMode}, opacity=${settings.surfaceOpacityPercent}%, blur=${settings.glassBlurRadiusDp}dp, widgetBlur=${settings.widgetBlurEnabled}(${settings.widgetBlurRadiusDp}dp, vibrancy=${settings.widgetBlurVibrancyPercent}%, grain=${settings.widgetBlurGrainEnabled})")
             appendLine("Grid: home=${settings.homeColumns}x${settings.homeRows}, subGrid=${settings.subGridPositioning}, searchCols=${settings.drawerColumns}")
             appendLine("Search: searchPos=${settings.drawerSearchBarPosition.storageKey}, keyboard=${settings.drawerKeyboardMode.storageKey}, azPadWidth=${settings.drawerAzPadWidthPercent}%")
             appendLine("Folders: sections=${settings.showFolderSections}, frequentSections=${settings.showFrequentFolderSections}")
             appendLine("Gestures: doubleTap=${settings.doubleTapHomeAction.storageKey}, swipeUp=${settings.swipeUpHomeAction.storageKey}, swipeDown=${settings.swipeDownHomeAction.storageKey}, drawerSwipeClose=${settings.drawerSwipeDownToClose}")
-            val shapeInfo = if (settings.iconShape == com.anu.launcher.model.IconShapeOption.CUSTOM) {
-                "custom(${settings.customIconShape.cacheSignature()})"
-            } else {
-                settings.iconShape.storageKey
-            }
-            appendLine("Icons: size=${settings.iconSizePercent}%, shape=$shapeInfo, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
+            appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
             appendLine("Weather: enabled=${settings.showWeatherWidget}, provider=google, apiKey=${if (settings.activeWeatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
             appendLine("Diagnostics: verboseDebugLogging=${settings.enableDebugLogging}")
             appendLine()

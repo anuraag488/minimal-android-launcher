@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.theme
-import com.anu.launcher.ui.components.CustomIconShapeRegistry
-import com.anu.launcher.model.CustomIconShapeConfig
+
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
@@ -240,6 +241,7 @@ fun MinimalLauncherTheme(
     themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
     transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
     themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
+    themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
@@ -247,7 +249,6 @@ fun MinimalLauncherTheme(
     widgetBlurGrainEnabled: Boolean = true,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    customIconShape: CustomIconShapeConfig = CustomIconShapeConfig(),
     colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
     solidWindowBackground: Boolean = false,
@@ -256,7 +257,15 @@ fun MinimalLauncherTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    CustomIconShapeRegistry.update(customIconShape)
+    val baseDensity = LocalDensity.current
+    val globalTextScale = themeTextScalePercent.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT
+    ) / 100f
+    val rootFontScale = (baseDensity.fontScale * globalTextScale).coerceIn(0.5f, 3.0f)
+    val rootDensity = remember(baseDensity.density, rootFontScale) {
+        Density(density = baseDensity.density, fontScale = rootFontScale)
+    }
     val containerSize = LocalWindowInfo.current.containerSize
     val systemDark = isSystemInDarkTheme()
     val wallpaperColorState = rememberWallpaperColorState(
@@ -472,6 +481,8 @@ fun MinimalLauncherTheme(
     }
 
     CompositionLocalProvider(
+        LocalDensity provides rootDensity,
+        LocalBaseFontScale provides rootFontScale,
         LocalHomePreviewPalette provides homePalette,
         LocalLauncherPalette provides palette,
         LocalSurfaceColorOverrides provides surfaceColorOverrides,
