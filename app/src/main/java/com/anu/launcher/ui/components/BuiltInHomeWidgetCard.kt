@@ -542,7 +542,7 @@ private fun StandaloneNotificationsCard(
 
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(outerPad)
                     .wallpaperBlurBackdrop(
                         shape = outerShape,
@@ -618,13 +618,11 @@ private fun StandaloneNotificationsCard(
                     visible = effectiveExpanded,
                     enter = notifTransitions.expandEnter(),
                     exit = notifTransitions.shrinkExit(),
-                    modifier = if (effectiveExpanded) {
-                        Modifier.fillMaxWidth().weight(1f, fill = true)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         if (effectiveShowHeader) {
                             Spacer(modifier = Modifier.height(maxOf(itemSpacingDp, 4.dp)))
                         }
@@ -633,7 +631,7 @@ private fun StandaloneNotificationsCard(
                             userScrollEnabled = !isResizing,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = true)
+                                .weight(1f, fill = false)
                                 .pointerInput(listState, gesturesEnabled) {
                                     awaitEachGesture {
                                         awaitFirstDown(

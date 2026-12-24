@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -105,7 +104,6 @@ internal fun WeatherCalendarCombinedCard(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .wallpaperBlurBackdrop(shape = combinedShape)
             .frostedGlassSurface(
                 palette = palette,
@@ -113,20 +111,12 @@ internal fun WeatherCalendarCombinedCard(
                 surfaceColor = palette.cardSurfaceSubtle,
                 borderWidth = 0.75.dp,
                 elevatedSheen = false
-            ),
-        contentAlignment = if (fillHeight) Alignment.CenterStart else Alignment.TopStart
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.TopStart
     ) {
-        val tightHeight = fillHeight && maxHeight < 142.dp
-        val contentPadV = if (tightHeight) 4.dp else 6.dp
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-                .padding(horizontal = 8.dp, vertical = contentPadV),
-            contentAlignment = if (fillHeight) Alignment.CenterStart else Alignment.TopStart
-        ) {
         when {
             sideBySide -> {
                 val dividerColor = palette.divider
@@ -135,7 +125,6 @@ internal fun WeatherCalendarCombinedCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .drawBehind {
                             val x = size.width * 0.5f
                             val inset = 3.dp.toPx()
@@ -146,13 +135,12 @@ internal fun WeatherCalendarCombinedCard(
                                 strokeWidth = 1.dp.toPx()
                             )
                         },
-                    verticalAlignment = if (fillHeight) Alignment.CenterVertically else Alignment.Top
+                    verticalAlignment = Alignment.Top
                 ) {
                     // Left side (50%): Weather (Google Weather API)
                     WeatherSidePane(
                         weatherState = weatherState,
                         compact = true,
-                        tightHeight = tightHeight,
                         cardCornerRadius = cardCornerRadius,
                         onRefresh = onRefreshWeather,
                         onConfigure = onConfigureWeather,
@@ -170,7 +158,6 @@ internal fun WeatherCalendarCombinedCard(
                         hasCalendarPermission = hasCalendarPermission,
                         events = upcomingEvents,
                         compact = true,
-                        tightHeight = tightHeight,
                         onRequestPermission = onRequestCalendarPermission,
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
@@ -239,7 +226,6 @@ internal fun WeatherCalendarCombinedCard(
                     hasCalendarPermission = hasCalendarPermission,
                     events = upcomingEvents,
                     compact = false,
-                    tightHeight = tightHeight,
                     onRequestPermission = onRequestCalendarPermission,
                     onOpenEvent = onOpenCalendarEvent,
                     onOpenCalendarApp = onOpenCalendarApp,
@@ -251,7 +237,6 @@ internal fun WeatherCalendarCombinedCard(
                 )
             }
         }
-        }
     }
 }
 
@@ -260,7 +245,6 @@ internal fun WeatherCalendarCombinedCard(
 private fun WeatherSidePane(
     weatherState: WeatherUiState,
     compact: Boolean,
-    tightHeight: Boolean = false,
     cardCornerRadius: Dp = 14.dp,
     onRefresh: () -> Unit,
     onConfigure: () -> Unit,
@@ -487,7 +471,6 @@ private fun WeatherSidePane(
                     WeatherLoadedContent(
                         snapshot = prev,
                         compact = compact,
-                        tightHeight = tightHeight,
                         isRefreshing = true,
                         onRefresh = onRefresh,
                         onConfigure = onConfigure
@@ -516,7 +499,6 @@ private fun WeatherSidePane(
                 WeatherLoadedContent(
                     snapshot = weatherState.snapshot,
                     compact = compact,
-                    tightHeight = tightHeight,
                     isRefreshing = false,
                     onRefresh = onRefresh,
                     onConfigure = onConfigure
@@ -529,7 +511,6 @@ private fun WeatherSidePane(
                     WeatherLoadedContent(
                         snapshot = prev,
                         compact = compact,
-                        tightHeight = tightHeight,
                         isRefreshing = false,
                         onRefresh = onRefresh,
                         onConfigure = onConfigure
@@ -607,7 +588,6 @@ private fun WeatherSidePane(
 private fun WeatherLoadedContent(
     snapshot: WeatherSnapshot,
     compact: Boolean,
-    tightHeight: Boolean = false,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onConfigure: () -> Unit
@@ -635,71 +615,69 @@ private fun WeatherLoadedContent(
                 )
                 IconButton(
                     onClick = onRefresh,
-                    modifier = Modifier.size(if (tightHeight) 18.dp else 22.dp)
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_refresh),
                         contentDescription = "Refresh weather",
                         tint = if (isRefreshing) palette.primary else palette.textMuted,
-                        modifier = Modifier.size(if (tightHeight) 12.dp else 13.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
                 IconButton(
                     onClick = onConfigure,
-                    modifier = Modifier.size(if (tightHeight) 18.dp else 20.dp)
+                    modifier = Modifier.size(20.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_settings),
                         contentDescription = "Weather settings",
                         tint = palette.textHint,
-                        modifier = Modifier.size(if (tightHeight) 11.dp else 12.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (tightHeight) 2.dp else 4.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (snapshot.iconBitmap != null) {
                     Image(
                         bitmap = snapshot.iconBitmap,
                         contentDescription = snapshot.conditionText,
-                        modifier = Modifier.size(if (tightHeight) 24.dp else 30.dp)
+                        modifier = Modifier.size(30.dp)
                     )
                 } else {
                     Icon(
                         painter = painterResource(R.drawable.ic_weather),
                         contentDescription = snapshot.conditionText,
                         tint = palette.tertiary,
-                        modifier = Modifier.size(if (tightHeight) 22.dp else 26.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(if (tightHeight) 5.dp else 6.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = tempDisplay,
-                    style = if (tightHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary,
                     maxLines = 1
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (tightHeight) 1.dp else 3.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = snapshot.conditionText,
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textPrimary,
                 fontWeight = FontWeight.Medium,
-                maxLines = if (tightHeight) 1 else 2,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            val feelsLikeLine = remember(snapshot, options.showFeelsLike, tightHeight) {
+            val feelsLikeLine = remember(snapshot, options.showFeelsLike) {
                 if (options.showFeelsLike) {
-                    snapshot.feelsLikeDegrees?.let {
-                        if (tightHeight) "Feels ${it.roundToInt()}°" else "Feels like ${it.roundToInt()}°"
-                    }.orEmpty()
+                    snapshot.feelsLikeDegrees?.let { "Feels like ${it.roundToInt()}°" }.orEmpty()
                 } else {
                     ""
                 }
@@ -733,63 +711,37 @@ private fun WeatherLoadedContent(
                 }
             }
 
-            if (tightHeight) {
-                val combinedPrimary = listOf(feelsLikeLine, highLowLine)
-                    .filter { it.isNotEmpty() }
-                    .joinToString(" • ")
-                if (combinedPrimary.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = combinedPrimary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (metricLines.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = metricLines.joinToString(" • "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            } else {
-                if (feelsLikeLine.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = feelsLikeLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            if (feelsLikeLine.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = feelsLikeLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-                if (highLowLine.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = highLowLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            if (highLowLine.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = highLowLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-                metricLines.forEach { line ->
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            metricLines.forEach { line ->
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     } else {
@@ -914,7 +866,6 @@ private fun CalendarSidePane(
     hasCalendarPermission: Boolean,
     events: List<UpcomingCalendarEvent>,
     compact: Boolean,
-    tightHeight: Boolean = false,
     onRequestPermission: () -> Unit,
     onOpenEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
@@ -995,7 +946,7 @@ private fun CalendarSidePane(
             )
         }
 
-        Spacer(modifier = Modifier.height(if (tightHeight) 3.dp else 5.dp))
+        Spacer(modifier = Modifier.height(5.dp))
 
         when {
             !hasCalendarPermission -> {
@@ -1045,7 +996,7 @@ private fun CalendarSidePane(
 
             else -> {
                 val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-                Column(verticalArrangement = Arrangement.spacedBy(if (tightHeight) 2.dp else 3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     activeEvents.forEach { event ->
                         key("${event.eventId}_${event.beginMillis}") {
                             val scheduleText = remember(event, compact, is24Hour, todayDate, minuteBucket) {
@@ -1075,7 +1026,7 @@ private fun CalendarSidePane(
                                     .clickable { onOpenEvent(event) }
                                     .padding(
                                         horizontal = if (compact) 6.dp else 8.dp,
-                                        vertical = if (tightHeight) 2.dp else if (compact) 4.dp else 5.dp
+                                        vertical = if (compact) 4.dp else 5.dp
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
