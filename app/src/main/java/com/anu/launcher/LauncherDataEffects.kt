@@ -308,7 +308,6 @@ private fun LauncherPackageAndAppSyncEffects(
         }
     }
 
-    val appCtx = remember(context) { context.applicationContext }
     LaunchedEffect(appCtx, resumeTick, ui.profileRefreshTick) {
         val latestProfiles = UserProfileRepository.loadProfiles(appCtx)
         val prevProfiles = ui.deviceProfiles

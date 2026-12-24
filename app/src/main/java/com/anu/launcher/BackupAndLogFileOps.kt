@@ -6,7 +6,7 @@ import android.content.Context
 import android.net.Uri
 import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.PreparedBackupRestore
+import com.anu.launcher.data.PreparedRestoreResult
 import java.io.ByteArrayOutputStream
 
 internal object BackupAndLogFileOps {
@@ -65,7 +65,7 @@ internal object BackupAndLogFileOps {
         stateHolder: LauncherStateHolder,
         appWidgetManager: AppWidgetManager,
         maxBytes: Int = MainActivity.MAX_BACKUP_FILE_BYTES
-    ): Result<PreparedBackupRestore> {
+    ): Result<PreparedRestoreResult> {
         val currentSnapshot = stateHolder.awaitLoadedSnapshot()
         return runCatching {
             val rawJson = readUriTextBounded(contentResolver, uri, maxBytes)
