@@ -1,11 +1,13 @@
 package com.anu.launcher.data
 
 import android.appwidget.AppWidgetManager
+import com.anu.launcher.model.KeyColorToneRef
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.model.SurfaceColorOverride
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeColorRole
+import com.anu.launcher.model.ThemeToneSlot
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
@@ -642,23 +644,13 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
     }
 }
 
-fun LauncherStateHolder.updateThemeColorOverride(
-    role: ThemeColorRole,
-    colorArgb: Int?,
-    debounceSaveMs: Long = 0L
-) {
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        copy(themeColorOverrides = themeColorOverrides.withRole(role, colorArgb))
-    }
-}
-
-fun LauncherStateHolder.updateThemeKeyTone(
-    role: ThemeColorRole,
+fun LauncherStateHolder.updateThemeSlotTone(
+    slot: ThemeToneSlot,
     tone: Int?,
     debounceSaveMs: Long = 0L
 ) {
     updateSettings(debounceSaveMs = debounceSaveMs) {
-        copy(themeColorOverrides = themeColorOverrides.withTone(role, tone))
+        copy(themeColorOverrides = themeColorOverrides.withSlotTone(slot, tone))
     }
 }
 
@@ -668,41 +660,29 @@ fun LauncherStateHolder.resetThemeKeyColorRole(role: ThemeColorRole) {
     }
 }
 
-fun LauncherStateHolder.updateGlobalTextColorOverride(
-    colorArgb: Int?,
-    debounceSaveMs: Long = 0L
-) {
-    val opaque = colorArgb?.let { it or (0xFF shl 24) }
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        copy(themeColorOverrides = themeColorOverrides.copy(textPrimaryArgb = opaque))
-    }
-}
-
 fun LauncherStateHolder.clearThemeColorOverrides() {
     updateSettings { copy(themeColorOverrides = ThemeColorOverrides()) }
 }
 
-fun LauncherStateHolder.updateSurfaceBackgroundColor(
+fun LauncherStateHolder.updateSurfaceBackgroundTone(
     target: LauncherSurfaceTarget,
-    colorArgb: Int?,
+    ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
 ) {
-    val opaque = colorArgb?.let { it or (0xFF shl 24) }
     updateSettings(debounceSaveMs = debounceSaveMs) {
         val cur = surfaceColorOverrides.forTarget(target)
-        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(backgroundArgb = opaque)))
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(background = ref)))
     }
 }
 
-fun LauncherStateHolder.updateSurfaceTextColor(
+fun LauncherStateHolder.updateSurfaceTextTone(
     target: LauncherSurfaceTarget,
-    colorArgb: Int?,
+    ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
 ) {
-    val opaque = colorArgb?.let { it or (0xFF shl 24) }
     updateSettings(debounceSaveMs = debounceSaveMs) {
         val cur = surfaceColorOverrides.forTarget(target)
-        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(textArgb = opaque)))
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(text = ref)))
     }
 }
 

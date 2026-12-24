@@ -151,15 +151,15 @@ object ThemeAppearanceConfig {
 enum class ThemeColorRole(
     override val storageKey: String,
     val label: String,
-    val subtitle: String,
-    val isNeutralKey: Boolean = false
+    val shortLabel: String,
+    val subtitle: String
 ) : StorageKeyEnum {
-    PRIMARY("primary", "Primary", "Main key color & tone for accents, buttons & containers"),
-    SECONDARY("secondary", "Secondary", "Supporting key color & tone for secondary pills & badges"),
-    TERTIARY("tertiary", "Tertiary", "Complementary key color & tone for highlights & smart badges"),
-    NEUTRAL("neutral", "Neutral", "Base surface key color & tone for cards, drawer & dialogs", isNeutralKey = true),
-    NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Outline key color & tone for borders, dividers & muted text", isNeutralKey = true),
-    ERROR("error", "Error", "Alert key color & tone for delete & danger controls");
+    PRIMARY("primary", "Primary", "Primary", "Primary, onPrimary & primaryContainer tones"),
+    SECONDARY("secondary", "Secondary", "Secondary", "Secondary, onSecondary & secondaryContainer tones"),
+    TERTIARY("tertiary", "Tertiary", "Tertiary", "Tertiary, onTertiary & tertiaryContainer tones"),
+    NEUTRAL("neutral", "Neutral", "Neutral", "Surface, elevated card & primary text tones"),
+    NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Variant", "Borders, dividers & muted text tones"),
+    ERROR("error", "Error", "Error", "Error, onError & errorContainer tones");
 
     companion object {
         fun fromStorageKeyOrNull(key: String?): ThemeColorRole? =
@@ -167,89 +167,81 @@ enum class ThemeColorRole(
     }
 }
 
+enum class ThemeToneSlot(
+    override val storageKey: String,
+    val keyRole: ThemeColorRole,
+    val label: String,
+    val shortLabel: String
+) : StorageKeyEnum {
+    PRIMARY("primary", ThemeColorRole.PRIMARY, "Primary", "Primary"),
+    ON_PRIMARY("onPrimary", ThemeColorRole.PRIMARY, "On Primary", "On Primary"),
+    PRIMARY_CONTAINER("primaryContainer", ThemeColorRole.PRIMARY, "Primary Container", "Container"),
+    ON_PRIMARY_CONTAINER("onPrimaryContainer", ThemeColorRole.PRIMARY, "On Primary Container", "On Container"),
+
+    SECONDARY("secondary", ThemeColorRole.SECONDARY, "Secondary", "Secondary"),
+    ON_SECONDARY("onSecondary", ThemeColorRole.SECONDARY, "On Secondary", "On Secondary"),
+    SECONDARY_CONTAINER("secondaryContainer", ThemeColorRole.SECONDARY, "Secondary Container", "Container"),
+    ON_SECONDARY_CONTAINER("onSecondaryContainer", ThemeColorRole.SECONDARY, "On Secondary Container", "On Container"),
+
+    TERTIARY("tertiary", ThemeColorRole.TERTIARY, "Tertiary", "Tertiary"),
+    ON_TERTIARY("onTertiary", ThemeColorRole.TERTIARY, "On Tertiary", "On Tertiary"),
+    TERTIARY_CONTAINER("tertiaryContainer", ThemeColorRole.TERTIARY, "Tertiary Container", "Container"),
+    ON_TERTIARY_CONTAINER("onTertiaryContainer", ThemeColorRole.TERTIARY, "On Tertiary Container", "On Container"),
+
+    NEUTRAL_SURFACE("neutralSurface", ThemeColorRole.NEUTRAL, "Surface & Cards", "Surface"),
+    NEUTRAL_ELEVATED("neutralElevated", ThemeColorRole.NEUTRAL, "Elevated Cards & Rows", "Elevated"),
+    NEUTRAL_ON_SURFACE("neutralOnSurface", ThemeColorRole.NEUTRAL, "On Surface (Text)", "On Surface"),
+
+    NEUTRAL_VARIANT_OUTLINE("neutralVariantOutline", ThemeColorRole.NEUTRAL_VARIANT, "Borders & Dividers", "Outline"),
+    NEUTRAL_VARIANT_ON_SURFACE("neutralVariantOnSurface", ThemeColorRole.NEUTRAL_VARIANT, "Secondary / Muted Text", "Muted Text"),
+
+    ERROR("error", ThemeColorRole.ERROR, "Error", "Error"),
+    ON_ERROR("onError", ThemeColorRole.ERROR, "On Error", "On Error"),
+    ERROR_CONTAINER("errorContainer", ThemeColorRole.ERROR, "Error Container", "Container"),
+    ON_ERROR_CONTAINER("onErrorContainer", ThemeColorRole.ERROR, "On Error Container", "On Container");
+
+    companion object {
+        fun forKeyRole(role: ThemeColorRole): List<ThemeToneSlot> =
+            entries.filter { it.keyRole == role }
+
+        fun fromStorageKeyOrNull(key: String?): ThemeToneSlot? =
+            if (key.isNullOrBlank()) null else entries.firstOrNull { it.storageKey == key }
+    }
+}
+
 @Immutable
 data class ThemeColorOverrides(
-    val primaryArgb: Int? = null,
-    val secondaryArgb: Int? = null,
-    val tertiaryArgb: Int? = null,
-    val neutralArgb: Int? = null,
-    val neutralVariantArgb: Int? = null,
-    val errorArgb: Int? = null,
-    val primaryTone: Int? = null,
-    val secondaryTone: Int? = null,
-    val tertiaryTone: Int? = null,
-    val neutralTone: Int? = null,
-    val neutralVariantTone: Int? = null,
-    val errorTone: Int? = null,
-    val textPrimaryArgb: Int? = null
+    val slotTones: Map<ThemeToneSlot, Int> = emptyMap()
 ) {
-    val overrideCount: Int
-        get() = listOf(
-            primaryArgb,
-            secondaryArgb,
-            tertiaryArgb,
-            neutralArgb,
-            neutralVariantArgb,
-            errorArgb,
-            primaryTone,
-            secondaryTone,
-            tertiaryTone,
-            neutralTone,
-            neutralVariantTone,
-            errorTone,
-            textPrimaryArgb
-        ).count { it != null }
+    val overrideCount: Int get() = slotTones.size
+    val isEmpty: Boolean get() = slotTones.isEmpty()
 
-    val isEmpty: Boolean get() = overrideCount == 0
+    fun toneFor(slot: ThemeToneSlot): Int? = slotTones[slot]
 
-    fun colorFor(role: ThemeColorRole): Int? = when (role) {
-        ThemeColorRole.PRIMARY -> primaryArgb
-        ThemeColorRole.SECONDARY -> secondaryArgb
-        ThemeColorRole.TERTIARY -> tertiaryArgb
-        ThemeColorRole.NEUTRAL -> neutralArgb
-        ThemeColorRole.NEUTRAL_VARIANT -> neutralVariantArgb
-        ThemeColorRole.ERROR -> errorArgb
-    }
+    fun countForRole(role: ThemeColorRole): Int =
+        slotTones.keys.count { it.keyRole == role }
 
-    fun toneFor(role: ThemeColorRole): Int? = when (role) {
-        ThemeColorRole.PRIMARY -> primaryTone
-        ThemeColorRole.SECONDARY -> secondaryTone
-        ThemeColorRole.TERTIARY -> tertiaryTone
-        ThemeColorRole.NEUTRAL -> neutralTone
-        ThemeColorRole.NEUTRAL_VARIANT -> neutralVariantTone
-        ThemeColorRole.ERROR -> errorTone
-    }
-
-    fun hasRoleOverride(role: ThemeColorRole): Boolean =
-        colorFor(role) != null || toneFor(role) != null
-
-    fun withRole(role: ThemeColorRole, argb: Int?): ThemeColorOverrides {
-        val opaque = argb?.let { it or (0xFF shl 24) }
-        return when (role) {
-            ThemeColorRole.PRIMARY -> copy(primaryArgb = opaque)
-            ThemeColorRole.SECONDARY -> copy(secondaryArgb = opaque)
-            ThemeColorRole.TERTIARY -> copy(tertiaryArgb = opaque)
-            ThemeColorRole.NEUTRAL -> copy(neutralArgb = opaque)
-            ThemeColorRole.NEUTRAL_VARIANT -> copy(neutralVariantArgb = opaque)
-            ThemeColorRole.ERROR -> copy(errorArgb = opaque)
+    fun withSlotTone(slot: ThemeToneSlot, tone: Int?): ThemeColorOverrides {
+        val next = LinkedHashMap(slotTones)
+        if (tone == null) {
+            next.remove(slot)
+        } else {
+            next[slot] = tone.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
         }
+        return copy(slotTones = next)
     }
 
-    fun withTone(role: ThemeColorRole, tone: Int?): ThemeColorOverrides {
-        val clamped = tone?.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
-        return when (role) {
-            ThemeColorRole.PRIMARY -> copy(primaryTone = clamped)
-            ThemeColorRole.SECONDARY -> copy(secondaryTone = clamped)
-            ThemeColorRole.TERTIARY -> copy(tertiaryTone = clamped)
-            ThemeColorRole.NEUTRAL -> copy(neutralTone = clamped)
-            ThemeColorRole.NEUTRAL_VARIANT -> copy(neutralVariantTone = clamped)
-            ThemeColorRole.ERROR -> copy(errorTone = clamped)
-        }
+    fun resetRole(role: ThemeColorRole): ThemeColorOverrides {
+        val next = slotTones.filterKeys { it.keyRole != role }
+        return if (next.size == slotTones.size) this else copy(slotTones = next)
     }
-
-    fun resetRole(role: ThemeColorRole): ThemeColorOverrides =
-        withRole(role, null).withTone(role, null)
 }
+
+@Immutable
+data class KeyColorToneRef(
+    val keyRole: ThemeColorRole,
+    val tone: Int
+)
 
 enum class LauncherSurfaceTarget(
     override val storageKey: String,
@@ -270,13 +262,13 @@ enum class LauncherSurfaceTarget(
 
 @Immutable
 data class SurfaceColorOverride(
-    val backgroundArgb: Int? = null,
-    val textArgb: Int? = null
+    val background: KeyColorToneRef? = null,
+    val text: KeyColorToneRef? = null
 ) {
     val overrideCount: Int
-        get() = (if (backgroundArgb != null) 1 else 0) + (if (textArgb != null) 1 else 0)
+        get() = (if (background != null) 1 else 0) + (if (text != null) 1 else 0)
 
-    val isEmpty: Boolean get() = backgroundArgb == null && textArgb == null
+    val isEmpty: Boolean get() = background == null && text == null
 }
 
 @Immutable

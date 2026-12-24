@@ -467,7 +467,6 @@ class LauncherSettingsActivity : ComponentActivity() {
                         onBack = {
                             if (openThemeEditorInitially) finish() else showThemeEditor = false
                         },
-                        onRequestWallpaperBlurPermission = ::requestWallpaperBlurPermission,
                         onShowToast = ::showToast
                     )
                 } else {

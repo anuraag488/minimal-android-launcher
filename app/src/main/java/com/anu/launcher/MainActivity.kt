@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity() {
         stateHolder = sharedHolder
         appWidgetHost = sharedHost
         appWidgetManager = sharedManager
+        NotificationUiRuntimeStore.ensureInitializedOnMain()
         runIoTask { NotificationUiRuntimeStore.preloadFromBackground(appCtx) }
         screenOffReceiverRegistered = runCatching {
             ContextCompat.registerReceiver(

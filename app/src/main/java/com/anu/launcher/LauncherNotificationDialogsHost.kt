@@ -272,7 +272,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             NotificationSnoozeStore.ensureLoadedAsync(context)
         }
         val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
-        val rawSnoozed = NotificationSnoozeStore.entries.toList()
+        val rawSnoozed by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
         val privacySafeSnoozed = remember(
             rawSnoozed,
             launcherState.settings.redactLockedAppNotifications,

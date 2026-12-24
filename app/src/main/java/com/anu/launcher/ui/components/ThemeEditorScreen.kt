@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,13 +27,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,8 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,42 +51,32 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.clearAllSurfaceColorOverrides
 import com.anu.launcher.data.clearThemeColorOverrides
 import com.anu.launcher.data.resetSurfaceColorOverride
-import com.anu.launcher.data.resetThemeAndSurfacesToDefaults
 import com.anu.launcher.data.resetThemeKeyColorRole
-import com.anu.launcher.data.updateGlobalTextColorOverride
-import com.anu.launcher.data.updateSurfaceBackgroundColor
-import com.anu.launcher.data.updateSurfaceTextColor
-import com.anu.launcher.data.updateThemeColorOverride
-import com.anu.launcher.data.updateThemeKeyTone
+import com.anu.launcher.data.updateSurfaceBackgroundTone
+import com.anu.launcher.data.updateSurfaceTextTone
+import com.anu.launcher.data.updateThemeSlotTone
+import com.anu.launcher.model.KeyColorToneRef
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.SurfaceColorOverride
-import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeColorRole
-import com.anu.launcher.model.ThemeModeOption
+import com.anu.launcher.model.ThemeToneSlot
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalHomePreviewPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
-import com.anu.launcher.ui.theme.LocalWallpaperBlurStatus
-import com.anu.launcher.ui.theme.WallpaperBlurRepository
-import com.anu.launcher.ui.theme.WallpaperBlurStatus
 import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.resolveKeyColorTone
 import com.anu.launcher.ui.theme.withSurfaceOverride
-import com.materialkolor.ktx.from
-import com.materialkolor.ktx.toneColor
-import com.materialkolor.palettes.TonalPalette
 import kotlin.math.roundToInt
 
 private enum class ThemeEditorTab(val label: String) {
     KEY_COLORS("Key Colors"),
-    SURFACES("Surfaces"),
-    STYLE("Style")
+    SURFACES("Surfaces")
 }
 
 private enum class SurfaceChannelTab(val label: String) {
@@ -99,70 +84,30 @@ private enum class SurfaceChannelTab(val label: String) {
     TEXT("Text")
 }
 
-private enum class EditorSurfaceStyle(val label: String) {
-    SOLID("Solid"),
-    TRANSLUCENT("Translucent"),
-    FROSTED_GLASS("Frosted Glass")
-}
+private val QuickToneSteps = listOf(0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100)
 
-private val QuickToneSteps = listOf(10, 20, 30, 40, 50, 60, 70, 80, 90, 95)
-
-private val AccentQuickSwatches = listOf(
-    0xFF6366F1.toInt(),
-    0xFF3B82F6.toInt(),
-    0xFF06B6D4.toInt(),
-    0xFF10B981.toInt(),
-    0xFF84CC16.toInt(),
-    0xFFF59E0B.toInt(),
-    0xFFF97316.toInt(),
-    0xFFEF4444.toInt(),
-    0xFFEC4899.toInt(),
-    0xFFA855F7.toInt()
-)
-
-private val SurfaceQuickSwatches = listOf(
-    0xFF000000.toInt(),
-    0xFF0B0F17.toInt(),
-    0xFF141B26.toInt(),
-    0xFF1E293B.toInt(),
-    0xFF27272A.toInt(),
-    0xFF334155.toInt(),
-    0xFFE2E8F0.toInt(),
-    0xFFF1F5F9.toInt(),
-    0xFFF5EFE6.toInt(),
-    0xFFFFFFFF.toInt()
-)
-
-private val TextQuickSwatches = listOf(
-    0xFFFFFFFF.toInt(),
-    0xFFF8FAFC.toInt(),
-    0xFFE2E8F0.toInt(),
-    0xFFCBD5E1.toInt(),
-    0xFFFDE68A.toInt(),
-    0xFFA7F3D0.toInt(),
-    0xFFBFDBFE.toInt(),
-    0xFF334155.toInt(),
-    0xFF0F172A.toInt(),
-    0xFF000000.toInt()
-)
-
-private fun formatEditorHex(argb: Int): String =
-    String.format("#%06X", argb and 0x00FFFFFF)
-
-private fun parseEditorHexOrNull(raw: String): Int? {
-    val clean = raw.trim().removePrefix("#")
-    if (clean.length != 6) return null
-    val rgb = clean.toIntOrNull(16) ?: return null
-    return rgb or (0xFF shl 24)
-}
-
-private fun livePaletteColorForRole(palette: LauncherPalette, role: ThemeColorRole): Color = when (role) {
-    ThemeColorRole.PRIMARY -> palette.primary
-    ThemeColorRole.SECONDARY -> palette.secondary
-    ThemeColorRole.TERTIARY -> palette.tertiary
-    ThemeColorRole.NEUTRAL -> if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
-    ThemeColorRole.NEUTRAL_VARIANT -> palette.borderStrong
-    ThemeColorRole.ERROR -> palette.danger
+private fun liveColorForSlot(palette: LauncherPalette, slot: ThemeToneSlot): Color = when (slot) {
+    ThemeToneSlot.PRIMARY -> palette.primary
+    ThemeToneSlot.ON_PRIMARY -> palette.onPrimary
+    ThemeToneSlot.PRIMARY_CONTAINER -> palette.primaryContainer
+    ThemeToneSlot.ON_PRIMARY_CONTAINER -> palette.onPrimaryContainer
+    ThemeToneSlot.SECONDARY -> palette.secondary
+    ThemeToneSlot.ON_SECONDARY -> palette.onSecondary
+    ThemeToneSlot.SECONDARY_CONTAINER -> palette.secondaryContainer
+    ThemeToneSlot.ON_SECONDARY_CONTAINER -> palette.onSecondaryContainer
+    ThemeToneSlot.TERTIARY -> palette.tertiary
+    ThemeToneSlot.ON_TERTIARY -> palette.onTertiary
+    ThemeToneSlot.TERTIARY_CONTAINER -> palette.tertiaryContainer
+    ThemeToneSlot.ON_TERTIARY_CONTAINER -> palette.onTertiaryContainer
+    ThemeToneSlot.NEUTRAL_SURFACE -> if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
+    ThemeToneSlot.NEUTRAL_ELEVATED -> palette.cardSurfaceElevated
+    ThemeToneSlot.NEUTRAL_ON_SURFACE -> palette.textPrimary
+    ThemeToneSlot.NEUTRAL_VARIANT_OUTLINE -> palette.borderStrong
+    ThemeToneSlot.NEUTRAL_VARIANT_ON_SURFACE -> palette.textMuted
+    ThemeToneSlot.ERROR -> palette.danger
+    ThemeToneSlot.ON_ERROR -> palette.onDanger
+    ThemeToneSlot.ERROR_CONTAINER -> palette.errorContainer
+    ThemeToneSlot.ON_ERROR_CONTAINER -> palette.onErrorContainer
 }
 
 private fun liveBackgroundForSurface(palette: LauncherPalette, target: LauncherSurfaceTarget): Color = when (target) {
@@ -173,11 +118,13 @@ private fun liveBackgroundForSurface(palette: LauncherPalette, target: LauncherS
     LauncherSurfaceTarget.NOTIFICATIONS -> if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
 }
 
+private fun approxToneOf(color: Color): Int =
+    (ColorMath.toOklch(color.copy(alpha = 1f)).l * 100f).roundToInt().coerceIn(0, 100)
+
 @Composable
 fun ThemeEditorScreen(
     stateHolder: LauncherStateHolder,
     onBack: () -> Unit,
-    onRequestWallpaperBlurPermission: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val uiPalette = LocalLauncherPalette.current
@@ -188,7 +135,6 @@ fun ThemeEditorScreen(
 
     var activeTab by rememberSaveable { mutableStateOf(ThemeEditorTab.KEY_COLORS) }
     var expandedKeyRole by remember { mutableStateOf<ThemeColorRole?>(ThemeColorRole.PRIMARY) }
-    var globalTextExpanded by remember { mutableStateOf(false) }
     var expandedSurface by remember { mutableStateOf<LauncherSurfaceTarget?>(LauncherSurfaceTarget.NOTIFICATIONS) }
     val scrollState = rememberScrollState()
 
@@ -232,7 +178,7 @@ fun ThemeEditorScreen(
                     append(settings.themeAccent.label)
                     val total = keyOverrides.overrideCount + surfaceOverrides.overrideCount
                     if (total > 0) {
-                        append(" • $total custom")
+                        append(" • $total custom tone${if (total == 1) "" else "s"}")
                     }
                 }
                 Text(
@@ -243,21 +189,20 @@ fun ThemeEditorScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            val hasAnyOverride = !keyOverrides.isEmpty || !surfaceOverrides.isEmpty
-            if (hasAnyOverride) {
+            if (!keyOverrides.isEmpty || !surfaceOverrides.isEmpty) {
                 TextButton(
                     onClick = {
                         stateHolder.clearThemeColorOverrides()
                         stateHolder.clearAllSurfaceColorOverrides()
-                        onShowToast("Cleared all custom color & surface overrides")
+                        onShowToast("Reset all key color & surface tones")
                     }
                 ) {
-                    Text("Reset colors", style = MaterialTheme.typography.labelMedium, color = uiPalette.danger)
+                    Text("Reset all", style = MaterialTheme.typography.labelMedium, color = uiPalette.danger)
                 }
             }
         }
 
-        // Pinned Multi-Surface Live Home Preview Canvas
+        // Pinned Multi-Surface + Role Live Home Preview Canvas
         Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
             ThemeEditorHomePreviewCanvas(
                 homePalette = homePreviewPalette,
@@ -269,7 +214,7 @@ fun ThemeEditorScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 3 Focused Tabs: Key Colors | Surfaces | Style
+        // 2 Clean Tabs: Key Colors | Surfaces
         Box(modifier = Modifier.padding(horizontal = 14.dp)) {
             ExpressiveConnectedButtonGroup(
                 options = ThemeEditorTab.entries,
@@ -296,60 +241,40 @@ fun ThemeEditorScreen(
                         homePreviewPalette = homePreviewPalette,
                         overrides = keyOverrides,
                         expandedRole = expandedKeyRole,
-                        globalTextExpanded = globalTextExpanded,
                         onToggleRole = { role ->
                             expandedKeyRole = if (expandedKeyRole == role) null else role
                         },
-                        onToggleGlobalText = { globalTextExpanded = !globalTextExpanded },
-                        onSetRoleColor = { role, argb, debounceMs ->
-                            stateHolder.updateThemeColorOverride(role, argb, debounceSaveMs = debounceMs)
-                        },
-                        onSetRoleTone = { role, tone, debounceMs ->
-                            stateHolder.updateThemeKeyTone(role, tone, debounceSaveMs = debounceMs)
+                        onSetSlotTone = { slot, tone, debounceMs ->
+                            stateHolder.updateThemeSlotTone(slot, tone, debounceSaveMs = debounceMs)
                         },
                         onResetRole = { role -> stateHolder.resetThemeKeyColorRole(role) },
-                        onSetGlobalTextColor = { argb, debounceMs ->
-                            stateHolder.updateGlobalTextColorOverride(argb, debounceSaveMs = debounceMs)
-                        },
                         onClearAllKeyColors = {
                             stateHolder.clearThemeColorOverrides()
-                            onShowToast("Reset all key colors, tones & global text")
+                            onShowToast("Reset all key color tones to auto")
                         }
                     )
                 }
 
                 ThemeEditorTab.SURFACES -> {
-                    ThemeEditorSurfacesColorTab(
+                    ThemeEditorSurfacesTab(
                         homePreviewPalette = homePreviewPalette,
                         surfaceOverrides = surfaceOverrides,
                         expandedSurface = expandedSurface,
                         onToggleSurface = { target ->
                             expandedSurface = if (expandedSurface == target) null else target
                         },
-                        onSetSurfaceBg = { target, argb, debounceMs ->
-                            stateHolder.updateSurfaceBackgroundColor(target, argb, debounceSaveMs = debounceMs)
+                        onSetSurfaceBg = { target, ref, debounceMs ->
+                            stateHolder.updateSurfaceBackgroundTone(target, ref, debounceSaveMs = debounceMs)
                         },
-                        onSetSurfaceText = { target, argb, debounceMs ->
-                            stateHolder.updateSurfaceTextColor(target, argb, debounceSaveMs = debounceMs)
+                        onSetSurfaceText = { target, ref, debounceMs ->
+                            stateHolder.updateSurfaceTextTone(target, ref, debounceSaveMs = debounceMs)
                         },
                         onResetSurface = { target ->
                             stateHolder.resetSurfaceColorOverride(target)
                         },
                         onClearAllSurfaces = {
                             stateHolder.clearAllSurfaceColorOverrides()
-                            onShowToast("Reset all per-surface background & text colors")
-                        }
-                    )
-                }
-
-                ThemeEditorTab.STYLE -> {
-                    ThemeEditorStyleAndAppearanceTab(
-                        stateHolder = stateHolder,
-                        homePreviewPalette = homePreviewPalette,
-                        onRequestWallpaperBlurPermission = onRequestWallpaperBlurPermission,
-                        onResetTheme = {
-                            stateHolder.resetThemeAndSurfacesToDefaults()
-                            onShowToast("Theme & surfaces reset to defaults")
+                            onShowToast("Reset all surface tones to auto")
                         }
                     )
                 }
@@ -412,7 +337,7 @@ private fun ThemeEditorHomePreviewCanvas(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // Row 1: Weather & Calendar + Folder mini cards
+            // Row 1: Weather & Calendar + Folder
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -478,7 +403,7 @@ private fun ThemeEditorHomePreviewCanvas(
             }
 
             // Row 2: Notifications Widget Preview
-            val outerNotifBg = if (notifPal.isTransparentTheme && surfaceOverrides.notifications.backgroundArgb == null) {
+            val outerNotifBg = if (notifPal.isTransparentTheme && surfaceOverrides.notifications.background == null) {
                 notifPal.cardSurfaceSubtle
             } else {
                 notifPal.cardSurface
@@ -528,7 +453,7 @@ private fun ThemeEditorHomePreviewCanvas(
                             maxLines = 1
                         )
                         Text(
-                            text = "Card, row, action & text colors",
+                            text = "Surface, elevated row & on* text",
                             style = MaterialTheme.typography.labelSmall,
                             color = notifPal.textMuted,
                             maxLines = 1,
@@ -585,15 +510,9 @@ private fun ThemeEditorHomePreviewCanvas(
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(drawerPal.tertiary)
-                    )
                 }
 
-                val dockBg = if (dockPal.isTransparentTheme && surfaceOverrides.dock.backgroundArgb == null) {
+                val dockBg = if (dockPal.isTransparentTheme && surfaceOverrides.dock.background == null) {
                     dockPal.cardSurfaceSubtle
                 } else {
                     dockPal.cardSurface
@@ -630,7 +549,41 @@ private fun ThemeEditorHomePreviewCanvas(
                     }
                 }
             }
+
+            // Row 4: Key Container / on*Container Live Pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PreviewRolePill("Primary", homePalette.primaryContainer, homePalette.onPrimaryContainer)
+                PreviewRolePill("Secondary", homePalette.secondaryContainer, homePalette.onSecondaryContainer)
+                PreviewRolePill("Tertiary", homePalette.tertiaryContainer, homePalette.onTertiaryContainer)
+                PreviewRolePill("Error", homePalette.errorContainer, homePalette.onErrorContainer)
+            }
         }
+    }
+}
+
+@Composable
+private fun PreviewRolePill(
+    label: String,
+    bg: Color,
+    fg: Color
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = fg
+        )
     }
 }
 
@@ -639,13 +592,9 @@ private fun ThemeEditorKeyColorsTab(
     homePreviewPalette: LauncherPalette,
     overrides: ThemeColorOverrides,
     expandedRole: ThemeColorRole?,
-    globalTextExpanded: Boolean,
     onToggleRole: (ThemeColorRole) -> Unit,
-    onToggleGlobalText: () -> Unit,
-    onSetRoleColor: (ThemeColorRole, Int?, Long) -> Unit,
-    onSetRoleTone: (ThemeColorRole, Int?, Long) -> Unit,
+    onSetSlotTone: (ThemeToneSlot, Int?, Long) -> Unit,
     onResetRole: (ThemeColorRole) -> Unit,
-    onSetGlobalTextColor: (Int?, Long) -> Unit,
     onClearAllKeyColors: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -657,26 +606,25 @@ private fun ThemeEditorKeyColorsTab(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "Tune Material 3 key colors & exact tones (0–100)",
+            text = "Adjust tone (T0–T100) for each Material 3 key role, container & on* text",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
             modifier = Modifier.weight(1f)
         )
         if (!overrides.isEmpty) {
             TextButton(onClick = onClearAllKeyColors) {
-                Text("Reset all", color = palette.danger, style = MaterialTheme.typography.labelMedium)
+                Text("Reset", color = palette.danger, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
 
     ThemeColorRole.entries.forEach { role ->
-        val customColor = overrides.colorFor(role)
-        val customTone = overrides.toneFor(role)
-        val hasOverride = overrides.hasRoleOverride(role)
-        val liveColor = livePaletteColorForRole(homePreviewPalette, role).copy(alpha = 1f)
-        val baseSeedArgb = customColor ?: (liveColor.toArgb() or (0xFF shl 24))
+        val roleSlots = remember(role) { ThemeToneSlot.forKeyRole(role) }
+        val roleOverrideCount = overrides.countForRole(role)
         val isExpanded = expandedRole == role
         val cardShape = MaterialTheme.shapes.medium
+        var selectedSlot by rememberSaveable(role.storageKey) { mutableStateOf(roleSlots.first()) }
+        val primaryPreviewColor = liveColorForSlot(homePreviewPalette, roleSlots.first()).copy(alpha = 1f)
 
         Column(
             modifier = Modifier
@@ -700,7 +648,7 @@ private fun ThemeEditorKeyColorsTab(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(liveColor)
+                        .background(primaryPreviewColor)
                         .border(1.5.dp, palette.borderStrong, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -715,7 +663,7 @@ private fun ThemeEditorKeyColorsTab(
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
                         )
-                        if (customTone != null) {
+                        if (roleOverrideCount > 0) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
@@ -723,20 +671,7 @@ private fun ThemeEditorKeyColorsTab(
                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                             ) {
                                 Text(
-                                    text = "T$customTone",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.onPrimaryContainer
-                                )
-                            }
-                        } else if (customColor != null) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(palette.primaryContainer)
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "Custom",
+                                    text = "$roleOverrideCount tuned",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.onPrimaryContainer
                                 )
@@ -744,14 +679,31 @@ private fun ThemeEditorKeyColorsTab(
                         }
                     }
                     Text(
-                        text = "${formatEditorHex(liveColor.toArgb())} • ${role.subtitle}",
+                        text = role.subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (hasOverride) {
+                // Mini dots showing all active role colors under this key palette
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    roleSlots.forEach { slot ->
+                        val col = liveColorForSlot(homePreviewPalette, slot).copy(alpha = 1f)
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(col)
+                                .border(0.5.dp, palette.borderStrong, CircleShape)
+                        )
+                    }
+                }
+                if (roleOverrideCount > 0) {
                     IconButton(onClick = { onResetRole(role) }, modifier = Modifier.size(30.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_refresh),
@@ -774,230 +726,64 @@ private fun ThemeEditorKeyColorsTab(
                 enter = transitions.expandEnter(),
                 exit = transitions.shrinkExit()
             ) {
-                KeyColorAndTonePickerBody(
-                    role = role,
-                    seedArgb = baseSeedArgb,
-                    liveColor = liveColor,
-                    selectedTone = customTone,
-                    hasCustomColor = customColor != null,
-                    onSetColor = { nextArgb, debounce -> onSetRoleColor(role, nextArgb, debounce) },
-                    onSetTone = { nextTone, debounce -> onSetRoleTone(role, nextTone, debounce) },
-                    onResetAll = { onResetRole(role) }
-                )
-            }
-        }
-    }
+                val activeSlot = if (selectedSlot in roleSlots) selectedSlot else roleSlots.first()
+                val slotCustomTone = overrides.toneFor(activeSlot)
+                val liveSlotColor = liveColorForSlot(homePreviewPalette, activeSlot)
+                val effectiveTone = slotCustomTone ?: approxToneOf(liveSlotColor)
 
-    // Global Text Color Override Card
-    val globalTextArgb = overrides.textPrimaryArgb
-    val effectiveTextColor = homePreviewPalette.textPrimary.copy(alpha = 1f)
-    val effectiveTextArgb = globalTextArgb ?: (effectiveTextColor.toArgb() or (0xFF shl 24))
-    val textCardShape = MaterialTheme.shapes.medium
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(textCardShape)
-            .background(palette.cardSurfaceSubtle)
-            .border(
-                width = if (globalTextExpanded) 1.25.dp else 1.dp,
-                color = if (globalTextExpanded) palette.primary.copy(alpha = 0.65f) else palette.borderSubtle,
-                shape = textCardShape
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onToggleGlobalText)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color(effectiveTextArgb))
-                    .border(1.5.dp, palette.borderStrong, CircleShape)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Global Text Color",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
-                    )
-                    if (globalTextArgb != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.primaryContainer)
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        ) {
-                            Text("Custom", style = MaterialTheme.typography.labelSmall, color = palette.onPrimaryContainer)
+                    HorizontalDivider(color = palette.divider)
+
+                    // Role selector chips (e.g. Primary | On Primary | Container | On Container)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        roleSlots.forEach { slot ->
+                            val customT = overrides.toneFor(slot)
+                            val label = if (customT != null) "${slot.shortLabel} (T$customT)" else slot.shortLabel
+                            ExpressiveOptionChip(
+                                label = label,
+                                selected = activeSlot == slot,
+                                onClick = { selectedSlot = slot },
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 6.dp,
+                                compactText = true
+                            )
                         }
                     }
-                }
-                Text(
-                    text = "${formatEditorHex(effectiveTextArgb)} • Default text & icon color across launcher surfaces",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (globalTextArgb != null) {
-                IconButton(onClick = { onSetGlobalTextColor(null, 0L) }, modifier = Modifier.size(30.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_refresh),
-                        contentDescription = "Reset text color",
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(16.dp)
+
+                    TonalPaletteStripAndSlider(
+                        homePreviewPalette = homePreviewPalette,
+                        keyRole = role,
+                        title = activeSlot.label,
+                        selectedTone = slotCustomTone,
+                        fallbackTone = effectiveTone,
+                        onSelectTone = { nextTone, debounceMs ->
+                            onSetSlotTone(activeSlot, nextTone, debounceMs)
+                        }
                     )
                 }
             }
-            Icon(
-                painter = painterResource(if (globalTextExpanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
-                contentDescription = null,
-                tint = if (globalTextExpanded) palette.primary else palette.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        AnimatedVisibility(
-            visible = globalTextExpanded,
-            enter = transitions.expandEnter(),
-            exit = transitions.shrinkExit()
-        ) {
-            CompactColorPickerControls(
-                currentArgb = effectiveTextArgb,
-                isOverridden = globalTextArgb != null,
-                quickSwatches = TextQuickSwatches + AccentQuickSwatches,
-                onColorChange = { argb, debounce -> onSetGlobalTextColor(argb, debounce) },
-                onReset = { onSetGlobalTextColor(null, 0L) }
-            )
         }
     }
 }
 
 @Composable
-private fun KeyColorAndTonePickerBody(
-    role: ThemeColorRole,
-    seedArgb: Int,
-    liveColor: Color,
-    selectedTone: Int?,
-    hasCustomColor: Boolean,
-    onSetColor: (Int?, Long) -> Unit,
-    onSetTone: (Int?, Long) -> Unit,
-    onResetAll: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val tonalPalette = remember(seedArgb) { TonalPalette.from(Color(seedArgb or (0xFF shl 24))) }
-    val inferredTone = remember(liveColor) {
-        (ColorMath.toOklch(liveColor).l * 100f).roundToInt().coerceIn(0, 100)
-    }
-    val sliderTone = selectedTone ?: inferredTone
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        HorizontalDivider(color = palette.divider)
-
-        // Material 3 Tonal Strip (10..95)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (selectedTone != null) "Tone: T$selectedTone" else "Tone: Auto (~T$inferredTone)",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
-            if (selectedTone != null) {
-                TextButton(onClick = { onSetTone(null, 0L) }) {
-                    Text("Auto tone", style = MaterialTheme.typography.labelSmall, color = palette.primary)
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            QuickToneSteps.forEach { t ->
-                val toneColor = remember(tonalPalette, t) { tonalPalette.toneColor(t) }
-                val isSelected = selectedTone == t
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(toneColor)
-                        .border(
-                            width = if (isSelected) 2.dp else 0.75.dp,
-                            color = if (isSelected) palette.primary else palette.borderStrong,
-                            shape = CircleShape
-                        )
-                        .clickable { onSetTone(t, 0L) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "$t",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ColorMath.bestOnColor(toneColor),
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        SettingSliderRow(
-            title = "Tone level",
-            subtitle = "0 = black, 100 = white",
-            value = sliderTone,
-            min = ThemeAppearanceConfig.MIN_KEY_TONE,
-            max = ThemeAppearanceConfig.MAX_KEY_TONE,
-            step = 2,
-            valueSuffix = "",
-            valueFormatter = { "T$it" },
-            onValueChange = { nextTone ->
-                onSetTone(nextTone, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-            }
-        )
-
-        HorizontalDivider(color = palette.divider)
-
-        // Key Color Hue / Vividness / Hex Picker
-        CompactColorPickerControls(
-            currentArgb = seedArgb,
-            isOverridden = hasCustomColor || selectedTone != null,
-            quickSwatches = if (role.isNeutralKey) SurfaceQuickSwatches + AccentQuickSwatches else AccentQuickSwatches + SurfaceQuickSwatches,
-            includeLightnessSlider = false,
-            withOuterPadding = false,
-            onColorChange = { nextArgb, debounce -> onSetColor(nextArgb, debounce) },
-            onReset = onResetAll
-        )
-    }
-}
-
-@Composable
-private fun ThemeEditorSurfacesColorTab(
+private fun ThemeEditorSurfacesTab(
     homePreviewPalette: LauncherPalette,
     surfaceOverrides: LauncherSurfaceColorOverrides,
     expandedSurface: LauncherSurfaceTarget?,
     onToggleSurface: (LauncherSurfaceTarget) -> Unit,
-    onSetSurfaceBg: (LauncherSurfaceTarget, Int?, Long) -> Unit,
-    onSetSurfaceText: (LauncherSurfaceTarget, Int?, Long) -> Unit,
+    onSetSurfaceBg: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
+    onSetSurfaceText: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
     onResetSurface: (LauncherSurfaceTarget) -> Unit,
     onClearAllSurfaces: () -> Unit
 ) {
@@ -1010,14 +796,14 @@ private fun ThemeEditorSurfacesColorTab(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "Customize background & text color per launcher surface",
+            text = "Pick a Key Color & Tone (T0–T100) for each surface background & text",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
             modifier = Modifier.weight(1f)
         )
         if (!surfaceOverrides.isEmpty) {
             TextButton(onClick = onClearAllSurfaces) {
-                Text("Reset all", color = palette.danger, style = MaterialTheme.typography.labelMedium)
+                Text("Reset", color = palette.danger, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -1029,8 +815,6 @@ private fun ThemeEditorSurfacesColorTab(
         }
         val liveBg = liveBackgroundForSurface(liveSurfacePal, target).copy(alpha = 1f)
         val liveTxt = liveSurfacePal.textPrimary.copy(alpha = 1f)
-        val effectiveBgArgb = ov.backgroundArgb ?: (liveBg.toArgb() or (0xFF shl 24))
-        val effectiveTxtArgb = ov.textArgb ?: (liveTxt.toArgb() or (0xFF shl 24))
         val isExpanded = expandedSurface == target
         val cardShape = MaterialTheme.shapes.medium
         var channel by rememberSaveable(target.storageKey) { mutableStateOf(SurfaceChannelTab.BACKGROUND) }
@@ -1053,7 +837,7 @@ private fun ThemeEditorSurfacesColorTab(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Dual swatch badge: background circle with "Aa" in text color
+                // Dual preview badge: surface background with "Aa" in surface text color
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -1071,40 +855,20 @@ private fun ThemeEditorSurfacesColorTab(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = target.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        if (!ov.isEmpty) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(palette.primaryContainer)
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                val badgeLabel = when {
-                                    ov.backgroundArgb != null && ov.textArgb != null -> "BG + Text"
-                                    ov.backgroundArgb != null -> "BG"
-                                    else -> "Text"
-                                }
-                                Text(
-                                    text = badgeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
                     Text(
-                        text = target.subtitle,
+                        text = target.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    val summaryLine = buildList {
+                        ov.background?.let { add("BG: ${it.keyRole.shortLabel} T${it.tone}") }
+                        ov.text?.let { add("Text: ${it.keyRole.shortLabel} T${it.tone}") }
+                    }.joinToString(" • ").ifEmpty { "Auto (${target.subtitle})" }
+                    Text(
+                        text = summaryLine,
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
+                        color = if (ov.isEmpty) palette.textMuted else palette.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1132,6 +896,14 @@ private fun ThemeEditorSurfacesColorTab(
                 enter = transitions.expandEnter(),
                 exit = transitions.shrinkExit()
             ) {
+                val activeRef = if (channel == SurfaceChannelTab.BACKGROUND) ov.background else ov.text
+                val defaultTone = if (channel == SurfaceChannelTab.BACKGROUND) {
+                    approxToneOf(liveBg)
+                } else {
+                    approxToneOf(liveTxt)
+                }
+                val activeRole = activeRef?.keyRole ?: ThemeColorRole.NEUTRAL
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1139,445 +911,192 @@ private fun ThemeEditorSurfacesColorTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     HorizontalDivider(color = palette.divider)
+
+                    // Background | Text switch
                     ExpressiveConnectedButtonGroup(
                         options = SurfaceChannelTab.entries,
                         selected = channel,
                         labelOf = { it.label },
                         onSelect = { channel = it }
                     )
-                    if (channel == SurfaceChannelTab.BACKGROUND) {
-                        CompactColorPickerControls(
-                            currentArgb = effectiveBgArgb,
-                            isOverridden = ov.backgroundArgb != null,
-                            quickSwatches = SurfaceQuickSwatches + AccentQuickSwatches,
-                            includeLightnessSlider = true,
-                            withOuterPadding = false,
-                            onColorChange = { nextArgb, debounce -> onSetSurfaceBg(target, nextArgb, debounce) },
-                            onReset = { onSetSurfaceBg(target, null, 0L) }
+
+                    // Key Color Palette Picker (Auto + 6 Key Colors)
+                    Text(
+                        text = "Key color palette",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveOptionChip(
+                            label = "Auto",
+                            selected = activeRef == null,
+                            onClick = {
+                                if (channel == SurfaceChannelTab.BACKGROUND) {
+                                    onSetSurfaceBg(target, null, 0L)
+                                } else {
+                                    onSetSurfaceText(target, null, 0L)
+                                }
+                            },
+                            horizontalPadding = 10.dp,
+                            verticalPadding = 6.dp,
+                            compactText = true
                         )
-                    } else {
-                        CompactColorPickerControls(
-                            currentArgb = effectiveTxtArgb,
-                            isOverridden = ov.textArgb != null,
-                            quickSwatches = TextQuickSwatches + AccentQuickSwatches,
-                            includeLightnessSlider = true,
-                            withOuterPadding = false,
-                            onColorChange = { nextArgb, debounce -> onSetSurfaceText(target, nextArgb, debounce) },
-                            onReset = { onSetSurfaceText(target, null, 0L) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactColorPickerControls(
-    currentArgb: Int,
-    isOverridden: Boolean,
-    quickSwatches: List<Int>,
-    includeLightnessSlider: Boolean = true,
-    withOuterPadding: Boolean = true,
-    onColorChange: (Int, Long) -> Unit,
-    onReset: () -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    val activeColor = remember(currentArgb) { Color(currentArgb or (0xFF shl 24)) }
-    val lch = remember(currentArgb) { ColorMath.toOklch(activeColor) }
-    val hueDeg = lch.h.roundToInt().coerceIn(0, 360)
-    val chromaPct = ((lch.c / 0.28f) * 100f).roundToInt().coerceIn(0, 100)
-    val lightnessPct = (lch.l * 100f).roundToInt().coerceIn(0, 100)
-    var hexText by remember(currentArgb) { mutableStateOf(formatEditorHex(currentArgb)) }
-    val isHexValid = parseEditorHexOrNull(hexText) != null
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (withOuterPadding) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (withOuterPadding) HorizontalDivider(color = palette.divider)
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = hexText,
-                onValueChange = { input ->
-                    val filtered = input.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
-                    hexText = filtered
-                    parseEditorHexOrNull(filtered)?.let { parsed ->
-                        if (parsed != (currentArgb or (0xFF shl 24))) {
-                            onColorChange(parsed, 0L)
+                        ThemeColorRole.entries.forEach { role ->
+                            val isSelected = activeRef?.keyRole == role
+                            val seedSwatch = homePreviewPalette.resolveKeyColorTone(role, if (homePreviewPalette.isDark) 70 else 45)
+                            val chipShape = MaterialTheme.shapes.small
+                            Row(
+                                modifier = Modifier
+                                    .clip(chipShape)
+                                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                                        shape = chipShape
+                                    )
+                                    .clickable {
+                                        val nextRef = KeyColorToneRef(
+                                            keyRole = role,
+                                            tone = activeRef?.tone ?: defaultTone
+                                        )
+                                        if (channel == SurfaceChannelTab.BACKGROUND) {
+                                            onSetSurfaceBg(target, nextRef, 0L)
+                                        } else {
+                                            onSetSurfaceText(target, nextRef, 0L)
+                                        }
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(seedSwatch)
+                                        .border(0.75.dp, palette.borderStrong, CircleShape)
+                                )
+                                Text(
+                                    text = role.shortLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary
+                                )
+                            }
                         }
                     }
-                },
-                label = { Text("Hex (#RRGGBB)") },
-                singleLine = true,
-                isError = hexText.isNotEmpty() && !isHexValid,
-                modifier = Modifier.weight(1f)
-            )
-            if (isOverridden) {
-                TextButton(onClick = onReset) {
-                    Text("Auto", color = palette.primary)
+
+                    // Tone Strip & Slider for the selected Key Color
+                    TonalPaletteStripAndSlider(
+                        homePreviewPalette = homePreviewPalette,
+                        keyRole = activeRole,
+                        title = if (activeRef != null) {
+                            "${activeRef.keyRole.label} tone"
+                        } else {
+                            "Pick a tone (${activeRole.label})"
+                        },
+                        selectedTone = activeRef?.tone,
+                        fallbackTone = defaultTone,
+                        onSelectTone = { nextTone, debounceMs ->
+                            val nextRef = nextTone?.let { KeyColorToneRef(keyRole = activeRole, tone = it) }
+                            if (channel == SurfaceChannelTab.BACKGROUND) {
+                                onSetSurfaceBg(target, nextRef, debounceMs)
+                            } else {
+                                onSetSurfaceText(target, nextRef, debounceMs)
+                            }
+                        }
+                    )
                 }
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            quickSwatches.forEach { swatchArgb ->
-                val swatchColor = Color(swatchArgb)
-                val selected = (swatchArgb and 0x00FFFFFF) == (currentArgb and 0x00FFFFFF)
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(swatchColor)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) palette.primary else palette.borderStrong,
-                            shape = CircleShape
-                        )
-                        .clickable { onColorChange(swatchArgb, 0L) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = ColorMath.bestOnColor(swatchColor),
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        SettingSliderRow(
-            title = "Hue",
-            subtitle = "",
-            value = hueDeg,
-            min = 0,
-            max = 360,
-            step = 5,
-            valueSuffix = "°",
-            onValueChange = { nextHue ->
-                val baseL = if (includeLightnessSlider) (lightnessPct / 100f).coerceIn(0.05f, 0.96f) else 0.62f
-                val next = ColorMath.fromOklch(
-                    l = baseL,
-                    c = (chromaPct.coerceAtLeast(8) / 100f) * 0.28f,
-                    h = nextHue.toFloat()
-                )
-                onColorChange(next.toArgb() or (0xFF shl 24), LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-            }
-        )
-
-        SettingSliderRow(
-            title = "Vividness",
-            subtitle = "",
-            value = chromaPct,
-            min = 0,
-            max = 100,
-            step = 4,
-            valueSuffix = "%",
-            onValueChange = { nextChroma ->
-                val baseL = if (includeLightnessSlider) (lightnessPct / 100f).coerceIn(0.0f, 1.0f) else 0.62f
-                val next = ColorMath.fromOklch(
-                    l = baseL,
-                    c = (nextChroma / 100f) * 0.28f,
-                    h = hueDeg.toFloat()
-                )
-                onColorChange(next.toArgb() or (0xFF shl 24), LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-            }
-        )
-
-        if (includeLightnessSlider) {
-            SettingSliderRow(
-                title = "Lightness",
-                subtitle = "",
-                value = lightnessPct,
-                min = 0,
-                max = 100,
-                step = 2,
-                valueSuffix = "%",
-                onValueChange = { nextLight ->
-                    val next = when {
-                        nextLight <= 0 -> Color.Black
-                        nextLight >= 100 -> Color.White
-                        else -> ColorMath.fromOklch(
-                            l = nextLight / 100f,
-                            c = (chromaPct / 100f) * 0.28f,
-                            h = hueDeg.toFloat()
-                        )
-                    }
-                    onColorChange(next.toArgb() or (0xFF shl 24), LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
-                }
-            )
         }
     }
 }
 
 @Composable
-private fun ThemeEditorStyleAndAppearanceTab(
-    stateHolder: LauncherStateHolder,
+private fun TonalPaletteStripAndSlider(
     homePreviewPalette: LauncherPalette,
-    onRequestWallpaperBlurPermission: () -> Unit,
-    onResetTheme: () -> Unit
+    keyRole: ThemeColorRole,
+    title: String,
+    selectedTone: Int?,
+    fallbackTone: Int,
+    onSelectTone: (Int?, Long) -> Unit
 ) {
-    val context = LocalContext.current
-    val settings = stateHolder.state.settings
     val palette = LocalLauncherPalette.current
-    val widgetBlurStatus = LocalWallpaperBlurStatus.current
-    val maxTranslucentOpacity = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -
-        ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT
-    var lastTranslucentOpacity by rememberSaveable {
-        mutableIntStateOf(
-            if (!settings.transparentSurfaces && settings.surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                settings.surfaceOpacityPercent
-            } else {
-                ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
-            }
-        )
-    }
-    val surfaceStyle = when {
-        settings.transparentSurfaces -> EditorSurfaceStyle.FROSTED_GLASS
-        settings.surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -> EditorSurfaceStyle.SOLID
-        else -> EditorSurfaceStyle.TRANSLUCENT
-    }
-
-    SettingsGroupSubheader("Brightness Mode", addTopDivider = false)
-    ThemeModePickerRow(
-        selectedMode = settings.themeMode,
-        onSelectMode = { stateHolder.updateSettings { copy(themeMode = it) } }
+    val sliderTone = (selectedTone ?: fallbackTone).coerceIn(
+        ThemeAppearanceConfig.MIN_KEY_TONE,
+        ThemeAppearanceConfig.MAX_KEY_TONE
     )
-    if (settings.themeMode != ThemeModeOption.LIGHT) {
-        SettingToggleRow(
-            title = "AMOLED black in dark mode",
-            subtitle = "Use pure black OLED base surfaces whenever dark mode is active",
-            checked = settings.useAmoledInDarkMode,
-            onCheckedChange = { stateHolder.updateSettings { copy(useAmoledInDarkMode = it) } }
-        )
-    }
 
-    SettingsGroupSubheader("Base Palette Seed")
-    ThemeAccentPickerRow(
-        selectedAccent = settings.themeAccent,
-        isDark = homePreviewPalette.isDark,
-        customAccentColorArgb = settings.customAccentColorArgb,
-        wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
-        onSelectAccent = { stateHolder.updateSettings { copy(themeAccent = it) } }
-    )
-    if (settings.themeAccent == ThemeAccentOption.CUSTOM) {
-        CustomAccentColorEditor(
-            colorArgb = settings.customAccentColorArgb,
-            onColorChange = { nextArgb -> stateHolder.updateSettings { copy(customAccentColorArgb = nextArgb) } }
-        )
-    }
-    if (
-        settings.themeAccent == ThemeAccentOption.WALLPAPER ||
-        (settings.transparentSurfaces && homePreviewPalette.extractedWallpaperColors.isNotEmpty())
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        ExtractedWallpaperColorsStrip(
-            swatches = homePreviewPalette.extractedWallpaperColors,
-            selectedIndex = settings.wallpaperSwatchIndex,
-            selectable = settings.themeAccent == ThemeAccentOption.WALLPAPER,
-            onSelectIndex = { idx -> stateHolder.updateSettings { copy(wallpaperSwatchIndex = idx) } }
-        )
-    }
-
-    if (settings.themeAccent != ThemeAccentOption.MONO) {
-        SettingsGroupSubheader("Color Scheme Style")
         Text(
-            text = settings.themeSchemeStyle.description,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.textMuted
+            text = if (selectedTone != null) "$title: T$selectedTone" else "$title: Auto (~T$fallbackTone)",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
         )
-        ThemeSchemeStylePickerRow(
-            selectedStyle = settings.themeSchemeStyle,
-            onSelectStyle = { stateHolder.updateSettings { copy(themeSchemeStyle = it) } }
-        )
+        if (selectedTone != null) {
+            TextButton(onClick = { onSelectTone(null, 0L) }) {
+                Text("Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+            }
+        }
     }
 
-    SettingsGroupSubheader("Surface Finish & Blur")
-    ExpressiveConnectedButtonGroup(
-        options = EditorSurfaceStyle.entries,
-        selected = surfaceStyle,
-        labelOf = { it.label },
-        onSelect = { next ->
-            when (next) {
-                EditorSurfaceStyle.SOLID -> {
-                    if (!settings.transparentSurfaces && settings.surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                        lastTranslucentOpacity = settings.surfaceOpacityPercent
-                    }
-                    stateHolder.updateSettings {
-                        copy(
-                            transparentSurfaces = false,
-                            surfaceOpacityPercent = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
-                            widgetBlurEnabled = false
-                        )
-                    }
-                }
-                EditorSurfaceStyle.TRANSLUCENT -> {
-                    val restored = lastTranslucentOpacity.coerceIn(
-                        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                        maxTranslucentOpacity
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        QuickToneSteps.forEach { t ->
+            val toneColor = remember(homePreviewPalette, keyRole, t) {
+                homePreviewPalette.resolveKeyColorTone(keyRole, t)
+            }
+            val isSelected = selectedTone == t
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(toneColor)
+                    .border(
+                        width = if (isSelected) 2.dp else 0.75.dp,
+                        color = if (isSelected) palette.primary else palette.borderStrong,
+                        shape = CircleShape
                     )
-                    stateHolder.updateSettings {
-                        copy(transparentSurfaces = false, surfaceOpacityPercent = restored)
-                    }
-                }
-                EditorSurfaceStyle.FROSTED_GLASS -> {
-                    if (!settings.transparentSurfaces && settings.surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                        lastTranslucentOpacity = settings.surfaceOpacityPercent
-                    }
-                    stateHolder.updateSettings { copy(transparentSurfaces = true) }
-                }
-            }
-        }
-    )
-
-    if (surfaceStyle != EditorSurfaceStyle.SOLID) {
-        val sliderMax = if (surfaceStyle == EditorSurfaceStyle.FROSTED_GLASS) {
-            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        } else {
-            maxTranslucentOpacity
-        }
-        SettingSliderRow(
-            title = if (surfaceStyle == EditorSurfaceStyle.FROSTED_GLASS) "Glass frost density" else "Surface opacity",
-            subtitle = "0% = clear, higher = stronger tinted fill on Home",
-            value = settings.surfaceOpacityPercent.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, sliderMax),
-            min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-            max = sliderMax,
-            step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
-            valueSuffix = "%",
-            onValueChange = { next ->
-                if (surfaceStyle == EditorSurfaceStyle.TRANSLUCENT) lastTranslucentOpacity = next
-                stateHolder.updateClampedInt(next, ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(surfaceOpacityPercent = it) }
-            }
-        )
-        SettingToggleRow(
-            title = "Blur wallpaper inside cards",
-            subtitle = "Blurs your static wallpaper inside Widgets, Dock, Folders & Drawer",
-            checked = settings.widgetBlurEnabled,
-            onCheckedChange = { enabled ->
-                stateHolder.updateSettings { copy(widgetBlurEnabled = enabled) }
-                if (enabled && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
-                    onRequestWallpaperBlurPermission()
-                }
-            }
-        )
-        if (settings.widgetBlurEnabled) {
-            if (widgetBlurStatus == WallpaperBlurStatus.PERMISSION_REQUIRED) {
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_wallpaper,
-                    label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Grant All Files Access for wallpaper blur" else "Grant Storage permission",
-                    tint = palette.warning,
-                    onClick = onRequestWallpaperBlurPermission
+                    .clickable { onSelectTone(t, 0L) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "$t",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ColorMath.bestOnColor(toneColor),
+                    maxLines = 1
                 )
             }
-            SettingSliderRow(
-                title = "Card wallpaper blur radius",
-                subtitle = "",
-                value = settings.widgetBlurRadiusDp,
-                min = ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
-                max = ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP,
-                step = ThemeAppearanceConfig.WIDGET_BLUR_STEP_DP,
-                valueSuffix = "dp",
-                onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurRadiusDp = it) } }
-            )
-            SettingSliderRow(
-                title = "Glass vibrancy",
-                subtitle = "",
-                value = settings.widgetBlurVibrancyPercent,
-                min = ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
-                max = ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT,
-                step = ThemeAppearanceConfig.GLASS_VIBRANCY_STEP_PERCENT,
-                valueSuffix = "%",
-                onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurVibrancyPercent = it) } }
-            )
-            SettingToggleRow(
-                title = "Subtle frost grain",
-                subtitle = "Fine acrylic texture over blurred surfaces",
-                checked = settings.widgetBlurGrainEnabled,
-                onCheckedChange = { stateHolder.updateSettings { copy(widgetBlurGrainEnabled = it) } }
-            )
         }
     }
 
     SettingSliderRow(
-        title = "Corner radius",
-        subtitle = "Roundness of cards, widgets, folders, dialogs & search bars",
-        value = settings.cardCornerRadiusDp,
-        min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
-        step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
-        valueSuffix = "dp",
-        onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(cardCornerRadiusDp = it) } }
-    )
-    SettingToggleRow(
-        title = "Show widget borders",
-        subtitle = "Display subtle outlines / glass rims around built-in widgets",
-        checked = settings.showWidgetBorders,
-        onCheckedChange = { stateHolder.updateSettings { copy(showWidgetBorders = it) } }
-    )
-
-    SettingsGroupSubheader("Contrast, Tint, Font & Motion")
-    ThemeContrastPickerRow(
-        selectedContrast = settings.themeContrast,
-        onSelectContrast = { stateHolder.updateSettings { copy(themeContrast = it) } }
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    ThemeSurfaceTintPickerRow(
-        selectedTint = settings.themeSurfaceTint,
-        onSelectTint = { stateHolder.updateSettings { copy(themeSurfaceTint = it) } }
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    ThemeFontStylePickerRow(
-        selectedFontStyle = settings.themeFontStyle,
-        onSelectFontStyle = { stateHolder.updateSettings { copy(themeFontStyle = it) } }
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    ThemeMotionStylePickerRow(
-        selectedMotionStyle = settings.themeMotionStyle,
-        onSelectMotionStyle = { stateHolder.updateSettings { copy(themeMotionStyle = it) } }
-    )
-    SettingSliderRow(
-        title = "Transition animation duration",
-        subtitle = "0 = disabled",
-        value = settings.transitionDurationMs,
-        min = ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
-        max = ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS,
-        step = ThemeAppearanceConfig.TRANSITION_DURATION_STEP_MS,
-        valueSuffix = "ms",
-        valueFormatter = { ms -> if (ms <= 0) "Off" else "${ms}ms" },
-        onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS, ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(transitionDurationMs = it) } }
-    )
-
-    SettingsGroupSubheader("System Bars & Reset")
-    SettingToggleRow(
-        title = "Transparent status bar",
-        subtitle = "Show wallpaper behind the top status bar on Home",
-        checked = settings.transparentStatusBar,
-        onCheckedChange = { stateHolder.updateSettings { copy(transparentStatusBar = it) } }
-    )
-    SettingToggleRow(
-        title = "Transparent navigation bar",
-        subtitle = "Show wallpaper behind the bottom navigation bar on Home",
-        checked = settings.transparentNavigationBar,
-        onCheckedChange = { stateHolder.updateSettings { copy(transparentNavigationBar = it) } }
-    )
-    ActionMenuRow(
-        iconRes = R.drawable.ic_refresh,
-        label = "Reset all theme, key color & surface overrides",
-        tint = palette.danger,
-        onClick = onResetTheme
+        title = "Tone",
+        subtitle = "0 = dark, 100 = light",
+        value = sliderTone,
+        min = ThemeAppearanceConfig.MIN_KEY_TONE,
+        max = ThemeAppearanceConfig.MAX_KEY_TONE,
+        step = 2,
+        valueSuffix = "",
+        valueFormatter = { "T$it" },
+        onValueChange = { nextTone ->
+            onSelectTone(nextTone, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
+        }
     )
 }

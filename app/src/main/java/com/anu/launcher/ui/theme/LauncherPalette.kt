@@ -17,6 +17,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
+import com.anu.launcher.model.ThemeColorRole
 import com.anu.launcher.model.ThemeContrastOption
 
 @Immutable
@@ -89,8 +90,24 @@ data class LauncherPalette(
     val glassSpecularBottom: Color = Color.Transparent,
     val glassRimTop: Color = Color.Transparent,
     val glassRimMid: Color = Color.Transparent,
-    val glassRimBottom: Color = Color.Transparent
-)
+    val glassRimBottom: Color = Color.Transparent,
+    // Key color palette seeds used by Theme Editor & per-surface tonal overrides
+    val keyPrimarySeed: Color = Color(0xFF5B9BFF),
+    val keySecondarySeed: Color = Color(0xFF6B84A8),
+    val keyTertiarySeed: Color = Color(0xFF8B5CF6),
+    val keyNeutralSeed: Color = Color(0xFF6B84A8),
+    val keyNeutralVariantSeed: Color = Color(0xFF6B84A8),
+    val keyErrorSeed: Color = Color(0xFFEF4444)
+) {
+    fun keySeedFor(role: ThemeColorRole): Color = when (role) {
+        ThemeColorRole.PRIMARY -> keyPrimarySeed
+        ThemeColorRole.SECONDARY -> keySecondarySeed
+        ThemeColorRole.TERTIARY -> keyTertiarySeed
+        ThemeColorRole.NEUTRAL -> keyNeutralSeed
+        ThemeColorRole.NEUTRAL_VARIANT -> keyNeutralVariantSeed
+        ThemeColorRole.ERROR -> keyErrorSeed
+    }
+}
 
 val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP }
 val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }

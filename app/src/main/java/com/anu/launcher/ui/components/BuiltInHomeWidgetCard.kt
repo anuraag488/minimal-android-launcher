@@ -774,7 +774,7 @@ private fun StandaloneDockWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val dockSurfaceColor = if (palette.isTransparentTheme && dockOverride.backgroundArgb == null) {
+    val dockSurfaceColor = if (palette.isTransparentTheme && dockOverride.background == null) {
         palette.cardSurfaceSubtle
     } else {
         palette.cardSurface

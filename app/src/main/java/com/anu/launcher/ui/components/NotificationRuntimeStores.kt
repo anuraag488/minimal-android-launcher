@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableStateListOf
 import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -14,6 +13,9 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import com.anu.launcher.data.AtomicJsonFileStore
@@ -43,6 +45,8 @@ object NotificationUiRuntimeStore {
     private val prefsIoQueue = SerializedIoQueue()
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
+
+    fun ensureInitializedOnMain() = Unit
 
     private fun runOnMain(block: () -> Unit) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -282,7 +286,9 @@ object NotificationSnoozeStore {
     private val persistWriter = CoalescingDiskWriter<Pair<Context, List<SnoozedNotificationEntry>>>(
         onWrite = { (appCtx, snapshot) -> writeSnapshotToPrefs(appCtx, snapshot) }
     )
-    val entries = mutableStateListOf<SnoozedNotificationEntry>()
+    private val _entries = MutableStateFlow<List<SnoozedNotificationEntry>>(emptyList())
+    val entriesFlow: StateFlow<List<SnoozedNotificationEntry>> = _entries.asStateFlow()
+    val entries: List<SnoozedNotificationEntry> get() = _entries.value
 
     private fun runOnMain(block: () -> Unit) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -340,13 +346,18 @@ object NotificationSnoozeStore {
         loadedFromPrefs = true
         var needsPersist = prunedExpired
         if (parsed.isNotEmpty()) {
-            val existingKeys = entries.mapTo(HashSet()) { it.key }
+            val current = _entries.value
+            val existingKeys = current.mapTo(HashSet()) { it.key }
+            val additions = ArrayList<SnoozedNotificationEntry>()
             parsed.forEach { entry ->
                 if (entry.key in removedKeysBeforeLoad) {
                     needsPersist = true
                 } else if (entry.key !in existingKeys) {
-                    entries.add(entry)
+                    additions.add(entry)
                 }
+            }
+            if (additions.isNotEmpty()) {
+                _entries.value = current + additions
             }
         }
         removedKeysBeforeLoad.clear()
@@ -449,8 +460,7 @@ object NotificationSnoozeStore {
         runOnMain {
             if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
             removedKeysBeforeLoad.remove(key)
-            entries.removeAll { it.key == key }
-            entries.add(0, entry)
+            _entries.value = listOf(entry) + _entries.value.filterNot { it.key == key }
             persist(appCtx)
         }
     }
@@ -460,7 +470,10 @@ object NotificationSnoozeStore {
         runOnMain {
             if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
             if (!loadedFromPrefs) removedKeysBeforeLoad.add(key)
-            if (entries.removeAll { it.key == key }) {
+            val current = _entries.value
+            val next = current.filterNot { it.key == key }
+            if (next.size != current.size) {
+                _entries.value = next
                 persist(appCtx)
             }
         }
@@ -478,8 +491,11 @@ object NotificationSnoozeStore {
             if (!loadedFromPrefs && activeCopy.isNotEmpty()) {
                 removedKeysBeforeLoad.addAll(activeCopy)
             }
-            if (entries.isEmpty()) return@runOnMain
-            if (entries.removeAll { it.wakeAtMillis <= nowMillis || it.key in activeCopy }) {
+            val current = _entries.value
+            if (current.isEmpty()) return@runOnMain
+            val next = current.filterNot { it.wakeAtMillis <= nowMillis || it.key in activeCopy }
+            if (next.size != current.size) {
+                _entries.value = next
                 persist(appCtx)
             }
         }

@@ -566,6 +566,7 @@ internal fun rememberLauncherNotificationUiState(
     val context = LocalContext.current
 
     val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
+    val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
     val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
     LaunchedEffect(activeNotifications) {
         NotificationSnoozeStore.ensureLoadedAsync(context)
@@ -575,8 +576,8 @@ internal fun rememberLauncherNotificationUiState(
         )
     }
 
-    LaunchedEffect(isActivityStarted, NotificationSnoozeStore.entries.size) {
-        if (!isActivityStarted || NotificationSnoozeStore.entries.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(isActivityStarted, snoozedEntries.size) {
+        if (!isActivityStarted || snoozedEntries.isEmpty()) return@LaunchedEffect
         NotificationSnoozeStore.pruneExpiredOrReappeared(
             activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
             context = context
@@ -720,7 +721,7 @@ internal fun rememberLauncherNotificationUiState(
         launcherState.settings.autoCollapseEmptyNotifications,
         launcherState.settings.groupNotificationsByApp,
         launcherState.settings.stickyNotificationGroupHeaders,
-        NotificationSnoozeStore.entries.size
+        snoozedEntries.size
     ) {
         NotificationWidgetBehavior(
             includePackages = launcherState.settings.notificationIncludePackages,
@@ -760,7 +761,7 @@ internal fun rememberLauncherNotificationUiState(
             autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
             groupNotificationsByApp = launcherState.settings.groupNotificationsByApp,
             stickyContainerHeaders = launcherState.settings.stickyNotificationGroupHeaders,
-            snoozedCount = NotificationSnoozeStore.entries.size,
+            snoozedCount = snoozedEntries.size,
             onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
                 ui.layout.widgetScrollControllers[cardId] = isScrolled to scrollToTop
             },

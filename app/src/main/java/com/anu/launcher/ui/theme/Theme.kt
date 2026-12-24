@@ -284,15 +284,14 @@ fun MinimalLauncherTheme(
         themeSurfaceTint,
         wallpaperTick,
         themeRefreshTick,
-        extractedSwatches,
-        colorOverrides
+        extractedSwatches
     ) {
         if (
             themeAccent == ThemeAccentOption.MATERIAL_YOU &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         ) {
             val dynamicBase = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            if (themeSchemeStyle == ThemeSchemeStyleOption.TONAL_SPOT && colorOverrides.isEmpty) {
+            if (themeSchemeStyle == ThemeSchemeStyleOption.TONAL_SPOT) {
                 tuneDynamicColorScheme(
                     base = dynamicBase,
                     isDark = isDark,
@@ -314,8 +313,7 @@ fun MinimalLauncherTheme(
                     isAmoled = isAmoled,
                     contrast = themeContrast,
                     surfaceTint = themeSurfaceTint,
-                    schemeStyle = themeSchemeStyle,
-                    keyColorOverrides = colorOverrides
+                    schemeStyle = themeSchemeStyle
                 )
             }
         } else {
@@ -333,8 +331,7 @@ fun MinimalLauncherTheme(
                 isAmoled = isAmoled,
                 contrast = themeContrast,
                 surfaceTint = themeSurfaceTint,
-                schemeStyle = themeSchemeStyle,
-                keyColorOverrides = colorOverrides
+                schemeStyle = themeSchemeStyle
             )
         }
     }
