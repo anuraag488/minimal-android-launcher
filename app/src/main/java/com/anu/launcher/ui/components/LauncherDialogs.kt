@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1270,6 +1271,7 @@ fun ConfirmDeleteItemDialog(
                 color = Color.Transparent,
                 shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
             ) {
+                CompositionLocalProvider(LocalLauncherPalette provides palette) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1371,6 +1373,7 @@ fun ConfirmDeleteItemDialog(
                             )
                         }
                     }
+                }
                 }
             }
         }

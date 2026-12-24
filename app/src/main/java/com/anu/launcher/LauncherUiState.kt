@@ -144,13 +144,9 @@ internal class LauncherSystemUiCallbacks(
     val onUpdateSystemBarAppearance: (lightStatusBarIcons: Boolean, lightNavBarIcons: Boolean) -> Unit,
     val onUpdateWindowBackdropBlur: (blurRadiusPx: Int) -> Unit = {},
     val onChangeWallpaper: () -> Unit,
-    val onOpenDefaultHomeSettings: () -> Unit,
-    val onRestartLauncher: () -> Unit,
     val onBackupLayout: (includeApiKeys: Boolean) -> Unit,
     val onRestoreLayout: () -> Unit,
-    val onExportDebugLogs: () -> Unit,
-    val onExportErrorLogs: () -> Unit,
-    val onClearCrashLog: () -> Unit
+    val onExportDebugLogs: () -> Unit
 )
 
 @Immutable
@@ -169,7 +165,6 @@ internal class LauncherContactAndFeedCallbacks(
     val onRequestLocationPermission: () -> Unit,
     val onRequestCalendarPermission: () -> Unit,
     val onRequestContactsPermission: () -> Unit,
-    val onRequestCallPhonePermission: () -> Unit = {},
     val onRequestCreateContact: (PinDestination?) -> Unit,
     val onOpenContact: (CachedContact) -> Unit,
     val onDialContact: (String) -> Unit,
@@ -185,7 +180,6 @@ internal class LauncherContactAndFeedCallbacks(
 internal class LauncherNotificationCallbacks(
     val onOpenNotificationAccessSettings: () -> Unit,
     val onOpenAccessibilitySettings: () -> Unit,
-    val onRequestWallpaperBlurPermission: () -> Unit = {},
     val onOpenNotification: (ActiveNotificationItem) -> Unit,
     val onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
     val onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit
@@ -220,13 +214,9 @@ internal class LauncherActivityCallbacks(
     val onUpdateSystemBarAppearance get() = systemUi.onUpdateSystemBarAppearance
     val onUpdateWindowBackdropBlur get() = systemUi.onUpdateWindowBackdropBlur
     val onChangeWallpaper get() = systemUi.onChangeWallpaper
-    val onOpenDefaultHomeSettings get() = systemUi.onOpenDefaultHomeSettings
-    val onRestartLauncher get() = systemUi.onRestartLauncher
     val onBackupLayout get() = systemUi.onBackupLayout
     val onRestoreLayout get() = systemUi.onRestoreLayout
     val onExportDebugLogs get() = systemUi.onExportDebugLogs
-    val onExportErrorLogs get() = systemUi.onExportErrorLogs
-    val onClearCrashLog get() = systemUi.onClearCrashLog
 
     val onLaunchApp get() = apps.onLaunchApp
     val onLaunchShortcut get() = apps.onLaunchShortcut
@@ -239,7 +229,6 @@ internal class LauncherActivityCallbacks(
     val onRequestLocationPermission get() = contactsAndFeeds.onRequestLocationPermission
     val onRequestCalendarPermission get() = contactsAndFeeds.onRequestCalendarPermission
     val onRequestContactsPermission get() = contactsAndFeeds.onRequestContactsPermission
-    val onRequestCallPhonePermission get() = contactsAndFeeds.onRequestCallPhonePermission
     val onRequestCreateContact get() = contactsAndFeeds.onRequestCreateContact
     val onOpenContact get() = contactsAndFeeds.onOpenContact
     val onDialContact get() = contactsAndFeeds.onDialContact
@@ -252,7 +241,6 @@ internal class LauncherActivityCallbacks(
 
     val onOpenNotificationAccessSettings get() = notifications.onOpenNotificationAccessSettings
     val onOpenAccessibilitySettings get() = notifications.onOpenAccessibilitySettings
-    val onRequestWallpaperBlurPermission get() = notifications.onRequestWallpaperBlurPermission
     val onOpenNotification get() = notifications.onOpenNotification
     val onTriggerNotificationAction get() = notifications.onTriggerNotificationAction
     val onSendDirectReply get() = notifications.onSendDirectReply

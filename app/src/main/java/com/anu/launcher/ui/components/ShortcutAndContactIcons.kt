@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.ui.theme.ColorMath
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -189,7 +190,7 @@ fun ContactAvatarIcon(
             ) {
                 Text(
                     text = initials,
-                    color = Color.White,
+                    color = remember(accentBg) { ColorMath.bestOnColor(accentBg) },
                     style = if (size >= 44.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1

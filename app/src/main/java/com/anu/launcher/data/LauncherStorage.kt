@@ -1,4 +1,6 @@
 package com.anu.launcher.data
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.EncodeDefault
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -55,9 +57,12 @@ private data class LauncherTelemetryPayload(
     val usageStats: Map<String, ItemUsageStats> = emptyMap()
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 private data class LauncherBackupEnvelope(
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val backupFormat: String = LauncherStorage.BACKUP_FORMAT,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val backupVersion: Int = LauncherStorage.BACKUP_VERSION,
     val exportedAtMillis: Long = 0L,
     val state: LauncherState
@@ -439,8 +444,10 @@ private fun attachAcyclicChildFolders(
         for (cid in candidateChildren) {
             if (cid in foldersMap && !SmartFolders.isSmartFolder(cid) && !wouldCreateCycle(parentId, cid)) {
                 validChildren.add(cid)
-                foldersMap[parentId] = parent.copy(childFolderIds = validChildren.toList())
             }
+        }
+        if (validChildren.isNotEmpty()) {
+            foldersMap[parentId] = parent.copy(childFolderIds = validChildren)
         }
     }
 }

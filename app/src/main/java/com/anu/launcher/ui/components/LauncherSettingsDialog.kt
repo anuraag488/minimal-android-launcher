@@ -387,11 +387,12 @@ fun LauncherSettingsScreen(
         if (settings.enableDebugLogging) {
             delay(150L)
         }
+        val appCtx = context.applicationContext
         val (crash, err, dbg) = withContext(Dispatchers.IO) {
             Triple(
-                DebugLogExporter.hasSavedCrashLog(context),
-                DebugLogExporter.hasSavedErrorLog(context),
-                DebugLogExporter.hasSavedDebugLog(context)
+                DebugLogExporter.hasSavedCrashLog(appCtx),
+                DebugLogExporter.hasSavedErrorLog(appCtx),
+                DebugLogExporter.hasSavedDebugLog(appCtx)
             )
         }
         hasSavedCrashLog = crash

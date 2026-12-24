@@ -159,7 +159,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
         }
         delay(90L)
         appShortcutSearchResults = AppRepository.searchAppShortcuts(
-            context = context,
+            context = context.applicationContext,
             query = q,
             iconShape = state.settings.iconShape,
             reshapeLegacyIcons = state.settings.reshapeLegacyIcons,
@@ -179,7 +179,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
         }
         delay(100L)
         contactSearchResults = ContactsRepository.searchContacts(
-            context = context,
+            context = context.applicationContext,
             query = q,
             iconShape = state.settings.iconShape
         )

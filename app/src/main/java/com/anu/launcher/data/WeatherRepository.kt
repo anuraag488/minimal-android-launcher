@@ -209,7 +209,8 @@ object WeatherRepository {
         val apiKey: String,
         val useFahrenheit: Boolean,
         val manualLocation: String,
-        val includeSunTimes: Boolean
+        val includeSunTimes: Boolean,
+        val forceFreshLocation: Boolean
     )
 
     private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -547,7 +548,8 @@ object WeatherRepository {
             apiKey = trimmedKey,
             useFahrenheit = useFahrenheit,
             manualLocation = trimmedLocation,
-            includeSunTimes = includeSunTimes
+            includeSunTimes = includeSunTimes,
+            forceFreshLocation = forceFreshLocation
         )
         val appContext = context.applicationContext
         val deferred = synchronized(inFlightLock) {

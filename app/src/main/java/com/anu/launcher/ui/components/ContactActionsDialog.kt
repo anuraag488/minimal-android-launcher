@@ -391,7 +391,7 @@ fun ContactActionsDialog(
                                     Box(
                                         modifier = Modifier
                                             .size(30.dp)
-                                            .clip(iconComposeShape(iconShape))
+                                            .clip(remember(iconShape) { iconComposeShape(iconShape) })
                                             .background(palette.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {

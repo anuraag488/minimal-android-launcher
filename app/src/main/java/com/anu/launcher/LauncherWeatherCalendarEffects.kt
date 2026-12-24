@@ -234,7 +234,7 @@ internal fun LauncherWeatherSyncEffects(
         val inFlightSameConfig = activeWeatherDeferred?.isActive == true && activeWeatherKey == configKey
         val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch && !inFlightSameConfig) {
             WeatherRepository.loadCachedSnapshot(
-                context = context,
+                context = context.applicationContext,
                 useFahrenheit = weatherSlice.useFahrenheit,
                 manualLocation = weatherSlice.manualLocation
             )
@@ -311,7 +311,7 @@ internal fun LauncherWeatherSyncEffects(
             val created = weatherFetchScope.async {
                 try {
                     val rawFetched = WeatherRepository.fetchCurrentWeather(
-                        context = context,
+                        context = context.applicationContext,
                         apiKey = activeKey,
                         useFahrenheit = weatherSlice.useFahrenheit,
                         manualLocation = weatherSlice.manualLocation,
@@ -440,7 +440,7 @@ internal fun LauncherCalendarSyncEffects(
             return@LaunchedEffect
         }
         ui.upcomingCalendarEvents = CalendarRepository.loadUpcomingEvents(
-            context = context,
+            context = context.applicationContext,
             limit = calendarSlice.eventCount
         )
     }

@@ -152,6 +152,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             iconColorCache.evictAll()
             packageResourcesCache.evictAll()
         }
+        processedOtpFingerprints.clear()
+        processedAutoTapFingerprints.clear()
+        processedSnoozeFingerprints.clear()
     }
 
     internal fun getCachedAppLabel(packageName: String): String {

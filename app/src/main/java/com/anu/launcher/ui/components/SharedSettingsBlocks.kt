@@ -119,7 +119,7 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
             max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
             step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
             debounce = false,
-            onAfterChange = { limit -> NotificationHistoryStore.trimToLimit(context, limit) }
+            onAfterChange = { limit -> NotificationHistoryStore.trimToLimit(context.applicationContext, limit) }
         ) { copy(notificationHistoryLimit = it) }
     }
 

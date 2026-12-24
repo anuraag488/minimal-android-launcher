@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -158,7 +157,7 @@ fun ManageLockedAppsDialog(
                                 )
                             }
                         }
-                        Switch(
+                        LauncherSwitch(
                             checked = isLocked,
                             onCheckedChange = { checked -> onToggleAppLocked(app, checked) }
                         )

@@ -78,8 +78,9 @@ fun LauncherLogViewerDialog(
 
     LaunchedEffect(refreshNonce) {
         isLoading = true
+        val appCtx = context.applicationContext
         entries = withContext(Dispatchers.IO) {
-            LauncherLogger.readStructuredEntries(context, includeCrashLog = true)
+            LauncherLogger.readStructuredEntries(appCtx, includeCrashLog = true)
         }
         isLoading = false
     }
@@ -215,8 +216,9 @@ fun LauncherLogViewerDialog(
                             buttonSize = 32.dp,
                             onConfirm = {
                                 coroutineScope.launch {
+                                    val appCtx = context.applicationContext
                                     val (crashCleared, logsCleared) = withContext(Dispatchers.IO) {
-                                        DebugLogExporter.clearSavedCrashAndErrorLogs(context)
+                                        DebugLogExporter.clearSavedCrashAndErrorLogs(appCtx)
                                     }
                                     expandedIds.clear()
                                     selectedLevel = null

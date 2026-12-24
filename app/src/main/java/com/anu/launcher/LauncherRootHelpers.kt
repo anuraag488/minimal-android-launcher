@@ -4,9 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.SoftwareKeyboardController
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.model.AppInfo
@@ -59,9 +57,7 @@ internal fun LauncherBackHandler(
     launcherState: LauncherState,
     stateHolder: LauncherStateHolder,
     pagerState: PagerState,
-    scope: CoroutineScope,
-    keyboardController: SoftwareKeyboardController?,
-    focusManager: FocusManager
+    scope: CoroutineScope
 ) {
     BackHandler(enabled = true) {
         val currentPage = launcherState.pages.getOrNull(pagerState.currentPage)
@@ -564,15 +560,16 @@ internal fun rememberLauncherNotificationUiState(
     callbacks: LauncherActivityCallbacks
 ): LauncherNotificationUiState {
     val context = LocalContext.current
+    val appCtx = remember(context) { context.applicationContext }
 
     val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
     val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
     val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
     LaunchedEffect(activeNotifications) {
-        NotificationSnoozeStore.ensureLoadedAsync(context)
+        NotificationSnoozeStore.ensureLoadedAsync(appCtx)
         NotificationSnoozeStore.pruneExpiredOrReappeared(
             activeKeys = activeNotifications.mapTo(HashSet()) { it.key },
-            context = context
+            context = appCtx
         )
     }
 
@@ -580,13 +577,13 @@ internal fun rememberLauncherNotificationUiState(
         if (!isActivityStarted || snoozedEntries.isEmpty()) return@LaunchedEffect
         NotificationSnoozeStore.pruneExpiredOrReappeared(
             activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
-            context = context
+            context = appCtx
         )
         while (NotificationSnoozeStore.entries.isNotEmpty()) {
             delay(15_000L)
             NotificationSnoozeStore.pruneExpiredOrReappeared(
                 activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
-                context = context
+                context = appCtx
             )
         }
     }

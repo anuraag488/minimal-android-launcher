@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -329,6 +330,7 @@ internal fun DrawerAzPadOverlay(
                 }
             ),
         content = {
+            CompositionLocalProvider(LocalLauncherPalette provides palette) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -446,6 +448,7 @@ internal fun DrawerAzPadOverlay(
                     Spacer(modifier = Modifier.height(8.dp))
                     PadGridCard()
                 }
+            }
             }
         }
     ) { measurables, constraints ->

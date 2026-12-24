@@ -283,9 +283,7 @@ internal fun LauncherRoot(
         launcherState = launcherState,
         stateHolder = stateHolder,
         pagerState = pagerState,
-        scope = scope,
-        keyboardController = keyboardController,
-        focusManager = focusManager
+        scope = scope
     )
 
     val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))

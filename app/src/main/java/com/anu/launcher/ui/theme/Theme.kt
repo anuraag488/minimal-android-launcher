@@ -1,4 +1,6 @@
 package com.anu.launcher.ui.theme
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.app.WallpaperManager
@@ -397,12 +399,13 @@ fun MinimalLauncherTheme(
         }
     }
 
-    val effectiveWidgetBlurEnabled = widgetBlurEnabled &&
-        !solidWindowBackground &&
+    val blurEnabledInSettings = widgetBlurEnabled &&
         (isTransparentTheme || surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT)
     val (blurRenderState, widgetBlurStatus) = rememberWallpaperBlurBackdropState(
         context = context,
-        widgetBlurEnabled = effectiveWidgetBlurEnabled,
+        widgetBlurEnabled = blurEnabledInSettings && !solidWindowBackground,
+        blurEnabledInSettings = blurEnabledInSettings,
+        solidWindowBackground = solidWindowBackground,
         widgetBlurRadiusDp = widgetBlurRadiusDp,
         widgetBlurVibrancyPercent = widgetBlurVibrancyPercent,
         widgetBlurGrainEnabled = widgetBlurGrainEnabled,
@@ -530,8 +533,9 @@ private fun rememberWallpaperColorState(
         }
     }
 
-    LaunchedEffect(context, wallpaperTick, themeRefreshTick) {
-        val loaded = readWallpaperColorsAsync(context)
+    val appCtx = remember(context) { context.applicationContext }
+    LaunchedEffect(appCtx, wallpaperTick, themeRefreshTick) {
+        val loaded = readWallpaperColorsAsync(appCtx)
         if (loaded != null || wallpaperColors == null) {
             wallpaperColors = loaded
         }
@@ -540,9 +544,9 @@ private fun rememberWallpaperColorState(
         extractWallpaperSwatchList(wallpaperColors)
     }
     var quantizedWallpaperSwatches by remember { mutableStateOf<List<Color>>(emptyList()) }
-    LaunchedEffect(context, wallpaperTick, themeRefreshTick, resumeTick) {
+    LaunchedEffect(appCtx, wallpaperTick, themeRefreshTick, resumeTick) {
         quantizedWallpaperSwatches = extractQuantizedWallpaperSwatches(
-            context = context,
+            context = appCtx,
             wallpaperVersionKey = wallpaperTick
         )
     }
@@ -566,6 +570,8 @@ private fun rememberWallpaperColorState(
 private fun rememberWallpaperBlurBackdropState(
     context: Context,
     widgetBlurEnabled: Boolean,
+    blurEnabledInSettings: Boolean,
+    solidWindowBackground: Boolean,
     widgetBlurRadiusDp: Int,
     widgetBlurVibrancyPercent: Int,
     widgetBlurGrainEnabled: Boolean,
@@ -575,21 +581,24 @@ private fun rememberWallpaperBlurBackdropState(
     containerSize: IntSize,
     transitions: LauncherTransitionConfig
 ): Pair<WallpaperBlurRenderState, WallpaperBlurStatus> {
+    val appCtx = remember(context) { context.applicationContext }
     val blurCrossfade = remember { Animatable(1f) }
     val blurRenderState = remember {
         WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
     }
     var widgetBlurStatus by remember {
-        mutableStateOf(if (widgetBlurEnabled) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
+        mutableStateOf(if (blurEnabledInSettings) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
     }
     LaunchedEffect(
         widgetBlurEnabled,
-        if (widgetBlurEnabled) widgetBlurRadiusDp else 0,
+        blurEnabledInSettings,
+        solidWindowBackground,
+        if (blurEnabledInSettings) widgetBlurRadiusDp else 0,
         if (widgetBlurEnabled) widgetBlurVibrancyPercent else 0,
         if (widgetBlurEnabled) widgetBlurGrainEnabled else false,
-        if (widgetBlurEnabled) wallpaperTick else 0,
-        if (widgetBlurEnabled) themeRefreshTick else 0,
-        if (widgetBlurEnabled) resumeTick else 0,
+        if (blurEnabledInSettings) wallpaperTick else 0,
+        if (blurEnabledInSettings) themeRefreshTick else 0,
+        if (blurEnabledInSettings) resumeTick else 0,
         if (widgetBlurEnabled) containerSize.width else 0,
         if (widgetBlurEnabled) containerSize.height else 0
     ) {
@@ -599,8 +608,18 @@ private fun rememberWallpaperBlurBackdropState(
             blurRenderState.previous = null
             blurRenderState.current = null
             blurCrossfade.snapTo(1f)
-            WallpaperBlurRepository.invalidateCache()
-            widgetBlurStatus = WallpaperBlurStatus.DISABLED
+            if (solidWindowBackground) {
+                widgetBlurStatus = withContext(Dispatchers.IO) {
+                    WallpaperBlurRepository.inspectBlurStatus(
+                        context = appCtx,
+                        enabled = blurEnabledInSettings,
+                        blurRadiusDp = widgetBlurRadiusDp
+                    )
+                }
+            } else {
+                WallpaperBlurRepository.invalidateCache()
+                widgetBlurStatus = WallpaperBlurStatus.DISABLED
+            }
             return@LaunchedEffect
         }
         if (blurRenderState.current != null) {

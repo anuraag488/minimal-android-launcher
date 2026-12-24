@@ -42,7 +42,6 @@ import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeSchemeStyleOption
-import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalWallpaperBlurStatus
@@ -493,7 +492,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             }
         }
         val advancedCardShape = MaterialTheme.shapes.medium
-        val advancedIconShape = iconComposeShape(LocalLauncherIconShape.current)
+        val advancedIconShape = rememberLauncherIconShape()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

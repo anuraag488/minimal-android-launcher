@@ -781,7 +781,7 @@ fun SnoozedNotificationsSheetDialog(
             NotificationSnoozeStore.pruneExpiredOrReappeared(
                 activeKeys = emptySet(),
                 nowMillis = now,
-                context = context
+                context = context.applicationContext
             )
             delay(15_000L)
         }

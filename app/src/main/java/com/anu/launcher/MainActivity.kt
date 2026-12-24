@@ -44,7 +44,6 @@ import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.addContactToDrawer
 import com.anu.launcher.data.addContactToFolder
 import com.anu.launcher.data.addContactToHome
-import com.anu.launcher.data.setDirectCallContacts
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
@@ -153,28 +152,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private val callPhonePermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        permissionTick++
-        if (granted) {
-            stateHolder.setDirectCallContacts(true)
-            showToast("Direct dial enabled")
-        } else {
-            stateHolder.setDirectCallContacts(false)
-            showToast("Phone permission denied — using dialer keypad")
-        }
-    }
 
-    internal val storagePermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        permissionTick++
-        themeConfigTick++
-        if (!granted) {
-            showToast("Storage permission needed to blur system wallpaper")
-        }
-    }
 
     internal val createContactLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -325,13 +303,9 @@ class MainActivity : ComponentActivity() {
                             onUpdateSystemBarAppearance = ::updateSystemBarAppearance,
                             onUpdateWindowBackdropBlur = ::updateWindowBackdropBlur,
                             onChangeWallpaper = { LauncherSystemIntentHelper.openWallpaperPicker(this@MainActivity, ::showToast) },
-                            onOpenDefaultHomeSettings = { LauncherSystemIntentHelper.openDefaultHomeSettings(this@MainActivity) },
-                            onRestartLauncher = ::restartLauncher,
                             onBackupLayout = this@MainActivity::startBackupExport,
                             onRestoreLayout = this@MainActivity::startBackupImport,
-                            onExportDebugLogs = this@MainActivity::startDebugLogExport,
-                            onExportErrorLogs = this@MainActivity::startErrorLogExport,
-                            onClearCrashLog = this@MainActivity::clearSavedCrashLog
+                            onExportDebugLogs = this@MainActivity::startDebugLogExport
                         ),
                         apps = LauncherAppCallbacks(
                             onLaunchApp = this@MainActivity::launchApp,
@@ -369,9 +343,6 @@ class MainActivity : ComponentActivity() {
                             onRequestContactsPermission = {
                                 contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                             },
-                            onRequestCallPhonePermission = {
-                                callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-                            },
                             onRequestCreateContact = this@MainActivity::launchCreateContact,
                             onOpenContact = {
                                 LauncherSystemIntentHelper.openContactCard(
@@ -399,7 +370,6 @@ class MainActivity : ComponentActivity() {
                         notifications = LauncherNotificationCallbacks(
                             onOpenNotificationAccessSettings = { LauncherSystemIntentHelper.openNotificationAccessSettings(this@MainActivity, ::showToast) },
                             onOpenAccessibilitySettings = { LauncherSystemIntentHelper.openAccessibilitySettings(this@MainActivity, ::showToast) },
-                            onRequestWallpaperBlurPermission = this@MainActivity::openWallpaperBlurPermissionSettings,
                             onOpenNotification = this@MainActivity::openNotificationContent,
                             onTriggerNotificationAction = this@MainActivity::triggerNotificationAction,
                             onSendDirectReply = this@MainActivity::sendDirectReply

@@ -144,7 +144,7 @@ internal fun ThemeAccentPickerRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
-                            tint = ColorMath.bestOnColor(swatchColor),
+                            tint = remember(swatchColor) { ColorMath.bestOnColor(swatchColor) },
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -288,7 +288,7 @@ internal fun CustomAccentColorEditor(
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = null,
-                            tint = ColorMath.bestOnColor(swatchColor),
+                            tint = remember(swatchColor) { ColorMath.bestOnColor(swatchColor) },
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -659,7 +659,7 @@ internal fun ExtractedWallpaperColorsStrip(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_check),
                                     contentDescription = "Selected wallpaper seed ${idx + 1}",
-                                    tint = ColorMath.bestOnColor(color),
+                                    tint = remember(color) { ColorMath.bestOnColor(color) },
                                     modifier = Modifier.size(12.dp)
                                 )
                             }

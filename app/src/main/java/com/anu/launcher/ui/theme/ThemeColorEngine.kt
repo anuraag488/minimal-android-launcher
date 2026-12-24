@@ -1250,7 +1250,7 @@ internal fun LauncherPalette.toSolidSurfacePalette(): LauncherPalette {
     )
     val elevSolid = ColorMath.mixOklab(
         ColorMath.compositeOver(cardSurfaceElevated, baseBg),
-        if (isDark) Color.White else Color.White,
+        Color.White,
         if (isDark) 0.09f else 0.35f
     )
     val subtleBorder = if (isTransparentTheme) textPrimary.copy(alpha = if (isDark) 0.16f else 0.14f) else borderSubtle

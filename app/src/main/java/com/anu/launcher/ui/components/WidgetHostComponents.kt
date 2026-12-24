@@ -1103,6 +1103,8 @@ private fun WidgetResizeFloatingDoneChip(
  * or any item/widget is being dragged on Home, so borderless widgets (Empty, Notifications,
  * Dock, transparent widgets) have clearly visible boundaries.
  */
+private val WidgetGuideDashPathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+
 @Composable
 internal fun WidgetGuideOutlineOverlay(
     outerPad: Dp,
@@ -1111,7 +1113,6 @@ internal fun WidgetGuideOutlineOverlay(
     centerLabel: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val outlineColor = palette.primary.copy(alpha = 0.72f)
     val fillColor = palette.primary.copy(alpha = if (centerLabel) 0.08f else 0.04f)
     Box(
@@ -1140,7 +1141,7 @@ internal fun WidgetGuideOutlineOverlay(
                 cornerRadius = CornerRadius(r, r),
                 style = Stroke(
                     width = strokePx,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                    pathEffect = WidgetGuideDashPathEffect
                 )
             )
         }

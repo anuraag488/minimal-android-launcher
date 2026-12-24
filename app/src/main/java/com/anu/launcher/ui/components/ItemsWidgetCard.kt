@@ -155,14 +155,33 @@ internal fun ItemsWidgetCard(
     hideWhenEmpty: Boolean = true
 ) {
     val palette = LocalLauncherPalette.current
-    val haptic = LocalHapticFeedback.current
+    val state = bridge.launcherState
     val isLauncherStarted = LocalIsLauncherStarted.current
     val frecencyRefreshKey = if (container.sortMode == ItemsWidgetSortMode.FRECENCY) isLauncherStarted else false
     val items = preResolvedItems ?: remember(
         container,
-        bridge.launcherState,
+        state.folders,
+        state.pages,
+        state.pinnedShortcuts,
+        state.cachedContacts,
+        state.usageStats,
+        state.pinnedDrawerItemOrder,
+        state.drawerFolderIds,
+        state.drawerShortcutIds,
+        state.drawerContactLookupKeys,
+        state.hiddenDrawerItemKeys,
+        state.settings.folderSortMode,
+        state.settings.showFrequentFolderInDrawer,
+        state.settings.showNotificationsFolderInDrawer,
+        state.settings.showOtherAppsFolderInDrawer,
+        state.settings.frequentIncludeApps,
+        state.settings.frequentIncludeShortcuts,
+        state.settings.frequentIncludeContacts,
+        state.settings.frequentIncludeFolders,
+        state.settings.frequentFolderLimit,
         bridge.allApps,
         bridge.notifiedAppKeys,
+        bridge.homeScreenPlacedItems,
         frecencyRefreshKey
     ) {
         resolveItemsWidgetTiles(container, bridge)
@@ -197,8 +216,7 @@ internal fun ItemsWidgetCard(
         }
     }
     val shape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
-    val iconShape = bridge.launcherState.settings.iconShape
-    val state = bridge.launcherState
+    val iconShape = state.settings.iconShape
 
     val cardSurfaceMod = Modifier
         .wallpaperBlurBackdrop(shape = shape)

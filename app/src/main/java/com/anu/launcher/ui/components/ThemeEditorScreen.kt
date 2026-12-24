@@ -1085,7 +1085,7 @@ private fun TonalPaletteStripAndSlider(
                 Text(
                     text = "$t",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ColorMath.bestOnColor(toneColor),
+                    color = remember(toneColor) { ColorMath.bestOnColor(toneColor) },
                     maxLines = 1
                 )
             }

@@ -1,12 +1,10 @@
 package com.anu.launcher
 
-import android.Manifest
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.ContactsContract
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherLogger
@@ -116,17 +114,7 @@ internal fun MainActivity.launchContactDynamicAction(action: ContactDynamicActio
     }
 }
 
-internal fun MainActivity.openWallpaperBlurPermissionSettings() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        if (Environment.isExternalStorageManager()) {
-            themeConfigTick++
-            return
-        }
-        LauncherSystemIntentHelper.openAllFilesAccessSettings(this, this::showToast)
-    } else {
-        storagePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
-}
+
 
 internal fun MainActivity.sendPendingIntentCompat(
     pendingIntent: PendingIntent,

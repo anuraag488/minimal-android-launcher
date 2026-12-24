@@ -198,6 +198,21 @@ object WallpaperBlurRepository {
         return dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
     }
 
+    fun inspectBlurStatus(
+        context: Context,
+        enabled: Boolean,
+        blurRadiusDp: Int
+    ): WallpaperBlurStatus {
+        if (!enabled || blurRadiusDp <= 0) return WallpaperBlurStatus.DISABLED
+        val appCtx = context.applicationContext
+        val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
+            ?: return WallpaperBlurStatus.UNAVAILABLE
+        val isLiveWallpaper = runCatching { wm.wallpaperInfo != null }.getOrDefault(false)
+        if (isLiveWallpaper) return WallpaperBlurStatus.LIVE_WALLPAPER
+        if (!hasWallpaperReadAccess(appCtx)) return WallpaperBlurStatus.PERMISSION_REQUIRED
+        return WallpaperBlurStatus.ACTIVE
+    }
+
     @SuppressLint("MissingPermission")
     suspend fun loadBlurredWallpaper(
         context: Context,
@@ -206,12 +221,15 @@ object WallpaperBlurRepository {
         vibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
         grainEnabled: Boolean = true,
         wallpaperVersionKey: Int
-    ): Pair<WallpaperBlurBackdrop?, WallpaperBlurStatus> = withContext(Dispatchers.IO) {
+    ): Pair<WallpaperBlurBackdrop?, WallpaperBlurStatus> {
         if (!enabled || blurRadiusDp <= 0) {
-            return@withContext null to WallpaperBlurStatus.DISABLED
+            return null to WallpaperBlurStatus.DISABLED
         }
-        val genAtStart = cacheGeneration.get()
         val appCtx = context.applicationContext
+        val (screenW, screenH) = resolveDisplaySizePx(context)
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        return withContext(Dispatchers.IO) {
+        val genAtStart = cacheGeneration.get()
         val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
             ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
@@ -227,9 +245,6 @@ object WallpaperBlurRepository {
             LauncherLogger.d(TAG, "Wallpaper blur skipped: missing wallpaper read permission")
             return@withContext null to WallpaperBlurStatus.PERMISSION_REQUIRED
         }
-
-        val (screenW, screenH) = resolveDisplaySizePx(context)
-        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
         val systemWallpaperId = runCatching {
             wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
         }.getOrDefault(-1)
@@ -324,6 +339,7 @@ object WallpaperBlurRepository {
             "Wallpaper blur ready: radius=${blurRadiusDp}dp vibrancy=${clampedVibrancy}% grain=$grainEnabled screen=${screenW}x${screenH} ver=$wallpaperVersionKey wpId=$systemWallpaperId"
         )
         backdrop to WallpaperBlurStatus.ACTIVE
+        }
     }
 
     private fun applySaturationBoost(source: Bitmap, saturation: Float): Bitmap {

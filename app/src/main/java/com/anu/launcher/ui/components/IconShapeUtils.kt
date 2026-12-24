@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import android.content.res.Resources
 
 import android.graphics.Matrix
 import android.graphics.Path as AndroidPath
@@ -109,6 +110,56 @@ private fun getOrBuildCachedUnitPathCopy(shape: IconShapeOption): AndroidPath {
     }
 }
 
+private object SystemIconMaskUnitCache {
+    private val lock = Any()
+    private var cachedMaskSpec: String? = null
+    private var cachedUnitPath: AndroidPath? = null
+
+    private fun readSystemMaskSpec(): String = runCatching {
+        val sysRes = Resources.getSystem()
+        val id = sysRes.getIdentifier("config_icon_mask", "string", "android")
+        if (id != 0) sysRes.getString(id) else ""
+    }.getOrDefault("")
+
+    fun getScaledCopy(sizePx: Float): AndroidPath? {
+        val spec = readSystemMaskSpec()
+        val unitCopy = synchronized(lock) {
+            if (cachedMaskSpec != spec || cachedUnitPath == null) {
+                cachedMaskSpec = spec
+                cachedUnitPath = runCatching {
+                    val mask = AdaptiveIconDrawable(null, null).iconMask
+                    if (mask != null && !mask.isEmpty) {
+                        val copy = AndroidPath(mask)
+                        val bounds = RectF()
+                        copy.computeBounds(bounds, true)
+                        val scaleBase = maxOf(bounds.width(), bounds.height())
+                            .takeIf { it.isFinite() && it > 1f } ?: 100f
+                        val scale = 1f / scaleBase
+                        val scaledW = bounds.width() * scale
+                        val scaledH = bounds.height() * scale
+                        val matrix = Matrix().apply {
+                            postTranslate(-bounds.left, -bounds.top)
+                            postScale(scale, scale)
+                            postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
+                        }
+                        copy.transform(matrix)
+                        copy
+                    } else {
+                        null
+                    }
+                }.onFailure { err ->
+                    LauncherLogger.w(ICON_SHAPE_TAG, "Failed to read system icon mask", err)
+                }.getOrNull()
+            }
+            cachedUnitPath?.let { AndroidPath(it) }
+        } ?: return null
+
+        val scaleMatrix = Matrix().apply { setScale(sizePx, sizePx) }
+        unitCopy.transform(scaleMatrix)
+        return unitCopy
+    }
+}
+
 /**
  * Builds an [AndroidPath] for [shape] fitting a [sizePx] x [sizePx] square.
  * Shared by both Bitmap icon rendering (adaptive & reshaped legacy icons)
@@ -120,34 +171,7 @@ fun createIconMaskPath(shape: IconShapeOption, sizePx: Float): AndroidPath {
 
     when (shape) {
         IconShapeOption.SYSTEM -> {
-            val systemMask = runCatching {
-                val mask = AdaptiveIconDrawable(null, null).iconMask
-                if (mask != null && !mask.isEmpty) {
-                    val copy = AndroidPath(mask)
-                    val bounds = RectF()
-                    copy.computeBounds(bounds, true)
-                    val scaleBase = maxOf(bounds.width(), bounds.height())
-                        .takeIf { it.isFinite() && it > 1f } ?: 100f
-                    val scale = s / scaleBase
-                    val scaledW = bounds.width() * scale
-                    val scaledH = bounds.height() * scale
-                    val matrix = Matrix().apply {
-                        postTranslate(-bounds.left, -bounds.top)
-                        postScale(scale, scale)
-                        postTranslate((s - scaledW) / 2f, (s - scaledH) / 2f)
-                    }
-                    copy.transform(matrix)
-                    copy
-                } else {
-                    null
-                }
-            }.onFailure { err ->
-                LauncherLogger.w(ICON_SHAPE_TAG, "Failed to read system icon mask", err)
-            }.getOrNull()
-
-            if (systemMask != null) {
-                return systemMask
-            }
+            SystemIconMaskUnitCache.getScaledCopy(s)?.let { return it }
             val r = s * 0.24f
             path.addRoundRect(RectF(0f, 0f, s, s), r, r, AndroidPath.Direction.CW)
         }

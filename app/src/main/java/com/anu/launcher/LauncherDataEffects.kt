@@ -308,8 +308,9 @@ private fun LauncherPackageAndAppSyncEffects(
         }
     }
 
-    LaunchedEffect(context, resumeTick, ui.profileRefreshTick) {
-        val latestProfiles = UserProfileRepository.loadProfiles(context)
+    val appCtx = remember(context) { context.applicationContext }
+    LaunchedEffect(appCtx, resumeTick, ui.profileRefreshTick) {
+        val latestProfiles = UserProfileRepository.loadProfiles(appCtx)
         val prevProfiles = ui.deviceProfiles
         ui.deviceProfiles = latestProfiles
         if (prevProfiles.isNotEmpty() && prevProfiles != latestProfiles) {
@@ -317,7 +318,7 @@ private fun LauncherPackageAndAppSyncEffects(
         }
     }
 
-    LaunchedEffect(context) {
+    LaunchedEffect(appCtx) {
         for (signal in packageEventSignal) {
             delay(150L)
             while (isActive) {
@@ -386,7 +387,7 @@ private fun LauncherPackageAndAppSyncEffects(
                         }
                         PendingPackageEvent.Added -> {
                             val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
-                                context = context,
+                                context = appCtx,
                                 packageName = pkg,
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
@@ -413,7 +414,7 @@ private fun LauncherPackageAndAppSyncEffects(
                         }
                         is PendingPackageEvent.Changed -> {
                             val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
-                                context = context,
+                                context = appCtx,
                                 packageName = pkg,
                                 iconShape = activeIconStyle.iconShape,
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
@@ -458,7 +459,7 @@ private fun LauncherPackageAndAppSyncEffects(
                 val latestShortcuts = stateHolder.state.pinnedShortcuts
                 if (updatedPackages.isNotEmpty() && latestShortcuts.values.any { it.packageName in updatedPackages }) {
                     ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
-                        context = context,
+                        context = appCtx,
                         shortcuts = latestShortcuts,
                         iconShape = activeIconStyle.iconShape,
                         reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
@@ -490,7 +491,7 @@ private fun LauncherPackageAndAppSyncEffects(
             delay(150L)
         }
         val loadedApps = AppRepository.loadLaunchableApps(
-            context = context,
+            context = appCtx,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
             normalizeIconSizes = iconStyle.normalizeIconSizes
@@ -510,7 +511,7 @@ private fun LauncherPackageAndAppSyncEffects(
         iconStyle
     ) {
         ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(
-            context = context,
+            context = appCtx,
             shortcuts = pinnedShortcuts,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
@@ -555,7 +556,7 @@ private fun LauncherPackageAndAppSyncEffects(
             delay(250L)
         }
         val refreshed = ContactsRepository.refreshCachedContacts(
-            context = context,
+            context = appCtx,
             contacts = stateHolder.state.cachedContacts
         )
         if (refreshed.isNotEmpty()) {
@@ -571,7 +572,7 @@ private fun LauncherPackageAndAppSyncEffects(
         contactsObserverTick
     ) {
         ui.cachedContactPhotos = ContactsRepository.loadContactPhotos(
-            context = context,
+            context = appCtx,
             contacts = cachedContacts,
             iconShape = iconStyle.iconShape
         )
@@ -588,6 +589,7 @@ private fun LauncherSearchAndPickerEffects(
     permissionTick: Int
 ) {
     val context = LocalContext.current
+    val appCtx = remember(context) { context.applicationContext }
     val iconStyle = stateHolder.iconStyleSlice
     LaunchedEffect(
         ui.isDrawerOpen,
@@ -604,7 +606,7 @@ private fun LauncherSearchAndPickerEffects(
         }
         delay(90L)
         ui.appShortcutSearchResults = AppRepository.searchAppShortcuts(
-            context = context,
+            context = appCtx,
             query = q,
             iconShape = iconStyle.iconShape,
             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
@@ -629,7 +631,7 @@ private fun LauncherSearchAndPickerEffects(
         }
         delay(100L)
         ui.contactSearchResults = ContactsRepository.searchContacts(
-            context = context,
+            context = appCtx,
             query = q,
             iconShape = iconStyle.iconShape
         )
@@ -643,12 +645,12 @@ private fun LauncherSearchAndPickerEffects(
             ui.appMenuCreateShortcuts = emptyList()
             ui.appMenuWidgets = emptyList()
         } else {
-            ui.hasShortcutPermission = AppRepository.hasShortcutPermission(context)
+            ui.hasShortcutPermission = AppRepository.hasShortcutPermission(appCtx)
             val (shortcuts, createShortcuts, widgets) = withContext(Dispatchers.IO) {
                 coroutineScope {
                     val scDeferred = async {
                         AppRepository.loadAppShortcuts(
-                            context = context,
+                            context = appCtx,
                             app = target.app,
                             iconShape = iconStyle.iconShape,
                             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
@@ -657,7 +659,7 @@ private fun LauncherSearchAndPickerEffects(
                     }
                     val createDeferred = async {
                         AppRepository.loadCreateShortcutsForPackage(
-                            context = context,
+                            context = appCtx,
                             packageName = target.app.packageName,
                             iconShape = iconStyle.iconShape,
                             reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
@@ -665,7 +667,7 @@ private fun LauncherSearchAndPickerEffects(
                         )
                     }
                     val widgetsDeferred = async {
-                        WidgetRepository.loadWidgetsForPackage(context, appWidgetManager, target.app.packageName)
+                        WidgetRepository.loadWidgetsForPackage(appCtx, appWidgetManager, target.app.packageName)
                     }
                     Triple(scDeferred.await(), createDeferred.await(), widgetsDeferred.await())
                 }
@@ -684,7 +686,7 @@ private fun LauncherSearchAndPickerEffects(
     LaunchedEffect(widgetPickerDest) {
         if (widgetPickerDest != null) {
             ui.isLoadingWidgets = true
-            ui.availableWidgets = WidgetRepository.loadAvailableWidgets(context, appWidgetManager)
+            ui.availableWidgets = WidgetRepository.loadAvailableWidgets(appCtx, appWidgetManager)
             ui.isLoadingWidgets = false
         } else {
             ui.isLoadingWidgets = false
@@ -700,15 +702,15 @@ private fun LauncherSearchAndPickerEffects(
     LaunchedEffect(shortcutPickerDest) {
         if (shortcutPickerDest != null) {
             ui.isLoadingShortcuts = true
-            ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(context)
+            ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(appCtx)
             ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
-                context = context,
+                context = appCtx,
                 iconShape = iconStyle.iconShape,
                 reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                 normalizeIconSizes = iconStyle.normalizeIconSizes
             )
             ui.availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
-                context = context,
+                context = appCtx,
                 iconShape = iconStyle.iconShape,
                 reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                 normalizeIconSizes = iconStyle.normalizeIconSizes
@@ -738,7 +740,7 @@ private fun LauncherSearchAndPickerEffects(
         if (contactPickerDest != null && hasContactsPermission) {
             ui.isLoadingContacts = true
             ui.availableContacts = ContactsRepository.loadAllContacts(
-                context = context,
+                context = appCtx,
                 iconShape = iconStyle.iconShape
             )
             ui.isLoadingContacts = false

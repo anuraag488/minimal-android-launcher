@@ -175,7 +175,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
 
     if (notifHistoryOpen) {
         LaunchedEffect(Unit) {
-            NotificationHistoryStore.ensureLoadedAsync(context)
+            NotificationHistoryStore.ensureLoadedAsync(context.applicationContext)
         }
         val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
         val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
@@ -214,10 +214,10 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
                 ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromHistoryEntry = entry)))
             },
             onDeleteEntry = { entryId ->
-                NotificationHistoryStore.deleteEntry(context, entryId)
+                NotificationHistoryStore.deleteEntry(context.applicationContext, entryId)
             },
             onClearAll = {
-                NotificationHistoryStore.clearAll(context)
+                NotificationHistoryStore.clearAll(context.applicationContext)
                 callbacks.onShowToast("Notification history cleared")
             },
             onCopiedToast = { msg -> callbacks.onShowToast(msg) }
@@ -269,7 +269,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
 
     if (snoozedQueueOpen) {
         LaunchedEffect(Unit) {
-            NotificationSnoozeStore.ensureLoadedAsync(context)
+            NotificationSnoozeStore.ensureLoadedAsync(context.applicationContext)
         }
         val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
         val rawSnoozed by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()

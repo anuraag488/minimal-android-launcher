@@ -117,7 +117,6 @@ fun BuiltInHomeWidgetCard(
                     showCalendar = showCalendar,
                     hasCalendarPermission = hasCalendarPermission,
                     upcomingEvents = upcomingEvents,
-                    isResizing = isResizing,
                     cornerRadiusDp = cornerRadiusDp,
                     outerPaddingDp = outerPaddingDp,
                     onLongPressCard = onLongPressCard
@@ -143,7 +142,6 @@ fun BuiltInHomeWidgetCard(
             BuiltinWidgetType.ITEMS -> {
                 StandaloneItemsWidgetCard(
                     item = item,
-                    isResizing = isResizing,
                     cornerRadiusDp = cornerRadiusDp,
                     outerPaddingDp = outerPaddingDp,
                     onLongPressCard = onLongPressCard
@@ -262,7 +260,6 @@ private fun StandaloneWeatherCalendarCard(
     showCalendar: Boolean,
     hasCalendarPermission: Boolean,
     upcomingEvents: List<UpcomingCalendarEvent>,
-    isResizing: Boolean,
     cornerRadiusDp: Int,
     outerPaddingDp: Int,
     onLongPressCard: () -> Unit
@@ -704,7 +701,6 @@ private fun StandaloneNotificationsCard(
 @Composable
 private fun StandaloneItemsWidgetCard(
     item: HomeItem.BuiltinWidget,
-    isResizing: Boolean,
     cornerRadiusDp: Int,
     outerPaddingDp: Int,
     onLongPressCard: () -> Unit

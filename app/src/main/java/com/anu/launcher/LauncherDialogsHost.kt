@@ -146,11 +146,7 @@ internal fun LauncherDialogsHost(
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
-        hasNotificationAccess = hasNotificationAccess,
-        hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
-        hasContactsPermission = hasContactsPermission,
-        hasCallPhonePermission = hasCallPhonePermission,
         callbacks = callbacks
     )
 
@@ -647,11 +643,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
-    hasNotificationAccess: Boolean,
-    hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
-    hasContactsPermission: Boolean,
-    hasCallPhonePermission: Boolean,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasOwnDialog by remember(ui) {

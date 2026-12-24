@@ -195,7 +195,7 @@ fun DragFloatingPreview(
             }
         } else {
             val iconSize = 56.dp
-            val shaped = iconComposeShape(iconShape)
+            val shaped = remember(iconShape) { iconComposeShape(iconShape) }
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -294,7 +294,7 @@ private fun DragPreviewIconBadge(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(iconComposeShape(iconShape))
+            .clip(remember(iconShape) { iconComposeShape(iconShape) })
             .background(palette.primaryContainer),
         contentAlignment = Alignment.Center
     ) {

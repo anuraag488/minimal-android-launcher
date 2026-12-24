@@ -56,7 +56,6 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.data.DebugLogExporter
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
@@ -110,7 +109,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 
 class LauncherSettingsActivity : ComponentActivity() {
@@ -293,9 +291,6 @@ class LauncherSettingsActivity : ComponentActivity() {
         val launcherState = stateHolder.state
         val iconStyle = stateHolder.iconStyleSlice
         var showThemeEditor by rememberSaveable { mutableStateOf(openThemeEditorInitially) }
-        LaunchedEffect(navigationTick) {
-            showThemeEditor = openThemeEditorInitially
-        }
         var showBackupExportConfirm by remember { mutableStateOf(false) }
         var showManageLockedApps by remember { mutableStateOf(false) }
         var showLogViewer by remember { mutableStateOf(false) }
@@ -307,6 +302,22 @@ class LauncherSettingsActivity : ComponentActivity() {
         var showWeatherConfig by remember { mutableStateOf(false) }
         var showReorderFavourites by remember { mutableStateOf(false) }
         var gestureShortcutPickerSlot by remember { mutableStateOf<HomeGestureSlot?>(null) }
+        LaunchedEffect(navigationTick) {
+            showThemeEditor = openThemeEditorInitially
+            if (navigationTick > 1) {
+                showBackupExportConfirm = false
+                showManageLockedApps = false
+                showLogViewer = false
+                showNotificationRules = false
+                ruleEditorSeed = null
+                showNotificationHistory = false
+                showNotificationsSectionSettings = false
+                showWeatherCalendarSectionSettings = false
+                showWeatherConfig = false
+                showReorderFavourites = false
+                gestureShortcutPickerSlot = null
+            }
+        }
 
         var allApps by remember { mutableStateOf(LauncherAppSession.cachedInstalledApps) }
         var shortcutIcons by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
@@ -335,36 +346,44 @@ class LauncherSettingsActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(launcherState.pinnedShortcuts, iconStyle) {
-            if (launcherState.pinnedShortcuts.isNotEmpty()) {
-                shortcutIcons = AppRepository.loadPinnedShortcutIcons(
-                    context = this@LauncherSettingsActivity,
+            shortcutIcons = if (launcherState.pinnedShortcuts.isNotEmpty()) {
+                AppRepository.loadPinnedShortcutIcons(
+                    context = applicationContext,
                     shortcuts = launcherState.pinnedShortcuts,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                     normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
+            } else {
+                emptyMap()
             }
         }
-        LaunchedEffect(launcherState.cachedContacts, iconStyle.iconShape, permissionTick) {
-            if (launcherState.cachedContacts.isNotEmpty() && ContactsRepository.hasContactsPermission(this@LauncherSettingsActivity)) {
-                cachedContactPhotos = ContactsRepository.loadContactPhotos(
-                    context = this@LauncherSettingsActivity,
+        LaunchedEffect(showReorderFavourites, launcherState.cachedContacts, iconStyle.iconShape, permissionTick) {
+            cachedContactPhotos = if (
+                showReorderFavourites &&
+                launcherState.cachedContacts.isNotEmpty() &&
+                ContactsRepository.hasContactsPermission(applicationContext)
+            ) {
+                ContactsRepository.loadContactPhotos(
+                    context = applicationContext,
                     contacts = launcherState.cachedContacts,
                     iconShape = iconStyle.iconShape
                 )
+            } else {
+                emptyMap()
             }
         }
         LaunchedEffect(gestureShortcutPickerSlot, iconStyle) {
             if (gestureShortcutPickerSlot != null) {
                 isLoadingShortcuts = true
                 availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
-                    context = this@LauncherSettingsActivity,
+                    context = applicationContext,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                     normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
                 availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
-                    context = this@LauncherSettingsActivity,
+                    context = applicationContext,
                     iconShape = iconStyle.iconShape,
                     reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
                     normalizeIconSizes = iconStyle.normalizeIconSizes
@@ -618,25 +637,72 @@ class LauncherSettingsActivity : ComponentActivity() {
 
             if (showNotificationHistory) {
                 LaunchedEffect(Unit) {
-                    NotificationHistoryStore.ensureLoadedAsync(this@LauncherSettingsActivity)
+                    NotificationHistoryStore.ensureLoadedAsync(applicationContext)
                 }
                 val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
+                val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
+                val privacySafeHistory = remember(
+                    historyEntries,
+                    launcherState.settings.redactLockedAppNotifications,
+                    launcherState.settings.appLockTimeoutSeconds,
+                    launcherState.lockedAppKeys,
+                    appLockSessionTick
+                ) {
+                    if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
+                        historyEntries
+                    } else {
+                        historyEntries.map { entry ->
+                            if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
+                                entry.copy(
+                                    title = entry.appName.ifBlank { "Locked app" },
+                                    text = "Content hidden — unlock app to view",
+                                    matchedRuleName = null,
+                                    matchedRuleActions = null
+                                )
+                            } else {
+                                entry
+                            }
+                        }
+                    }
+                }
                 NotificationHistoryDialog(
-                    entries = historyEntries,
+                    entries = privacySafeHistory,
                     historyEnabled = launcherState.settings.notificationHistoryEnabled,
                     appIconByPackage = appIconByPackage,
                     onDismiss = { showNotificationHistory = false },
                     onOpenAppPackage = { pkg ->
-                        val launch = packageManager.getLaunchIntentForPackage(pkg)
-                        if (launch != null) runCatching { startActivity(launch) } else showToast("App not installed")
+                        val launchDirect = {
+                            val launch = packageManager.getLaunchIntentForPackage(pkg)
+                            if (launch != null) runCatching { startActivity(launch) } else showToast("App not installed")
+                            Unit
+                        }
+                        val live = stateHolder.state
+                        val lockedKey = live.lockedAppKeys.firstOrNull { it.startsWith("$pkg/") }
+                        val timeoutSec = live.settings.appLockTimeoutSeconds
+                        if (lockedKey != null && !AppLockSessionStore.isPackageUnlocked(pkg, timeoutSec)) {
+                            val appLabel = allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                            deviceAuthHelper.authenticate(
+                                title = "Unlock $appLabel",
+                                subtitle = "Verify identity to open $appLabel"
+                            ) {
+                                AppLockSessionStore.markAppUnlocked(
+                                    appKey = lockedKey,
+                                    packageName = pkg,
+                                    timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
+                                )
+                                launchDirect()
+                            }
+                        } else {
+                            launchDirect()
+                        }
                     },
                     onCreateRuleFromEntry = { entry ->
                         showNotificationHistory = false
                         ruleEditorSeed = RuleEditorSheetSeed(fromHistoryEntry = entry)
                     },
-                    onDeleteEntry = { id -> NotificationHistoryStore.deleteEntry(this@LauncherSettingsActivity, id) },
+                    onDeleteEntry = { id -> NotificationHistoryStore.deleteEntry(applicationContext, id) },
                     onClearAll = {
-                        NotificationHistoryStore.clearAll(this@LauncherSettingsActivity)
+                        NotificationHistoryStore.clearAll(applicationContext)
                         showToast("Notification history cleared")
                     },
                     onCopiedToast = ::showToast
@@ -886,35 +952,10 @@ class LauncherSettingsActivity : ComponentActivity() {
     private fun clearSavedLogs() {
         val appCtx = applicationContext
         runIoTask {
-            val (crashCleared, logsCleared) = DebugLogExporter.clearSavedCrashAndErrorLogs(appCtx)
-            val msg = when {
-                crashCleared && logsCleared -> "Saved crash & launcher logs cleared"
-                crashCleared -> "Saved crash log cleared"
-                logsCleared -> "Saved launcher logs cleared"
-                else -> "No saved logs to clear"
-            }
+            val msg = BackupAndLogFileOps.clearSavedLogsMessage(appCtx)
             runOnUiThread {
                 if (!isDestroyed && !isFinishing) showToast(msg)
             }
-        }
-    }
-
-    private fun readUriTextBounded(uri: Uri, maxBytes: Int): String {
-        val stream = contentResolver.openInputStream(uri) ?: error("Could not read selected file")
-        return stream.use { input ->
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(16 * 1024)
-            var total = 0
-            while (true) {
-                val read = input.read(buf)
-                if (read < 0) break
-                total += read
-                if (total > maxBytes) {
-                    throw IllegalArgumentException("Backup file is too large (max ${maxBytes / (1024 * 1024)} MB)")
-                }
-                out.write(buf, 0, read)
-            }
-            out.toString(Charsets.UTF_8.name())
         }
     }
 
@@ -923,21 +964,15 @@ class LauncherSettingsActivity : ComponentActivity() {
         pendingBackupIncludeApiKeys = false
         if (uri == null) return
         showToast("Saving backup…")
+        val resolver = applicationContext.contentResolver
         runIoTask {
-            val snapshot = stateHolder.awaitLoadedSnapshot()
-            val res = runCatching {
-                val json = stateHolder.exportBackupJsonSnapshot(
-                    snapshot = snapshot,
-                    resolveProvider = { widgetId ->
-                        appWidgetManager.getAppWidgetInfo(widgetId)?.provider?.flattenToString()
-                    },
-                    includeApiKeys = includeApiKeys
-                )
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(json.toByteArray(Charsets.UTF_8))
-                    out.flush()
-                } ?: error("Could not open destination file")
-            }
+            val res = BackupAndLogFileOps.exportBackupToUri(
+                contentResolver = resolver,
+                uri = uri,
+                stateHolder = stateHolder,
+                appWidgetManager = appWidgetManager,
+                includeApiKeys = includeApiKeys
+            )
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 res.onSuccess {
@@ -953,20 +988,14 @@ class LauncherSettingsActivity : ComponentActivity() {
     private fun handleBackupImport(uri: Uri?) {
         if (uri == null) return
         showToast("Restoring backup…")
+        val resolver = applicationContext.contentResolver
         runIoTask {
-            val currentSnapshot = stateHolder.awaitLoadedSnapshot()
-            val prepareResult = runCatching {
-                val rawJson = readUriTextBounded(uri, MainActivity.MAX_BACKUP_FILE_BYTES)
-                val installedProviders = runCatching {
-                    appWidgetManager.installedProviders.map { it.provider.flattenToString() }.toSet()
-                }.getOrDefault(emptySet())
-                stateHolder.prepareBackupRestore(
-                    rawJson = rawJson,
-                    currentSnapshot = currentSnapshot,
-                    isWidgetBound = { widgetId -> appWidgetManager.getAppWidgetInfo(widgetId) != null },
-                    isProviderInstalled = { comp -> comp in installedProviders }
-                ).getOrThrow()
-            }
+            val prepareResult = BackupAndLogFileOps.prepareRestoreFromUri(
+                contentResolver = resolver,
+                uri = uri,
+                stateHolder = stateHolder,
+                appWidgetManager = appWidgetManager
+            )
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 prepareResult.onSuccess { prepared ->
@@ -985,20 +1014,16 @@ class LauncherSettingsActivity : ComponentActivity() {
         pendingLogExportErrorsOnly = false
         if (uri == null) return
         showToast(if (errorsOnly) "Exporting error logs…" else "Exporting debug logs…")
+        val appCtx = applicationContext
         runIoTask {
-            val snapshot = stateHolder.awaitLoadedSnapshot()
-            val res = runCatching {
-                val report = DebugLogExporter.buildDebugReport(
-                    context = this,
-                    state = snapshot,
-                    appWidgetManager = appWidgetManager,
-                    errorsOnly = errorsOnly
-                )
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(report.toByteArray(Charsets.UTF_8))
-                    out.flush()
-                } ?: error("Could not open destination file")
-            }
+            val res = BackupAndLogFileOps.exportLogsToUri(
+                appContext = appCtx,
+                contentResolver = appCtx.contentResolver,
+                uri = uri,
+                stateHolder = stateHolder,
+                appWidgetManager = appWidgetManager,
+                errorsOnly = errorsOnly
+            )
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 res.onSuccess {
