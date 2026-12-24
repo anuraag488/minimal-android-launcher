@@ -494,6 +494,7 @@ object AppRepository {
                         appKey = appKey,
                         label = label,
                         firstInstallTime = 0L,
+                        lastUpdateTime = 0L,
                         isSystemApp = isSystemApp,
                         loadDrawable = { info.loadIcon(pm) }
                     )
