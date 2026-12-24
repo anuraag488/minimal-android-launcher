@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -59,7 +59,6 @@ import kotlinx.coroutines.launch
  *
  * When [anchorRect] is null, docks cleanly in the thumb-friendly lower zone.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AnchoredOverlayBox(
     anchorRect: Rect?,
@@ -81,13 +80,18 @@ internal fun AnchoredOverlayBox(
     val verticalMarginPx = with(density) { 12.dp.roundToPx() }
     val maxPopupWidthPx = with(density) { maxPopupWidth.roundToPx() }
 
-    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val scaleProgress = remember { Animatable(0f) }
-    val alphaProgress = remember { Animatable(0f) }
+    val transitions = LocalLauncherTransitions.current
+    val initialProgress = if (transitions.enabled) 0f else 1f
+    val scaleProgress = remember { Animatable(initialProgress) }
+    val alphaProgress = remember { Animatable(initialProgress) }
     LaunchedEffect(Unit) {
-        launch { scaleProgress.animateTo(1f, animationSpec = spatialSpec) }
-        launch { alphaProgress.animateTo(1f, animationSpec = effectsSpec) }
+        if (transitions.enabled) {
+            launch { scaleProgress.animateTo(1f, animationSpec = transitions.enterSpec(0.90f)) }
+            launch { alphaProgress.animateTo(1f, animationSpec = transitions.effectsSpec(0.80f)) }
+        } else {
+            scaleProgress.snapTo(1f)
+            alphaProgress.snapTo(1f)
+        }
     }
 
     // Use a single consistent scrim across hold and release so lifting the finger
@@ -189,7 +193,6 @@ internal fun AnchoredOverlayBox(
  * Floating frosted-glass bottom sheet dialog docked neatly above the navigation bar and IME
  * keyboard — replaces centered modal dialogs for comfortable one-handed reach.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LauncherBottomSheetDialog(
     onDismiss: () -> Unit,
@@ -201,14 +204,19 @@ internal fun LauncherBottomSheetDialog(
     val density = LocalDensity.current
     val sheetShape = MaterialTheme.shapes.extraLarge
 
-    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val slideProgress = remember { Animatable(0f) }
-    val alphaProgress = remember { Animatable(0f) }
-    val slideDistancePx = with(density) { 26.dp.toPx() }
+    val transitions = LocalLauncherTransitions.current
+    val initialProgress = if (transitions.enabled) 0f else 1f
+    val slideProgress = remember { Animatable(initialProgress) }
+    val alphaProgress = remember { Animatable(initialProgress) }
+    val slideDistancePx = with(density) { 28.dp.toPx() }
     LaunchedEffect(Unit) {
-        launch { slideProgress.animateTo(1f, animationSpec = spatialSpec) }
-        launch { alphaProgress.animateTo(1f, animationSpec = effectsSpec) }
+        if (transitions.enabled) {
+            launch { slideProgress.animateTo(1f, animationSpec = transitions.enterSpec(0.95f)) }
+            launch { alphaProgress.animateTo(1f, animationSpec = transitions.effectsSpec(0.80f)) }
+        } else {
+            slideProgress.snapTo(1f)
+            alphaProgress.snapTo(1f)
+        }
     }
 
     Dialog(

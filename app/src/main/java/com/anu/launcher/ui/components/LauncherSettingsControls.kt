@@ -3,10 +3,6 @@ package com.anu.launcher.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -71,6 +67,7 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlin.math.roundToInt
 import kotlin.math.abs
@@ -146,12 +143,11 @@ internal fun CollapsibleSettingsSection(
             )
         }
 
+        val transitions = LocalLauncherTransitions.current
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
-                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-            exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
-                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            enter = transitions.expandEnter(),
+            exit = transitions.shrinkExit()
         ) {
             Column(
                 modifier = Modifier
@@ -481,6 +477,7 @@ internal fun SettingSliderRow(
     max: Int,
     step: Int = 1,
     valueSuffix: String = "dp",
+    valueFormatter: ((Int) -> String)? = null,
     onValueChange: (Int) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -532,7 +529,7 @@ internal fun SettingSliderRow(
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = "$value$valueSuffix",
+                    text = valueFormatter?.invoke(value) ?: "$value$valueSuffix",
                     style = MaterialTheme.typography.labelMediumEmphasized,
                     color = palette.primary
                 )
@@ -799,10 +796,11 @@ internal fun GestureActionPickerSection(
                 horizontalPadding = 10.dp
             )
         }
+        val gestureTransitions = LocalLauncherTransitions.current
         AnimatedVisibility(
             visible = showLauncherActions,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = gestureTransitions.expandEnter(),
+            exit = gestureTransitions.shrinkExit()
         ) {
             Column(
                 modifier = Modifier

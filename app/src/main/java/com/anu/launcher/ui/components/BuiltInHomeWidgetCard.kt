@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +57,7 @@ import com.anu.launcher.ui.screens.EmbeddedAppDrawerWidgetCard
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -588,59 +590,71 @@ private fun StandaloneNotificationsCard(
                     )
                 }
 
-                if (effectiveExpanded) {
-                    if (effectiveShowHeader) {
-                        Spacer(modifier = Modifier.height(maxOf(itemSpacingDp, 4.dp)))
+                val notifTransitions = LocalLauncherTransitions.current
+                AnimatedVisibility(
+                    visible = effectiveExpanded,
+                    enter = notifTransitions.expandEnter(),
+                    exit = notifTransitions.shrinkExit(),
+                    modifier = if (effectiveExpanded) {
+                        Modifier.fillMaxWidth().weight(1f, fill = true)
+                    } else {
+                        Modifier.fillMaxWidth()
                     }
-                    LazyColumn(
-                        state = listState,
-                        userScrollEnabled = !isResizing,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = true)
-                            .pointerInput(listState, gesturesEnabled) {
-                                awaitEachGesture {
-                                    awaitFirstDown(
-                                        requireUnconsumed = false,
-                                        pass = PointerEventPass.Initial
-                                    )
-                                    listTracker.onTouchDown(
-                                        isRestingAtTop = listState.firstVisibleItemIndex == 0 &&
-                                            listState.firstVisibleItemScrollOffset == 0 &&
-                                            !listState.isScrollInProgress,
-                                        isRestingAtBottom = !listState.canScrollForward &&
-                                            !listState.isScrollInProgress
-                                    )
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (effectiveShowHeader) {
+                            Spacer(modifier = Modifier.height(maxOf(itemSpacingDp, 4.dp)))
+                        }
+                        LazyColumn(
+                            state = listState,
+                            userScrollEnabled = !isResizing,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = true)
+                                .pointerInput(listState, gesturesEnabled) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(
+                                            requireUnconsumed = false,
+                                            pass = PointerEventPass.Initial
+                                        )
+                                        listTracker.onTouchDown(
+                                            isRestingAtTop = listState.firstVisibleItemIndex == 0 &&
+                                                listState.firstVisibleItemScrollOffset == 0 &&
+                                                !listState.isScrollInProgress,
+                                            isRestingAtBottom = !listState.canScrollForward &&
+                                                !listState.isScrollInProgress
+                                        )
+                                    }
                                 }
-                            }
-                            .nestedScroll(listBoundarySwipe),
-                        verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
-                        contentPadding = PaddingValues(bottom = 2.dp)
-                    ) {
-                        notificationSectionItems(
-                            cardId = item.id,
-                            hasNotificationAccess = hasNotificationAccess,
-                            hasTopSections = false,
-                            containerNotifications = containerNotifications,
-                            hiddenOngoingCount = hiddenOngoingCount,
-                            groupedSlots = groupedSlots,
-                            truncatedCount = truncatedCount,
-                            behavior = effectiveBehavior,
-                            widgetBridge = widgetBridge,
-                            showCloseButton = showCloseButton,
-                            closeButtonOnLeft = closeButtonOnLeft,
-                            innerRadius = innerRadius,
-                            itemSpacingDp = itemSpacingDp,
-                            onOpenNotification = onOpenNotificationWithAutoCollapse,
-                            onSelectMenuNotification = { menuNotification = it },
-                            onLongPressCard = onLongPressCard,
-                            embeddedInContainer = !effectiveHideOuterBackground,
-                            groupScrollPastTopPx = if (effectiveBehavior.stickyContainerHeaders) {
-                                { slotKey -> lazyItemScrolledPastPx(listState, slotKey) }
-                            } else {
-                                null
-                            }
-                        )
+                                .nestedScroll(listBoundarySwipe),
+                            verticalArrangement = Arrangement.spacedBy(itemSpacingDp),
+                            contentPadding = PaddingValues(bottom = 2.dp)
+                        ) {
+                            notificationSectionItems(
+                                cardId = item.id,
+                                hasNotificationAccess = hasNotificationAccess,
+                                hasTopSections = false,
+                                containerNotifications = containerNotifications,
+                                hiddenOngoingCount = hiddenOngoingCount,
+                                groupedSlots = groupedSlots,
+                                truncatedCount = truncatedCount,
+                                behavior = effectiveBehavior,
+                                widgetBridge = widgetBridge,
+                                showCloseButton = showCloseButton,
+                                closeButtonOnLeft = closeButtonOnLeft,
+                                innerRadius = innerRadius,
+                                itemSpacingDp = itemSpacingDp,
+                                onOpenNotification = onOpenNotificationWithAutoCollapse,
+                                onSelectMenuNotification = { menuNotification = it },
+                                onLongPressCard = onLongPressCard,
+                                embeddedInContainer = !effectiveHideOuterBackground,
+                                groupScrollPastTopPx = if (effectiveBehavior.stickyContainerHeaders) {
+                                    { slotKey -> lazyItemScrolledPastPx(listState, slotKey) }
+                                } else {
+                                    null
+                                }
+                            )
+                        }
                     }
                 }
             }

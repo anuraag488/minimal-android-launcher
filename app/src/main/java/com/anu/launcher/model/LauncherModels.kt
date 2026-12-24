@@ -116,6 +116,7 @@ data class LauncherSettings(
     val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     val themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     val themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    val transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
     val themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,

@@ -2,10 +2,6 @@ package com.anu.launcher.ui.components
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +44,7 @@ import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalWallpaperBlurStatus
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.WallpaperBlurStatus
@@ -321,6 +318,26 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onCheckedChange = { stateHolder.updateSettings { copy(showWidgetBorders = it) } }
         )
 
+        SettingsGroupSubheader("Animations")
+        SettingSliderRow(
+            title = "Transition animation duration",
+            subtitle = "Duration for App Drawer, Folders, Pages, Menus & Popups (0 = disabled)",
+            value = settings.transitionDurationMs,
+            min = ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
+            max = ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS,
+            step = ThemeAppearanceConfig.TRANSITION_DURATION_STEP_MS,
+            valueSuffix = "ms",
+            valueFormatter = { ms -> if (ms <= 0) "Off" else "${ms}ms" },
+            onValueChange = {
+                stateHolder.updateClampedInt(
+                    it,
+                    ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
+                    ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS,
+                    LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
+                ) { copy(transitionDurationMs = it) }
+            }
+        )
+
         // ------------------------------------------------------------------
         // 4. Unified Blur Section (Hidden in Solid mode where surfaces are opaque)
         // ------------------------------------------------------------------
@@ -521,12 +538,11 @@ internal fun ThemeAndSystemBarsSettingsSection(
                 )
             }
 
+            val sectionTransitions = LocalLauncherTransitions.current
             AnimatedVisibility(
                 visible = advancedExpanded,
-                enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
-                    fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
-                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                enter = sectionTransitions.expandEnter(),
+                exit = sectionTransitions.shrinkExit()
             ) {
                 Column(
                     modifier = Modifier
@@ -669,6 +685,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.themeContrast != themeDefaults.themeContrast ||
             settings.themeSurfaceTint != themeDefaults.themeSurfaceTint ||
             settings.themeMotionStyle != themeDefaults.themeMotionStyle ||
+            settings.transitionDurationMs != themeDefaults.transitionDurationMs ||
             settings.themeFontStyle != themeDefaults.themeFontStyle ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||

@@ -278,6 +278,7 @@ class MainActivity : ComponentActivity() {
                 themeContrast = themeSlice.themeContrast,
                 themeSurfaceTint = themeSlice.themeSurfaceTint,
                 themeMotionStyle = themeSlice.themeMotionStyle,
+                transitionDurationMs = themeSlice.transitionDurationMs,
                 themeFontStyle = themeSlice.themeFontStyle,
                 surfaceOpacityPercent = themeSlice.surfaceOpacityPercent,
                 widgetBlurEnabled = themeSlice.widgetBlurEnabled,

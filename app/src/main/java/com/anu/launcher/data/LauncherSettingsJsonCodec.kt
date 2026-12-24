@@ -313,6 +313,7 @@ private val LauncherSettingsCodec: JsonObjectCodec<LauncherSettings> = jsonObjec
     enumField("themeContrast", { it.themeContrast }, { copy(themeContrast = it) }, ThemeContrastOption::fromStorageKey)
     enumField("themeSurfaceTint", { it.themeSurfaceTint }, { copy(themeSurfaceTint = it) }, ThemeSurfaceTintOption::fromStorageKey)
     enumField("themeMotionStyle", { it.themeMotionStyle }, { copy(themeMotionStyle = it) }, ThemeMotionStyleOption::fromStorageKey)
+    int("transitionDurationMs", { it.transitionDurationMs }, { copy(transitionDurationMs = it) }, ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS, ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS)
     enumField("themeFontStyle", { it.themeFontStyle }, { copy(themeFontStyle = it) }, ThemeFontStyleOption::fromStorageKey)
     int("surfaceOpacityPercent", { it.surfaceOpacityPercent }, { copy(surfaceOpacityPercent = it) }, ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT)
     int("glassBlurRadiusDp", { it.glassBlurRadiusDp }, { copy(glassBlurRadiusDp = it) }, ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP)

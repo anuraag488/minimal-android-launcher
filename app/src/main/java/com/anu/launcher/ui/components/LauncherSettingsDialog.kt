@@ -115,6 +115,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette, custom color & wallpaper swatches", "material you dynamic colors wallpaper swatches custom hex hue indigo emerald crimson gold plum cobalt teal sage amber terracotta rose violet mono"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Scheme style (Tonal Spot, Expressive, Vibrant, CMF)", "palette style tonal spot expressive vibrant fidelity content neutral rainbow fruit salad cmf materialkolor"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Contrast level & surface tint intensity", "contrast wcag surface tint neutral subtle tinted rich"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Transition animations & duration (0 = off)", "transition animation duration speed time ms off disable 0 drawer folder pages menu popup"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Motion style & font family", "material expressive springs standard reduced motion animations font sans serif mono typography"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "built-in widgets app drawer widget section header roundness corners"),

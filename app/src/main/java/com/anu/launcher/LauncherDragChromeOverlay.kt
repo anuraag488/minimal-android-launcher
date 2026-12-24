@@ -1,5 +1,6 @@
 package com.anu.launcher
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -47,6 +48,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlin.math.roundToInt
 
 @Composable
@@ -60,20 +62,28 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     resumeTick: Int
 ) {
     val palette = LocalLauncherPalette.current
+    val transitions = LocalLauncherTransitions.current
     val drag = ui.activeDrag ?: return
 
     val isDrawerToHomeDrag = drag.isOverHomeCanvas && drag.payload.isDrawerOrSearchOrigin
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas
     val isHomeItemDrag = drag.payload.isHomeOrigin
+    val showTopDropChrome = drag.hasEnteredDragMode && (isHomeItemDrag || isFolderToHomeDrag || isDrawerToHomeDrag)
 
-    if (drag.hasEnteredDragMode && (isHomeItemDrag || isFolderToHomeDrag || isDrawerToHomeDrag)) {
+    AnimatedVisibility(
+        visible = showTopDropChrome,
+        enter = transitions.topBarEnter(),
+        exit = transitions.topBarExit(),
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+    ) {
         val pageCount = launcherState.pages.size
         val canAddLeft = pageCount < HomeGridConfig.MAX_PAGES && launcherState.pages.firstOrNull()?.items?.isNotEmpty() == true
         val canAddRight = pageCount < HomeGridConfig.MAX_PAGES && launcherState.pages.lastOrNull()?.items?.isNotEmpty() == true
 
         Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),

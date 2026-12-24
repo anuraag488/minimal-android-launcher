@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +42,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.anu.launcher.R
 import kotlinx.coroutines.launch
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
@@ -92,7 +92,6 @@ private class LauncherMenuPositionProvider(
  * Theme-aware popup menu that matches Dark, AMOLED, Light, Wallpaper, and Transparent Frosted Glass
  * themes cleanly and positions itself right above/below its anchor button without drifting left.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LauncherPopupMenu(
     expanded: Boolean,
@@ -118,13 +117,18 @@ fun LauncherPopupMenu(
             gapPx = gapPx
         )
     }
-    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val scaleProgress = remember { Animatable(0f) }
-    val alphaProgress = remember { Animatable(0f) }
+    val transitions = LocalLauncherTransitions.current
+    val initialProgress = if (transitions.enabled) 0f else 1f
+    val scaleProgress = remember { Animatable(initialProgress) }
+    val alphaProgress = remember { Animatable(initialProgress) }
     LaunchedEffect(Unit) {
-        launch { scaleProgress.animateTo(1f, animationSpec = spatialSpec) }
-        launch { alphaProgress.animateTo(1f, animationSpec = effectsSpec) }
+        if (transitions.enabled) {
+            launch { scaleProgress.animateTo(1f, animationSpec = transitions.enterSpec(0.85f)) }
+            launch { alphaProgress.animateTo(1f, animationSpec = transitions.effectsSpec(0.75f)) }
+        } else {
+            scaleProgress.snapTo(1f)
+            alphaProgress.snapTo(1f)
+        }
     }
     val scrollState = rememberScrollState()
 

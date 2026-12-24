@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
@@ -45,6 +43,7 @@ import com.anu.launcher.ui.components.GridWidgetCard
 import com.anu.launcher.ui.components.LauncherCommand
 import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.ui.components.AppLibraryFolderCard
@@ -76,7 +75,6 @@ internal data class HomePlacedItemDragState(
     val showOtherWidgetGuides: Boolean
 )
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun HomePlacedItem(
     item: HomeItem,
@@ -112,15 +110,16 @@ internal fun HomePlacedItem(
     val notifiedAppKeys = LocalNotifiedAppKeys.current
 
     key(item.id) {
+        val transitions = LocalLauncherTransitions.current
         val effectiveRect = itemDrag.effectiveRect
         val animX by animateDpAsState(
             targetValue = subCellWidthDp * effectiveRect.col,
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_x"
         )
         val animY by animateDpAsState(
             targetValue = subCellHeightDp * effectiveRect.row,
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_y"
         )
         val itemModifier = Modifier

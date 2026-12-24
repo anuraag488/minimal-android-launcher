@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlin.math.roundToInt
@@ -287,6 +290,17 @@ internal fun DrawerAzPadOverlay(
         boundsHolder.cellRects.keys.retainAll(validLabels)
     }
 
+    val transitions = LocalLauncherTransitions.current
+    val enterProgress = remember { Animatable(if (transitions.enabled) 0f else 1f) }
+    val enterLiftPx = with(density) { 8.dp.toPx() }
+    LaunchedEffect(Unit) {
+        if (transitions.enabled) {
+            enterProgress.animateTo(1f, animationSpec = transitions.enterSpec(0.68f))
+        } else {
+            enterProgress.snapTo(1f)
+        }
+    }
+
     DisposableEffect(boundsHolder) {
         onDispose {
             boundsHolder.clear()
@@ -297,11 +311,28 @@ internal fun DrawerAzPadOverlay(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (dimBackground) Modifier.background(palette.scrimOverlayLight.copy(alpha = if (palette.isDark) 0.54f else 0.34f)) else Modifier
+                if (dimBackground) {
+                    Modifier.background(
+                        palette.scrimOverlayLight.copy(
+                            alpha = (if (palette.isDark) 0.54f else 0.34f) * enterProgress.value.coerceIn(0f, 1f)
+                        )
+                    )
+                } else {
+                    Modifier
+                }
             ),
         content = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val p = enterProgress.value.coerceIn(0f, 1f)
+                        val s = 0.95f + 0.05f * p
+                        scaleX = s
+                        scaleY = s
+                        alpha = p
+                        translationY = enterLiftPx * (1f - p)
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 @Composable

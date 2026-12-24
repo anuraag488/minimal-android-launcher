@@ -1,8 +1,12 @@
 package com.anu.launcher
 
 import android.appwidget.AppWidgetManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.AppRepository
@@ -87,12 +91,24 @@ internal fun LauncherInWindowOverlays(
     onOpenContact: (CachedContact) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
-    val activeMenu = ui.activeContextMenu
-    if (activeMenu == null && ui.openFolderTarget == null) return
+    val transitions = LocalLauncherTransitions.current
+    val liveFolderTarget = ui.openFolderTarget
+    val lastFolderHolder = remember { arrayOfNulls<FolderContextTarget>(1) }
+    val wasDraggingFolderOutHolder = remember { BooleanArray(1) }
+    if (liveFolderTarget != null) {
+        lastFolderHolder[0] = liveFolderTarget
+        wasDraggingFolderOutHolder[0] = ui.activeDrag?.isDraggingOutOfFolder == true
+    }
 
-    // In-window Open Folder overlay
-    if (ui.openFolderTarget != null) {
+    // In-window Open Folder overlay with smooth exit transition
+    AnimatedVisibility(
+        visible = liveFolderTarget != null,
+        enter = EnterTransition.None,
+        exit = if (wasDraggingFolderOutHolder[0]) ExitTransition.None else transitions.popupExit()
+    ) {
+        val target = liveFolderTarget ?: lastFolderHolder[0] ?: return@AnimatedVisibility
         LauncherFolderOverlayHost(
+            target = target,
             ui = ui,
             stateHolder = stateHolder,
             appWidgetHost = appWidgetHost,
@@ -112,51 +128,64 @@ internal fun LauncherInWindowOverlays(
         )
     }
 
-    when (activeMenu) {
-        is ContextMenuTarget.App -> LauncherAppMenuOverlay(
-            target = activeMenu.target,
-            ui = ui,
-            stateHolder = stateHolder,
-            currentPageIndex = currentPageIndex,
-            callbacks = callbacks
-        )
-        is ContextMenuTarget.Folder -> LauncherFolderMenuOverlay(
-            target = activeMenu.target,
-            ui = ui,
-            stateHolder = stateHolder,
-            appsByKey = appsByKey,
-            currentPageIndex = currentPageIndex,
-            notifiedAppKeys = notifiedAppKeys,
-            callbacks = callbacks
-        )
-        is ContextMenuTarget.Shortcut -> LauncherShortcutMenuOverlay(
-            ui = ui,
-            stateHolder = stateHolder,
-            appsByKey = appsByKey,
-            appIconByPackage = appIconByPackage,
-            currentPageIndex = currentPageIndex,
-            hasNotificationAccess = hasNotificationAccess,
-            hasLockAccessibility = hasLockAccessibility,
-            callbacks = callbacks,
-            onLaunchPinnedShortcut = onLaunchPinnedShortcut,
-            createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
-        )
-        is ContextMenuTarget.Contact -> LauncherContactMenuOverlay(
-            target = activeMenu.target,
-            ui = ui,
-            stateHolder = stateHolder,
-            currentPageIndex = currentPageIndex,
-            callbacks = callbacks
-        )
-        is ContextMenuTarget.HomeWidget -> LauncherWidgetMenusOverlay(
-            ui = ui,
-            stateHolder = stateHolder,
-            appWidgetManager = appWidgetManager,
-            appsByKey = appsByKey,
-            currentPageIndex = currentPageIndex,
-            callbacks = callbacks
-        )
-        null -> Unit
+    val activeMenu = ui.activeContextMenu
+    val lastMenuHolder = remember { arrayOfNulls<ContextMenuTarget>(1) }
+    if (activeMenu != null) {
+        lastMenuHolder[0] = activeMenu
+    }
+    AnimatedVisibility(
+        visible = activeMenu != null,
+        enter = EnterTransition.None,
+        exit = if (ui.activeDrag?.hasEnteredDragMode == true) ExitTransition.None else transitions.popupExit()
+    ) {
+        when (val menu = activeMenu ?: lastMenuHolder[0]) {
+            is ContextMenuTarget.App -> LauncherAppMenuOverlay(
+                target = menu.target,
+                ui = ui,
+                stateHolder = stateHolder,
+                currentPageIndex = currentPageIndex,
+                callbacks = callbacks
+            )
+            is ContextMenuTarget.Folder -> LauncherFolderMenuOverlay(
+                target = menu.target,
+                ui = ui,
+                stateHolder = stateHolder,
+                appsByKey = appsByKey,
+                currentPageIndex = currentPageIndex,
+                notifiedAppKeys = notifiedAppKeys,
+                callbacks = callbacks
+            )
+            is ContextMenuTarget.Shortcut -> LauncherShortcutMenuOverlay(
+                target = menu.target,
+                ui = ui,
+                stateHolder = stateHolder,
+                appsByKey = appsByKey,
+                appIconByPackage = appIconByPackage,
+                currentPageIndex = currentPageIndex,
+                hasNotificationAccess = hasNotificationAccess,
+                hasLockAccessibility = hasLockAccessibility,
+                callbacks = callbacks,
+                onLaunchPinnedShortcut = onLaunchPinnedShortcut,
+                createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
+            )
+            is ContextMenuTarget.Contact -> LauncherContactMenuOverlay(
+                target = menu.target,
+                ui = ui,
+                stateHolder = stateHolder,
+                currentPageIndex = currentPageIndex,
+                callbacks = callbacks
+            )
+            is ContextMenuTarget.HomeWidget -> LauncherWidgetMenusOverlay(
+                targetItemId = menu.itemId,
+                ui = ui,
+                stateHolder = stateHolder,
+                appWidgetManager = appWidgetManager,
+                appsByKey = appsByKey,
+                currentPageIndex = currentPageIndex,
+                callbacks = callbacks
+            )
+            null -> Unit
+        }
     }
 }
 
@@ -723,6 +752,7 @@ private fun LauncherContactMenuOverlay(
 
 @Composable
 private fun LauncherShortcutMenuOverlay(
+    target: ShortcutMenuTarget,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
@@ -734,7 +764,6 @@ private fun LauncherShortcutMenuOverlay(
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder
 ) {
-    val target = (ui.activeContextMenu as? ContextMenuTarget.Shortcut)?.target ?: return
     val context = LocalContext.current
     val launcherState = stateHolder.state
     val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true

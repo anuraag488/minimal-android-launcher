@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 internal fun LauncherFolderOverlayHost(
+    target: FolderContextTarget,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appWidgetHost: LauncherAppWidgetHost,
@@ -51,9 +52,8 @@ internal fun LauncherFolderOverlayHost(
     onOpenContact: (CachedContact) -> Unit,
     onEndDrag: (Boolean) -> Unit
 ) {
-    if (ui.openFolderTarget == null) return
     val launcherState = stateHolder.state
-    ui.openFolderTarget?.let { target ->
+    target.let { target ->
         val folder = launcherState.resolveFolder(
             folderId = target.folderId,
             availableAppKeys = appsByKey.keys,

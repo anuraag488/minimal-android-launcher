@@ -232,6 +232,7 @@ fun MinimalLauncherTheme(
     themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
     themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
     themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
@@ -364,8 +365,22 @@ fun MinimalLauncherTheme(
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
-    val activeMotionScheme = remember(themeMotionStyle, systemReducedMotion) {
-        if (systemReducedMotion || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
+    val effectiveTransitionMs = if (systemReducedMotion) {
+        0
+    } else {
+        transitionDurationMs.coerceIn(
+            ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
+            ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS
+        )
+    }
+    val transitions = remember(effectiveTransitionMs, themeMotionStyle) {
+        LauncherTransitionConfig(
+            durationMs = effectiveTransitionMs,
+            expressive = themeMotionStyle == ThemeMotionStyleOption.EXPRESSIVE
+        )
+    }
+    val activeMotionScheme = remember(themeMotionStyle, systemReducedMotion, effectiveTransitionMs) {
+        if (systemReducedMotion || effectiveTransitionMs == 0 || themeMotionStyle == ThemeMotionStyleOption.STANDARD) {
             MotionScheme.standard()
         } else {
             MotionScheme.expressive()
@@ -382,7 +397,7 @@ fun MinimalLauncherTheme(
         themeRefreshTick = themeRefreshTick,
         resumeTick = resumeTick,
         containerSize = containerSize,
-        activeMotionScheme = activeMotionScheme
+        transitions = transitions
     )
 
     val safeCornerRadiusDp = cornerRadiusDp.coerceIn(
@@ -433,6 +448,7 @@ fun MinimalLauncherTheme(
         LocalLauncherPalette provides palette,
         LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
         LocalLauncherIconShape provides iconShape,
+        LocalLauncherTransitions provides transitions,
         LocalRippleConfiguration provides rippleConfiguration,
         LocalWallpaperBlurRenderState provides blurRenderState,
         LocalWallpaperBlurStatus provides widgetBlurStatus
@@ -524,7 +540,6 @@ private fun rememberWallpaperColorState(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun rememberWallpaperBlurBackdropState(
     context: Context,
@@ -536,7 +551,7 @@ private fun rememberWallpaperBlurBackdropState(
     themeRefreshTick: Int,
     resumeTick: Int,
     containerSize: IntSize,
-    activeMotionScheme: MotionScheme
+    transitions: LauncherTransitionConfig
 ): Pair<WallpaperBlurRenderState, WallpaperBlurStatus> {
     val blurCrossfade = remember { Animatable(1f) }
     val blurRenderState = remember {
@@ -592,13 +607,13 @@ private fun rememberWallpaperBlurBackdropState(
         if (oldBackdrop === loaded && blurRenderState.previous == null) {
             return@LaunchedEffect
         }
-        if (oldBackdrop != null && oldBackdrop !== loaded) {
+        if (oldBackdrop != null && oldBackdrop !== loaded && transitions.enabled) {
             blurRenderState.previous = oldBackdrop
             blurRenderState.current = loaded
             blurCrossfade.snapTo(0f)
             blurCrossfade.animateTo(
                 targetValue = 1f,
-                animationSpec = activeMotionScheme.slowEffectsSpec()
+                animationSpec = transitions.effectsSpec(1.35f)
             )
             blurRenderState.previous = null
         } else {

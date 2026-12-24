@@ -1,8 +1,6 @@
 package com.anu.launcher.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +34,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.ui.components.launcherLongPressDrag
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 
 internal class HomeViewportBoundsHolder {
     var rect: Rect? = null
@@ -45,7 +44,6 @@ private class HomeTilePositionHolder {
     var tileCoords: LayoutCoordinates? = null
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DraggableHomeTile(
     payload: DragPayload,
@@ -59,9 +57,10 @@ internal fun DraggableHomeTile(
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val transitions = LocalLauncherTransitions.current
     val mergeScale by animateFloatAsState(
         targetValue = if (isMergeHighlighted) 1.09f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = transitions.spatialSpec(0.80f),
         label = "aosp_merge_ring_scale"
     )
     Column(

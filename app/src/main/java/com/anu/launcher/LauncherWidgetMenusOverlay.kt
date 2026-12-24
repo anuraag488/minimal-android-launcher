@@ -25,6 +25,7 @@ import com.anu.launcher.ui.components.WidgetOptionsOverlay
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(
+    targetItemId: String,
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appWidgetManager: AppWidgetManager,
@@ -32,10 +33,9 @@ internal fun LauncherWidgetMenusOverlay(
     currentPageIndex: Int,
     callbacks: LauncherActivityCallbacks
 ) {
-    val homeWidgetMenu = ui.activeContextMenu as? ContextMenuTarget.HomeWidget ?: return
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    val targetId = homeWidgetMenu.itemId
+    val targetId = targetItemId
     val ownerPageIndex = launcherState.pages.indexOfFirst { p -> p.items.any { it.id == targetId } }
     val item = launcherState.pages.getOrNull(ownerPageIndex)?.items?.firstOrNull { it.id == targetId }
     if (item == null) {

@@ -4,14 +4,15 @@ package com.anu.launcher
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -67,8 +68,10 @@ import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.WeatherDisplayOptions
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
+import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
 import com.anu.launcher.ui.screens.DrawerAzPadOverlay
 import com.anu.launcher.ui.screens.HomeScreen
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
 import com.anu.launcher.ui.components.IconBadgeAppearance
@@ -862,7 +865,12 @@ internal fun LauncherRoot(
         )
         }
 
-        if (ui.isDrawerOpen) {
+        val transitions = LocalLauncherTransitions.current
+        AnimatedVisibility(
+            visible = ui.isDrawerOpen,
+            enter = transitions.drawerEnter(),
+            exit = if (isDraggingOverHomeGlobal) ExitTransition.None else transitions.drawerExit()
+        ) {
             LauncherAppDrawerOverlayHost(
                 ui = ui,
                 stateHolder = stateHolder,
@@ -899,12 +907,22 @@ internal fun LauncherRoot(
             widthPercent = drawerSettingsSlice.azPadWidthPercent
         )
 
-        if (dragEdgeDirection != 0) {
-            LauncherDragEdgeIndicator(
-                dragEdgeDirection = dragEdgeDirection,
-                currentPageIndex = currentPageIndex,
-                launcherState = launcherState
-            )
+        val lastEdgeDirHolder = remember { IntArray(1) { 1 } }
+        if (dragEdgeDirection != 0) lastEdgeDirHolder[0] = dragEdgeDirection
+        val renderedEdgeDir = if (dragEdgeDirection != 0) dragEdgeDirection else lastEdgeDirHolder[0]
+        AnimatedVisibility(
+            visible = dragEdgeDirection != 0,
+            enter = transitions.edgeIndicatorEnter(renderedEdgeDir),
+            exit = transitions.edgeIndicatorExit(renderedEdgeDir),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LauncherDragEdgeIndicator(
+                    dragEdgeDirection = renderedEdgeDir,
+                    currentPageIndex = currentPageIndex,
+                    launcherState = launcherState
+                )
+            }
         }
 
         if (isDragSessionActive) {
@@ -919,7 +937,11 @@ internal fun LauncherRoot(
             )
         }
 
-        if (ui.isPagesOverviewOpen) {
+        AnimatedVisibility(
+            visible = ui.isPagesOverviewOpen,
+            enter = transitions.pagesOverviewEnter(),
+            exit = transitions.pagesOverviewExit()
+        ) {
             LauncherPagesOverviewHost(
                 ui = ui,
                 stateHolder = stateHolder,
@@ -994,21 +1016,29 @@ private fun LauncherWidgetAzPadOverlayHost(
     dimBackground: Boolean,
     widthPercent: Int
 ) {
-    val padState = ui.activeWidgetAzPadOverlay ?: return
-    if (ui.isDrawerOpen) return
-    DrawerAzPadOverlay(
-        rows = padState.rows,
-        activeAzLetter = padState.activeAzLetter,
-        anchorButtonRect = padState.anchorButtonRect,
-        boundsHolder = padState.boundsHolder,
-        dimBackground = dimBackground,
-        widthPercent = widthPercent,
-        hoveredLabelProvider = { ui.activeWidgetAzPadOverlay?.hoveredLabel },
-        modifier = Modifier.fillMaxSize()
-    )
+    val transitions = LocalLauncherTransitions.current
+    val livePad = ui.activeWidgetAzPadOverlay?.takeIf { !ui.isDrawerOpen }
+    val lastPadHolder = remember { arrayOfNulls<ActiveAzPadOverlayState>(1) }
+    if (livePad != null) lastPadHolder[0] = livePad
+    AnimatedVisibility(
+        visible = livePad != null,
+        enter = EnterTransition.None,
+        exit = transitions.azPadExit()
+    ) {
+        val padState = livePad ?: lastPadHolder[0] ?: return@AnimatedVisibility
+        DrawerAzPadOverlay(
+            rows = padState.rows,
+            activeAzLetter = padState.activeAzLetter,
+            anchorButtonRect = padState.anchorButtonRect,
+            boundsHolder = padState.boundsHolder,
+            dimBackground = dimBackground,
+            widthPercent = widthPercent,
+            hoveredLabelProvider = { ui.activeWidgetAzPadOverlay?.hoveredLabel },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LauncherGlassBlurContainer(
     ui: LauncherUiState,
@@ -1032,9 +1062,10 @@ private fun LauncherGlassBlurContainer(
     } else {
         0.dp
     }
+    val transitions = LocalLauncherTransitions.current
     val animatedHomeBlurDpState = animateDpAsState(
         targetValue = targetGlassBlurDp,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.85f),
         label = "transparent_home_blur"
     )
     val targetWindowBlurPx = if (widgetBlurEnabled) {

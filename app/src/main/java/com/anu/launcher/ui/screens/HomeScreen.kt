@@ -32,7 +32,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableLongStateOf
@@ -85,13 +84,13 @@ import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
 import com.anu.launcher.ui.components.LocalIsCurrentHomePage
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(
     state: LauncherState,
@@ -281,14 +280,15 @@ fun HomeScreen(
         val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
         val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
 
+        val transitions = LocalLauncherTransitions.current
         val workspaceScale by animateFloatAsState(
             targetValue = if (isDropTargetActive) DRAG_WORKSPACE_SCALE else 1f,
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            animationSpec = transitions.spatialSpec(0.95f),
             label = "aosp_workspace_scale"
         )
         val workspaceOffsetYPx by animateFloatAsState(
             targetValue = if (isDropTargetActive) with(density) { DRAG_WORKSPACE_OFFSET_Y_DP.toPx() } else 0f,
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            animationSpec = transitions.spatialSpec(0.95f),
             label = "aosp_workspace_offset_y"
         )
 
@@ -926,17 +926,17 @@ fun HomeScreen(
                             val isPrimary = index == state.safePrimaryPageIndex
                             val dotWidth by animateDpAsState(
                                 targetValue = if (isPrimary) (if (active) 16.dp else 10.dp) else (if (active) 10.dp else 6.dp),
-                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                animationSpec = transitions.spatialSpec(0.80f),
                                 label = "home_dot_w_$index"
                             )
                             val dotHeight by animateDpAsState(
                                 targetValue = if (active) 8.dp else 6.dp,
-                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                animationSpec = transitions.spatialSpec(0.80f),
                                 label = "home_dot_h_$index"
                             )
                             val dotColor by animateColorAsState(
                                 targetValue = if (active) palette.homeDotActive else palette.homeDotInactive,
-                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                animationSpec = transitions.effectsSpec(0.75f),
                                 label = "home_dot_c_$index"
                             )
                             Box(

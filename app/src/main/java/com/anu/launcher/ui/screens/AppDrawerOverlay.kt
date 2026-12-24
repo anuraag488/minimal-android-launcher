@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -96,6 +97,7 @@ import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
@@ -104,7 +106,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppDrawerOverlay(
     state: LauncherState,
@@ -419,9 +420,10 @@ fun AppDrawerOverlay(
     val sheetHasWallpaperBlur = LocalParentHasWallpaperBlur.current ||
         LocalWallpaperBlurRenderState.current.isEnabled
 
+    val transitions = LocalLauncherTransitions.current
     val drawerDragAlpha by animateFloatAsState(
         targetValue = if (drag.isDraggingOverHome) 0f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = transitions.effectsSpec(0.70f),
         label = "drawer_drag_fade"
     )
     Box(
@@ -1194,7 +1196,11 @@ fun AppDrawerOverlay(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                if (useBuiltInKeyboard && isBuiltInKeyboardVisible && !isAnyDragActive) {
+                AnimatedVisibility(
+                    visible = useBuiltInKeyboard && isBuiltInKeyboardVisible && !isAnyDragActive,
+                    enter = transitions.keyboardEnter(),
+                    exit = transitions.keyboardExit()
+                ) {
                     DrawerBuiltInKeyboard(
                         mode = effectiveKeyboardMode,
                         hasQuery = data.searchQuery.isNotEmpty(),
@@ -1221,7 +1227,14 @@ fun AppDrawerOverlay(
             }
         }
 
-        activeAzPadOverlay?.let { padState ->
+        val lastDrawerAzPad = remember { arrayOfNulls<ActiveAzPadOverlayState>(1) }
+        if (activeAzPadOverlay != null) lastDrawerAzPad[0] = activeAzPadOverlay
+        AnimatedVisibility(
+            visible = activeAzPadOverlay != null,
+            enter = EnterTransition.None,
+            exit = transitions.azPadExit()
+        ) {
+            val padState = activeAzPadOverlay ?: lastDrawerAzPad[0] ?: return@AnimatedVisibility
             DrawerAzPadOverlay(
                 rows = padState.rows,
                 activeAzLetter = padState.activeAzLetter,

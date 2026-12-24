@@ -135,6 +135,11 @@ object ThemeAppearanceConfig {
     const val MAX_GLASS_VIBRANCY_PERCENT = 160
     const val GLASS_VIBRANCY_STEP_PERCENT = 5
 
+    const val DEFAULT_TRANSITION_DURATION_MS = 220
+    const val MIN_TRANSITION_DURATION_MS = 0
+    const val MAX_TRANSITION_DURATION_MS = 600
+    const val TRANSITION_DURATION_STEP_MS = 20
+
     const val DEFAULT_CUSTOM_ACCENT_COLOR_ARGB: Int = 0xFF6366F1.toInt()
     const val MAX_WALLPAPER_SWATCH_COUNT: Int = 6
 }

@@ -617,6 +617,7 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             themeContrast = defaults.themeContrast,
             themeSurfaceTint = defaults.themeSurfaceTint,
             themeMotionStyle = defaults.themeMotionStyle,
+            transitionDurationMs = defaults.transitionDurationMs,
             themeFontStyle = defaults.themeFontStyle,
             surfaceOpacityPercent = defaults.surfaceOpacityPercent,
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,

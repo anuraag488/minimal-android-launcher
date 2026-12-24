@@ -5,6 +5,7 @@ import com.anu.launcher.model.HomeScreenPlacedItems
 
 
 import androidx.compose.runtime.Stable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +62,7 @@ import com.anu.launcher.model.ItemsWidgetStyle
 import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
@@ -603,6 +605,7 @@ internal fun ItemsWidgetCard(
             }
     }
 
+    val transitions = LocalLauncherTransitions.current
     val outerSizeMod = if (fillContainerHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
     Column(
         modifier = outerSizeMod
@@ -611,34 +614,45 @@ internal fun ItemsWidgetCard(
     ) {
         if (container.showHeader) {
             renderHeader()
-            if (expanded) {
-                Spacer(modifier = Modifier.height(6.dp))
-            }
         }
-        if (expanded || !container.showHeader) {
-            if (fillContainerHeight) {
-                val verticalBodyMod = if (container.style == ItemsWidgetStyle.HORIZONTAL_ROW || fitGridToHeight) {
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
+        AnimatedVisibility(
+            visible = expanded || !container.showHeader,
+            enter = transitions.expandEnter(),
+            exit = transitions.shrinkExit(),
+            modifier = if (fillContainerHeight && (expanded || !container.showHeader)) {
+                Modifier.fillMaxWidth().weight(1f)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+        ) {
+            Column(modifier = if (fillContainerHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                if (container.showHeader) {
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
-                Box(
-                    modifier = verticalBodyMod,
-                    contentAlignment = if (items.isEmpty() || container.style == ItemsWidgetStyle.HORIZONTAL_ROW) {
-                        Alignment.CenterStart
+                if (fillContainerHeight) {
+                    val verticalBodyMod = if (container.style == ItemsWidgetStyle.HORIZONTAL_ROW || fitGridToHeight) {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
                     } else {
-                        Alignment.TopStart
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
                     }
-                ) {
+                    Box(
+                        modifier = verticalBodyMod,
+                        contentAlignment = if (items.isEmpty() || container.style == ItemsWidgetStyle.HORIZONTAL_ROW) {
+                            Alignment.CenterStart
+                        } else {
+                            Alignment.TopStart
+                        }
+                    ) {
+                        renderBody()
+                    }
+                } else {
                     renderBody()
                 }
-            } else {
-                renderBody()
             }
         }
     }

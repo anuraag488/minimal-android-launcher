@@ -45,6 +45,7 @@ import com.anu.launcher.ui.components.PopupWidgetDialog
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -348,6 +349,7 @@ internal fun LauncherPagesOverviewHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     callbacks: LauncherActivityCallbacks
 ) {
+        val transitions = LocalLauncherTransitions.current
         HomePagesOverviewOverlay(
             state = launcherState,
             currentPageIndex = currentPageIndex,
@@ -357,7 +359,13 @@ internal fun LauncherPagesOverviewHost(
             cachedContactPhotos = ui.cachedContactPhotos,
             onSelectPage = { idx ->
                 ui.isPagesOverviewOpen = false
-                scope.launch { pagerState.animateScrollToPage(idx) }
+                scope.launch {
+                    if (transitions.enabled) {
+                        pagerState.animateScrollToPage(idx)
+                    } else {
+                        pagerState.scrollToPage(idx)
+                    }
+                }
             },
             onSetPrimaryPage = { idx ->
                 stateHolder.setPrimaryHomePage(idx)

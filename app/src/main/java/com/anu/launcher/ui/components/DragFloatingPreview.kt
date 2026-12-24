@@ -3,7 +3,6 @@ package com.anu.launcher.ui.components
 import com.anu.launcher.model.HomeGridConfig
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,13 +43,13 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherTransitions
 
 /**
  * AOSP Launcher3-style lifted DragView: lifts the actual icon directly above the user's thumb
  * with spring lift elevation, subtle shrink on folder-merge/remove targets, and an optional
  * compact action chip only when hovering an actionable target.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DragFloatingPreview(
     payload: DragPayload,
@@ -103,9 +102,10 @@ fun DragFloatingPreview(
         isMergeHover -> 0.90f
         else -> 1.14f
     }
+    val transitions = LocalLauncherTransitions.current
     val liftScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = transitions.spatialSpec(0.80f),
         label = "aosp_drag_lift_scale"
     )
     val chipColor = when {
