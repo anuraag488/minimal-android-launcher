@@ -463,7 +463,6 @@ class MainActivity : ComponentActivity() {
             lastNightMode = curNightMode
             themeConfigTick++
         }
-        ContactsRepository.invalidateSearchCache()
         stateHolder.reloadFromStorage()
         lastAppliedWindowBlurPx = -1
         if (lastRequestedWindowBlurPx > 0) {

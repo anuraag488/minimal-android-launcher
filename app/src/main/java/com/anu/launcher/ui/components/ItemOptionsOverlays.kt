@@ -9,25 +9,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,8 +35,6 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,7 +48,7 @@ fun PinnedShortcutOptionsOverlay(
     isOnHomeContext: Boolean,
     isInDrawerContext: Boolean = false,
     isAlreadyInDrawer: Boolean = false,
-    isMostUsedOnly: Boolean = false,
+    isFrequentOnly: Boolean = false,
     isPointerStillDown: Boolean,
     anchorRect: Rect? = null,
     touchPosition: Offset? = null,
@@ -82,35 +76,14 @@ fun PinnedShortcutOptionsOverlay(
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
 
     val palette = LocalLauncherPalette.current
-    val popupShape = MaterialTheme.shapes.large
-    val scrollState = rememberScrollState()
-    AnchoredOverlayBox(
+    AnchoredFrostedPopupCard(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
         touchPosition = touchPosition,
         maxPopupWidth = 290.dp,
-        maxPopupHeightFraction = 0.96f,
+        contentPadding = 16.dp,
         onDismiss = onDismiss
-    ) { popupModifier ->
-        Surface(
-            modifier = popupModifier.fillMaxWidth(),
-            shape = popupShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = popupShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(16.dp)
-            ) {
+    ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,34 +134,16 @@ fun PinnedShortcutOptionsOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (pickingFolder) {
-                    HorizontalDivider(color = LocalLauncherPalette.current.divider)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Move shortcut to folder",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalLauncherPalette.current.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                    FolderPickerWithCreateSection(
+                    InlineFolderPickerPanel(
+                        headerLabel = "Move shortcut to folder",
+                        confirmActionLabel = "Create & Move",
                         folders = folders,
                         defaultLocation = defaultFolderLocation,
                         currentPageIndex = currentPageIndex,
-                        confirmActionLabel = "Create & Move",
-                        onSelectFolder = { folder ->
-                            onMoveToFolder(folder.id)
-                            onDismiss()
-                        },
                         onCreateFolder = onCreateFolder,
-                        listMaxHeight = 240.dp
+                        onSelectFolder = { folder -> onMoveToFolder(folder.id); onDismiss() },
+                        onBack = { pickingFolder = false }
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = { pickingFolder = false }) {
-                            Text("Back")
-                        }
-                    }
                 } else {
                     val resolvedAction = LauncherBuiltinShortcuts.resolveAction(shortcut)
                     val isPopupWidget = LauncherBuiltinShortcuts.isPopupWidget(shortcut)
@@ -241,15 +196,15 @@ fun PinnedShortcutOptionsOverlay(
                                 onAddToDrawer()
                             }
                         }
-                        if ((isOnHomeContext || isInDrawerContext || isMostUsedOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
+                        if ((isOnHomeContext || isInDrawerContext || isFrequentOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
                             ActionMenuRow(R.drawable.ic_folder_add, "Move to folder") {
                                 pickingFolder = true
                             }
                         }
                         if (onTogglePinInDrawer != null) {
                             ActionMenuRow(
-                                iconRes = R.drawable.ic_pin,
-                                label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                                iconRes = R.drawable.ic_star,
+                                label = if (isPinnedInDrawer) "Remove from Favourites" else "Add to Favourites",
                                 tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
                             ) {
                                 onDismiss()
@@ -259,7 +214,7 @@ fun PinnedShortcutOptionsOverlay(
                         if (isPinnedInDrawer && onReorderPinnedItems != null) {
                             ActionMenuRow(
                                 iconRes = R.drawable.ic_drag_handle,
-                                label = "Reorder pinned items",
+                                label = "Reorder favourites",
                                 tint = palette.primary
                             ) {
                                 onDismiss()
@@ -316,8 +271,6 @@ fun PinnedShortcutOptionsOverlay(
                         }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -361,35 +314,14 @@ fun ContactOptionsOverlay(
     val palette = LocalLauncherPalette.current
     var pickingFolder by remember(contact.lookupKey) { mutableStateOf(false) }
 
-    val popupShape = MaterialTheme.shapes.large
-    val scrollState = rememberScrollState()
-    AnchoredOverlayBox(
+    AnchoredFrostedPopupCard(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
         touchPosition = touchPosition,
         maxPopupWidth = 296.dp,
-        maxPopupHeightFraction = 0.96f,
+        contentPadding = 16.dp,
         onDismiss = onDismiss
-    ) { popupModifier ->
-        Surface(
-            modifier = popupModifier.fillMaxWidth(),
-            shape = popupShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = popupShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(16.dp)
-            ) {
+    ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -435,34 +367,16 @@ fun ContactOptionsOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (pickingFolder && onMoveToFolder != null) {
-                    HorizontalDivider(color = palette.divider)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (isOnHomeContext || isInFolderContext) "Move contact to folder" else "Add contact to folder",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                    FolderPickerWithCreateSection(
+                    InlineFolderPickerPanel(
+                        headerLabel = if (isOnHomeContext || isInFolderContext) "Move contact to folder" else "Add contact to folder",
+                        confirmActionLabel = if (isOnHomeContext || isInFolderContext) "Create & Move" else "Create & Add",
                         folders = folders,
                         defaultLocation = defaultFolderLocation,
                         currentPageIndex = currentPageIndex,
-                        confirmActionLabel = if (isOnHomeContext || isInFolderContext) "Create & Move" else "Create & Add",
-                        onSelectFolder = { folder ->
-                            onMoveToFolder(folder.id)
-                            onDismiss()
-                        },
                         onCreateFolder = onCreateFolder,
-                        listMaxHeight = 240.dp
+                        onSelectFolder = { folder -> onMoveToFolder(folder.id); onDismiss() },
+                        onBack = { pickingFolder = false }
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = { pickingFolder = false }) {
-                            Text("Back")
-                        }
-                    }
                 } else {
                     if (onChooseAction != null) {
                         ActionMenuRow(
@@ -554,8 +468,8 @@ fun ContactOptionsOverlay(
                     }
                     if (!isEditLocked && onTogglePinInDrawer != null) {
                         ActionMenuRow(
-                            iconRes = R.drawable.ic_pin,
-                            label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                            iconRes = R.drawable.ic_star,
+                            label = if (isPinnedInDrawer) "Remove from Favourites" else "Add to Favourites",
                             tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
                         ) {
                             onDismiss()
@@ -565,7 +479,7 @@ fun ContactOptionsOverlay(
                     if (!isEditLocked && isPinnedInDrawer && onReorderPinnedItems != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_drag_handle,
-                            label = "Reorder pinned items",
+                            label = "Reorder favourites",
                             tint = palette.primary
                         ) {
                             onDismiss()
@@ -631,7 +545,46 @@ fun ContactOptionsOverlay(
                         }
                     }
                 }
-            }
+    }
+}
+
+@Composable
+internal fun InlineFolderPickerPanel(
+    headerLabel: String,
+    confirmActionLabel: String,
+    folders: List<LauncherFolder>,
+    defaultLocation: FolderLocation,
+    currentPageIndex: Int,
+    onCreateFolder: ((name: String, location: FolderLocation) -> LauncherFolder)?,
+    onSelectFolder: (LauncherFolder) -> Unit,
+    onBack: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    HorizontalDivider(color = palette.divider)
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = headerLabel,
+        style = MaterialTheme.typography.labelMedium,
+        color = palette.primary,
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+    )
+    FolderPickerWithCreateSection(
+        folders = folders,
+        defaultLocation = defaultLocation,
+        currentPageIndex = currentPageIndex,
+        confirmActionLabel = confirmActionLabel,
+        onSelectFolder = onSelectFolder,
+        onCreateFolder = onCreateFolder,
+        listMaxHeight = 240.dp
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End
+    ) {
+        TextButton(onClick = onBack) {
+            Text("Back")
         }
     }
 }
+
+

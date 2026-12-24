@@ -46,8 +46,8 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.MostUsedEntry
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.FrequentEntry
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import android.os.SystemClock
@@ -105,8 +105,8 @@ internal fun sortFolderTiles(
                     when (tile) {
                         is RegularFolderTile.SubfolderTile -> launcherState.folderUsageScoreRecursive(tile.subfolder.id, nowMillis)
                         is RegularFolderTile.AppTile -> stats[tile.app.key]?.effectiveScore(nowMillis) ?: 0.0
-                        is RegularFolderTile.ShortcutTile -> stats[MostUsedKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMillis) ?: 0.0
-                        is RegularFolderTile.ContactTile -> stats[MostUsedKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMillis) ?: 0.0
+                        is RegularFolderTile.ShortcutTile -> stats[UsageKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMillis) ?: 0.0
+                        is RegularFolderTile.ContactTile -> stats[UsageKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMillis) ?: 0.0
                     }
                 }.thenBy { it.sortLabel.lowercase() }
             )
@@ -197,9 +197,7 @@ internal fun RegularFolderTilesGrid(
     onOpenContact: (CachedContact) -> Unit,
     onOpenSubfolder: (LauncherFolder) -> Unit,
     onStartFolderDrag: (DragPayload, Offset) -> Unit,
-    onFolderDragDelta: (Offset) -> Unit,
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelFolderDrag: () -> Unit,
     onMeasureFirstRowHeight: ((Int) -> Unit)? = null
 ) {
     val safeCols = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
@@ -228,9 +226,7 @@ internal fun RegularFolderTilesGrid(
     val latestOnTokenChange by rememberUpdatedState(onInFolderDragTokenChange)
     val latestOnSwap by rememberUpdatedState(onDirectReorderSwap)
     val latestStart by rememberUpdatedState(onStartFolderDrag)
-    val latestDelta by rememberUpdatedState(onFolderDragDelta)
     val latestEnd by rememberUpdatedState(onEndFolderDrag)
-    val latestCancel by rememberUpdatedState(onCancelFolderDrag)
     val latestOnTileClick by rememberUpdatedState<((RegularFolderTile) -> Unit)> { tile ->
         when (tile) {
             is RegularFolderTile.SubfolderTile -> onOpenSubfolder(tile.subfolder)
@@ -302,7 +298,6 @@ internal fun RegularFolderTilesGrid(
                     var movedDistance = 0f
                     var hasReordered = false
                     var handedOffToExternal = false
-                    var finishedNormally = false
                     var lastSwapUptimeMs = 0L
 
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -319,7 +314,6 @@ internal fun RegularFolderTilesGrid(
                                 ?: (lastRootPos + (change.position - change.previousPosition))
                             if (!change.pressed) {
                                 change.consume()
-                                finishedNormally = true
                                 if (handedOffToExternal) {
                                     latestEnd(false)
                                 } else if (!hasReordered && movedDistance < dragSlopPx) {
@@ -333,9 +327,7 @@ internal fun RegularFolderTilesGrid(
                             lastRootPos = curRoot
                             movedDistance += rootDelta.getDistance()
 
-                            if (handedOffToExternal) {
-                                latestDelta(rootDelta)
-                            } else {
+                            if (!handedOffToExternal) {
                                 activeDragRootPos = curRoot
                                 val popupBounds = latestPopupBounds
                                 val isOutsidePopup = popupBounds != null &&
@@ -346,7 +338,6 @@ internal fun RegularFolderTilesGrid(
                                     latestOnTokenChange(null)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     latestStart(hitPayload, downRoot)
-                                    latestDelta(curRoot - downRoot)
                                 } else if (movedDistance >= dragSlopPx) {
                                     val nowUptime = SystemClock.uptimeMillis()
                                     if (nowUptime - lastSwapUptimeMs >= 70L) {
@@ -379,9 +370,6 @@ internal fun RegularFolderTilesGrid(
                             }
                         }
                     } finally {
-                        if (!finishedNormally && handedOffToExternal) {
-                            latestCancel()
-                        }
                         activeDragRootPos = null
                         latestOnTokenChange(null)
                     }
@@ -531,9 +519,7 @@ internal fun RegularFolderTilesGrid(
                                 }
                             },
                             onStartDrag = onStartFolderDrag,
-                            onDragDelta = onFolderDragDelta,
                             onEndDrag = onEndFolderDrag,
-                            onCancelDrag = onCancelFolderDrag,
                             modifier = Modifier.weight(1f)
                         ) {
                             tileContent()
@@ -550,7 +536,7 @@ internal fun RegularFolderTilesGrid(
 
 @Composable
 internal fun SmartFolderEntriesGrid(
-    entries: List<MostUsedEntry>,
+    entries: List<FrequentEntry>,
     columns: Int,
     folderId: String,
     location: FolderLocation,
@@ -566,10 +552,10 @@ internal fun SmartFolderEntriesGrid(
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
+    allFolders: Map<String, LauncherFolder> = emptyMap(),
+    onOpenSubfolder: (LauncherFolder) -> Unit = {},
     onStartFolderDrag: (DragPayload, Offset) -> Unit,
-    onFolderDragDelta: (Offset) -> Unit,
     onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelFolderDrag: () -> Unit,
     onMeasureFirstRowHeight: ((Int) -> Unit)? = null
 ) {
     val safeCols = columns.coerceIn(FolderGridConfig.MIN_COLUMNS, FolderGridConfig.MAX_COLUMNS)
@@ -591,7 +577,7 @@ internal fun SmartFolderEntriesGrid(
             ) {
                 rowEntries.forEach { entry ->
                     when (entry) {
-                        is MostUsedEntry.App -> {
+                        is FrequentEntry.App -> {
                             val app = appsByKey[entry.appKey]
                             if (app != null) {
                                 val tileKey = "folder_app:$folderId:${app.key}"
@@ -609,9 +595,7 @@ internal fun SmartFolderEntriesGrid(
                                         onLaunchApp(app)
                                     },
                                     onStartDrag = onStartFolderDrag,
-                                    onDragDelta = onFolderDragDelta,
                                     onEndDrag = onEndFolderDrag,
-                                    onCancelDrag = onCancelFolderDrag,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     AppIconImage(app = app, size = folderIconSize, iconShape = iconShape, showNotificationBadge = true)
@@ -623,7 +607,7 @@ internal fun SmartFolderEntriesGrid(
                             }
                         }
 
-                        is MostUsedEntry.Shortcut -> {
+                        is FrequentEntry.Shortcut -> {
                             val sc = pinnedShortcuts[entry.shortcutId]
                             if (sc != null) {
                                 val parentIcon = appIconByPackage[sc.packageName]
@@ -642,9 +626,7 @@ internal fun SmartFolderEntriesGrid(
                                         onLaunchPinnedShortcut(sc)
                                     },
                                     onStartDrag = onStartFolderDrag,
-                                    onDragDelta = onFolderDragDelta,
                                     onEndDrag = onEndFolderDrag,
-                                    onCancelDrag = onCancelFolderDrag,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     PinnedShortcutIcon(
@@ -662,7 +644,7 @@ internal fun SmartFolderEntriesGrid(
                             }
                         }
 
-                        is MostUsedEntry.Contact -> {
+                        is FrequentEntry.Contact -> {
                             val contact = entry.contact
                             val tileKey = "folder_contact:$folderId:${contact.lookupKey}"
                             DraggableFolderTile(
@@ -679,9 +661,7 @@ internal fun SmartFolderEntriesGrid(
                                     onOpenContact(contact)
                                 },
                                 onStartDrag = onStartFolderDrag,
-                                onDragDelta = onFolderDragDelta,
                                 onEndDrag = onEndFolderDrag,
-                                onCancelDrag = onCancelFolderDrag,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 ContactAvatarIcon(
@@ -693,6 +673,43 @@ internal fun SmartFolderEntriesGrid(
                                 )
                                 Spacer(modifier = Modifier.height(5.dp))
                                 GridTileLabel(contact.displayName)
+                            }
+                        }
+
+                        is FrequentEntry.Folder -> {
+                            val child = allFolders[entry.folderId]
+                            if (child != null) {
+                                val tileKey = "folder_sub:$folderId:${child.id}"
+                                DraggableFolderTile(
+                                    tileKey = tileKey,
+                                    payload = DragPayload.FolderSubfolder(
+                                        parentFolderId = folderId,
+                                        childFolderId = child.id,
+                                        fromLocation = location
+                                    ),
+                                    isHeld = heldFolderTileKey == tileKey,
+                                    onClick = { onOpenSubfolder(child) },
+                                    onStartDrag = onStartFolderDrag,
+                                    onEndDrag = onEndFolderDrag,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    FolderPreviewIcon(
+                                        folder = child,
+                                        appsByKey = appsByKey,
+                                        isLinked = false,
+                                        size = folderIconSize,
+                                        iconShape = iconShape,
+                                        pinnedShortcuts = pinnedShortcuts,
+                                        shortcutIcons = shortcutIcons,
+                                        cachedContacts = emptyMap(),
+                                        cachedContactPhotos = cachedContactPhotos,
+                                        showNotificationBadge = true
+                                    )
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    GridTileLabel(child.name)
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -718,9 +735,7 @@ private fun DraggableFolderTile(
     enableDrag: Boolean = true,
     onClick: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelDrag: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -730,9 +745,7 @@ private fun DraggableFolderTile(
     val posHolder = remember(tileKey) { FolderTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
 
     Column(
         modifier = modifier
@@ -752,7 +765,6 @@ private fun DraggableFolderTile(
                 if (enableDrag) {
                     Modifier.pointerInput(tileKey) {
                         var movedDistance = 0f
-                        var lastRootPos = Offset.Zero
                         detectDragGesturesAfterLongPress(
                             onDragStart = { localOffset ->
                                 movedDistance = 0f
@@ -761,29 +773,14 @@ private fun DraggableFolderTile(
                                     ?.takeIf { it.isAttached }
                                     ?.localToRoot(localOffset)
                                     ?: (posHolder.rootPosition + localOffset)
-                                lastRootPos = startRoot
                                 latestStart(latestPayload, startRoot)
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                val curRoot = posHolder.tileCoords
-                                    ?.takeIf { it.isAttached }
-                                    ?.localToRoot(change.position)
-                                val rootDelta = if (curRoot != null) {
-                                    val d = curRoot - lastRootPos
-                                    lastRootPos = curRoot
-                                    d
-                                } else {
-                                    dragAmount
-                                }
-                                movedDistance += rootDelta.getDistance()
-                                latestDelta(rootDelta)
+                                movedDistance += dragAmount.getDistance()
                             },
                             onDragEnd = {
                                 latestEnd(movedDistance < dragSlopPx)
-                            },
-                            onDragCancel = {
-                                latestCancel()
                             }
                         )
                     }

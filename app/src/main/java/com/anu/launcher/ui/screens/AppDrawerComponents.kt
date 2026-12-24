@@ -1,12 +1,17 @@
 package com.anu.launcher.ui.screens
 
+import androidx.compose.ui.input.pointer.PointerEventPass
+
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,10 +74,10 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.DrawerControlBarButton
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
+import com.anu.launcher.model.DrawerViewType
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.LauncherPopupMenu
@@ -89,10 +94,6 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.ContactDynamicActionKind
 import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 
-internal class DrawerRectHolder {
-    var rect: Rect? = null
-}
-
 private class DrawerTilePositionHolder {
     var coords: LayoutCoordinates? = null
     var rootPosition: Offset = Offset.Zero
@@ -103,13 +104,15 @@ private class DrawerTilePositionHolder {
 @Composable
 internal fun DrawerSearchAndOverflowRow(
     searchQuery: String,
+    isSearchExpanded: Boolean = true,
+    onExpandSearch: () -> Unit = {},
+    onCollapseSearch: () -> Unit = {},
     isSearchFocused: Boolean,
     searchFocusRequester: FocusRequester,
     overflowMenuExpanded: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onClearSearchFocus: (() -> Unit)? = null,
-    alwaysShowClearWhenEmpty: Boolean = false,
     useBuiltInKeyboard: Boolean = false,
     activeKeyboardMode: DrawerKeyboardMode = DrawerKeyboardMode.SYSTEM,
     isBuiltInKeyboardOpen: Boolean = false,
@@ -117,6 +120,10 @@ internal fun DrawerSearchAndOverflowRow(
     onActivateBuiltInKeyboard: (() -> Unit)? = null,
     onSwitchBuiltInKeyboardMode: ((DrawerKeyboardMode) -> Unit)? = null,
     onSearchSubmit: () -> Unit,
+    azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
+    activeAzLetter: String? = null,
+    onSelectAzLetter: ((String?) -> Unit)? = null,
+    onUpdateAzPadOverlay: ((ActiveAzPadOverlayState?) -> Unit)? = null,
     filterMode: DrawerFilterMode = DrawerFilterMode.ALL,
     foldersCount: Int = 0,
     addedItemsCount: Int = 0,
@@ -125,7 +132,6 @@ internal fun DrawerSearchAndOverflowRow(
     sortMode: DrawerSortMode = DrawerSortMode.SMART,
     onSelectSortMode: (DrawerSortMode) -> Unit = {},
     isAtTop: Boolean = true,
-    onWidgetOptionsClick: (() -> Unit)? = null,
     onOverflowExpandedChange: (Boolean) -> Unit,
     onCreateDrawerFolder: () -> Unit,
     isEditLocked: Boolean = false,
@@ -134,63 +140,232 @@ internal fun DrawerSearchAndOverflowRow(
     onAddDrawerShortcut: () -> Unit,
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
+    drawerViewType: DrawerViewType? = null,
+    onSelectViewType: ((DrawerViewType) -> Unit)? = null,
+    onOpenDrawerSections: (() -> Unit)? = null,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
-    controlBarOrder: List<DrawerControlBarButton> = DrawerControlBarButton.DEFAULT_ORDER,
-    hiddenControlBarButtons: Set<DrawerControlBarButton> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val iconShape = LocalLauncherIconShape.current
+    val compactBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
     val searchBarShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp)
     val barHeight = 44.dp
     val iconSize = 20.dp
-    val forceShowSearch = searchQuery.isNotEmpty() || isSearchFocused || alwaysShowClearWhenEmpty || isBuiltInKeyboardOpen
-    val visibleButtons = remember(controlBarOrder, hiddenControlBarButtons, forceShowSearch) {
-        DrawerControlBarButton.sanitizeOrder(controlBarOrder).filter { btn ->
-            btn !in hiddenControlBarButtons || (btn == DrawerControlBarButton.SEARCH && forceShowSearch)
-        }
-    }
-    if (visibleButtons.isEmpty()) return
-    val hasSearchField = DrawerControlBarButton.SEARCH in visibleButtons
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (onWidgetOptionsClick != null) {
-                    Modifier.combinedClickable(
-                        onClick = {},
-                        onLongClick = onWidgetOptionsClick
-                    )
-                } else {
-                    Modifier
-                }
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (hasSearchField) Arrangement.spacedBy(6.dp) else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-    ) {
-        visibleButtons.forEach { btn ->
-            when (btn) {
-                DrawerControlBarButton.SEARCH -> {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(barHeight)
-                            .clip(searchBarShape)
-                            .background(if (isSearchFocused) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
-                            .border(
-                                width = if (isSearchFocused) 1.5.dp else 1.dp,
-                                color = if (isSearchFocused) palette.primary else palette.borderSubtle,
-                                shape = searchBarShape
+    val swipeUpTriggerPx = with(density) { 16.dp.toPx() }
+    val azPadGapSlopPx = with(density) { 8.dp.toPx() }
+    val azBoundsHolder = remember { DrawerAzPadBoundsHolder() }
+    val searchBarCoordsHolder = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val searchBarRectHolder = remember { arrayOfNulls<Rect>(1) }
+    var isAzPadDragging by remember { mutableStateOf(false) }
+
+    val latestAzRows by rememberUpdatedState(azPadRows)
+    val latestActiveAzLetter by rememberUpdatedState(activeAzLetter)
+    val latestOnSelectAzLetter by rememberUpdatedState(onSelectAzLetter)
+    val latestOnUpdateAzPadOverlay by rememberUpdatedState(onUpdateAzPadOverlay)
+    val azSwipeEnabled = onSelectAzLetter != null && onUpdateAzPadOverlay != null
+    val azSwipeModifier = if (azSwipeEnabled) {
+        Modifier.pointerInput(swipeUpTriggerPx, azPadGapSlopPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial
+                )
+                val startPos = down.position
+                var pointerDown = true
+                var inAzPad = false
+                var hoveredLetter: String? = null
+                var hasEnteredPad = false
+                var openedBarRect: Rect? = null
+
+                try {
+                    while (pointerDown && !inAzPad) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) {
+                            pointerDown = false
+                            break
+                        }
+                        val dx = change.position.x - startPos.x
+                        val dyUp = startPos.y - change.position.y
+                        if (
+                            latestAzRows.isNotEmpty() &&
+                            dyUp >= swipeUpTriggerPx &&
+                            dyUp > kotlin.math.abs(dx) * 1.15f
+                        ) {
+                            change.consume()
+                            inAzPad = true
+                            isAzPadDragging = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val c = searchBarCoordsHolder[0]
+                            openedBarRect = if (c != null && c.isAttached) c.boundsInRoot() else searchBarRectHolder[0]
+                            latestOnUpdateAzPadOverlay?.invoke(
+                                ActiveAzPadOverlayState(
+                                    rows = latestAzRows,
+                                    hoveredLabel = null,
+                                    activeAzLetter = latestActiveAzLetter,
+                                    anchorButtonRect = openedBarRect,
+                                    boundsHolder = azBoundsHolder
+                                )
                             )
-                            .padding(start = 12.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                            break
+                        }
+                    }
+
+                    while (pointerDown && inAzPad) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) {
+                            change?.consume()
+                            pointerDown = false
+                            break
+                        }
+                        change.consume()
+                        val coords = searchBarCoordsHolder[0]
+                        if (coords == null || !coords.isAttached) continue
+                        val rootPos = coords.localToRoot(change.position)
+                        val barRect = openedBarRect
+                        when (val hit = azBoundsHolder.hitTest(rootPos, latestAzRows, azPadGapSlopPx)) {
+                            AzPadHitResult.NotLaidOut -> Unit
+                            is AzPadHitResult.Cell -> {
+                                hasEnteredPad = true
+                                if (hit.cell.hasMatches && hoveredLetter != hit.cell.label) {
+                                    hoveredLetter = hit.cell.label
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnUpdateAzPadOverlay?.invoke(
+                                        ActiveAzPadOverlayState(
+                                            rows = latestAzRows,
+                                            hoveredLabel = hoveredLetter,
+                                            activeAzLetter = hoveredLetter,
+                                            anchorButtonRect = barRect,
+                                            boundsHolder = azBoundsHolder
+                                        )
+                                    )
+                                }
+                            }
+                            AzPadHitResult.InsideEmpty -> {
+                                hasEnteredPad = true
+                            }
+                            AzPadHitResult.OutsidePad -> {
+                                val padRect = azBoundsHolder.padRect
+                                val swipedAway = padRect != null && (
+                                    rootPos.x < padRect.left ||
+                                        rootPos.x > padRect.right ||
+                                        rootPos.y < padRect.top ||
+                                        (barRect != null && rootPos.y > barRect.bottom)
+                                    )
+                                if ((hasEnteredPad || swipedAway) && hoveredLetter != AZ_PAD_ALL_SENTINEL) {
+                                    hoveredLetter = AZ_PAD_ALL_SENTINEL
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnUpdateAzPadOverlay?.invoke(
+                                        ActiveAzPadOverlayState(
+                                            rows = latestAzRows,
+                                            hoveredLabel = AZ_PAD_ALL_SENTINEL,
+                                            activeAzLetter = null,
+                                            anchorButtonRect = barRect,
+                                            boundsHolder = azBoundsHolder
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (inAzPad) {
+                        val chosen = hoveredLetter?.takeIf { it != AZ_PAD_ALL_SENTINEL }
+                        if (chosen != null) {
+                            latestOnSelectAzLetter?.invoke(chosen)
+                        }
+                    }
+                } finally {
+                    if (inAzPad) {
+                        isAzPadDragging = false
+                        latestOnUpdateAzPadOverlay?.invoke(null)
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    val showExpandedField = isSearchExpanded || searchQuery.isNotEmpty() || isSearchFocused
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (showExpandedField) Arrangement.spacedBy(6.dp) else Arrangement.SpaceEvenly
+    ) {
+        if (!showExpandedField) {
+            val searchBtnActive = isAzPadDragging || activeAzLetter != null
+            Box(
+                modifier = Modifier
+                    .size(barHeight)
+                    .clip(compactBtnShape)
+                    .background(if (searchBtnActive) palette.primaryContainer else palette.cardSurfaceSubtle)
+                    .border(
+                        width = if (searchBtnActive) 1.5.dp else 1.dp,
+                        color = if (searchBtnActive) palette.primary else palette.borderSubtle,
+                        shape = compactBtnShape
+                    )
+                    .onGloballyPositioned { coords ->
+                        searchBarCoordsHolder[0] = coords
+                        searchBarRectHolder[0] = coords.boundsInRoot()
+                    }
+                    .then(azSwipeModifier)
+                    .clickable { onExpandSearch() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = "Search (tap to search, swipe up for A–Z pad)",
+                    tint = if (searchBtnActive) palette.onPrimaryContainer else palette.textPrimary,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(barHeight)
+                    .clip(searchBarShape)
+                    .background(
+                        when {
+                            isAzPadDragging -> palette.primaryContainer
+                            isSearchFocused -> palette.cardSurfaceElevated
+                            else -> palette.cardSurfaceSubtle
+                        }
+                    )
+                    .border(
+                        width = if (isSearchFocused || isAzPadDragging) 1.5.dp else 1.dp,
+                        color = if (isSearchFocused || isAzPadDragging) palette.primary else palette.borderSubtle,
+                        shape = searchBarShape
+                    )
+                    .onGloballyPositioned { coords ->
+                        searchBarCoordsHolder[0] = coords
+                        searchBarRectHolder[0] = coords.boundsInRoot()
+                    }
+                    .then(azSwipeModifier)
+                    .padding(start = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             Icon(
                 painter = painterResource(R.drawable.ic_search),
-                contentDescription = null,
-                tint = if (isSearchFocused) palette.primary else palette.textMuted,
-                modifier = Modifier.size(iconSize)
+                contentDescription = "Search (tap to type, swipe up for A–Z pad)",
+                tint = if (isSearchFocused || isAzPadDragging) palette.primary else palette.textMuted,
+                modifier = Modifier
+                    .size(iconSize)
+                    .clickable {
+                        if (useBuiltInKeyboard && onActivateBuiltInKeyboard != null) {
+                            onActivateBuiltInKeyboard()
+                        } else {
+                            runCatching { searchFocusRequester.requestFocus() }
+                        }
+                    }
             )
             Spacer(modifier = Modifier.width(8.dp))
             Box(
@@ -320,76 +495,69 @@ internal fun DrawerSearchAndOverflowRow(
                     )
                 }
             }
-            if (searchQuery.isNotEmpty() || (onClearSearchFocus != null && (isSearchFocused || alwaysShowClearWhenEmpty))) {
-                IconButton(
-                    onClick = {
-                        if (searchQuery.isNotEmpty()) {
-                            onSearchQueryChange("")
-                        } else {
-                            onClearSearchFocus?.invoke()
-                        }
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(palette.borderSubtle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = if (searchQuery.isNotEmpty()) {
-                                stringResource(R.string.cancel)
-                            } else {
-                                "Unfocus search"
-                            },
-                            tint = palette.textPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
+            IconButton(
+                onClick = {
+                    if (searchQuery.isNotEmpty()) {
+                        onSearchQueryChange("")
+                    } else {
+                        onClearSearchFocus?.invoke()
+                        onCollapseSearch()
                     }
+                },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(palette.borderSubtle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = if (searchQuery.isNotEmpty()) {
+                            stringResource(R.string.cancel)
+                        } else {
+                            "Close search"
+                        },
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
-                    }
-                }
-                DrawerControlBarButton.SORT -> {
-                    DrawerSortButton(
-                        sortMode = sortMode,
-                        isAtTop = isAtTop,
-                        onSelectSortMode = onSelectSortMode
-                    )
-                }
-                DrawerControlBarButton.FILTER -> {
-                    DrawerFilterButton(
-                        filterMode = filterMode,
-                        foldersCount = foldersCount,
-                        addedItemsCount = addedItemsCount,
-                        hiddenItemsCount = hiddenItemsCount,
-                        isAtTop = isAtTop,
-                        onSelectFilterMode = onSelectFilterMode
-                    )
-                }
-                DrawerControlBarButton.MENU -> {
-                    DrawerOverflowMenuButton(
-                        overflowMenuExpanded = overflowMenuExpanded,
-                        onOverflowExpandedChange = onOverflowExpandedChange,
-                        onCreateDrawerFolder = onCreateDrawerFolder,
-                        isEditLocked = isEditLocked,
-                        hasReorderablePinnedItems = hasReorderablePinnedItems,
-                        onReorderPinnedItems = onReorderPinnedItems,
-                        onAddDrawerShortcut = onAddDrawerShortcut,
-                        onAddDrawerContact = onAddDrawerContact,
-                        onCreateContact = onCreateContact,
-                        onOpenSettings = onOpenSettings,
-                        onBackupLayout = onBackupLayout,
-                        onRestoreLayout = onRestoreLayout,
-                        onWidgetOptionsClick = onWidgetOptionsClick,
-                        isAtTop = isAtTop
-                    )
-                }
             }
         }
+        DrawerSortButton(
+            sortMode = sortMode,
+            isAtTop = isAtTop,
+            onSelectSortMode = onSelectSortMode
+        )
+        DrawerFilterButton(
+            filterMode = filterMode,
+            foldersCount = foldersCount,
+            addedItemsCount = addedItemsCount,
+            hiddenItemsCount = hiddenItemsCount,
+            isAtTop = isAtTop,
+            onSelectFilterMode = onSelectFilterMode
+        )
+        DrawerOverflowMenuButton(
+            overflowMenuExpanded = overflowMenuExpanded,
+            onOverflowExpandedChange = onOverflowExpandedChange,
+            onCreateDrawerFolder = onCreateDrawerFolder,
+            isEditLocked = isEditLocked,
+            hasReorderablePinnedItems = hasReorderablePinnedItems,
+            onReorderPinnedItems = onReorderPinnedItems,
+            onAddDrawerShortcut = onAddDrawerShortcut,
+            onAddDrawerContact = onAddDrawerContact,
+            onCreateContact = onCreateContact,
+            drawerViewType = drawerViewType,
+            onSelectViewType = onSelectViewType,
+            onOpenDrawerSections = onOpenDrawerSections,
+            onOpenSettings = onOpenSettings,
+            onBackupLayout = onBackupLayout,
+            onRestoreLayout = onRestoreLayout,
+            isAtTop = isAtTop
+        )
     }
 }
 
@@ -401,14 +569,14 @@ internal fun DrawerSortButton(
     expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     highlighted: Boolean = false,
+    btnSize: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
     onSelectSortMode: (DrawerSortMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
     val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val btnSize = 44.dp
-    val iconSize = 20.dp
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = expandedOverride ?: internalExpanded
     fun setExpanded(next: Boolean) {
@@ -489,14 +657,14 @@ internal fun DrawerFilterButton(
     expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     highlighted: Boolean = false,
+    btnSize: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
     onSelectFilterMode: (DrawerFilterMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
     val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val btnSize = 44.dp
-    val iconSize = 20.dp
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = expandedOverride ?: internalExpanded
     fun setExpanded(next: Boolean) {
@@ -610,19 +778,22 @@ internal fun DrawerOverflowMenuButton(
     onAddDrawerShortcut: () -> Unit,
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
+    onCustomizeDock: (() -> Unit)? = null,
+    drawerViewType: DrawerViewType? = null,
+    onSelectViewType: ((DrawerViewType) -> Unit)? = null,
+    onOpenDrawerSections: (() -> Unit)? = null,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
-    onWidgetOptionsClick: (() -> Unit)? = null,
     isAtTop: Boolean = false,
     highlighted: Boolean = false,
+    btnSize: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
     val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val btnSize = 44.dp
-    val iconSize = 20.dp
     val isActive = highlighted || overflowMenuExpanded
     val bgColor by animateColorAsState(
         targetValue = if (isActive) palette.primaryContainer else palette.cardSurfaceSubtle,
@@ -661,21 +832,9 @@ internal fun DrawerOverflowMenuButton(
             onDismissRequest = { onOverflowExpandedChange(false) },
             alignment = if (isAtTop) Alignment.TopEnd else Alignment.BottomEnd
         ) {
-            if (!isEditLocked && onWidgetOptionsClick != null) {
-                LauncherPopupMenuItem(
-                    text = "Widget options",
-                    iconRes = R.drawable.ic_resize,
-                    tint = palette.primary,
-                    onClick = {
-                        onOverflowExpandedChange(false)
-                        onWidgetOptionsClick()
-                    }
-                )
-                LauncherPopupMenuDivider()
-            }
             if (!isEditLocked && hasReorderablePinnedItems) {
                 LauncherPopupMenuItem(
-                    text = "Reorder pinned items",
+                    text = "Reorder favourites",
                     iconRes = R.drawable.ic_drag_handle,
                     onClick = {
                         onOverflowExpandedChange(false)
@@ -717,6 +876,37 @@ internal fun DrawerOverflowMenuButton(
                     onCreateContact()
                 }
             )
+            if (!isEditLocked && onCustomizeDock != null) {
+                LauncherPopupMenuItem(
+                    text = "Customize dock",
+                    iconRes = R.drawable.ic_edit,
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onCustomizeDock()
+                    }
+                )
+            }
+            if (drawerViewType != null && onSelectViewType != null) {
+                val nextView = if (drawerViewType == DrawerViewType.GRID) DrawerViewType.APP_LIBRARY else DrawerViewType.GRID
+                LauncherPopupMenuItem(
+                    text = "Switch to ${nextView.label} view",
+                    iconRes = if (nextView == DrawerViewType.APP_LIBRARY) R.drawable.ic_folder else R.drawable.ic_apps,
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onSelectViewType(nextView)
+                    }
+                )
+            }
+            if (onOpenDrawerSections != null) {
+                LauncherPopupMenuItem(
+                    text = "Drawer sections",
+                    iconRes = R.drawable.ic_filter_list,
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onOpenDrawerSections()
+                    }
+                )
+            }
             LauncherPopupMenuItem(
                 text = stringResource(R.string.settings),
                 iconRes = R.drawable.ic_settings,
@@ -755,9 +945,7 @@ internal fun AppShortcutSearchResultRow(
     onLaunch: () -> Unit,
     onPin: () -> Unit,
     onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
-    onDragDelta: ((Offset) -> Unit)? = null,
-    onEndDrag: ((Boolean) -> Unit)? = null,
-    onCancelDrag: (() -> Unit)? = null
+    onEndDrag: ((Boolean) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
@@ -768,9 +956,7 @@ internal fun AppShortcutSearchResultRow(
     val latestShortcut by rememberUpdatedState(shortcut)
     val latestPin by rememberUpdatedState(onPin)
     val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
 
     Row(
         modifier = Modifier
@@ -785,7 +971,6 @@ internal fun AppShortcutSearchResultRow(
             .clickable(onClick = onLaunch)
             .pointerInput(dragKey) {
                 var movedDistance = 0f
-                var lastRootPos = Offset.Zero
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
@@ -796,7 +981,6 @@ internal fun AppShortcutSearchResultRow(
                                 ?.takeIf { it.isAttached }
                                 ?.localToRoot(localOffset)
                                 ?: (posHolder.rootPosition + localOffset)
-                            lastRootPos = startRoot
                             startCb(DragPayload.SearchAppShortcut(latestShortcut), startRoot)
                         } else {
                             latestPin()
@@ -805,28 +989,12 @@ internal fun AppShortcutSearchResultRow(
                     onDrag = { change, dragAmount ->
                         if (latestStart != null) {
                             change.consume()
-                            val curRoot = posHolder.coords
-                                ?.takeIf { it.isAttached }
-                                ?.localToRoot(change.position)
-                            val rootDelta = if (curRoot != null) {
-                                val d = curRoot - lastRootPos
-                                lastRootPos = curRoot
-                                d
-                            } else {
-                                dragAmount
-                            }
-                            movedDistance += rootDelta.getDistance()
-                            latestDelta?.invoke(rootDelta)
+                            movedDistance += dragAmount.getDistance()
                         }
                     },
                     onDragEnd = {
                         if (latestStart != null) {
                             latestEnd?.invoke(movedDistance < dragSlopPx)
-                        }
-                    },
-                    onDragCancel = {
-                        if (latestStart != null) {
-                            latestCancel?.invoke()
                         }
                     }
                 )
@@ -924,9 +1092,7 @@ internal fun ContactSearchResultRow(
     onMessage: () -> Unit,
     onLongClick: () -> Unit,
     onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
-    onDragDelta: ((Offset) -> Unit)? = null,
-    onEndDrag: ((Boolean) -> Unit)? = null,
-    onCancelDrag: (() -> Unit)? = null
+    onEndDrag: ((Boolean) -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
@@ -937,9 +1103,7 @@ internal fun ContactSearchResultRow(
     val latestContact by rememberUpdatedState(contact)
     val latestLongClick by rememberUpdatedState(onLongClick)
     val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
     val primaryPerApp = remember(contact.dynamicActions) {
         if (contact.dynamicActions.isEmpty()) {
             emptyList()
@@ -965,7 +1129,6 @@ internal fun ContactSearchResultRow(
             .clickable(onClick = onOpen)
             .pointerInput(contact.lookupKey) {
                 var movedDistance = 0f
-                var lastRootPos = Offset.Zero
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
@@ -976,7 +1139,6 @@ internal fun ContactSearchResultRow(
                                 ?.takeIf { it.isAttached }
                                 ?.localToRoot(localOffset)
                                 ?: (posHolder.rootPosition + localOffset)
-                            lastRootPos = startRoot
                             startCb(DragPayload.SearchContact(latestContact), startRoot)
                         } else {
                             latestLongClick()
@@ -985,28 +1147,12 @@ internal fun ContactSearchResultRow(
                     onDrag = { change, dragAmount ->
                         if (latestStart != null) {
                             change.consume()
-                            val curRoot = posHolder.coords
-                                ?.takeIf { it.isAttached }
-                                ?.localToRoot(change.position)
-                            val rootDelta = if (curRoot != null) {
-                                val d = curRoot - lastRootPos
-                                lastRootPos = curRoot
-                                d
-                            } else {
-                                dragAmount
-                            }
-                            movedDistance += rootDelta.getDistance()
-                            latestDelta?.invoke(rootDelta)
+                            movedDistance += dragAmount.getDistance()
                         }
                     },
                     onDragEnd = {
                         if (latestStart != null) {
                             latestEnd?.invoke(movedDistance < dragSlopPx)
-                        }
-                    },
-                    onDragCancel = {
-                        if (latestStart != null) {
-                            latestCancel?.invoke()
                         }
                     }
                 )
@@ -1149,70 +1295,6 @@ internal fun ContactSearchResultRow(
 }
 
 @Composable
-internal fun Modifier.drawerTileClickAndDrag(
-    dragKey: String,
-    payload: DragPayload,
-    onClick: () -> Unit,
-    onStartDrag: (DragPayload, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelDrag: () -> Unit
-): Modifier {
-    val haptic = LocalHapticFeedback.current
-    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
-    val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
-    val latestPayload by rememberUpdatedState(payload)
-    val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
-    val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
-
-    return this
-        .onGloballyPositioned { coords ->
-            posHolder.coords = coords
-            posHolder.rootPosition = coords.positionInRoot()
-        }
-        .clickable(onClick = onClick)
-        .pointerInput(dragKey) {
-            var movedDistance = 0f
-            var lastRootPos = Offset.Zero
-            detectDragGesturesAfterLongPress(
-                onDragStart = { localOffset ->
-                    movedDistance = 0f
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val startRoot = posHolder.coords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(localOffset)
-                        ?: (posHolder.rootPosition + localOffset)
-                    lastRootPos = startRoot
-                    latestStart(latestPayload, startRoot)
-                },
-                onDrag = { change, dragAmount ->
-                    change.consume()
-                    val curRoot = posHolder.coords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(change.position)
-                    val rootDelta = if (curRoot != null) {
-                        val d = curRoot - lastRootPos
-                        lastRootPos = curRoot
-                        d
-                    } else {
-                        dragAmount
-                    }
-                    movedDistance += rootDelta.getDistance()
-                    latestDelta(rootDelta)
-                },
-                onDragEnd = {
-                    latestEnd(movedDistance < dragSlopPx)
-                },
-                onDragCancel = {
-                    latestCancel()
-                }
-            )
-        }
-}
-
-@Composable
 internal fun DraggableDrawerTile(
     payload: DragPayload,
     boundsKey: String,
@@ -1224,9 +1306,8 @@ internal fun DraggableDrawerTile(
     onDisposeBounds: () -> Unit,
     onClick: () -> Unit,
     onStartDrag: (DragPayload, Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
     onEndDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelDrag: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1234,9 +1315,7 @@ internal fun DraggableDrawerTile(
     val posHolder = remember(boundsKey) { DrawerTilePositionHolder() }
     val latestPayload by rememberUpdatedState(payload)
     val latestStart by rememberUpdatedState(onStartDrag)
-    val latestDelta by rememberUpdatedState(onDragDelta)
     val latestEnd by rememberUpdatedState(onEndDrag)
-    val latestCancel by rememberUpdatedState(onCancelDrag)
     val disposeForKey = onDisposeBounds
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
@@ -1245,7 +1324,7 @@ internal fun DraggableDrawerTile(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (tileHeight != null) Modifier.height(tileHeight) else Modifier)
             .alpha(if (isBeingDragged) 0.28f else 1f)
@@ -1271,7 +1350,6 @@ internal fun DraggableDrawerTile(
             .clickable(onClick = onClick)
             .pointerInput(boundsKey) {
                 var movedDistance = 0f
-                var lastRootPos = Offset.Zero
                 detectDragGesturesAfterLongPress(
                     onDragStart = { localOffset ->
                         movedDistance = 0f
@@ -1280,29 +1358,14 @@ internal fun DraggableDrawerTile(
                             ?.takeIf { it.isAttached }
                             ?.localToRoot(localOffset)
                             ?: (posHolder.rootPosition + localOffset)
-                        lastRootPos = startRoot
                         latestStart(latestPayload, startRoot)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        val curRoot = posHolder.coords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(change.position)
-                        val rootDelta = if (curRoot != null) {
-                            val d = curRoot - lastRootPos
-                            lastRootPos = curRoot
-                            d
-                        } else {
-                            dragAmount
-                        }
-                        movedDistance += rootDelta.getDistance()
-                        latestDelta(rootDelta)
+                        movedDistance += dragAmount.getDistance()
                     },
                     onDragEnd = {
                         latestEnd(movedDistance < dragSlopPx)
-                    },
-                    onDragCancel = {
-                        latestCancel()
                     }
                 )
             }
@@ -1312,4 +1375,48 @@ internal fun DraggableDrawerTile(
     ) {
         content()
     }
+}
+
+@Composable
+internal fun Modifier.drawerTileClickAndDrag(
+    dragKey: String,
+    payload: DragPayload,
+    onClick: () -> Unit,
+    onStartDrag: (DragPayload, Offset) -> Unit,
+    onEndDrag: (wasShortLongPress: Boolean) -> Unit
+): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val dragSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val posHolder = remember(dragKey) { DrawerTilePositionHolder() }
+    val latestPayload by rememberUpdatedState(payload)
+    val latestStart by rememberUpdatedState(onStartDrag)
+    val latestEnd by rememberUpdatedState(onEndDrag)
+
+    return this
+        .onGloballyPositioned { coords ->
+            posHolder.coords = coords
+            posHolder.rootPosition = coords.positionInRoot()
+        }
+        .clickable(onClick = onClick)
+        .pointerInput(dragKey) {
+            var movedDistance = 0f
+            detectDragGesturesAfterLongPress(
+                onDragStart = { localOffset ->
+                    movedDistance = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val startRoot = posHolder.coords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(localOffset)
+                        ?: (posHolder.rootPosition + localOffset)
+                    latestStart(latestPayload, startRoot)
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    movedDistance += dragAmount.getDistance()
+                },
+                onDragEnd = {
+                    latestEnd(movedDistance < dragSlopPx)
+                }
+            )
+        }
 }

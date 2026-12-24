@@ -57,10 +57,6 @@ object NotificationWidgetConfig {
     const val MAX_ITEM_SPACING_DP = 14
     const val ITEM_SPACING_STEP_DP = 2
 
-    const val DEFAULT_CONTAINER_SPACING_DP = 6
-    const val MIN_CONTAINER_SPACING_DP = 0
-    const val MAX_CONTAINER_SPACING_DP = 16
-    const val CONTAINER_SPACING_STEP_DP = 2
 
     const val DEFAULT_CARD_PADDING_DP = 8
     const val MIN_CARD_PADDING_DP = 0
@@ -76,27 +72,10 @@ object NotificationWidgetConfig {
     const val MAX_HISTORY_LIMIT = 500
     const val HISTORY_LIMIT_STEP = 20
 
-    const val DEFAULT_SMART_HUB_DRAWER_HEIGHT_DP = 280
-    const val MIN_SMART_HUB_DRAWER_HEIGHT_DP = 180
-    const val MAX_SMART_HUB_DRAWER_HEIGHT_DP = 520
-    const val SMART_HUB_DRAWER_HEIGHT_STEP_DP = 20
-
     fun formatSnoozeLabel(minutes: Int): String = when {
         minutes < 60 -> "${minutes}m"
         minutes % 60 == 0 -> "${minutes / 60}h"
         else -> "${minutes / 60}h ${minutes % 60}m"
-    }
-}
-
-enum class WeatherProviderOption(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    GOOGLE("google", "Google Weather"),
-    OPEN_WEATHER_MAP("openweathermap", "OpenWeatherMap");
-
-    companion object {
-        fun fromStorageKey(key: String?): WeatherProviderOption = enumFromStorageKey(key, GOOGLE)
     }
 }
 
@@ -186,114 +165,58 @@ enum class NotificationCategoryFilter(
     }
 }
 
-enum class SmartHubContainerSource(
+enum class ItemsWidgetSource(
     override val storageKey: String,
     val label: String
 ) : StorageKeyEnum {
-    PINNED("pinned", "Pinned"),
-    MOST_USED("most_used", "Most Used"),
-    RECENTLY_USED("recently_used", "Recently Used"),
+    PINNED("pinned", "Favourites"),
+    FREQUENT("frequent", "Frequent"),
     FOLDERS("folders", "Folders"),
     FOLDER_CONTENTS("folder_contents", "Folder contents"),
     NOTIFICATIONS("notifications", "Notified Apps"),
     NEWLY_INSTALLED("newly_installed", "Newly Installed"),
+    ALL_APPS("all_apps", "All Apps"),
     MANUAL("manual", "Manual picks");
 
     companion object {
-        fun fromStorageKeyOrNull(key: String?): SmartHubContainerSource? = enumFromStorageKeyOrNull(key)
+        fun fromStorageKeyOrNull(key: String?): ItemsWidgetSource? = when (key) {
+            "frequent", "most_used", "recently_used" -> FREQUENT
+            else -> enumFromStorageKeyOrNull(key)
+        }
     }
 }
 
-enum class SmartHubContainerStyle(
+enum class ItemsWidgetStyle(
     override val storageKey: String,
     val label: String
 ) : StorageKeyEnum {
-    GRID("grid", "Grid rows"),
-    HORIZONTAL_ROW("horizontal_row", "Horizontal strip"),
-    CHIPS("chips", "Compact chips");
+    GRID("grid", "Vertical grid"),
+    HORIZONTAL_ROW("horizontal_row", "Horizontal scroll"),
+    CHIPS("chips", "Vertical chips");
 
     companion object {
-        fun fromStorageKey(key: String?): SmartHubContainerStyle = enumFromStorageKey(key, GRID)
+        fun fromStorageKey(key: String?): ItemsWidgetStyle = enumFromStorageKey(key, GRID)
     }
 }
 
-enum class SmartHubContainerSortMode(
+enum class ItemsWidgetSortMode(
     override val storageKey: String,
     val label: String
 ) : StorageKeyEnum {
     SOURCE_ORDER("source", "Default"),
+    FRECENCY("frecency", "Frecency"),
+    MOST_RECENT("most_recent", "Most Recent"),
+    MOST_USED("most_used", "Most Used"),
     NAME_ASC("name_asc", "A–Z"),
     NAME_DESC("name_desc", "Z–A"),
-    MOST_USED("most_used", "Most Used"),
     CUSTOM("custom", "Custom");
 
     companion object {
-        fun fromStorageKey(key: String?): SmartHubContainerSortMode = enumFromStorageKey(key, SOURCE_ORDER)
+        fun fromStorageKey(key: String?): ItemsWidgetSortMode = enumFromStorageKey(key, SOURCE_ORDER)
     }
 }
 
-enum class SmartHubSearchPosition(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    OFF("off", "Off"),
-    BOTTOM_LEFT("bottom_left", "Bottom left"),
-    BOTTOM_CENTER("bottom_center", "Bottom center"),
-    BOTTOM_RIGHT("bottom_right", "Bottom right");
-
-    companion object {
-        fun fromStorageKey(key: String?): SmartHubSearchPosition = enumFromStorageKey(key, OFF)
-    }
-}
-
-enum class FloatingSearchPageScope(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    ALL_PAGES("all_pages", "All pages"),
-    PRIMARY_PAGE("primary_page", "Main page"),
-    SELECTED_PAGES("selected_pages", "Selected pages");
-
-    companion object {
-        fun fromStorageKey(key: String?): FloatingSearchPageScope = enumFromStorageKey(key, ALL_PAGES)
-    }
-}
-
-enum class FloatingSearchGestureAction(
-    override val storageKey: String,
-    val label: String,
-    val shortLabel: String
-) : StorageKeyEnum {
-    OFF("off", "Off", "Off"),
-    OPEN_SEARCH("open_search", "Open Search", "Search"),
-    OPEN_DRAWER("open_drawer", "Open App Drawer", "Drawer"),
-    OPEN_AZ_PAD("open_az_pad", "Open A–Z Pad", "A–Z Pad"),
-    EXPAND_ACTIONS("expand_actions", "Expand Sort / Filter / Menu", "Actions"),
-    LOCK_SCREEN("lock_screen", "Lock Screen", "Lock");
-
-    companion object {
-        fun fromStorageKey(key: String?, fallback: FloatingSearchGestureAction): FloatingSearchGestureAction = enumFromStorageKey(key, fallback)
-    }
-}
-
-enum class FloatingSearchExtraButton(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    SORT("sort", "Sort"),
-    FILTER("filter", "Filter"),
-    MENU("menu", "3-Dot Menu");
-
-    companion object {
-        val DEFAULT_ORDER: List<FloatingSearchExtraButton> = listOf(SORT, FILTER, MENU)
-
-        fun fromStorageKey(key: String?): FloatingSearchExtraButton? = enumFromStorageKeyOrNull(key)
-
-        fun sanitizeOrder(raw: List<FloatingSearchExtraButton>): List<FloatingSearchExtraButton> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
-    }
-}
-
-object SmartHubContainerConfig {
+object ItemsWidgetDefaults {
     const val MIN_COLUMNS = 3
     const val MAX_COLUMNS = 7
     const val DEFAULT_COLUMNS = 5
@@ -305,18 +228,18 @@ object SmartHubContainerConfig {
     const val DEFAULT_MAX_ITEMS = 10
 
     fun buildBalancedSourceSplit(
-        sources: List<SmartHubContainerSource>,
+        sources: List<ItemsWidgetSource>,
         totalMax: Int
-    ): Map<SmartHubContainerSource, Int> {
+    ): Map<ItemsWidgetSource, Int> {
         if (sources.size < 2) return emptyMap()
         if (totalMax <= 0) {
-            return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
+            return LinkedHashMap<ItemsWidgetSource, Int>(sources.size).apply {
                 sources.forEach { put(it, 5) }
             }
         }
         val base = totalMax / sources.size
         val rem = totalMax % sources.size
-        return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
+        return LinkedHashMap<ItemsWidgetSource, Int>(sources.size).apply {
             sources.forEachIndexed { idx, src ->
                 put(src, base + if (idx < rem) 1 else 0)
             }
@@ -324,10 +247,10 @@ object SmartHubContainerConfig {
     }
 
     fun rescaleSourceSplitToTotal(
-        sources: List<SmartHubContainerSource>,
-        current: Map<SmartHubContainerSource, Int>,
+        sources: List<ItemsWidgetSource>,
+        current: Map<ItemsWidgetSource, Int>,
         newTotal: Int
-    ): Map<SmartHubContainerSource, Int> {
+    ): Map<ItemsWidgetSource, Int> {
         if (sources.size < 2 || newTotal <= 0) return emptyMap()
         val activeValues = sources.map { (current[it] ?: 0).coerceAtLeast(0) }
         val oldSum = activeValues.sum()
@@ -342,25 +265,25 @@ object SmartHubContainerConfig {
             remaining--
             k++
         }
-        return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
+        return LinkedHashMap<ItemsWidgetSource, Int>(sources.size).apply {
             sources.forEachIndexed { idx, src -> put(src, floored[idx]) }
         }
     }
 
     fun syncSourceSplitForSources(
-        nextSources: List<SmartHubContainerSource>,
-        current: Map<SmartHubContainerSource, Int>,
+        nextSources: List<ItemsWidgetSource>,
+        current: Map<ItemsWidgetSource, Int>,
         totalMax: Int
-    ): Map<SmartHubContainerSource, Int> {
+    ): Map<ItemsWidgetSource, Int> {
         if (nextSources.size < 2 || current.isEmpty()) return emptyMap()
         if (totalMax <= 0) {
-            return LinkedHashMap<SmartHubContainerSource, Int>(nextSources.size).apply {
+            return LinkedHashMap<ItemsWidgetSource, Int>(nextSources.size).apply {
                 nextSources.forEach { src ->
                     put(src, (current[src] ?: 5).coerceIn(0, MAX_MAX_ITEMS))
                 }
             }
         }
-        val seed = LinkedHashMap<SmartHubContainerSource, Int>(nextSources.size).apply {
+        val seed = LinkedHashMap<ItemsWidgetSource, Int>(nextSources.size).apply {
             val fairNewShare = (totalMax / nextSources.size).coerceAtLeast(1)
             nextSources.forEach { src ->
                 put(src, (current[src] ?: fairNewShare).coerceAtLeast(0))
@@ -370,15 +293,15 @@ object SmartHubContainerConfig {
     }
 
     fun adjustLinkedSourceQuota(
-        sources: List<SmartHubContainerSource>,
-        current: Map<SmartHubContainerSource, Int>,
-        changedSource: SmartHubContainerSource,
+        sources: List<ItemsWidgetSource>,
+        current: Map<ItemsWidgetSource, Int>,
+        changedSource: ItemsWidgetSource,
         requestedValue: Int,
         totalMax: Int
-    ): Map<SmartHubContainerSource, Int> {
+    ): Map<ItemsWidgetSource, Int> {
         if (sources.size < 2) return emptyMap()
         if (totalMax <= 0) {
-            return LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
+            return LinkedHashMap<ItemsWidgetSource, Int>(sources.size).apply {
                 sources.forEach { src ->
                     val v = if (src == changedSource) requestedValue else (current[src] ?: 0)
                     put(src, v.coerceIn(0, MAX_MAX_ITEMS))
@@ -386,7 +309,7 @@ object SmartHubContainerConfig {
             }
         }
         val normalized = if (sources.sumOf { (current[it] ?: 0).coerceAtLeast(0) } == totalMax) {
-            LinkedHashMap<SmartHubContainerSource, Int>(sources.size).apply {
+            LinkedHashMap<ItemsWidgetSource, Int>(sources.size).apply {
                 sources.forEach { put(it, (current[it] ?: 0).coerceAtLeast(0)) }
             }
         } else {
@@ -430,83 +353,40 @@ object SmartHubContainerConfig {
     }
 }
 
-enum class SmartHubPinPosition(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    NONE("none", "Off"),
-    TOP("top", "Top"),
-    BOTTOM("bottom", "Bottom");
-
-    companion object {
-        fun fromStorageKey(key: String?): SmartHubPinPosition = enumFromStorageKey(key, NONE)
-    }
-}
-
-enum class SmartHubDedupScope(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    OFF("off", "Off"),
-    SAME_PAGE("same_page", "This page"),
-    ALL_PAGES("all_pages", "All pages");
-
-    companion object {
-        fun fromStorageKey(key: String?): SmartHubDedupScope = enumFromStorageKey(key, OFF)
-    }
-}
-
-enum class SmartHubDedupPriority(
-    override val storageKey: String,
-    val label: String,
-    val rank: Int
-) : StorageKeyEnum {
-    HIGH("high", "High", 0),
-    NORMAL("normal", "Normal", 1),
-    LOW("low", "Low", 2);
-
-    companion object {
-        fun fromStorageKey(key: String?): SmartHubDedupPriority = enumFromStorageKey(key, NORMAL)
-    }
-}
-
 @Immutable
-data class SmartHubItemContainer(
+data class ItemsWidgetConfig(
     val id: String,
     val title: String,
     val enabled: Boolean = true,
-    val sources: List<SmartHubContainerSource> = listOf(SmartHubContainerSource.PINNED),
-    val style: SmartHubContainerStyle = SmartHubContainerStyle.GRID,
-    val columns: Int = SmartHubContainerConfig.DEFAULT_COLUMNS,
-    val maxItems: Int = SmartHubContainerConfig.DEFAULT_MAX_ITEMS,
+    val sources: List<ItemsWidgetSource> = listOf(ItemsWidgetSource.PINNED),
+    val style: ItemsWidgetStyle = ItemsWidgetStyle.GRID,
+    val columns: Int = ItemsWidgetDefaults.DEFAULT_COLUMNS,
+    val maxItems: Int = ItemsWidgetDefaults.DEFAULT_MAX_ITEMS,
     val showHeader: Boolean = true,
     val manualItemTokens: List<String> = emptyList(),
-    val sortMode: SmartHubContainerSortMode = SmartHubContainerSortMode.SOURCE_ORDER,
+    val sortMode: ItemsWidgetSortMode = ItemsWidgetSortMode.SOURCE_ORDER,
     val customItemOrder: List<String> = emptyList(),
-    val excludeShownAbove: Boolean = false,
     val excludedContainerIds: List<String> = emptyList(),
-    val excludedSources: List<SmartHubContainerSource> = emptyList(),
+    val excludedSources: List<ItemsWidgetSource> = emptyList(),
     val excludeHomeApps: Boolean = false,
     val excludeFolderItems: Boolean = false,
     val excludedItemTokens: List<String> = emptyList(),
     val chipSizePercent: Int? = null,
     val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
-    val sourceMaxItems: Map<SmartHubContainerSource, Int> = emptyMap(),
+    val sourceMaxItems: Map<ItemsWidgetSource, Int> = emptyMap(),
     val sourceFolderIds: List<String> = emptyList(),
     val autoCollapse: Boolean = false,
-    val pinnedAtTop: Boolean = false,
-    val pinPosition: SmartHubPinPosition = if (pinnedAtTop) SmartHubPinPosition.TOP else SmartHubPinPosition.NONE,
-    val stripRows: Int = SmartHubContainerConfig.DEFAULT_STRIP_ROWS,
+    val stripRows: Int = ItemsWidgetDefaults.DEFAULT_STRIP_ROWS,
     val newlyInstalledDays: Int = NewlyInstalledConfig.DEFAULT_WINDOW_DAYS,
     val includeApps: Boolean = true,
     val includeShortcuts: Boolean = true,
     val includeContacts: Boolean = true,
     val includeFolders: Boolean = true,
-    val includeSmartFolders: Boolean = true
+    val includeSmartFolders: Boolean = true,
+    val fitToHeight: Boolean = false
 ) {
     val hasAnyExclusion: Boolean
-        get() = excludeShownAbove ||
-            excludedContainerIds.isNotEmpty() ||
+        get() = excludedContainerIds.isNotEmpty() ||
             excludedSources.isNotEmpty() ||
             excludeHomeApps ||
             excludeFolderItems ||
@@ -515,126 +395,6 @@ data class SmartHubItemContainer(
     val hasTypeFilter: Boolean
         get() = !includeApps || !includeShortcuts || !includeContacts || !includeFolders
 
-    val effectivePinPosition: SmartHubPinPosition
-        get() = when {
-            pinPosition != SmartHubPinPosition.NONE -> pinPosition
-            pinnedAtTop -> SmartHubPinPosition.TOP
-            else -> SmartHubPinPosition.NONE
-        }
-}
-
-object SmartHubSectionKeys {
-    const val WEATHER_CALENDAR = "builtin:weather_calendar"
-    const val NOTIFICATIONS = "builtin:notifications"
-    const val APP_DRAWER = "builtin:app_drawer"
-    const val BUILTIN_WIDGET_PREFIX = "builtin_widget:"
-    const val CONTAINER_PREFIX = "container:"
-    const val WIDGET_PREFIX = "widget:"
-
-    fun forBuiltin(id: String): String = "$BUILTIN_WIDGET_PREFIX$id"
-    fun forContainer(id: String): String = "$CONTAINER_PREFIX$id"
-    fun forWidget(id: String): String = "$WIDGET_PREFIX$id"
-
-    fun builtinIdFrom(token: String): String? =
-        if (token.startsWith(BUILTIN_WIDGET_PREFIX)) token.removePrefix(BUILTIN_WIDGET_PREFIX).takeIf { it.isNotBlank() } else null
-
-    fun containerIdFrom(token: String): String? =
-        if (token.startsWith(CONTAINER_PREFIX)) token.removePrefix(CONTAINER_PREFIX).takeIf { it.isNotBlank() } else null
-
-    fun widgetIdFrom(token: String): String? =
-        if (token.startsWith(WIDGET_PREFIX)) token.removePrefix(WIDGET_PREFIX).takeIf { it.isNotBlank() } else null
-
-    fun sanitizeOrder(
-        rawOrder: List<String>,
-        containerIds: List<String>,
-        widgetIds: List<String>,
-        builtinIds: List<String> = emptyList()
-    ): List<String> {
-        val validBuiltins = builtinIds.toSet()
-        val validContainers = containerIds.toSet()
-        val validWidgets = widgetIds.toSet()
-        val result = LinkedHashSet<String>()
-        rawOrder.forEach { token ->
-            when {
-                builtinIdFrom(token)?.let { it in validBuiltins } == true -> result.add(token)
-                containerIdFrom(token)?.let { it in validContainers } == true -> result.add(token)
-                widgetIdFrom(token)?.let { it in validWidgets } == true -> result.add(token)
-            }
-        }
-        builtinIds.forEach { result.add(forBuiltin(it)) }
-        containerIds.forEach { result.add(forContainer(it)) }
-        widgetIds.forEach { result.add(forWidget(it)) }
-        return result.toList()
-    }
-}
-
-object SmartHubCanvasConfig {
-    const val SUBGRID_SCALE = HomeGridConfig.SUBGRID_SCALE // 2 sub-units per full grid cell (0.5-cell precision)
-
-    const val DEFAULT_COLUMNS = 4
-    const val MIN_COLUMNS = 3
-    const val MAX_COLUMNS = 6
-
-    const val DEFAULT_ROWS = 4
-    const val MIN_ROWS = 2
-    const val MAX_ROWS = 12
-
-    const val DEFAULT_CELL_HEIGHT_DP = 76
-    const val MIN_WIDGET_SUB_SPAN = SUBGRID_SCALE
-}
-
-@Immutable
-data class SmartHubCanvasIconItem(
-    val id: String,
-    val token: String,
-    val col: Int = 0,
-    val row: Int = 0,
-    val colSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE,
-    val rowSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE
-) {
-    fun gridRect(): GridRect = GridRect(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
-}
-
-@Immutable
-data class SmartHubWidgetSlot(
-    val id: String,
-    val label: String,
-    val appWidgetId: Int,
-    val providerComponent: String? = null,
-    val removePadding: Boolean? = null,
-    val col: Int = 0,
-    val row: Int = 0,
-    val colSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE * 2,
-    val rowSpan: Int = SmartHubCanvasConfig.SUBGRID_SCALE * 2
-) {
-    fun gridRect(): GridRect = GridRect(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
-}
-
-@Immutable
-data class SmartHubWidget(
-    val id: String,
-    val title: String,
-    val slots: List<SmartHubWidgetSlot> = emptyList(),
-    val removePadding: Boolean? = null,
-    val enabled: Boolean = true,
-    val showHeader: Boolean = true,
-    val autoCollapse: Boolean = false,
-    val pinnedAtTop: Boolean = false,
-    val dynamicCanvasHeight: Boolean = true,
-    val gridColumns: Int = SmartHubCanvasConfig.DEFAULT_COLUMNS,
-    val gridRows: Int = SmartHubCanvasConfig.DEFAULT_ROWS,
-    val canvasIcons: List<SmartHubCanvasIconItem> = emptyList()
-) {
-    val subColumns: Int
-        get() = gridColumns.coerceIn(SmartHubCanvasConfig.MIN_COLUMNS, SmartHubCanvasConfig.MAX_COLUMNS) *
-            SmartHubCanvasConfig.SUBGRID_SCALE
-
-    val subRows: Int
-        get() = gridRows.coerceIn(SmartHubCanvasConfig.MIN_ROWS, SmartHubCanvasConfig.MAX_ROWS) *
-            SmartHubCanvasConfig.SUBGRID_SCALE
-
-    val occupiedSubRows: Int
-        get() = (slots.map { it.row + it.rowSpan } + canvasIcons.map { it.row + it.rowSpan }).maxOrNull() ?: 0
 }
 
 object NotificationRuleDefaults {
@@ -662,7 +422,7 @@ data class NotificationRule(
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 18 * 60,
     // Combinable actions
-    val actionIncludeInSmartHub: Boolean = false,
+    val actionIncludeInNotificationsWidget: Boolean = false,
     val actionPinToTop: Boolean = false,
     val actionHighlight: Boolean = false,
     val highlightColorArgb: Int = NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB,
@@ -689,7 +449,7 @@ data class NotificationRule(
             timeWindowEnabled
 
     val hasAnyAction: Boolean
-        get() = actionIncludeInSmartHub ||
+        get() = actionIncludeInNotificationsWidget ||
             actionPinToTop ||
             actionHighlight ||
             actionAutoCopyOtp ||
@@ -704,3 +464,95 @@ object CalendarWidgetConfig {
     const val MIN_EVENT_COUNT = 3
     const val MAX_EVENT_COUNT = 8
 }
+
+object DockAppearanceConfig {
+    const val DEFAULT_ICON_SIZE_PERCENT = 100
+    const val MIN_ICON_SIZE_PERCENT = 70
+    const val MAX_ICON_SIZE_PERCENT = 130
+    const val ICON_SIZE_STEP_PERCENT = 5
+
+    fun sanitizeIconSizePercent(raw: Int): Int =
+        raw.coerceIn(MIN_ICON_SIZE_PERCENT, MAX_ICON_SIZE_PERCENT)
+}
+
+object DockTokens {
+    const val DOCK_SEARCH = "dock:search"
+    const val DOCK_DRAWER = "dock:drawer"
+    const val DOCK_SORT = "dock:sort"
+    const val DOCK_FILTER = "dock:filter"
+    const val DOCK_MENU = "dock:menu"
+    const val ACTION_NOTIFICATION_HISTORY = "action:notification_history"
+
+    const val ACTION_PREFIX = "action:"
+    const val APP_PREFIX = "app:"
+    const val FOLDER_PREFIX = "folder:"
+    const val SHORTCUT_PREFIX = "shortcut:"
+    const val CONTACT_PREFIX = "contact:"
+
+    const val MAX_TOKENS = 10
+
+    fun forAction(action: LauncherActionType): String = "$ACTION_PREFIX${action.id}"
+    fun forApp(appKey: String): String = "$APP_PREFIX$appKey"
+    fun forFolder(folderId: String): String = "$FOLDER_PREFIX$folderId"
+    fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
+    fun forContact(lookupKey: String): String = "$CONTACT_PREFIX$lookupKey"
+
+    val DEFAULT_TOKENS: List<String> = listOf(
+        DOCK_SEARCH,
+        DOCK_DRAWER,
+        forAction(LauncherActionType.LOCK_SCREEN),
+        DOCK_SORT,
+        DOCK_FILTER,
+        DOCK_MENU
+    )
+
+    val ALL_DOCK_CONTROLS: List<String> = listOf(
+        DOCK_SEARCH,
+        DOCK_DRAWER,
+        DOCK_SORT,
+        DOCK_FILTER,
+        DOCK_MENU
+    )
+
+    fun actionFrom(token: String): LauncherActionType? {
+        if (!token.startsWith(ACTION_PREFIX)) return null
+        val id = token.removePrefix(ACTION_PREFIX)
+        return LauncherActionType.entries.firstOrNull { it.id == id }
+    }
+
+    fun appKeyFrom(token: String): String? =
+        if (token.startsWith(APP_PREFIX)) token.removePrefix(APP_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun folderIdFrom(token: String): String? =
+        if (token.startsWith(FOLDER_PREFIX)) token.removePrefix(FOLDER_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun shortcutIdFrom(token: String): String? =
+        if (token.startsWith(SHORTCUT_PREFIX)) token.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun contactLookupKeyFrom(token: String): String? =
+        if (token.startsWith(CONTACT_PREFIX)) token.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun isValidToken(token: String): Boolean = when {
+        token in ALL_DOCK_CONTROLS -> true
+        token == ACTION_NOTIFICATION_HISTORY -> true
+        actionFrom(token) != null -> true
+        appKeyFrom(token) != null -> true
+        folderIdFrom(token) != null -> true
+        shortcutIdFrom(token) != null -> true
+        contactLookupKeyFrom(token) != null -> true
+        else -> false
+    }
+
+    fun sanitize(raw: List<String>?): List<String> {
+        if (raw.isNullOrEmpty()) return DEFAULT_TOKENS
+        val cleaned = raw.asSequence()
+            .map { it.trim() }
+            .filter { isValidToken(it) }
+            .distinct()
+            .take(MAX_TOKENS)
+            .toList()
+        return cleaned.ifEmpty { DEFAULT_TOKENS }
+    }
+}
+
+

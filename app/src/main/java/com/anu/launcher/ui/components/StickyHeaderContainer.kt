@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -29,10 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import kotlin.math.roundToInt
-
-internal class StickyCoordsHolder {
-    var coords: LayoutCoordinates? = null
-}
 
 private class StickyCardMetrics {
     var containerHeightPx: Int = 0
@@ -55,7 +50,7 @@ private data class TopClippedRectShape(
 /**
  * Returns how many pixels the [LazyColumn] item identified by [itemKey] has scrolled past the
  * effective sticky top edge (including any [extraTopInsetPx] from an outer scrollable Home page
- * or pinned Smart Hub header band). Reads [LazyListState.layoutInfo] synchronously for zero-lag
+ * or pinned built-in widgets header band). Reads [LazyListState.layoutInfo] synchronously for zero-lag
  * placement and draw updates.
  */
 internal fun lazyItemScrolledPastPx(
@@ -66,27 +61,6 @@ internal fun lazyItemScrolledPastPx(
     val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey }
         ?: return 0f
     return (extraTopInsetPx() - itemInfo.offset.toFloat()).coerceAtLeast(0f)
-}
-
-/**
- * Computes how many pixels a child item inside a vertical [Column] has scrolled past the visible
- * top of that column, given the parent's [parentScrollPastTopPx]. Because [localPositionOf]
- * measures relative offset within the column, it remains invariant while the outer scroll moves.
- */
-internal fun childScrolledPastInParentPx(
-    parentCoordsHolder: StickyCoordsHolder,
-    childCoordsHolder: StickyCoordsHolder,
-    parentScrollPastTopPx: () -> Float
-): Float {
-    val parentScroll = parentScrollPastTopPx()
-    if (parentScroll <= 0.5f) return 0f
-    val parentCoords = parentCoordsHolder.coords
-    val childCoords = childCoordsHolder.coords
-    if (parentCoords == null || !parentCoords.isAttached || childCoords == null || !childCoords.isAttached) {
-        return 0f
-    }
-    val childTopInParent = parentCoords.localPositionOf(childCoords, Offset.Zero).y
-    return (parentScroll - childTopInParent).coerceAtLeast(0f)
 }
 
 /**

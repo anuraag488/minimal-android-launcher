@@ -1,15 +1,8 @@
 package com.anu.launcher.data
 
 import com.anu.launcher.model.BuiltinWidgetType
-
-import com.anu.launcher.model.BuiltinWidgetConfig
-
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.model.DrawerLayoutStyle
 import com.anu.launcher.model.DrawerPinnedItemKeys
-import com.anu.launcher.model.DrawerSearchBarPosition
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.GridCell
@@ -17,9 +10,10 @@ import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.HomeItemPinMode
+import com.anu.launcher.model.ItemsWidgetConfig
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
@@ -53,29 +47,77 @@ fun LauncherStateHolder.addAppToHome(
     return true
 }
 
+fun LauncherStateHolder.applyHomeGridReflow(
+    pageIndex: Int,
+    reflowPositions: Map<String, GridRect>
+) {
+    if (reflowPositions.isEmpty()) return
+    update { current ->
+        val safeIdx = safePageIndex(current, pageIndex)
+        current.copy(
+            pages = current.pages.mapIndexed { idx, page ->
+                if (idx != safeIdx) {
+                    page
+                } else {
+                    page.copy(
+                        items = page.items.map { item ->
+                            val nextRect = reflowPositions[item.id]
+                            if (nextRect != null) withPosition(item, nextRect) else item
+                        }
+                    )
+                }
+            }
+        )
+    }
+}
+
 fun LauncherStateHolder.moveHomeItemToCell(
     itemId: String,
     targetPageIndex: Int,
-    targetCell: GridCell
+    targetCell: GridCell,
+    reflowPositions: Map<String, GridRect> = emptyMap()
 ): Boolean {
     val sourcePageIndex = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
     if (sourcePageIndex == -1) return false
     val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
     val targetIdx = safePageIndex(state, targetPageIndex)
     val subCols = state.subColumns
-    val subRows = state.pageMaxSubRows(state.pages[targetIdx])
+    val subRows = if (item.pinMode.isPinned) state.subRows else state.pageMaxSubRows(state.pages[targetIdx])
     if (item.colSpan > subCols || item.rowSpan > subRows) return false
 
     val clampedCol = targetCell.col.coerceIn(0, subCols - item.colSpan)
     val clampedRow = targetCell.row.coerceIn(0, subRows - item.rowSpan)
     val desiredRect = GridRect(clampedCol, clampedRow, item.colSpan, item.rowSpan)
 
-    val targetItems = state.pages[targetIdx].items
-    val finalRect = if (canPlaceInList(targetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
+    val rawTargetItems = state.pages[targetIdx].items
+    val overlappingNonWidgets = rawTargetItems.any {
+        it.id != itemId && it !is HomeItem.Resizable && it.gridRect().overlaps(desiredRect)
+    }
+    val allowWidgetOverlap = state.settings.allowOverlappingWidgets &&
+        (item is HomeItem.Resizable || !overlappingNonWidgets)
+    val effectiveReflow = if (allowWidgetOverlap) {
+        emptyMap()
+    } else if (reflowPositions.isNotEmpty()) {
+        reflowPositions
+    } else if (!canPlaceInList(rawTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
+        computeHomeGridReflow(rawTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId).orEmpty()
+    } else {
+        emptyMap()
+    }
+    val reflowedTargetItems = if (effectiveReflow.isEmpty()) {
+        rawTargetItems
+    } else {
+        rawTargetItems.map { existing ->
+            val r = effectiveReflow[existing.id]
+            if (r != null) withPosition(existing, r) else existing
+        }
+    }
+
+    val finalRect = if (allowWidgetOverlap || canPlaceInList(reflowedTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
         desiredRect
     } else if (sourcePageIndex != targetIdx) {
         findFreeCellInList(
-            items = targetItems,
+            items = rawTargetItems,
             subColumns = subCols,
             subRows = subRows,
             colSpan = item.colSpan,
@@ -86,19 +128,35 @@ fun LauncherStateHolder.moveHomeItemToCell(
     } else {
         return false
     }
-
+    val commitReflow = if (finalRect == desiredRect) effectiveReflow else emptyMap()
     val movedItem = withPosition(item, finalRect)
     update(pruneEmptyPages = true) { current ->
         val nextPages = current.pages.mapIndexed { idx, page ->
             when {
                 sourcePageIndex == targetIdx && idx == targetIdx -> {
-                    page.copy(items = page.items.map { if (it.id == itemId) movedItem else it })
+                    page.copy(
+                        items = page.items.map { existing ->
+                            when {
+                                existing.id == itemId -> movedItem
+                                existing.id in commitReflow -> withPosition(existing, commitReflow.getValue(existing.id))
+                                else -> existing
+                            }
+                        }
+                    )
                 }
                 idx == sourcePageIndex -> {
                     page.copy(items = page.items.filterNot { it.id == itemId })
                 }
                 idx == targetIdx -> {
-                    page.copy(items = page.items + movedItem)
+                    val shifted = if (commitReflow.isEmpty()) {
+                        page.items
+                    } else {
+                        page.items.map { existing ->
+                            val r = commitReflow[existing.id]
+                            if (r != null) withPosition(existing, r) else existing
+                        }
+                    }
+                    page.copy(items = shifted + movedItem)
                 }
                 else -> page
             }
@@ -280,7 +338,7 @@ fun LauncherStateHolder.deleteShortcutEverywhere(shortcutId: String) {
             swipeDownHomeAction = if (curSettings.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.swipeDownHomeTarget == shortcutId) HomeGestureAction.NONE else curSettings.swipeDownHomeAction,
             swipeDownHomeTarget = if (curSettings.swipeDownHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && curSettings.swipeDownHomeTarget == shortcutId) "" else curSettings.swipeDownHomeTarget
         )
-        pruneDeletedTokensFromHubs(
+        pruneDeletedTokensFromWidgets(
             current.copy(
                 settings = nextSettings,
                 pages = nextPages,
@@ -288,10 +346,7 @@ fun LauncherStateHolder.deleteShortcutEverywhere(shortcutId: String) {
                 drawerShortcutIds = current.drawerShortcutIds.filterNot { it == shortcutId },
                 pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
                 hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
-                usageStats = current.usageStats - MostUsedKeys.forShortcut(shortcutId),
-                recentlyUsedItems = current.recentlyUsedItems.filterNot {
-                    it is RecentlyUsedItem.Shortcut && it.shortcutId == shortcutId
-                },
+                usageStats = current.usageStats - UsageKeys.forShortcut(shortcutId),
                 pinnedShortcuts = current.pinnedShortcuts - shortcutId
             ),
             deletedShortcutIds = setOf(shortcutId)
@@ -663,17 +718,14 @@ fun LauncherStateHolder.deleteContactEverywhere(lookupKey: String) {
                 f
             }
         }
-        pruneDeletedTokensFromHubs(
+        pruneDeletedTokensFromWidgets(
             current.copy(
                 pages = nextPages,
                 folders = nextFolders,
                 drawerContactLookupKeys = current.drawerContactLookupKeys.filterNot { it == lookupKey },
                 pinnedDrawerItemOrder = current.pinnedDrawerItemOrder.filterNot { it == pinToken },
                 hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken,
-                usageStats = current.usageStats - MostUsedKeys.forContact(lookupKey),
-                recentlyUsedItems = current.recentlyUsedItems.filterNot {
-                    it is RecentlyUsedItem.Contact && it.lookupKey == lookupKey
-                },
+                usageStats = current.usageStats - UsageKeys.forContact(lookupKey),
                 cachedContacts = current.cachedContacts - lookupKey,
                 contactDefaultActions = current.contactDefaultActions - lookupKey
             ),
@@ -821,12 +873,7 @@ fun LauncherStateHolder.removeShortcutFromFolder(folderId: String, shortcutId: S
         if (isShortcutPinnedAnywhere(next, shortcutId)) {
             next
         } else {
-            next.copy(
-                usageStats = next.usageStats - MostUsedKeys.forShortcut(shortcutId),
-                recentlyUsedItems = next.recentlyUsedItems.filterNot {
-                    it is RecentlyUsedItem.Shortcut && it.shortcutId == shortcutId
-                }
-            )
+            next.copy(usageStats = next.usageStats - UsageKeys.forShortcut(shortcutId))
         }
     }
 }
@@ -845,21 +892,8 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
                 current.copy(pages = nextPages)
             }
         }
-        is HomeItem.SmartHub -> {
-            update(pruneEmptyPages = true) { current ->
-                val nextPages = current.pages.map { page ->
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                pruneOrphanedDisabledHubSections(
-                    current = current.copy(pages = nextPages),
-                    candidateContainerIds = target.enabledContainerIdsOverride.orEmpty().toSet(),
-                    candidateWidgetIds = target.enabledHubWidgetIdsOverride.orEmpty().toSet(),
-                    candidateBuiltinIds = target.enabledBuiltinIdsOverride.orEmpty().toSet()
-                )
-            }
-        }
-        is HomeItem.AppShortcut,
         is HomeItem.BuiltinWidget,
+        is HomeItem.AppShortcut,
         is HomeItem.ContactRef -> {
             update(pruneEmptyPages = true) { current ->
                 val nextPages = current.pages.map { page ->
@@ -877,15 +911,121 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
                 if (isShortcutPinnedAnywhere(next, target.shortcutId)) {
                     next
                 } else {
-                    next.copy(
-                        usageStats = next.usageStats - MostUsedKeys.forShortcut(target.shortcutId),
-                        recentlyUsedItems = next.recentlyUsedItems.filterNot {
-                            it is RecentlyUsedItem.Shortcut && it.shortcutId == target.shortcutId
-                        }
-                    )
+                    next.copy(usageStats = next.usageStats - UsageKeys.forShortcut(target.shortcutId))
                 }
             }
         }
+    }
+}
+
+fun LauncherStateHolder.addBuiltinWidgetToHome(
+    type: BuiltinWidgetType,
+    pageIndex: Int,
+    itemsConfig: ItemsWidgetConfig? = null
+) {
+    update { current ->
+        val defaultCols = if (type == BuiltinWidgetType.EMPTY) 2 else 4
+        val minC = if (type == BuiltinWidgetType.EMPTY) 1 else 2.coerceAtMost(current.subColumns)
+        val minR = if (type == BuiltinWidgetType.EMPTY || type == BuiltinWidgetType.DOCK) 1 else 2.coerceAtMost(current.subRows)
+        val subCSpan = (defaultCols * HomeGridConfig.SUBGRID_SCALE).coerceIn(minC, current.subColumns)
+        val subRSpan = type.defaultHomeRowSpan.coerceIn(minR, current.subRows)
+        val newId = UUID.randomUUID().toString()
+        val resolvedItemsCfg = if (type == BuiltinWidgetType.ITEMS) {
+            (itemsConfig ?: defaultItemsWidgetConfig(newId)).copy(id = newId, enabled = true)
+        } else {
+            null
+        }
+        placeItemWithOverflowPage(
+            current = current,
+            targetPageIndex = pageIndex,
+            colSpan = subCSpan,
+            rowSpan = subRSpan,
+            preferred = null
+        ) { rect ->
+            HomeItem.BuiltinWidget(
+                id = newId,
+                type = type,
+                col = rect.col,
+                row = rect.row,
+                colSpan = rect.colSpan,
+                rowSpan = rect.rowSpan,
+                itemsConfig = resolvedItemsCfg
+            )
+        }
+    }
+}
+
+fun LauncherStateHolder.updateBuiltinItemsWidgetConfig(
+    itemId: String,
+    config: ItemsWidgetConfig
+) {
+    update { current ->
+        current.copy(
+            pages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item is HomeItem.BuiltinWidget && item.id == itemId && item.type == BuiltinWidgetType.ITEMS) {
+                            item.copy(itemsConfig = config.copy(id = itemId, enabled = true))
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+        )
+    }
+}
+
+fun LauncherStateHolder.bringHomeItemToFront(itemId: String) {
+    update { current ->
+        current.copy(
+            pages = current.pages.map { page ->
+                val target = page.items.firstOrNull { it.id == itemId } ?: return@map page
+                page.copy(items = page.items.filterNot { it.id == itemId } + target)
+            }
+        )
+    }
+}
+
+fun LauncherStateHolder.sendHomeItemToBack(itemId: String) {
+    update { current ->
+        current.copy(
+            pages = current.pages.map { page ->
+                val target = page.items.firstOrNull { it.id == itemId } ?: return@map page
+                page.copy(items = listOf(target) + page.items.filterNot { it.id == itemId })
+            }
+        )
+    }
+}
+
+fun LauncherStateHolder.setHomeItemPinMode(
+    itemId: String,
+    pinMode: HomeItemPinMode
+) {
+    update { current ->
+        val viewportSubRows = current.subRows
+        current.copy(
+            pages = current.pages.map { page ->
+                page.copy(
+                    items = page.items.map { item ->
+                        if (item.id != itemId) {
+                            item
+                        } else {
+                            val nextRow = if (pinMode.isPinned) {
+                                item.row.coerceIn(0, (viewportSubRows - item.rowSpan).coerceAtLeast(0))
+                            } else {
+                                item.row
+                            }
+                            when (item) {
+                                is HomeItem.Widget -> item.copy(pinMode = pinMode, row = nextRow)
+                                is HomeItem.BuiltinWidget -> item.copy(pinMode = pinMode, row = nextRow)
+                                else -> item
+                            }
+                        }
+                    }
+                )
+            }
+        )
     }
 }
 
@@ -955,107 +1095,6 @@ fun LauncherStateHolder.updateBoundHomeWidgetId(
     return updated
 }
 
-fun LauncherStateHolder.addSmartHubToHome(pageIndex: Int) {
-    update { current ->
-        val hasExisting = current.pages.any { page -> page.items.any { it is HomeItem.SmartHub } }
-        val defaultRowSpan = (2 * HomeGridConfig.SUBGRID_SCALE).coerceIn(2, current.subRows)
-        placeItemWithOverflowPage(
-            current = current,
-            targetPageIndex = pageIndex,
-            colSpan = current.subColumns,
-            rowSpan = defaultRowSpan,
-            preferred = null
-        ) { rect ->
-            if (hasExisting) {
-                HomeItem.SmartHub(
-                    id = UUID.randomUUID().toString(),
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan,
-                    hideBackgroundOverride = false,
-                    enabledContainerIdsOverride = emptyList(),
-                    enabledHubWidgetIdsOverride = emptyList(),
-                    enabledBuiltinIdsOverride = emptyList(),
-                    sectionOrderOverride = null
-                )
-            } else {
-                HomeItem.SmartHub(
-                    id = UUID.randomUUID().toString(),
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan
-                )
-            }
-        }
-    }
-}
-
-fun LauncherStateHolder.addBuiltinWidgetToHome(
-    pageIndex: Int,
-    type: BuiltinWidgetType
-) {
-    update { current ->
-        val hasExistingOfType = current.pages.any { page ->
-            page.items.any { it is HomeItem.BuiltinWidget && it.type == type }
-        }
-        val defaultRowSpan = type.defaultHomeRowSpan.coerceIn(2, current.subRows)
-        placeItemWithOverflowPage(
-            current = current,
-            targetPageIndex = pageIndex,
-            colSpan = current.subColumns,
-            rowSpan = defaultRowSpan,
-            preferred = null
-        ) { rect ->
-            when {
-                hasExistingOfType && type == BuiltinWidgetType.NOTIFICATIONS -> HomeItem.BuiltinWidget(
-                    id = UUID.randomUUID().toString(),
-                    type = type,
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan,
-                    showHeaderOverride = true,
-                    hideBackgroundOverride = false,
-                    config = BuiltinWidgetConfig.Notifications(
-                        groupNotificationsOverride = false,
-                        maxVisibleCountOverride = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
-                        includePackagesOverride = emptyList(),
-                        excludePackagesOverride = emptyList()
-                    )
-                )
-                hasExistingOfType && type == BuiltinWidgetType.APP_DRAWER -> HomeItem.BuiltinWidget(
-                    id = UUID.randomUUID().toString(),
-                    type = type,
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan,
-                    config = BuiltinWidgetConfig.AppDrawer(
-                        layoutStyleOverride = DrawerLayoutStyle.ICON_GRID,
-                        columnsOverride = HomeGridConfig.DEFAULT_DRAWER_COLUMNS,
-                        searchBarPositionOverride = DrawerSearchBarPosition.TOP,
-                        showBottomBarOverride = true,
-                        showSectionsOverride = false,
-                        hiddenSectionsOverride = emptySet(),
-                        hideHomeAppsOverride = false,
-                        azRailPositionOverride = DrawerAzRailPosition.OFF
-                    )
-                )
-                else -> HomeItem.BuiltinWidget(
-                    id = UUID.randomUUID().toString(),
-                    type = type,
-                    col = rect.col,
-                    row = rect.row,
-                    colSpan = rect.colSpan,
-                    rowSpan = rect.rowSpan
-                )
-            }
-        }
-    }
-}
-
 fun LauncherStateHolder.resizeWidgetRect(
     itemId: String,
     targetRect: GridRect
@@ -1065,13 +1104,18 @@ fun LauncherStateHolder.resizeWidgetRect(
     val page = state.pages[pageIdx]
     val existing = page.items.firstOrNull { it.id == itemId } ?: return false
     val subCols = state.subColumns
-    val subRows = state.pageMaxSubRows(page)
+    val subRows = if (existing.pinMode.isPinned) state.subRows else state.pageMaxSubRows(page)
 
     val (minColSpan, minRowSpan) = when (existing) {
         is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
+        is HomeItem.BuiltinWidget -> when (existing.type) {
+            BuiltinWidgetType.EMPTY -> 1 to 1
+            BuiltinWidgetType.DOCK -> 2.coerceAtMost(subCols) to 1
+            BuiltinWidgetType.ITEMS -> 2 to 2
+            BuiltinWidgetType.APP_DRAWER -> 4.coerceAtMost(subCols) to 4.coerceAtMost(subRows)
+            else -> 3 to 2
+        }
         is HomeItem.FolderRef -> HomeGridConfig.SUBGRID_SCALE to HomeGridConfig.SUBGRID_SCALE // 1.0 x 1.0 cell minimum
-        is HomeItem.SmartHub,
-        is HomeItem.BuiltinWidget -> 3 to 2 // 1.5 x 1.0 cell minimum
         else -> return false
     }
 
@@ -1090,14 +1134,18 @@ fun LauncherStateHolder.resizeWidgetRect(
     val existingRect = existing.gridRect()
     if (desired == existingRect) return false
 
-    val candidate = resolveClosestValidResizeRect(
-        existingRect = existingRect,
-        desiredRect = desired,
-        items = page.items,
-        subColumns = subCols,
-        subRows = subRows,
-        ignoreItemId = itemId
-    )
+    val candidate = if (state.settings.allowOverlappingWidgets) {
+        desired
+    } else {
+        resolveClosestValidResizeRect(
+            existingRect = existingRect,
+            desiredRect = desired,
+            items = page.items,
+            subColumns = subCols,
+            subRows = subRows,
+            ignoreItemId = itemId
+        )
+    }
 
     if (candidate == existingRect) return false
 
@@ -1117,3 +1165,5 @@ fun LauncherStateHolder.resizeWidgetRect(
     }
     return true
 }
+
+

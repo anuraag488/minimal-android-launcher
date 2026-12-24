@@ -13,9 +13,8 @@ import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
@@ -33,10 +32,9 @@ import com.anu.launcher.data.addContactToHome
 import com.anu.launcher.data.addPinnedShortcutToDrawer
 import com.anu.launcher.data.addPinnedShortcutToFolder
 import com.anu.launcher.data.addPinnedShortcutToHome
-import com.anu.launcher.data.clearMostUsedHistory
+import com.anu.launcher.data.clearUsageHistory
 import com.anu.launcher.data.createDrawerFolder
 import com.anu.launcher.data.createHomeFolder
-import com.anu.launcher.data.deleteSmartHubCanvasIcon
 import com.anu.launcher.data.dropContactIntoFolder
 import com.anu.launcher.data.dropPinnedShortcutIntoFolder
 import com.anu.launcher.data.linkFolderToDrawer
@@ -51,9 +49,8 @@ import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.removeAppFromFolder
 import com.anu.launcher.data.removeChildFolderFromParent
 import com.anu.launcher.data.removeContactFromFolder
-import com.anu.launcher.data.removeFromMostUsed
+import com.anu.launcher.data.removeFromFrequent
 import com.anu.launcher.data.removeHomeItem
-import com.anu.launcher.data.removeRecentlyUsedItem
 import com.anu.launcher.data.removeShortcutFromFolder
 import com.anu.launcher.data.toggleHideDrawerItem
 import com.anu.launcher.data.togglePinAppInDrawer
@@ -80,7 +77,6 @@ internal fun LauncherInWindowOverlays(
     appIconByPackage: Map<String, ImageBitmap?>,
     resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
-    getTopZoneHeightPx: () -> Float,
     notifiedAppKeys: List<String>,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
@@ -105,7 +101,6 @@ internal fun LauncherInWindowOverlays(
             appIconByPackage = appIconByPackage,
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
-            getTopZoneHeightPx = getTopZoneHeightPx,
             notifiedAppKeys = notifiedAppKeys,
             hasNotificationAccess = hasNotificationAccess,
             resumeTick = resumeTick,
@@ -153,8 +148,7 @@ internal fun LauncherInWindowOverlays(
             currentPageIndex = currentPageIndex,
             callbacks = callbacks
         )
-        is ContextMenuTarget.HomeWidget,
-        is ContextMenuTarget.CanvasWidget -> LauncherWidgetMenusOverlay(
+        is ContextMenuTarget.HomeWidget -> LauncherWidgetMenusOverlay(
             ui = ui,
             stateHolder = stateHolder,
             appWidgetManager = appWidgetManager,
@@ -191,9 +185,6 @@ private fun LauncherAppMenuOverlay(
     val createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
     val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
     val currentFolder = target.folderId?.let { launcherState.folders[it] }
-    val currentCanvasTitle = target.canvasContainerId?.let { cid ->
-        launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
-    }
     AppLongPressMenuOverlay(
         app = target.app,
         shortcuts = ui.appMenuShortcuts,
@@ -201,7 +192,7 @@ private fun LauncherAppMenuOverlay(
         appWidgets = ui.appMenuWidgets,
         hasShortcutPermission = ui.hasShortcutPermission,
         isOnHomeContext = target.homeItemId != null,
-        inUserFolderName = currentFolder?.name ?: currentCanvasTitle,
+        inUserFolderName = currentFolder?.name,
         isPointerStillDown = isLongPressHeld,
         anchorRect = target.anchorRect,
         touchPosition = menuTouchPos,
@@ -263,20 +254,13 @@ private fun LauncherAppMenuOverlay(
                 )
             }
         },
-        onRemoveFromCurrentFolder = when {
-            currentFolder != null -> {
-                {
-                    stateHolder.removeAppFromFolder(currentFolder.id, target.app.key)
-                    callbacks.onShowToast("Removed from ${currentFolder.name}")
-                }
+        onRemoveFromCurrentFolder = if (currentFolder != null) {
+            {
+                stateHolder.removeAppFromFolder(currentFolder.id, target.app.key)
+                callbacks.onShowToast("Removed from ${currentFolder.name}")
             }
-            target.canvasContainerId != null && target.canvasIconId != null -> {
-                {
-                    stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
-                    callbacks.onShowToast("Removed from ${currentCanvasTitle ?: "canvas"}")
-                }
-            }
-            else -> null
+        } else {
+            null
         },
         onAddToFolder = { folderId ->
             stateHolder.addAppToFolder(folderId, target.app.key)
@@ -307,8 +291,8 @@ private fun LauncherAppMenuOverlay(
         onTogglePinInDrawer = {
             val pinned = stateHolder.togglePinAppInDrawer(target.app.key)
             callbacks.onShowToast(
-                if (pinned) "Pinned '${target.app.label}' in App Drawer"
-                else "Unpinned '${target.app.label}' from App Drawer"
+                if (pinned) "Added '${target.app.label}' to Favourites"
+                else "Removed '${target.app.label}' from Favourites"
             )
         },
         onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
@@ -348,17 +332,9 @@ private fun LauncherAppMenuOverlay(
         },
         onResetUsage = run {
             val appKey = target.app.key
-            val isInMostUsed = launcherState.hasActiveUsage(appKey)
-            val recentId = target.recentlyUsedItemId
-                ?: launcherState.recentlyUsedItems.firstOrNull {
-                    it is RecentlyUsedItem.App && it.appKey == appKey
-                }?.id
-            if (isInMostUsed || recentId != null) {
+            if (launcherState.hasActiveUsage(appKey)) {
                 {
-                    stateHolder.resetItemUsage(
-                        usageKey = if (isInMostUsed) appKey else null,
-                        recentItemId = recentId
-                    )
+                    stateHolder.resetItemUsage(appKey)
                     callbacks.onShowToast("Reset usage for '${target.app.label}'")
                 }
             } else {
@@ -390,15 +366,12 @@ private fun LauncherFolderMenuOverlay(
         LaunchedEffect(target.folderId) { ui.activeContextMenu = null }
     } else {
         val isSmart = SmartFolders.isSmartFolder(folder.id)
-        val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
+        val isFrequentSmart = SmartFolders.isFrequentFolder(folder.id)
         val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
         val parentFolder = target.parentFolderId?.let { launcherState.folders[it] }
-        val currentCanvasTitle = target.canvasContainerId?.let { cid ->
-            launcherState.smartHubWidgets.firstOrNull { it.id == cid }?.title ?: "Canvas"
-        }
         val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
         val homeFolderItemId = remember(target.homeItemId, target.location, target.folderId, launcherState.pages) {
-            target.homeItemId ?: if (target.location == FolderLocation.HOME && target.parentFolderId == null && target.canvasContainerId == null) {
+            target.homeItemId ?: if (target.location == FolderLocation.HOME && target.parentFolderId == null) {
                 launcherState.pages
                     .asSequence()
                     .flatMap { it.items.asSequence() }
@@ -413,7 +386,7 @@ private fun LauncherFolderMenuOverlay(
             folder = folder,
             location = target.location,
             isLinked = launcherState.isFolderLinked(folder.id),
-            parentFolderName = parentFolder?.name ?: currentCanvasTitle,
+            parentFolderName = parentFolder?.name,
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             touchPosition = menuTouchPos,
@@ -425,7 +398,7 @@ private fun LauncherFolderMenuOverlay(
             cachedContactPhotos = ui.cachedContactPhotos,
             allFolders = launcherState.folders,
             onDismiss = { ui.activeContextMenu = null },
-            onResizeHomeFolder = if (homeFolderItemId != null && target.parentFolderId == null && target.canvasContainerId == null) {
+            onResizeHomeFolder = if (homeFolderItemId != null && target.parentFolderId == null) {
                 {
                     ui.openFolderTarget = null
                     ui.resizingWidgetId = homeFolderItemId
@@ -451,20 +424,13 @@ private fun LauncherFolderMenuOverlay(
             } else {
                 null
             },
-            onRemoveFromParentFolder = when {
-                parentFolder != null -> {
-                    {
-                        stateHolder.removeChildFolderFromParent(parentFolder.id, folder.id)
-                        callbacks.onShowToast("Removed '${folder.name}' from ${parentFolder.name}")
-                    }
+            onRemoveFromParentFolder = if (parentFolder != null) {
+                {
+                    stateHolder.removeChildFolderFromParent(parentFolder.id, folder.id)
+                    callbacks.onShowToast("Removed '${folder.name}' from ${parentFolder.name}")
                 }
-                target.canvasContainerId != null && target.canvasIconId != null -> {
-                    {
-                        stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
-                        callbacks.onShowToast("Removed '${folder.name}' from ${currentCanvasTitle ?: "canvas"}")
-                    }
-                }
-                else -> null
+            } else {
+                null
             },
             onAddWidget = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.FolderTarget(folder.id))) },
             onRename = { ui.openDialog(LauncherDialog.RenameFolder(folder.id)) },
@@ -492,10 +458,10 @@ private fun LauncherFolderMenuOverlay(
             onDeleteEverywhere = {
                 ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
             },
-            onResetMostUsed = if (isMostUsedSmart) {
+            onResetFrequent = if (isFrequentSmart) {
                 {
-                    stateHolder.clearMostUsedHistory()
-                    callbacks.onShowToast("Most-used history cleared")
+                    stateHolder.clearUsageHistory()
+                    callbacks.onShowToast("Frequent history cleared")
                 }
             } else {
                 null
@@ -535,11 +501,13 @@ private fun LauncherFolderMenuOverlay(
             } else {
                 null
             },
-            onRemoveFromRecentlyUsed = target.recentlyUsedItemId?.let { recentId ->
+            onRemoveFromFrequent = if (!isSmart && launcherState.hasActiveUsage(UsageKeys.forFolder(folder.id))) {
                 {
-                    stateHolder.removeRecentlyUsedItem(recentId)
-                    callbacks.onShowToast("Removed from recently used")
+                    stateHolder.removeFromFrequent(UsageKeys.forFolder(folder.id))
+                    callbacks.onShowToast("Removed '${folder.name}' from Frequent")
                 }
+            } else {
+                null
             },
             isEditLocked = launcherState.settings.lockLayoutEditing
         )
@@ -558,25 +526,17 @@ private fun LauncherContactMenuOverlay(
     val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
     val createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
     val contact = target.contact
-    val usageKey = MostUsedKeys.forContact(contact.lookupKey)
-    val isInMostUsed = launcherState.hasActiveUsage(usageKey)
-    val recentEntryId = target.recentlyUsedItemId
-        ?: launcherState.recentlyUsedItems.firstOrNull {
-            it is RecentlyUsedItem.Contact && it.lookupKey == contact.lookupKey
-        }?.id
-    val isInRecent = recentEntryId != null
+    val usageKey = UsageKeys.forContact(contact.lookupKey)
+    val isInFrequent = launcherState.hasActiveUsage(usageKey)
     val photo = ui.cachedContactPhotos[contact.lookupKey]
         ?: ui.contactSearchResults.firstOrNull { it.lookupKey == contact.lookupKey }?.photo
-    val isFromCanvas = target.canvasContainerId != null && target.canvasIconId != null
-    val isTransientMostUsedOrRecent = !isFromCanvas &&
-        target.homeItemId == null &&
+    val isTransientFrequent = target.homeItemId == null &&
         target.folderId == null &&
         !target.isInDrawer
-    val canRemove = isFromCanvas ||
-        target.homeItemId != null ||
+    val canRemove = target.homeItemId != null ||
         target.folderId != null ||
         target.isInDrawer ||
-        (isTransientMostUsedOrRecent && (isInMostUsed || isInRecent))
+        (isTransientFrequent && isInFrequent)
 
     val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
     val savedDefaultAction = launcherState.contactDefaultActions[contact.lookupKey]
@@ -595,7 +555,7 @@ private fun LauncherContactMenuOverlay(
             }
         },
         isOnHomeContext = target.homeItemId != null,
-        isInDrawerContext = target.isInDrawer && !isFromCanvas,
+        isInDrawerContext = target.isInDrawer,
         isInFolderContext = target.folderId != null,
         isAlreadyInDrawer = launcherState.isContactInDrawer(contact.lookupKey) || isInAnyFolder,
         isPointerStillDown = isLongPressHeld,
@@ -687,10 +647,6 @@ private fun LauncherContactMenuOverlay(
         onRemove = if (canRemove) {
             {
                 when {
-                    target.canvasContainerId != null && target.canvasIconId != null -> {
-                        stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
-                        callbacks.onShowToast("Removed '${contact.displayName}' from canvas")
-                    }
                     target.homeItemId != null -> {
                         stateHolder.removeHomeItem(target.homeItemId)
                         callbacks.onShowToast("Removed '${contact.displayName}' from Home")
@@ -702,15 +658,9 @@ private fun LauncherContactMenuOverlay(
                     target.isInDrawer -> {
                         ui.openDialog(LauncherDialog.DeleteContactConfirm(contact.lookupKey))
                     }
-                    isInMostUsed || isInRecent -> {
-                        if (isInMostUsed) stateHolder.removeFromMostUsed(usageKey)
-                        if (recentEntryId != null) stateHolder.removeRecentlyUsedItem(recentEntryId)
-                        val sourceLabel = when {
-                            isInMostUsed && isInRecent -> "Most Used & Recent"
-                            isInMostUsed -> "Most Used"
-                            else -> "Recently Used"
-                        }
-                        callbacks.onShowToast("Removed '${contact.displayName}' from $sourceLabel")
+                    isInFrequent -> {
+                        stateHolder.removeFromFrequent(usageKey)
+                        callbacks.onShowToast("Removed '${contact.displayName}' from Frequent")
                     }
                 }
             }
@@ -734,8 +684,8 @@ private fun LauncherContactMenuOverlay(
         onTogglePinInDrawer = {
             val pinned = stateHolder.togglePinContactInDrawer(contact)
             callbacks.onShowToast(
-                if (pinned) "Pinned '${contact.displayName}' in App Drawer"
-                else "Unpinned '${contact.displayName}' from App Drawer"
+                if (pinned) "Added '${contact.displayName}' to Favourites"
+                else "Removed '${contact.displayName}' from Favourites"
             )
         },
         onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
@@ -759,14 +709,11 @@ private fun LauncherContactMenuOverlay(
         } else {
             null
         },
-        onResetUsage = if (isTransientMostUsedOrRecent || (!isInMostUsed && recentEntryId == null)) {
+        onResetUsage = if (isTransientFrequent || !isInFrequent) {
             null
         } else {
             {
-                stateHolder.resetItemUsage(
-                    usageKey = if (isInMostUsed) usageKey else null,
-                    recentItemId = recentEntryId
-                )
+                stateHolder.resetItemUsage(usageKey)
                 callbacks.onShowToast("Reset usage for '${contact.displayName}'")
             }
         },
@@ -818,11 +765,11 @@ private fun LauncherShortcutMenuOverlay(
             },
             iconShape = launcherState.settings.iconShape,
             isOnHomeContext = target.homeItemId != null,
-            isInDrawerContext = target.isInDrawer && target.canvasContainerId == null,
+            isInDrawerContext = target.isInDrawer,
             isAlreadyInDrawer = launcherState.isShortcutInDrawer(sc.id) ||
                 target.folderId != null ||
                 launcherState.folders.values.any { sc.id in it.shortcutIds },
-            isMostUsedOnly = target.isMostUsedOnly,
+            isFrequentOnly = target.isFrequentOnly,
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             touchPosition = menuTouchPos,
@@ -854,7 +801,7 @@ private fun LauncherShortcutMenuOverlay(
                         }
                     }
                 }
-                target.isInDrawer || target.isMostUsedOnly -> {
+                target.isInDrawer || target.isFrequentOnly -> {
                     {
                         val added = stateHolder.pinDrawerShortcutToHome(sc.id, currentPageIndex)
                         syncPinnedShortcutsForPkg(context, stateHolder, sc.packageName)
@@ -894,10 +841,6 @@ private fun LauncherShortcutMenuOverlay(
             onRemove = {
                 val pkg = sc.packageName
                 when {
-                    target.canvasContainerId != null && target.canvasIconId != null -> {
-                        stateHolder.deleteSmartHubCanvasIcon(target.canvasContainerId, target.canvasIconId)
-                        callbacks.onShowToast("Removed '${sc.label}' from canvas")
-                    }
                     target.homeItemId != null -> {
                         stateHolder.removeHomeItem(target.homeItemId)
                         callbacks.onShowToast("Removed '${sc.label}' from Home")
@@ -906,21 +849,10 @@ private fun LauncherShortcutMenuOverlay(
                         stateHolder.removeShortcutFromFolder(target.folderId, sc.id)
                         callbacks.onShowToast("Removed '${sc.label}' from folder")
                     }
-                    target.isMostUsedOnly -> {
-                        val scUsageKey = MostUsedKeys.forShortcut(sc.id)
-                        val wasInMostUsed = launcherState.hasActiveUsage(scUsageKey)
-                        val scRecentId = target.recentlyUsedItemId
-                            ?: launcherState.recentlyUsedItems.firstOrNull {
-                                it is RecentlyUsedItem.Shortcut && it.shortcutId == sc.id
-                            }?.id
-                        if (wasInMostUsed) stateHolder.removeFromMostUsed(scUsageKey)
-                        if (scRecentId != null) stateHolder.removeRecentlyUsedItem(scRecentId)
-                        val sourceLabel = when {
-                            wasInMostUsed && scRecentId != null -> "Most Used & Recent"
-                            wasInMostUsed -> "Most Used"
-                            else -> "Recently Used"
-                        }
-                        callbacks.onShowToast("Removed '${sc.label}' from $sourceLabel")
+                    target.isFrequentOnly -> {
+                        val scUsageKey = UsageKeys.forShortcut(sc.id)
+                        stateHolder.removeFromFrequent(scUsageKey)
+                        callbacks.onShowToast("Removed '${sc.label}' from Frequent")
                     }
                     target.isInDrawer -> {
                         ui.openDialog(LauncherDialog.DeleteShortcutConfirm(sc.id))
@@ -937,8 +869,8 @@ private fun LauncherShortcutMenuOverlay(
             onTogglePinInDrawer = {
                 val pinned = stateHolder.togglePinShortcutInDrawer(sc.id)
                 callbacks.onShowToast(
-                    if (pinned) "Pinned '${sc.label}' in App Drawer"
-                    else "Unpinned '${sc.label}' from App Drawer"
+                    if (pinned) "Added '${sc.label}' to Favourites"
+                    else "Removed '${sc.label}' from Favourites"
                 )
             },
             onReorderPinnedItems = if (launcherState.orderedPinnedDrawerItemTokens().size >= 2) {
@@ -961,21 +893,13 @@ private fun LauncherShortcutMenuOverlay(
             } else {
                 null
             },
-            onResetUsage = if (target.isMostUsedOnly && target.canvasContainerId == null && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
+            onResetUsage = if (target.isFrequentOnly && target.homeItemId == null && target.folderId == null && !target.isInDrawer) {
                 null
             } else {
-                val scUsageKey = MostUsedKeys.forShortcut(sc.id)
-                val wasInMostUsed = launcherState.hasActiveUsage(scUsageKey)
-                val scRecentId = target.recentlyUsedItemId
-                    ?: launcherState.recentlyUsedItems.firstOrNull {
-                        it is RecentlyUsedItem.Shortcut && it.shortcutId == sc.id
-                    }?.id
-                if (wasInMostUsed || scRecentId != null) {
+                val scUsageKey = UsageKeys.forShortcut(sc.id)
+                if (launcherState.hasActiveUsage(scUsageKey)) {
                     {
-                        stateHolder.resetItemUsage(
-                            usageKey = if (wasInMostUsed) scUsageKey else null,
-                            recentItemId = scRecentId
-                        )
+                        stateHolder.resetItemUsage(scUsageKey)
                         callbacks.onShowToast("Reset usage for '${sc.label}'")
                     }
                 } else {
@@ -996,3 +920,5 @@ private fun LauncherShortcutMenuOverlay(
         )
     }
 }
+
+

@@ -34,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -100,80 +99,29 @@ fun NotificationRulesSheetDialog(
         onDismiss = onDismiss,
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(rememberLauncherIconShape())
-                            .background(palette.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_rule),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(19.dp)
-                        )
+            NotificationSheetIconHeader(
+                iconRes = R.drawable.ic_rule,
+                title = "Notification Rules",
+                subtitle = "${rules.count { it.enabled }} of ${rules.size} active",
+                trailingActions = {
+                    TextButton(onClick = onCreateRule) {
+                        Text("+ New", color = palette.primary, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Notification Rules",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "${rules.count { it.enabled }} of ${rules.size} active",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                    }
-                }
-                TextButton(onClick = onCreateRule) {
-                    Text("+ New", color = palette.primary, fontWeight = FontWeight.SemiBold)
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.done),
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+                },
+                onDismiss = onDismiss
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(8.dp))
 
             if (rules.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No notification rules yet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = onCreateRule) {
-                            Text("Create your first rule", color = palette.primary)
-                        }
-                    }
-                }
+                PickerStatusPlaceholder(
+                    message = "No notification rules yet",
+                    height = 160.dp,
+                    actionLabel = "Create your first rule",
+                    onAction = onCreateRule
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -211,7 +159,7 @@ fun NotificationRulesSheetDialog(
                         val actionChips = remember(rule) {
                             buildList {
                                 if (rule.actionSkipHistory) add("Skip history")
-                                if (rule.actionIncludeInSmartHub) add("Show in card")
+                                if (rule.actionIncludeInNotificationsWidget) add("Show in card")
                                 if (rule.actionPinToTop) add("Pin")
                                 if (rule.actionHighlight) add("Highlight")
                                 if (rule.actionAutoCopyOtp) add("Copy OTP")
@@ -319,6 +267,43 @@ fun NotificationRulesSheetDialog(
     }
 }
 
+private fun validateRuleRegex(mode: NotificationTextMatchMode, pattern: String): String? {
+    val trimmed = pattern.trim()
+    if (mode != NotificationTextMatchMode.REGEX || trimmed.isEmpty()) return null
+    return runCatching { Regex(trimmed, RegexOption.IGNORE_CASE); null }
+        .getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
+}
+
+private fun initialRuleDraftFromSeed(seed: RuleEditorSheetSeed): NotificationRule {
+    val existing = seed.existingRule
+    if (existing != null) return existing
+    val fromNotif = seed.fromNotification
+    val fromHist = seed.fromHistoryEntry
+    val pkg = fromNotif?.packageName?.takeIf { it.isNotBlank() }
+        ?: fromHist?.packageName?.takeIf { it.isNotBlank() }
+    val appLabel = fromNotif?.appName?.ifBlank { pkg.orEmpty() }
+        ?: fromHist?.appName?.ifBlank { pkg.orEmpty() }
+        ?: ""
+    val title = (fromNotif?.title ?: fromHist?.title).orEmpty().trim()
+    val text = (fromNotif?.text ?: fromHist?.text).orEmpty().trim()
+    val category = if (!fromNotif?.category.isNullOrBlank()) {
+        NotificationCategoryFilter.fromNotificationCategory(fromNotif?.category)
+    } else {
+        NotificationCategoryFilter.ANY
+    }
+    return NotificationRule(
+        id = UUID.randomUUID().toString(),
+        name = if (appLabel.isNotBlank()) "$appLabel rule" else "",
+        packageNames = listOfNotNull(pkg),
+        appLabels = if (pkg != null) listOf(appLabel.ifBlank { pkg }) else emptyList(),
+        titleMatchMode = if (title.isNotBlank()) NotificationTextMatchMode.CONTAINS else NotificationTextMatchMode.IGNORE,
+        titlePattern = title,
+        textMatchMode = if (title.isBlank() && text.isNotBlank()) NotificationTextMatchMode.CONTAINS else NotificationTextMatchMode.IGNORE,
+        textPattern = text,
+        categoryFilter = category
+    )
+}
+
 @Composable
 fun NotificationRuleEditorSheetDialog(
     seed: RuleEditorSheetSeed,
@@ -332,91 +317,9 @@ fun NotificationRuleEditorSheetDialog(
     val fromNotif = seed.fromNotification
     val fromHist = seed.fromHistoryEntry
 
-    val initialPkgs = remember(seed) {
-        when {
-            existing != null -> existing.effectivePackageNames.toSet()
-            fromNotif != null && fromNotif.packageName.isNotBlank() -> setOf(fromNotif.packageName)
-            fromHist != null && fromHist.packageName.isNotBlank() -> setOf(fromHist.packageName)
-            else -> emptySet()
-        }
-    }
-    val initialName = remember(seed) {
-        when {
-            existing != null -> existing.name
-            fromNotif != null -> "${fromNotif.appName.ifBlank { fromNotif.packageName }} rule"
-            fromHist != null -> "${fromHist.appName.ifBlank { fromHist.packageName }} rule"
-            else -> ""
-        }
-    }
-    val initialTitle = remember(seed) {
-        when {
-            existing != null -> existing.titlePattern
-            fromNotif != null -> fromNotif.title.trim()
-            fromHist != null -> fromHist.title.trim()
-            else -> ""
-        }
-    }
-    val initialTitleMode = remember(seed) {
-        when {
-            existing != null -> existing.titleMatchMode
-            initialTitle.isNotBlank() -> NotificationTextMatchMode.CONTAINS
-            else -> NotificationTextMatchMode.IGNORE
-        }
-    }
-    val initialText = remember(seed) {
-        when {
-            existing != null -> existing.textPattern
-            fromNotif != null -> fromNotif.text.trim()
-            fromHist != null -> fromHist.text.trim()
-            else -> ""
-        }
-    }
-    val initialTextMode = remember(seed) {
-        when {
-            existing != null -> existing.textMatchMode
-            initialTitle.isBlank() && initialText.isNotBlank() -> NotificationTextMatchMode.CONTAINS
-            else -> NotificationTextMatchMode.IGNORE
-        }
-    }
-
-    var name by remember(seed) { mutableStateOf(initialName) }
-    var enabled by remember(seed) { mutableStateOf(existing?.enabled ?: true) }
-    var selectedPackages by remember(seed) { mutableStateOf(initialPkgs) }
+    var draft by remember(seed) { mutableStateOf(initialRuleDraftFromSeed(seed)) }
     var showAppPicker by remember { mutableStateOf(false) }
     var appSearch by remember { mutableStateOf("") }
-
-    var titleMatchMode by remember(seed) { mutableStateOf(initialTitleMode) }
-    var titlePattern by remember(seed) { mutableStateOf(initialTitle) }
-    var textMatchMode by remember(seed) { mutableStateOf(initialTextMode) }
-    var textPattern by remember(seed) { mutableStateOf(initialText) }
-    var flagFilter by remember(seed) { mutableStateOf(existing?.flagFilter ?: NotificationFlagFilter.ANY) }
-    var categoryFilter by remember(seed) {
-        val initialCategory = when {
-            existing != null -> existing.categoryFilter
-            !fromNotif?.category.isNullOrBlank() -> NotificationCategoryFilter.fromNotificationCategory(fromNotif?.category)
-            else -> NotificationCategoryFilter.ANY
-        }
-        mutableStateOf(initialCategory)
-    }
-    var timeWindowEnabled by remember(seed) { mutableStateOf(existing?.timeWindowEnabled ?: false) }
-    var startMinute by remember(seed) { mutableIntStateOf(existing?.startMinuteOfDay ?: (9 * 60)) }
-    var endMinute by remember(seed) { mutableIntStateOf(existing?.endMinuteOfDay ?: (18 * 60)) }
-
-    var actionIncludeInSmartHub by remember(seed) { mutableStateOf(existing?.actionIncludeInSmartHub ?: false) }
-    var actionPinToTop by remember(seed) { mutableStateOf(existing?.actionPinToTop ?: false) }
-    var actionHighlight by remember(seed) { mutableStateOf(existing?.actionHighlight ?: false) }
-    var highlightColorArgb by remember(seed) {
-        mutableIntStateOf(existing?.highlightColorArgb ?: NotificationRuleDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB)
-    }
-    var actionAutoCopyOtp by remember(seed) { mutableStateOf(existing?.actionAutoCopyOtp ?: false) }
-    var actionAutoTap by remember(seed) { mutableStateOf(existing?.actionAutoTap ?: false) }
-    var autoTapQuery by remember(seed) { mutableStateOf(existing?.autoTapActionQuery ?: "") }
-    var actionSnooze by remember(seed) { mutableStateOf(existing?.actionSnooze ?: false) }
-    var snoozeMinutes by remember(seed) {
-        mutableIntStateOf(existing?.snoozeDurationMinutes ?: NotificationRuleDefaults.DEFAULT_SNOOZE_MINUTES)
-    }
-    var actionAutoDismiss by remember(seed) { mutableStateOf(existing?.actionAutoDismiss ?: false) }
-    var actionSkipHistory by remember(seed) { mutableStateOf(existing?.actionSkipHistory ?: false) }
 
     val uniqueApps = remember(allApps) {
         allApps.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
@@ -425,9 +328,7 @@ fun NotificationRuleEditorSheetDialog(
         buildMap {
             uniqueApps.forEach { put(it.packageName, it.label) }
             if (existing != null) {
-                existing.effectivePackageNames.zip(existing.effectiveAppLabels).forEach { (p, l) ->
-                    putIfAbsent(p, l)
-                }
+                existing.effectivePackageNames.zip(existing.effectiveAppLabels).forEach { (p, l) -> putIfAbsent(p, l) }
             }
             if (fromNotif != null && fromNotif.packageName.isNotBlank()) {
                 putIfAbsent(fromNotif.packageName, fromNotif.appName.ifBlank { fromNotif.packageName })
@@ -438,76 +339,34 @@ fun NotificationRuleEditorSheetDialog(
         }
     }
 
-    val ruleId = remember(seed) { existing?.id ?: UUID.randomUUID().toString() }
-    val draftRule = NotificationRule(
-        id = ruleId,
-        name = name.trim().ifEmpty { "Notification Rule" },
-        enabled = enabled,
-        packageNames = selectedPackages.toList(),
-        appLabels = selectedPackages.map { appLabelByPackage[it] ?: it },
-        titleMatchMode = titleMatchMode,
-        titlePattern = titlePattern.trim(),
-        textMatchMode = textMatchMode,
-        textPattern = textPattern.trim(),
-        flagFilter = flagFilter,
-        categoryFilter = categoryFilter,
-        timeWindowEnabled = timeWindowEnabled,
-        startMinuteOfDay = startMinute,
-        endMinuteOfDay = endMinute,
-        actionIncludeInSmartHub = actionIncludeInSmartHub,
-        actionPinToTop = actionPinToTop,
-        actionHighlight = actionHighlight,
-        highlightColorArgb = highlightColorArgb,
-        actionAutoCopyOtp = actionAutoCopyOtp,
-        actionAutoTap = actionAutoTap,
-        autoTapActionQuery = autoTapQuery.trim(),
-        actionSnooze = actionSnooze,
-        snoozeDurationMinutes = snoozeMinutes,
-        actionAutoDismiss = actionAutoDismiss,
-        actionSkipHistory = actionSkipHistory
-    )
-
-    val titleRegexError = remember(titleMatchMode, titlePattern) {
-        if (titleMatchMode == NotificationTextMatchMode.REGEX && titlePattern.trim().isNotEmpty()) {
-            runCatching { Regex(titlePattern.trim(), RegexOption.IGNORE_CASE); null }
-                .getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
-        } else {
-            null
-        }
+    val selectedPackages = remember(draft.packageNames) { draft.effectivePackageNames.toSet() }
+    val normalizedRule = remember(draft, appLabelByPackage) {
+        val pkgs = draft.effectivePackageNames
+        draft.copy(
+            name = draft.name.trim().ifEmpty { "Notification Rule" },
+            packageNames = pkgs,
+            appLabels = pkgs.map { appLabelByPackage[it] ?: it },
+            titlePattern = draft.titlePattern.trim(),
+            textPattern = draft.textPattern.trim(),
+            autoTapActionQuery = draft.autoTapActionQuery.trim()
+        )
     }
-    val textRegexError = remember(textMatchMode, textPattern) {
-        if (textMatchMode == NotificationTextMatchMode.REGEX && textPattern.trim().isNotEmpty()) {
-            runCatching { Regex(textPattern.trim(), RegexOption.IGNORE_CASE); null }
-                .getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
-        } else {
-            null
-        }
+    val titleRegexError = remember(draft.titleMatchMode, draft.titlePattern) {
+        validateRuleRegex(draft.titleMatchMode, draft.titlePattern)
+    }
+    val textRegexError = remember(draft.textMatchMode, draft.textPattern) {
+        validateRuleRegex(draft.textMatchMode, draft.textPattern)
+    }
+    val updateDraft: (NotificationRule.() -> NotificationRule) -> Unit = { transform ->
+        draft = draft.transform()
     }
 
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-    ) {
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = if (existing != null) "Edit Notification Rule" else "New Notification Rule",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary
-                )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.cancel),
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            PickerSheetHeader(
+                title = if (existing != null) "Edit Notification Rule" else "New Notification Rule",
+                onClose = onDismiss
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = palette.divider)
@@ -521,8 +380,8 @@ fun NotificationRuleEditorSheetDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
+                    value = draft.name,
+                    onValueChange = { updateDraft { copy(name = it) } },
                     label = { Text("Rule name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -531,8 +390,8 @@ fun NotificationRuleEditorSheetDialog(
                 SettingToggleRow(
                     title = "Rule enabled",
                     subtitle = "Apply this rule automatically to matching notifications",
-                    checked = enabled,
-                    onCheckedChange = { enabled = it }
+                    checked = draft.enabled,
+                    onCheckedChange = { updateDraft { copy(enabled = it) } }
                 )
 
                 HorizontalDivider(color = palette.divider)
@@ -551,68 +410,34 @@ fun NotificationRuleEditorSheetDialog(
                     appSearch = appSearch,
                     onToggleAppPicker = { showAppPicker = !showAppPicker },
                     onAppSearchChange = { appSearch = it },
-                    onSelectedPackagesChange = { selectedPackages = it }
+                    onSelectedPackagesChange = { next ->
+                        val ordered = next.toList()
+                        updateDraft {
+                            copy(
+                                packageNames = ordered,
+                                appLabels = ordered.map { appLabelByPackage[it] ?: it }
+                            )
+                        }
+                    }
                 )
 
                 RuleMatchConditionsSection(
-                    titleMatchMode = titleMatchMode,
-                    onTitleMatchModeChange = { titleMatchMode = it },
-                    titlePattern = titlePattern,
-                    onTitlePatternChange = { titlePattern = it },
+                    draft = draft,
                     titleRegexError = titleRegexError,
-                    textMatchMode = textMatchMode,
-                    onTextMatchModeChange = { textMatchMode = it },
-                    textPattern = textPattern,
-                    onTextPatternChange = { textPattern = it },
                     textRegexError = textRegexError,
-                    flagFilter = flagFilter,
-                    onFlagFilterChange = { flagFilter = it },
-                    categoryFilter = categoryFilter,
-                    onCategoryFilterChange = { categoryFilter = it },
-                    timeWindowEnabled = timeWindowEnabled,
-                    onTimeWindowEnabledChange = { timeWindowEnabled = it },
-                    startMinute = startMinute,
-                    onStartMinuteChange = { startMinute = it },
-                    endMinute = endMinute,
-                    onEndMinuteChange = { endMinute = it }
+                    onUpdate = updateDraft
                 )
 
                 HorizontalDivider(color = palette.divider)
                 RuleActionsSection(
-                    draftRule = draftRule,
-                    actionSkipHistory = actionSkipHistory,
-                    onActionSkipHistoryChange = { actionSkipHistory = it },
-                    actionIncludeInSmartHub = actionIncludeInSmartHub,
-                    onActionIncludeInSmartHubChange = { actionIncludeInSmartHub = it },
-                    actionPinToTop = actionPinToTop,
-                    onActionPinToTopChange = { actionPinToTop = it },
-                    actionHighlight = actionHighlight,
-                    onActionHighlightChange = { actionHighlight = it },
-                    highlightColorArgb = highlightColorArgb,
-                    onHighlightColorArgbChange = { highlightColorArgb = it },
-                    actionAutoCopyOtp = actionAutoCopyOtp,
-                    onActionAutoCopyOtpChange = { actionAutoCopyOtp = it },
-                    actionAutoTap = actionAutoTap,
-                    onActionAutoTapChange = { actionAutoTap = it },
-                    autoTapQuery = autoTapQuery,
-                    onAutoTapQueryChange = { autoTapQuery = it },
-                    actionSnooze = actionSnooze,
-                    onActionSnoozeChange = {
-                        actionSnooze = it
-                        if (it) actionAutoDismiss = false
-                    },
-                    snoozeMinutes = snoozeMinutes,
-                    onSnoozeMinutesChange = { snoozeMinutes = it },
-                    actionAutoDismiss = actionAutoDismiss,
-                    onActionAutoDismissChange = {
-                        actionAutoDismiss = it
-                        if (it) actionSnooze = false
-                    }
+                    draft = draft,
+                    normalizedRule = normalizedRule,
+                    onUpdate = updateDraft
                 )
 
                 HorizontalDivider(color = palette.divider)
                 RuleLiveTestSection(
-                    draftRule = draftRule,
+                    draftRule = normalizedRule,
                     activeNotifications = activeNotifications
                 )
             }
@@ -630,13 +455,13 @@ fun NotificationRuleEditorSheetDialog(
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 val hasInvalidRegex = titleRegexError != null || textRegexError != null
-                val canSaveRule = draftRule.hasAnyAction &&
+                val canSaveRule = normalizedRule.hasAnyAction &&
                     !hasInvalidRegex &&
-                    !(actionAutoTap && autoTapQuery.isBlank()) &&
-                    !((actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition)
+                    !(draft.actionAutoTap && draft.autoTapActionQuery.isBlank()) &&
+                    !((draft.actionAutoDismiss || draft.actionSnooze) && !normalizedRule.hasAnyCondition)
                 TextButton(
                     enabled = canSaveRule,
-                    onClick = { onSave(draftRule) }
+                    onClick = { onSave(normalizedRule) }
                 ) {
                     Text(
                         text = stringResource(R.string.save),
@@ -704,12 +529,10 @@ private fun RuleTargetAppsSection(
             .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
             .padding(8.dp)
     ) {
-        OutlinedTextField(
-            value = appSearch,
-            onValueChange = onAppSearchChange,
-            placeholder = { Text("Filter apps…") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+        PickerSearchField(
+            query = appSearch,
+            onQueryChange = onAppSearchChange,
+            placeholder = "Filter apps…"
         )
         if (selectedPackages.isNotEmpty()) {
             TextButton(onClick = { onSelectedPackagesChange(emptySet()) }) {
@@ -719,21 +542,17 @@ private fun RuleTargetAppsSection(
         val filteredApps = remember(uniqueApps, appSearch, selectedPackages) {
             val q = appSearch.trim()
             if (q.isEmpty()) {
-                if (selectedPackages.isEmpty()) {
-                    uniqueApps
-                } else {
-                    uniqueApps.sortedWith(
-                        compareByDescending<AppInfo> { it.packageName in selectedPackages }
-                            .thenBy { it.label.lowercase() }
-                    )
-                }
+                if (selectedPackages.isEmpty()) uniqueApps
+                else uniqueApps.sortedWith(
+                    compareByDescending<AppInfo> { it.packageName in selectedPackages }
+                        .thenBy { it.label.lowercase() }
+                )
             } else {
                 uniqueApps.mapNotNull { app ->
                     val rank = AppSearchMatcher.labelOrPackageMatchRank(app.label, app.packageName, q)
                     if (rank >= 0) app to rank else null
                 }.sortedWith(
-                    compareBy<Pair<AppInfo, Int>> { it.second }
-                        .thenBy { it.first.label.lowercase() }
+                    compareBy<Pair<AppInfo, Int>> { it.second }.thenBy { it.first.label.lowercase() }
                 ).map { it.first }
             }
         }
@@ -749,8 +568,7 @@ private fun RuleTargetAppsSection(
                         .fillMaxWidth()
                         .clickable {
                             onSelectedPackagesChange(
-                                if (checked) selectedPackages - app.packageName
-                                else selectedPackages + app.packageName
+                                if (checked) selectedPackages - app.packageName else selectedPackages + app.packageName
                             )
                         }
                         .padding(vertical = 4.dp, horizontal = 4.dp),
@@ -760,8 +578,7 @@ private fun RuleTargetAppsSection(
                         checked = checked,
                         onCheckedChange = { isNowChecked ->
                             onSelectedPackagesChange(
-                                if (isNowChecked) selectedPackages + app.packageName
-                                else selectedPackages - app.packageName
+                                if (isNowChecked) selectedPackages + app.packageName else selectedPackages - app.packageName
                             )
                         }
                     )
@@ -789,129 +606,111 @@ private fun RuleTargetAppsSection(
 }
 
 @Composable
+private fun RuleTextFilterBlock(
+    heading: String,
+    fieldPrefix: String,
+    mode: NotificationTextMatchMode,
+    pattern: String,
+    regexError: String?,
+    onModeChange: (NotificationTextMatchMode) -> Unit,
+    onPatternChange: (String) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Text(
+        text = heading,
+        style = MaterialTheme.typography.labelMedium,
+        color = palette.textSecondary
+    )
+    RuleEnumChipRow(
+        options = NotificationTextMatchMode.entries,
+        selected = mode,
+        labelOf = { it.label },
+        onSelect = onModeChange
+    )
+    if (mode != NotificationTextMatchMode.IGNORE) {
+        OutlinedTextField(
+            value = pattern,
+            onValueChange = onPatternChange,
+            label = { Text("$fieldPrefix ${mode.label.lowercase()}") },
+            isError = regexError != null,
+            supportingText = regexError?.let { err ->
+                { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
 private fun RuleMatchConditionsSection(
-    titleMatchMode: NotificationTextMatchMode,
-    onTitleMatchModeChange: (NotificationTextMatchMode) -> Unit,
-    titlePattern: String,
-    onTitlePatternChange: (String) -> Unit,
+    draft: NotificationRule,
     titleRegexError: String?,
-    textMatchMode: NotificationTextMatchMode,
-    onTextMatchModeChange: (NotificationTextMatchMode) -> Unit,
-    textPattern: String,
-    onTextPatternChange: (String) -> Unit,
     textRegexError: String?,
-    flagFilter: NotificationFlagFilter,
-    onFlagFilterChange: (NotificationFlagFilter) -> Unit,
-    categoryFilter: NotificationCategoryFilter,
-    onCategoryFilterChange: (NotificationCategoryFilter) -> Unit,
-    timeWindowEnabled: Boolean,
-    onTimeWindowEnabledChange: (Boolean) -> Unit,
-    startMinute: Int,
-    onStartMinuteChange: (Int) -> Unit,
-    endMinute: Int,
-    onEndMinuteChange: (Int) -> Unit
+    onUpdate: (NotificationRule.() -> NotificationRule) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
 
-    Text(
-        text = "Title filter",
-        style = MaterialTheme.typography.labelMedium,
-        color = palette.textSecondary
+    RuleTextFilterBlock(
+        heading = "Title filter",
+        fieldPrefix = "Title",
+        mode = draft.titleMatchMode,
+        pattern = draft.titlePattern,
+        regexError = titleRegexError,
+        onModeChange = { onUpdate { copy(titleMatchMode = it) } },
+        onPatternChange = { onUpdate { copy(titlePattern = it) } }
     )
-    RuleEnumChipRow(
-        options = NotificationTextMatchMode.entries,
-        selected = titleMatchMode,
-        labelOf = { it.label },
-        onSelect = onTitleMatchModeChange
+    RuleTextFilterBlock(
+        heading = "Message / body filter",
+        fieldPrefix = "Body",
+        mode = draft.textMatchMode,
+        pattern = draft.textPattern,
+        regexError = textRegexError,
+        onModeChange = { onUpdate { copy(textMatchMode = it) } },
+        onPatternChange = { onUpdate { copy(textPattern = it) } }
     )
-    if (titleMatchMode != NotificationTextMatchMode.IGNORE) {
-        OutlinedTextField(
-            value = titlePattern,
-            onValueChange = onTitlePatternChange,
-            label = { Text("Title ${titleMatchMode.label.lowercase()}") },
-            isError = titleRegexError != null,
-            supportingText = titleRegexError?.let { err ->
-                { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
 
-    Text(
-        text = "Message / body filter",
-        style = MaterialTheme.typography.labelMedium,
-        color = palette.textSecondary
-    )
-    RuleEnumChipRow(
-        options = NotificationTextMatchMode.entries,
-        selected = textMatchMode,
-        labelOf = { it.label },
-        onSelect = onTextMatchModeChange
-    )
-    if (textMatchMode != NotificationTextMatchMode.IGNORE) {
-        OutlinedTextField(
-            value = textPattern,
-            onValueChange = onTextPatternChange,
-            label = { Text("Body ${textMatchMode.label.lowercase()}") },
-            isError = textRegexError != null,
-            supportingText = textRegexError?.let { err ->
-                { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    Text(
-        text = "Notification type",
-        style = MaterialTheme.typography.labelMedium,
-        color = palette.textSecondary
-    )
+    Text(text = "Notification type", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
     RuleEnumChipRow(
         options = NotificationFlagFilter.entries,
-        selected = flagFilter,
+        selected = draft.flagFilter,
         labelOf = { it.label },
-        onSelect = onFlagFilterChange
+        onSelect = { onUpdate { copy(flagFilter = it) } }
     )
 
-    Text(
-        text = "Category",
-        style = MaterialTheme.typography.labelMedium,
-        color = palette.textSecondary
-    )
+    Text(text = "Category", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
     RuleEnumChipRow(
         options = NotificationCategoryFilter.entries,
-        selected = categoryFilter,
+        selected = draft.categoryFilter,
         labelOf = { it.label },
-        onSelect = onCategoryFilterChange
+        onSelect = { onUpdate { copy(categoryFilter = it) } }
     )
 
     SettingToggleRow(
         title = "Active time window",
-        subtitle = if (timeWindowEnabled) {
-            "${formatMinuteOfDay(startMinute)} – ${formatMinuteOfDay(endMinute)}"
+        subtitle = if (draft.timeWindowEnabled) {
+            "${formatMinuteOfDay(draft.startMinuteOfDay)} – ${formatMinuteOfDay(draft.endMinuteOfDay)}"
         } else {
             "Apply at all hours"
         },
-        checked = timeWindowEnabled,
-        onCheckedChange = onTimeWindowEnabledChange
+        checked = draft.timeWindowEnabled,
+        onCheckedChange = { onUpdate { copy(timeWindowEnabled = it) } }
     )
-    if (timeWindowEnabled) {
+    if (draft.timeWindowEnabled) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TimeStepperChip(
-                label = "Start: ${formatMinuteOfDay(startMinute)}",
-                onMinus = { onStartMinuteChange((startMinute - 30 + 1440) % 1440) },
-                onPlus = { onStartMinuteChange((startMinute + 30) % 1440) },
+                label = "Start: ${formatMinuteOfDay(draft.startMinuteOfDay)}",
+                onMinus = { onUpdate { copy(startMinuteOfDay = (startMinuteOfDay - 30 + 1440) % 1440) } },
+                onPlus = { onUpdate { copy(startMinuteOfDay = (startMinuteOfDay + 30) % 1440) } },
                 modifier = Modifier.weight(1f)
             )
             TimeStepperChip(
-                label = "End: ${formatMinuteOfDay(endMinute)}",
-                onMinus = { onEndMinuteChange((endMinute - 30 + 1440) % 1440) },
-                onPlus = { onEndMinuteChange((endMinute + 30) % 1440) },
+                label = "End: ${formatMinuteOfDay(draft.endMinuteOfDay)}",
+                onMinus = { onUpdate { copy(endMinuteOfDay = (endMinuteOfDay - 30 + 1440) % 1440) } },
+                onPlus = { onUpdate { copy(endMinuteOfDay = (endMinuteOfDay + 30) % 1440) } },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -920,29 +719,9 @@ private fun RuleMatchConditionsSection(
 
 @Composable
 private fun RuleActionsSection(
-    draftRule: NotificationRule,
-    actionSkipHistory: Boolean,
-    onActionSkipHistoryChange: (Boolean) -> Unit,
-    actionIncludeInSmartHub: Boolean,
-    onActionIncludeInSmartHubChange: (Boolean) -> Unit,
-    actionPinToTop: Boolean,
-    onActionPinToTopChange: (Boolean) -> Unit,
-    actionHighlight: Boolean,
-    onActionHighlightChange: (Boolean) -> Unit,
-    highlightColorArgb: Int,
-    onHighlightColorArgbChange: (Int) -> Unit,
-    actionAutoCopyOtp: Boolean,
-    onActionAutoCopyOtpChange: (Boolean) -> Unit,
-    actionAutoTap: Boolean,
-    onActionAutoTapChange: (Boolean) -> Unit,
-    autoTapQuery: String,
-    onAutoTapQueryChange: (String) -> Unit,
-    actionSnooze: Boolean,
-    onActionSnoozeChange: (Boolean) -> Unit,
-    snoozeMinutes: Int,
-    onSnoozeMinutesChange: (Int) -> Unit,
-    actionAutoDismiss: Boolean,
-    onActionAutoDismissChange: (Boolean) -> Unit
+    draft: NotificationRule,
+    normalizedRule: NotificationRule,
+    onUpdate: (NotificationRule.() -> NotificationRule) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
 
@@ -956,35 +735,35 @@ private fun RuleActionsSection(
     SettingToggleRow(
         title = "Skip notification history",
         subtitle = "Do not save matching notifications into Notification History",
-        checked = actionSkipHistory,
-        onCheckedChange = onActionSkipHistoryChange
+        checked = draft.actionSkipHistory,
+        onCheckedChange = { onUpdate { copy(actionSkipHistory = it) } }
     )
     SettingToggleRow(
         title = "Force show in card",
         subtitle = "Show even if ongoing/non-clearable notifications are hidden",
-        checked = actionIncludeInSmartHub,
-        onCheckedChange = onActionIncludeInSmartHubChange
+        checked = draft.actionIncludeInNotificationsWidget,
+        onCheckedChange = { onUpdate { copy(actionIncludeInNotificationsWidget = it) } }
     )
     SettingToggleRow(
         title = "Pin to top",
         subtitle = "Keep matching notifications pinned above others",
-        checked = actionPinToTop,
-        onCheckedChange = onActionPinToTopChange
+        checked = draft.actionPinToTop,
+        onCheckedChange = { onUpdate { copy(actionPinToTop = it) } }
     )
     SettingToggleRow(
         title = "Highlight card border",
         subtitle = "Accent matching notifications with a custom color",
-        checked = actionHighlight,
-        onCheckedChange = onActionHighlightChange
+        checked = draft.actionHighlight,
+        onCheckedChange = { onUpdate { copy(actionHighlight = it) } }
     )
-    if (actionHighlight) {
+    if (draft.actionHighlight) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
         ) {
             RULE_HIGHLIGHT_SWATCHES.forEach { argb ->
-                val isSelected = highlightColorArgb == argb
+                val isSelected = draft.highlightColorArgb == argb
                 Box(
                     modifier = Modifier
                         .size(if (isSelected) 28.dp else 24.dp)
@@ -995,7 +774,7 @@ private fun RuleActionsSection(
                             color = if (isSelected) palette.textPrimary else palette.borderSubtle,
                             shape = CircleShape
                         )
-                        .clickable { onHighlightColorArgbChange(argb) }
+                        .clickable { onUpdate { copy(highlightColorArgb = argb) } }
                 )
             }
         }
@@ -1003,22 +782,22 @@ private fun RuleActionsSection(
     SettingToggleRow(
         title = "Auto-copy OTP",
         subtitle = "Copy verification codes automatically to clipboard",
-        checked = actionAutoCopyOtp,
-        onCheckedChange = onActionAutoCopyOtpChange
+        checked = draft.actionAutoCopyOtp,
+        onCheckedChange = { onUpdate { copy(actionAutoCopyOtp = it) } }
     )
     SettingToggleRow(
         title = "Auto-tap action button",
         subtitle = "Automatically trigger a matching notification button (e.g. Mark as read)",
-        checked = actionAutoTap,
-        onCheckedChange = onActionAutoTapChange
+        checked = draft.actionAutoTap,
+        onCheckedChange = { onUpdate { copy(actionAutoTap = it) } }
     )
-    if (actionAutoTap) {
+    if (draft.actionAutoTap) {
         OutlinedTextField(
-            value = autoTapQuery,
-            onValueChange = onAutoTapQueryChange,
+            value = draft.autoTapActionQuery,
+            onValueChange = { onUpdate { copy(autoTapActionQuery = it) } },
             label = { Text("Button label contains") },
-            isError = autoTapQuery.isBlank(),
-            supportingText = if (autoTapQuery.isBlank()) {
+            isError = draft.autoTapActionQuery.isBlank(),
+            supportingText = if (draft.autoTapActionQuery.isBlank()) {
                 {
                     Text(
                         text = "Enter part of the notification button label to match",
@@ -1033,29 +812,33 @@ private fun RuleActionsSection(
             modifier = Modifier.fillMaxWidth()
         )
     }
-    val isDestructiveWithoutCondition = (actionAutoDismiss || actionSnooze) && !draftRule.hasAnyCondition
+    val isDestructiveWithoutCondition = (draft.actionAutoDismiss || draft.actionSnooze) && !normalizedRule.hasAnyCondition
     SettingToggleRow(
         title = "Auto-snooze",
         subtitle = "Snooze matching notifications automatically",
-        checked = actionSnooze,
-        onCheckedChange = onActionSnoozeChange
+        checked = draft.actionSnooze,
+        onCheckedChange = { on ->
+            onUpdate { copy(actionSnooze = on, actionAutoDismiss = if (on) false else actionAutoDismiss) }
+        }
     )
-    if (actionSnooze) {
+    if (draft.actionSnooze) {
         GridStepperRow(
             title = "Snooze duration",
-            value = snoozeMinutes,
+            value = draft.snoozeDurationMinutes,
             min = NotificationRuleDefaults.MIN_SNOOZE_MINUTES,
             max = NotificationRuleDefaults.MAX_SNOOZE_MINUTES,
             step = 5,
             valueSuffix = "m",
-            onChange = onSnoozeMinutesChange
+            onChange = { onUpdate { copy(snoozeDurationMinutes = it) } }
         )
     }
     SettingToggleRow(
         title = "Auto-dismiss",
         subtitle = "Automatically clear matching notifications",
-        checked = actionAutoDismiss,
-        onCheckedChange = onActionAutoDismissChange
+        checked = draft.actionAutoDismiss,
+        onCheckedChange = { on ->
+            onUpdate { copy(actionAutoDismiss = on, actionSnooze = if (on) false else actionSnooze) }
+        }
     )
     if (isDestructiveWithoutCondition) {
         Text(
@@ -1063,7 +846,7 @@ private fun RuleActionsSection(
             style = MaterialTheme.typography.labelSmall,
             color = palette.danger
         )
-    } else if (!draftRule.hasAnyAction) {
+    } else if (!normalizedRule.hasAnyAction) {
         Text(
             text = "Select at least one action to save this rule.",
             style = MaterialTheme.typography.labelSmall,

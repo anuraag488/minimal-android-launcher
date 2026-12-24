@@ -292,7 +292,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     if (surfaceStyle == ThemeSurfaceStyle.TRANSLUCENT) {
                         lastTranslucentOpacity = next
                     }
-                    stateHolder.setSurfaceOpacityPercent(next)
+                    stateHolder.updateClampedInt(next, ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(surfaceOpacityPercent = it) }
                 }
             )
         }
@@ -306,16 +306,16 @@ internal fun ThemeAndSystemBarsSettingsSection(
             max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
             step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
             valueSuffix = "dp",
-            onValueChange = { stateHolder.setCardCornerRadiusDp(it) }
+            onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(cardCornerRadiusDp = it) } }
         )
 
         Spacer(modifier = Modifier.height(4.dp))
         SettingToggleRow(
             title = if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) "Frosted glass widget frames" else "Show widget borders",
             subtitle = if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) {
-                "Wrap Smart Hub and built-in widgets in a subtle frosted glass rim"
+                "Wrap built-in widgets in a subtle frosted glass rim"
             } else {
-                "Display subtle outlines around Smart Hub and built-in widgets"
+                "Display subtle outlines around built-in widgets"
             },
             checked = settings.showWidgetBorders,
             onCheckedChange = { stateHolder.updateSettings { copy(showWidgetBorders = it) } }
@@ -328,7 +328,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             SettingsGroupSubheader("Blur")
             SettingToggleRow(
                 title = "Blur wallpaper inside cards",
-                subtitle = "Blurs your static wallpaper inside Smart Hub, App Drawer, Folders, A–Z Pad & Menus",
+                subtitle = "Blurs your static wallpaper inside Built-in Widgets, App Drawer, Folders, A–Z Pad & Menus",
                 checked = settings.widgetBlurEnabled,
                 onCheckedChange = { enabled ->
                     stateHolder.updateSettings { copy(widgetBlurEnabled = enabled) }
@@ -371,7 +371,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     max = ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP,
                     step = ThemeAppearanceConfig.WIDGET_BLUR_STEP_DP,
                     valueSuffix = "dp",
-                    onValueChange = { stateHolder.setWidgetBlurRadiusDp(it) }
+                    onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurRadiusDp = it) } }
                 )
             }
 
@@ -389,7 +389,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     max = ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP,
                     step = ThemeAppearanceConfig.GLASS_BLUR_STEP_DP,
                     valueSuffix = "dp",
-                    onValueChange = { stateHolder.setGlassBlurRadiusDp(it) }
+                    onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(glassBlurRadiusDp = it) } }
                 )
                 if (settings.glassBlurRadiusDp > 0) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -401,8 +401,8 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     SettingToggleRow(
-                        title = "Blur Home screen behind App Drawer",
-                        subtitle = "Off = blur inside the App Drawer sheet only",
+                        title = "Blur Home screen behind Search",
+                        subtitle = "Off = blur inside the Search overlay only",
                         checked = settings.blurBehindAppDrawer,
                         onCheckedChange = { stateHolder.updateSettings { copy(blurBehindAppDrawer = it) } }
                     )
@@ -631,7 +631,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                             max = ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT,
                             step = ThemeAppearanceConfig.GLASS_VIBRANCY_STEP_PERCENT,
                             valueSuffix = "%",
-                            onValueChange = { stateHolder.setWidgetBlurVibrancyPercent(it) }
+                            onValueChange = { stateHolder.updateClampedInt(it, ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurVibrancyPercent = it) } }
                         )
                         SettingToggleRow(
                             title = "Subtle frost grain",
@@ -702,3 +702,5 @@ internal fun ThemeAndSystemBarsSettingsSection(
         }
     }
 }
+
+

@@ -1,6 +1,5 @@
 package com.anu.launcher
 
-import com.anu.launcher.ui.components.LauncherSettingsSection
 
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
@@ -32,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
@@ -44,13 +44,13 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.RecentlyUsedItem
+import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.LocalAppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
@@ -58,9 +58,9 @@ import com.anu.launcher.ui.components.LocalIsLauncherStarted
 import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
 import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
 import com.anu.launcher.ui.components.LocalWidgetPackageRefreshEpochs
-import com.anu.launcher.ui.components.LocalSmartHubBehavior
-import com.anu.launcher.ui.components.LocalSmartHubBridge
-import com.anu.launcher.ui.components.buildSmartHubAzPadRows
+import com.anu.launcher.ui.components.LocalNotificationWidgetBehavior
+import com.anu.launcher.ui.components.LocalBuiltinWidgetBridge
+import com.anu.launcher.ui.components.buildDockAzPadRows
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
@@ -73,9 +73,10 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
 import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
+import com.anu.launcher.data.clearUsageHistory
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.recordRecentlyUsedItem
+import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.data.resizeWidgetRect
 import androidx.compose.ui.graphics.RenderEffect
 import kotlin.math.abs
@@ -91,7 +92,8 @@ import com.anu.launcher.ui.components.LocalLockedAppKeys
 import com.anu.launcher.ui.screens.HomeScreenBoundsCallbacks
 import com.anu.launcher.ui.screens.HomeScreenData
 import com.anu.launcher.ui.screens.HomeScreenDragState
-import com.anu.launcher.ui.screens.HomeScreenFeedCallbacks
+import com.anu.launcher.ui.components.LauncherCommand
+import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.screens.HomeScreenInteractionCallbacks
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.ui.components.LocalFolderPreviewStyle
@@ -135,23 +137,9 @@ internal fun LauncherRoot(
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             ui.resizingWidgetId = null
-            ui.editingSmartHubWidgetId = null
-            ui.isMovingFloatingSearch = false
+            ui.highlightWidgetBorders = false
             ui.activeContextMenu = null
             ui.activeDrag = null
-        }
-    }
-
-    LaunchedEffect(isActivityStarted) {
-        if (!isActivityStarted) {
-            ui.editingSmartHubWidgetId = null
-            ui.isMovingFloatingSearch = false
-            if (stateHolder.state.settings.lockHiddenItemsVault) {
-                ui.widgetFilterModes.entries
-                    .filter { it.value == DrawerFilterMode.HIDDEN }
-                    .map { it.key }
-                    .forEach { ui.widgetFilterModes.remove(it) }
-            }
         }
     }
 
@@ -174,6 +162,7 @@ internal fun LauncherRoot(
         appsByKey = appsByKey,
         callbacks = callbacks
     )
+    val executeLauncherAction = actionHandlers.executeLauncherAction
     val executePinnedShortcut = actionHandlers.executePinnedShortcut
     val triggerHomeGestureAction = actionHandlers.triggerHomeGestureAction
     val handleContactTap = actionHandlers.handleContactTap
@@ -193,7 +182,7 @@ internal fun LauncherRoot(
     val visibleNotifications = notifUi.visibleNotifications
     val hiddenOngoingCount = notifUi.hiddenOngoingCount
     val notifiedAppKeys = notifUi.notifiedAppKeys
-    val smartHubBehavior = notifUi.smartHubBehavior
+    val notificationWidgetBehavior = notifUi.notificationWidgetBehavior
     val notificationBadgesByPackage = notifUi.notificationBadgesByPackage
 
     val hasNotificationAccess = remember(resumeTick, activeNotifications) {
@@ -214,7 +203,7 @@ internal fun LauncherRoot(
     val hasCallPhonePermission = remember(resumeTick, permissionTick) {
         ContactsRepository.hasCallPhonePermission(context)
     }
-    val appIconByPackage = remember(ui.allApps) { ui.allApps.associate { it.packageName to it.icon } }
+    val appIconByPackage = remember(ui.allApps) { AppRepository.buildAppIconByPackageMap(ui.allApps) }
     val tileDragThresholdPx = with(density) { 10.dp.toPx() }
     val folderDragThresholdPx = with(density) { 7.dp.toPx() }
     val widgetDragThresholdPx = with(density) { 4.dp.toPx() }
@@ -261,57 +250,24 @@ internal fun LauncherRoot(
 
     LaunchedEffect(pagerState.currentPage) {
         ui.activeWidgetAzPadOverlay = null
-        ui.editingSmartHubWidgetId = null
-        val prevFocused = ui.focusedDrawerWidgetId
-        if (prevFocused != null) {
-            ui.focusedDrawerWidgetId = null
-            keyboardController?.hide()
-            focusManager.clearFocus()
-            ui.layout.drawerWidgetSearchOverlayClosers[prevFocused]?.second?.invoke()
-        }
     }
 
-    LaunchedEffect(launcherState.pages, launcherState.smartHubBuiltins) {
-        val activeWidgetIds = buildSet {
+    LaunchedEffect(launcherState.pages) {
+        val activeCardIds = buildSet {
             launcherState.pages.forEach { page ->
                 page.items.forEach { item ->
-                    when (item) {
-                        is HomeItem.BuiltinWidget -> if (item.type == BuiltinWidgetType.APP_DRAWER) add(item.id)
-                        is HomeItem.SmartHub -> {
-                            launcherState.activeBuiltinsForHub(item)
-                                .filter { it.type == BuiltinWidgetType.APP_DRAWER }
-                                .forEach { bw -> add("hub_drawer_${item.id}_${bw.id}") }
-                        }
-                        else -> Unit
-                    }
+                    if (item is HomeItem.BuiltinWidget) add(item.id)
                 }
             }
         }
-        ui.widgetSearchQueries.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.widgetSearchQueries.remove(id)
+        ui.layout.widgetScrollControllers.keys.toList().forEach { id ->
+            if (id !in activeCardIds) ui.layout.widgetScrollControllers.remove(id)
         }
-        ui.widgetAzFilterLetters.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.widgetAzFilterLetters.remove(id)
-        }
-        ui.widgetFilterModes.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.widgetFilterModes.remove(id)
-        }
-        ui.layout.drawerWidgetScrollControllers.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.layout.drawerWidgetScrollControllers.remove(id)
-        }
-        ui.layout.drawerWidgetSearchOverlayClosers.keys.toList().forEach { id ->
-            if (id !in activeWidgetIds) ui.layout.drawerWidgetSearchOverlayClosers.remove(id)
-        }
-        val activeSmartHubIds = launcherState.pages
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filter { it is HomeItem.SmartHub || (it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.NOTIFICATIONS) }
-            .mapTo(HashSet()) { it.id }
-        ui.layout.smartHubScrollControllers.keys.toList().forEach { id ->
-            if (id !in activeSmartHubIds) ui.layout.smartHubScrollControllers.remove(id)
+        ui.layout.embeddedDrawerBackHandlers.keys.toList().forEach { id ->
+            if (id !in activeCardIds) ui.layout.embeddedDrawerBackHandlers.remove(id)
         }
         if (stateHolder.isStateLoaded) {
-            NotificationUiRuntimeStore.pruneOrphanedCardStates(context, activeSmartHubIds)
+            NotificationUiRuntimeStore.pruneOrphanedCardStates(context, activeCardIds)
         }
         val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
         ui.layout.pageScrollControllers.keys.toList().forEach { pid ->
@@ -343,9 +299,10 @@ internal fun LauncherRoot(
     val isDragSessionActive = dragSession.isDragSessionActive
     val dragEdgeDirection = dragSession.dragEdgeDirection
     val hoverTarget = dragSession.hoverTarget
+    val previewReflowPositions = dragSession.previewReflowPositions
     val activeDragFlags = dragSession.flags
-    val getDrawerHomeDropY = dragSession.getDrawerHomeDropY
     val onEndDragAction = dragSession.onEndDragAction
+    val latestRootOnEndDragAction by rememberUpdatedState(onEndDragAction)
     val draggedHomeItemId = activeDragFlags.draggedHomeItemId
     val draggedDrawerAppKey = activeDragFlags.draggedDrawerAppKey
     val draggedDrawerShortcutId = activeDragFlags.draggedDrawerShortcutId
@@ -402,7 +359,7 @@ internal fun LauncherRoot(
     val requestBackupLayout: () -> Unit = remember(ui, stateHolder, callbacks) {
         {
             val s = stateHolder.state.settings
-            if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
+            if (s.weatherApiKey.isNotBlank()) {
                 ui.openDialog(LauncherDialog.BackupExportConfirm)
             } else {
                 callbacks.onBackupLayout(false)
@@ -410,37 +367,17 @@ internal fun LauncherRoot(
         }
     }
 
-    val appDrawerWidgetBridge = rememberAppDrawerWidgetBridge(
-        ui = ui,
-        stateHolder = stateHolder,
-        hasContactsPermission = hasContactsPermission,
-        resumeTick = resumeTick,
-        homeSwipeDownCallback = homeSwipeDownCallback,
-        homeSwipeUpCallback = homeSwipeUpCallback,
-        isDraggingOverHomeGlobal = isDraggingOverHomeGlobal,
-        isDraggingDrawerAppInDrawerGlobal = isDraggingDrawerAppInDrawerGlobal,
-        draggedDrawerAppKey = draggedDrawerAppKey,
-        draggedDrawerShortcutId = draggedDrawerShortcutId,
-        draggedDrawerContactLookupKey = draggedDrawerContactLookupKey,
-        hoverTarget = hoverTarget,
-        appsByKey = appsByKey,
-        requestBackupLayout = requestBackupLayout,
-        launchOrPreviewApp = launchOrPreviewApp,
-        executePinnedShortcut = executePinnedShortcut,
-        onOpenContact = handleContactTap,
-        resolveDragThresholdPx = resolveDragThresholdPx,
-        getDrawerHomeDropY = getDrawerHomeDropY,
-        onEndDragAction = onEndDragAction,
-        callbacks = callbacks
-    )
-
     val glassBlurEnabled = launcherState.settings.transparentSurfaces &&
         launcherState.settings.glassBlurRadiusDp > 0
     val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 
-    val anySmartHubHasSearch = launcherState.settings.floatingSearchEnabled
-    val smartHubAzPadRows = remember(
-        anySmartHubHasSearch,
+    val hasDockWidgetOnAnyPage = remember(launcherState.pages) {
+        launcherState.pages.any { page ->
+            page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
+        }
+    }
+    val floatingSearchAzPadRows = remember(
+        hasDockWidgetOnAnyPage,
         ui.allApps,
         launcherState.folders,
         launcherState.pinnedShortcuts,
@@ -450,24 +387,22 @@ internal fun LauncherRoot(
         launcherState.pinnedDrawerItemOrder,
         launcherState.hiddenDrawerItemKeys
     ) {
-        if (!anySmartHubHasSearch) {
+        if (!hasDockWidgetOnAnyPage) {
             emptyList()
         } else {
-            buildSmartHubAzPadRows(launcherState, ui.allApps)
+            buildDockAzPadRows(launcherState, ui.allApps)
         }
     }
 
-    val smartHubBridge = rememberSmartHubBridge(
+    val builtinWidgetBridge = rememberBuiltinWidgetBridge(
         ui = ui,
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
         notifiedAppKeys = notifiedAppKeys,
-        smartHubAzPadRows = smartHubAzPadRows,
         onLaunchApp = launchOrPreviewApp,
         onExecutePinnedShortcut = executePinnedShortcut,
         onOpenContact = handleContactTap,
-        onRequestBackupLayout = requestBackupLayout,
         resolveDragThresholdPx = resolveDragThresholdPx,
         onEndDragAction = onEndDragAction,
         callbacks = callbacks
@@ -493,7 +428,173 @@ internal fun LauncherRoot(
         )
     }
 
+    val latestCurrentPageIndexForDispatch by rememberUpdatedState(currentPageIndex)
+    val latestHomeGridLockedForDispatch by rememberUpdatedState(stateHolder.homeGridSettingsSlice.lockLayoutEditing)
+    val latestExecuteLauncherActionForDispatch by rememberUpdatedState(executeLauncherAction)
+    val latestExecutePinnedShortcutForDispatch by rememberUpdatedState(executePinnedShortcut)
+    val latestHandleContactTapForDispatch by rememberUpdatedState(handleContactTap)
+    val launcherDispatch: (LauncherCommand) -> Unit = remember(ui, stateHolder, callbacks, launchOrPreviewApp, requestBackupLayout) {
+        { cmd ->
+            when (cmd) {
+                is LauncherCommand.OpenDrawer -> {
+                    ui.resizingWidgetId = null
+                    if (cmd.sortMode != null) {
+                        stateHolder.updateSettings { copy(drawerSortMode = cmd.sortMode) }
+                    }
+                    if (cmd.filterMode == DrawerFilterMode.HIDDEN) {
+                        stateHolder.runWithHiddenVaultUnlock(callbacks) {
+                            ui.drawerSearchQuery = ""
+                            ui.drawerAzFilterLetter = cmd.azLetter
+                            ui.drawerFilterMode = DrawerFilterMode.HIDDEN
+                            ui.drawerAutoFocusSearch = cmd.autoFocusSearch
+                            ui.isDrawerOpen = true
+                        }
+                    } else {
+                        ui.drawerSearchQuery = ""
+                        ui.drawerAzFilterLetter = cmd.azLetter
+                        ui.drawerFilterMode = cmd.filterMode
+                        ui.drawerAutoFocusSearch = cmd.autoFocusSearch
+                        ui.isDrawerOpen = true
+                    }
+                }
+                is LauncherCommand.SetDrawerSortMode -> stateHolder.updateSettings { copy(drawerSortMode = cmd.mode) }
+                is LauncherCommand.SetDrawerViewType -> stateHolder.updateSettings { copy(drawerViewType = cmd.viewType) }
+                LauncherCommand.ClearUsageSuggestions -> {
+                    stateHolder.clearUsageHistory()
+                    callbacks.onShowToast("Cleared Frequent history")
+                }
+                is LauncherCommand.UpdateAzPadOverlay -> ui.activeWidgetAzPadOverlay = cmd.state
+                LauncherCommand.OpenDockEditor -> ui.openDialog(LauncherDialog.DockEditor)
+                LauncherCommand.OpenPagesOverview -> {
+                    ui.dismissImmediateOverlays()
+                    ui.resizingWidgetId = null
+                    ui.isPagesOverviewOpen = true
+                }
+                LauncherCommand.OpenCreateDrawerFolder -> ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER))
+                LauncherCommand.OpenReorderFavourites -> ui.openDialog(LauncherDialog.ReorderPinnedDrawer)
+                LauncherCommand.OpenAddDrawerShortcut -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget))
+                LauncherCommand.OpenAddDrawerContact -> ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget))
+                LauncherCommand.RequestCreateContact -> callbacks.onRequestCreateContact(null)
+                is LauncherCommand.ExecuteLauncherAction -> latestExecuteLauncherActionForDispatch(cmd.action)
+                LauncherCommand.OpenSnoozedQueue -> {
+                    ui.openFolderTarget = null
+                    ui.openDialog(LauncherDialog.SnoozedQueue)
+                }
+                LauncherCommand.OpenAllNotifications -> {
+                    ui.openFolderTarget = null
+                    ui.openDialog(LauncherDialog.AllNotifications)
+                }
+                LauncherCommand.OpenNotificationHistory -> {
+                    ui.openFolderTarget = null
+                    ui.openDialog(LauncherDialog.NotificationHistory)
+                }
+                LauncherCommand.OpenNotificationRules -> {
+                    ui.openFolderTarget = null
+                    ui.openDialog(LauncherDialog.NotificationRules)
+                }
+
+                LauncherCommand.OpenNotificationsSectionSettings -> {
+                    ui.openFolderTarget = null
+                    ui.openNotificationsSectionSettings()
+                }
+                LauncherCommand.OpenWeatherCalendarSectionSettings -> ui.openWeatherCalendarSectionSettings()
+                LauncherCommand.OpenManageLockedApps -> ui.openDialog(LauncherDialog.ManageLockedApps)
+                LauncherCommand.OpenLogViewer -> ui.openDialog(LauncherDialog.LogViewer)
+                is LauncherCommand.OpenSettings -> {
+                    if (cmd.section != null) ui.openSettings(cmd.section)
+                    else ui.openDialog(LauncherDialog.Settings())
+                }
+                LauncherCommand.RequestBackupLayout -> requestBackupLayout()
+                LauncherCommand.RequestRestoreLayout -> callbacks.onRestoreLayout()
+
+                is LauncherCommand.LaunchApp -> launchOrPreviewApp(cmd.app)
+                is LauncherCommand.LaunchPinnedShortcut -> latestExecutePinnedShortcutForDispatch(cmd.shortcut)
+                is LauncherCommand.LaunchAvailableShortcut -> {
+                    launchAvailableShortcutRespectingLock(
+                        context = context,
+                        item = cmd.item,
+                        stateHolder = stateHolder,
+                        callbacks = callbacks,
+                        beforeLaunch = { ui.openFolderTarget = null }
+                    )
+                }
+                is LauncherCommand.PinAvailableShortcut -> {
+                    ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(cmd.item))
+                }
+                is LauncherCommand.OpenContact -> latestHandleContactTapForDispatch(cmd.contact)
+                is LauncherCommand.DialContact -> {
+                    ui.openFolderTarget = null
+                    stateHolder.recordContactInteraction(cmd.contact)
+                    val phone = cmd.contact.primaryPhone
+                    if (phone.isNullOrBlank()) callbacks.onOpenContact(cmd.contact) else callbacks.onDialContact(phone)
+                }
+                is LauncherCommand.MessageContact -> {
+                    ui.openFolderTarget = null
+                    stateHolder.recordContactInteraction(cmd.contact)
+                    val phone = cmd.contact.primaryPhone
+                    if (phone.isNullOrBlank()) callbacks.onOpenContact(cmd.contact) else callbacks.onMessageContact(phone)
+                }
+                is LauncherCommand.LongPressSearchContact -> {
+                    openDrawerContactContextMenu(ui, stateHolder.state, cmd.contact)
+                }
+                LauncherCommand.RequestContactsPermission -> callbacks.onRequestContactsPermission()
+                is LauncherCommand.OpenHomeFolder -> {
+                    stateHolder.recordFolderOpen(cmd.folder.id)
+                    val anchor = ui.layout.resolveHomeFolderRect(stateHolder.state, latestCurrentPageIndexForDispatch, cmd.folder.id)
+                    ui.openFolderTarget = FolderContextTarget(
+                        folderId = cmd.folder.id,
+                        location = FolderLocation.HOME,
+                        anchorRect = anchor,
+                        touchPosition = ui.layout.lastTouchRootPos
+                    )
+                }
+                is LauncherCommand.LongPressWidget -> {
+                    if (latestHomeGridLockedForDispatch) {
+                        callbacks.onShowToast("Layout editing is locked")
+                    } else {
+                        ui.resizingWidgetId = null
+                        ui.activeContextMenu = ContextMenuTarget.HomeWidget(cmd.itemId)
+                    }
+                }
+
+                LauncherCommand.FinishResizeWidget -> ui.resizingWidgetId = null
+                is LauncherCommand.RebindHomeWidget -> {
+                    cmd.widget.providerComponent?.let { comp ->
+                        callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(cmd.widget.id))
+                    }
+                }
+
+                LauncherCommand.RefreshWeather -> ui.weatherRefreshTick++
+                LauncherCommand.ConfigureWeather -> ui.openDialog(LauncherDialog.WeatherConfig)
+                LauncherCommand.RequestLocationPermission -> callbacks.onRequestLocationPermission()
+                LauncherCommand.OpenWeatherDetails -> {
+                    val loc = when (val ws = ui.weatherState) {
+                        is WeatherUiState.Loaded -> ws.snapshot.locationName
+                        is WeatherUiState.Loading -> ws.previous?.locationName
+                        is WeatherUiState.Error -> ws.previous?.locationName
+                        else -> null
+                    }
+                    callbacks.onOpenWeatherDetails(loc)
+                }
+                LauncherCommand.RequestCalendarPermission -> callbacks.onRequestCalendarPermission()
+                is LauncherCommand.OpenCalendarEvent -> callbacks.onOpenCalendarEvent(cmd.event)
+                LauncherCommand.OpenCalendarApp -> callbacks.onOpenCalendarApp()
+
+                LauncherCommand.RequestNotificationAccess -> callbacks.onOpenNotificationAccessSettings()
+                is LauncherCommand.OpenNotification -> callbacks.onOpenNotification(cmd.item)
+                is LauncherCommand.TriggerNotificationAction -> callbacks.onTriggerNotificationAction(cmd.item, cmd.action)
+                is LauncherCommand.SendDirectReply -> callbacks.onSendDirectReply(cmd.item, cmd.action, cmd.text, cmd.dismissAfter)
+                is LauncherCommand.DismissNotification -> NotificationHub.dismiss(cmd.key)
+                is LauncherCommand.CreateRuleFromNotification -> {
+                    ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromNotification = cmd.item)))
+                }
+                LauncherCommand.ClearAllClearableNotifications -> NotificationHub.clearAllClearable()
+            }
+        }
+    }
+
     CompositionLocalProvider(
+        LocalLauncherDispatch provides launcherDispatch,
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides launcherState.folders,
         LocalFolderPreviewStyle provides launcherState.settings.folderPreviewStyle,
@@ -507,8 +608,8 @@ internal fun LauncherRoot(
                 usageStats = launcherState.usageStats
             )
         },
-        LocalSmartHubBehavior provides smartHubBehavior,
-        LocalSmartHubBridge provides smartHubBridge,
+        LocalNotificationWidgetBehavior provides notificationWidgetBehavior,
+        LocalBuiltinWidgetBridge provides builtinWidgetBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalNotifiedAppKeys provides notifiedAppKeys,
         LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
@@ -516,7 +617,6 @@ internal fun LauncherRoot(
         LocalIconBadgeAppearance provides iconBadgeAppearance,
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
-        LocalAppDrawerWidgetHostBridge provides appDrawerWidgetBridge,
         LocalIsLauncherStarted provides isActivityStarted,
         LocalWidgetThemeEpoch provides themeConfigTick,
         LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch,
@@ -552,7 +652,59 @@ internal fun LauncherRoot(
                         requireUnconsumed = false,
                         pass = PointerEventPass.Initial
                     )
-                    ui.layout.lastTouchRootPos = down.position
+                    var lastPos = down.position
+                    ui.layout.lastTouchRootPos = lastPos
+                    var rootOwnedDrag = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            val drag = ui.activeDrag
+                            if (change == null || !change.pressed) {
+                                if (drag != null) {
+                                    if (rootOwnedDrag || drag.hasEnteredDragMode) {
+                                        change?.consume()
+                                    }
+                                    latestRootOnEndDragAction(!drag.hasEnteredDragMode)
+                                }
+                                break
+                            }
+                            val pos = change.position
+                            val delta = pos - lastPos
+                            lastPos = pos
+                            ui.layout.lastTouchRootPos = pos
+                            if (drag != null) {
+                                val nextDist = drag.totalDistancePx + delta.getDistance()
+                                val enteredNow = nextDist >= drag.dragThresholdPx
+                                // AOSP Launcher3 DragLayer: once movement crosses touch slop from ANY
+                                // origin (App Drawer, Folder, Items Widget, or Home), immediately promote
+                                // onto the zoomed-out Home workspace and own the entire pointer stream!
+                                val next = drag.copy(
+                                    currentPosition = pos,
+                                    totalDistancePx = nextDist,
+                                    promotedToHome = drag.promotedToHome || enteredNow
+                                )
+                                ui.activeDrag = next
+                                if (enteredNow) {
+                                    if (!rootOwnedDrag) {
+                                        rootOwnedDrag = true
+                                        ui.dismissImmediateOverlays()
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        }
+                    } finally {
+                        val remaining = ui.activeDrag
+                        if (remaining != null) {
+                            val wasDragging = remaining.hasEnteredDragMode
+                            ui.activeDrag = null
+                            if (wasDragging) {
+                                ui.dismissImmediateOverlays()
+                                stateHolder.pruneEmptyPagesIfEnabled()
+                            }
+                        }
+                    }
                 }
             }
     ) {
@@ -574,8 +726,6 @@ internal fun LauncherRoot(
         val latestCurrentPageIndex by rememberUpdatedState(currentPageIndex)
         val latestAppsByKey by rememberUpdatedState(appsByKey)
         val latestTriggerHomeGesture by rememberUpdatedState(triggerHomeGestureAction)
-        val latestExecutePinnedShortcut by rememberUpdatedState(executePinnedShortcut)
-        val latestHandleContactTap by rememberUpdatedState(handleContactTap)
         val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
         val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
 
@@ -600,7 +750,7 @@ internal fun LauncherRoot(
                 }
             )
         }
-        val homeInteractionCallbacks = remember(ui, stateHolder, callbacks, launchOrPreviewApp) {
+        val homeInteractionCallbacks = remember(ui, stateHolder) {
             HomeScreenInteractionCallbacks(
                 onDoubleTapEmptySpace = {
                     val gs = latestGestureSettings
@@ -610,12 +760,28 @@ internal fun LauncherRoot(
                     val touch = ui.layout.lastTouchRootPos
                     val pageIdx = latestCurrentPageIndex
                     val hitWidget = if (!latestHomeGridLocked && touch != null) {
-                        stateHolder.state.pages.getOrNull(pageIdx)?.items
-                            ?.asReversed()
-                            ?.firstOrNull { item ->
+                        val live = stateHolder.state
+                        val allPagesPinnedHit = live.pages
+                            .asSequence()
+                            .flatMap { it.items.asSequence() }
+                            .filter { it is HomeItem.Resizable && it.pinMode == HomeItemPinMode.ALL_PAGES }
+                            .lastOrNull { item ->
+                                ui.layout.resolveHomeItemBounds(live, pageIdx, item)?.contains(touch) == true
+                            }
+                        val curPageItems = live.pages.getOrNull(pageIdx)?.items.orEmpty()
+                        val pagePinnedHit = curPageItems
+                            .asReversed()
+                            .firstOrNull { item ->
                                 item is HomeItem.Resizable &&
-                                    ui.layout.resolveHomeItemBounds(stateHolder.state, pageIdx, item)
-                                        ?.contains(touch) == true
+                                    item.pinMode == HomeItemPinMode.THIS_PAGE &&
+                                    ui.layout.resolveHomeItemBounds(live, pageIdx, item)?.contains(touch) == true
+                            }
+                        allPagesPinnedHit ?: pagePinnedHit ?: curPageItems
+                            .asReversed()
+                            .firstOrNull { item ->
+                                item is HomeItem.Resizable &&
+                                    item.pinMode == HomeItemPinMode.NONE &&
+                                    ui.layout.resolveHomeItemBounds(live, pageIdx, item)?.contains(touch) == true
                             }
                     } else {
                         null
@@ -635,19 +801,6 @@ internal fun LauncherRoot(
                     val gs = latestGestureSettings
                     latestTriggerHomeGesture(gs.swipeDownHomeAction, gs.swipeDownHomeTarget)
                 },
-                onLaunchApp = launchOrPreviewApp,
-                onLaunchPinnedShortcut = { sc -> latestExecutePinnedShortcut(sc) },
-                onOpenContact = { contact -> latestHandleContactTap(contact) },
-                onFolderClick = { folder ->
-                    stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
-                    val anchor = ui.layout.resolveHomeFolderRect(stateHolder.state, latestCurrentPageIndex, folder.id)
-                    ui.openFolderTarget = FolderContextTarget(
-                        folderId = folder.id,
-                        location = FolderLocation.HOME,
-                        anchorRect = anchor,
-                        touchPosition = ui.layout.lastTouchRootPos
-                    )
-                },
                 onStartHomeDrag = { payload, startPos ->
                     if (latestHomeGridLocked) {
                         ui.resizingWidgetId = null
@@ -656,113 +809,18 @@ internal fun LauncherRoot(
                         if (payload !is DragPayload.HomeResizable) {
                             ui.resizingWidgetId = null
                         }
-                        ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = latestResolveDragThresholdPx(payload))
-                        ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
-                    }
-                },
-                onHomeDragDelta = { delta ->
-                    ui.activeDrag = ui.activeDrag?.let { current ->
-                        val nextDist = current.totalDistancePx + delta.getDistance()
-                        val next = current.copy(
-                            currentPosition = current.currentPosition + delta,
-                            totalDistancePx = nextDist
+                        val rootStart = ui.layout.lastTouchRootPos ?: startPos
+                        ui.activeDrag = ActiveDrag(
+                            payload = payload,
+                            currentPosition = rootStart,
+                            startPosition = rootStart,
+                            dragThresholdPx = latestResolveDragThresholdPx(payload)
                         )
-                        if (next.hasEnteredDragMode) {
-                            ui.dismissImmediateOverlays()
-                        }
-                        next
+                        ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, rootStart)
                     }
                 },
                 onEndHomeDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-                onCancelHomeDrag = {
-                    val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
-                    ui.activeDrag = null
-                    if (wasDragging) {
-                        ui.dismissImmediateOverlays()
-                        stateHolder.pruneEmptyPagesIfEnabled()
-                    }
-                },
-                onLongPressWidget = { widgetId ->
-                    if (latestHomeGridLocked) {
-                        callbacks.onShowToast("Layout editing is locked")
-                    } else {
-                        ui.resizingWidgetId = null
-                        ui.activeContextMenu = ContextMenuTarget.HomeWidget(widgetId)
-                    }
-                },
-                onFinishResizeWidget = { ui.resizingWidgetId = null },
-                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) },
-                onRebindHomeWidgetClick = { widgetItem ->
-                    widgetItem.providerComponent?.let { comp ->
-                        callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(widgetItem.id))
-                    }
-                },
-                onClickFolderInWidget = { folder, anchor ->
-                    stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
-                    ui.openFolderTarget = FolderContextTarget(
-                        folderId = folder.id,
-                        location = FolderLocation.DRAWER,
-                        anchorRect = anchor,
-                        touchPosition = ui.layout.lastTouchRootPos
-                    )
-                },
-                onOpenPagesOverview = {
-                    ui.dismissImmediateOverlays()
-                    ui.resizingWidgetId = null
-                    ui.editingSmartHubWidgetId = null
-                    ui.isMovingFloatingSearch = false
-                    ui.isPagesOverviewOpen = true
-                },
-                onOpenFloatingSearchSettings = {
-                    ui.isMovingFloatingSearch = false
-                    ui.openSettings(LauncherSettingsSection.FLOATING_SEARCH)
-                },
-                onEnterMoveFloatingSearch = {
-                    if (latestHomeGridLocked) {
-                        callbacks.onShowToast("Layout editing is locked")
-                    } else {
-                        ui.resizingWidgetId = null
-                        ui.editingSmartHubWidgetId = null
-                        ui.isMovingFloatingSearch = true
-                    }
-                },
-                onMoveFloatingSearchFraction = { xFrac, yFrac ->
-                    stateHolder.updateSettings {
-                        copy(
-                            floatingSearchPosXFraction = xFrac.coerceIn(0f, 1f),
-                            floatingSearchPosYFraction = yFrac.coerceIn(0f, 1f)
-                        )
-                    }
-                },
-                onFinishMoveFloatingSearch = { ui.isMovingFloatingSearch = false }
-            )
-        }
-        val homeFeedCallbacks = remember(ui, callbacks) {
-            HomeScreenFeedCallbacks(
-                onRefreshWeather = { ui.weatherRefreshTick++ },
-                onConfigureWeather = { ui.openDialog(LauncherDialog.WeatherConfig) },
-                onRequestLocationPermission = callbacks.onRequestLocationPermission,
-                onOpenWeatherDetails = {
-                    val loc = when (val ws = ui.weatherState) {
-                        is WeatherUiState.Loaded -> ws.snapshot.locationName
-                        is WeatherUiState.Loading -> ws.previous?.locationName
-                        is WeatherUiState.Error -> ws.previous?.locationName
-                        else -> null
-                    }
-                    callbacks.onOpenWeatherDetails(loc)
-                },
-                onRequestCalendarPermission = callbacks.onRequestCalendarPermission,
-                onOpenCalendarEvent = callbacks.onOpenCalendarEvent,
-                onOpenCalendarApp = callbacks.onOpenCalendarApp,
-                onRequestNotificationAccess = callbacks.onOpenNotificationAccessSettings,
-                onOpenNotification = callbacks.onOpenNotification,
-                onTriggerNotificationAction = callbacks.onTriggerNotificationAction,
-                onSendDirectReply = callbacks.onSendDirectReply,
-                onDismissNotification = { key -> NotificationHub.dismiss(key) },
-                onCreateRuleFromNotification = { notif ->
-                    ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromNotification = notif)))
-                },
-                onClearAllClearableNotifications = { NotificationHub.clearAllClearable() }
+                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) }
             )
         }
 
@@ -782,21 +840,22 @@ internal fun LauncherRoot(
                 hasNotificationAccess = hasNotificationAccess,
                 weatherState = ui.weatherState,
                 hasCalendarPermission = hasCalendarPermission,
-                upcomingCalendarEvents = ui.upcomingCalendarEvents
+                upcomingCalendarEvents = ui.upcomingCalendarEvents,
+                hasContactsPermission = hasContactsPermission,
+                floatingSearchAzPadRows = floatingSearchAzPadRows
             ),
             drag = HomeScreenDragState(
                 resizingWidgetId = ui.resizingWidgetId,
-                isEditingSmartHubCanvas = !ui.editingSmartHubWidgetId.isNullOrBlank(),
-                isMovingFloatingSearch = ui.isMovingFloatingSearch,
                 draggedHomeItemId = draggedHomeItemId,
                 hoverTarget = hoverTarget,
+                previewReflowPositions = previewReflowPositions,
                 isDropTargetActive = activeDragFlags.isOverHomeCanvas && hoverTarget != HoverTarget.BottomCancelZone,
                 isDragActive = activeDragFlags.isDragActive,
+                highlightWidgetBorders = ui.highlightWidgetBorders,
                 getDragPositionY = getDragPositionY
             ),
             bounds = homeBoundsCallbacks,
-            interactions = homeInteractionCallbacks,
-            feeds = homeFeedCallbacks
+            interactions = homeInteractionCallbacks
         )
         }
 
@@ -807,7 +866,6 @@ internal fun LauncherRoot(
                 launcherState = launcherState,
                 appsByKey = appsByKey,
                 hasContactsPermission = hasContactsPermission,
-                visibleNotifications = visibleNotifications,
                 resumeTick = resumeTick,
                 isDraggingOverHomeGlobal = isDraggingOverHomeGlobal,
                 isDraggingDrawerAppInDrawerGlobal = isDraggingDrawerAppInDrawerGlobal,
@@ -817,7 +875,6 @@ internal fun LauncherRoot(
                 hoverTarget = hoverTarget,
                 isEditLocked = isEditLocked,
                 resolveDragThresholdPx = resolveDragThresholdPx,
-                getDrawerHomeDropY = getDrawerHomeDropY,
                 requestBackupLayout = requestBackupLayout,
                 launchOrPreviewApp = launchOrPreviewApp,
                 executePinnedShortcut = executePinnedShortcut,
@@ -882,7 +939,6 @@ internal fun LauncherRoot(
             appIconByPackage = appIconByPackage,
             resolveDragThresholdPx = resolveDragThresholdPx,
             currentPageIndex = currentPageIndex,
-            getTopZoneHeightPx = getDrawerHomeDropY,
             notifiedAppKeys = notifiedAppKeys,
             hasNotificationAccess = hasNotificationAccess,
             hasLockAccessibility = hasLockAccessibility,
@@ -1015,3 +1071,5 @@ private class CachedBlurEffectHolder {
     var radiusPx: Float = -1f
     var effect: RenderEffect? = null
 }
+
+

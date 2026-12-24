@@ -37,7 +37,7 @@ import android.content.IntentFilter
 object ContactsRepository {
 
     private const val TAG = "ContactsRepository"
-    private const val PICKER_PHOTO_CACHE_SIZE = 64
+    private const val PICKER_PHOTO_CACHE_SIZE = 96
     private const val ACTION_ICON_CACHE_SIZE = 32
     private const val MIME_HANDLER_CACHE_SIZE = 64
     private const val SEARCH_INDEX_TTL_MS = 60_000L
@@ -131,6 +131,7 @@ object ContactsRepository {
 
     fun invalidateSearchCache() {
         cachedContactIndex = null
+        pickerPhotoCache.evictAll()
         mimeHandlerCache.evictAll()
         actionAppIconCache.evictAll()
     }
@@ -353,44 +354,51 @@ object ContactsRepository {
         val resolver = context.contentResolver
         val sizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 256)
         contacts.mapValues { (_, cached) ->
-            val fromUri = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                decodeShapedContactPhoto(resolver, uri, sizePx, iconShape)
+            val photoUri = cached.photoUri?.takeIf { it.isNotBlank() }
+            if (photoUri != null) {
+                val uriKey = "$photoUri|${iconShape.storageKey}|$sizePx"
+                pickerPhotoCache.get(uriKey)?.let { return@mapValues it }
+                val decoded = decodeShapedContactPhoto(resolver, photoUri, sizePx, iconShape)
+                if (decoded != null) {
+                    pickerPhotoCache.put(uriKey, decoded)
+                    return@mapValues decoded
+                }
             }
-            if (fromUri != null) {
-                fromUri
-            } else {
-                val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
-                if (lookupUri != null) {
-                    runCatching {
-                        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
-                            BitmapFactory.decodeStream(stream, null, boundsOpts)
-                        } ?: return@runCatching null
-                        val rawW = boundsOpts.outWidth
-                        val rawH = boundsOpts.outHeight
-                        if (rawW <= 0 || rawH <= 0) return@runCatching null
-                        val targetDim = sizePx.coerceAtLeast(32)
-                        var sample = 1
-                        while ((minOf(rawW, rawH) / (sample * 2)) >= targetDim) {
-                            sample *= 2
-                        }
-                        val decodeOpts = BitmapFactory.Options().apply {
-                            inSampleSize = sample
-                            inPreferredConfig = Bitmap.Config.ARGB_8888
-                        }
-                        ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
-                            BitmapFactory.decodeStream(stream, null, decodeOpts)?.let { raw ->
-                                try {
-                                    shapeSquarePhoto(raw, targetDim, iconShape).asImageBitmap()
-                                } finally {
-                                    raw.recycle()
-                                }
+            val lookupCacheKey = "lookup:${cached.lookupKey}|${cached.contactId}|${iconShape.storageKey}|$sizePx"
+            pickerPhotoCache.get(lookupCacheKey)?.let { return@mapValues it }
+            val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
+            if (lookupUri != null) {
+                runCatching {
+                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, boundsOpts)
+                    } ?: return@runCatching null
+                    val rawW = boundsOpts.outWidth
+                    val rawH = boundsOpts.outHeight
+                    if (rawW <= 0 || rawH <= 0) return@runCatching null
+                    val targetDim = sizePx.coerceAtLeast(32)
+                    var sample = 1
+                    while ((minOf(rawW, rawH) / (sample * 2)) >= targetDim) {
+                        sample *= 2
+                    }
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, decodeOpts)?.let { raw ->
+                            try {
+                                shapeSquarePhoto(raw, targetDim, iconShape).asImageBitmap()
+                            } finally {
+                                raw.recycle()
                             }
                         }
-                    }.getOrNull()
-                } else {
-                    null
+                    }
+                }.getOrNull()?.also { bmp ->
+                    pickerPhotoCache.put(lookupCacheKey, bmp)
                 }
+            } else {
+                null
             }
         }
     }

@@ -1,37 +1,37 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.model.SmartHubDedupScope
 
-import com.anu.launcher.model.HomePage
 
-import com.anu.launcher.model.SmartHubSectionKeys
 
-import com.anu.launcher.model.HomeItem
 
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.MostUsedEntry
-import com.anu.launcher.model.SmartHubContainerConfig
-import com.anu.launcher.model.SmartHubContainerSource
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.FrequentEntry
+import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetSource
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.NewlyInstalledConfig
-import com.anu.launcher.model.SmartHubContainerSortMode
-import com.anu.launcher.model.SmartHubItemContainer
-import com.anu.launcher.model.RecentlyUsedItem
+import com.anu.launcher.model.ItemsWidgetSortMode
+import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.screens.DrawerAzPadCell
 import com.anu.launcher.ui.screens.buildAzPadGridRowsFromLabels
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
+import kotlin.math.ln
+import kotlin.math.pow
 
-internal fun resolveSmartHubItems(
-    container: SmartHubItemContainer,
-    bridge: SmartHubBridge,
+internal fun resolveItemsWidgetTiles(
+    container: ItemsWidgetConfig,
+    bridge: BuiltinWidgetBridge,
     applyMaxLimit: Boolean = true,
     externalExcludedKeys: Set<String> = emptySet(),
-    nowMillis: Long = System.currentTimeMillis()
-): List<SmartHubTileItem> {
+    nowMillis: Long = System.currentTimeMillis(),
+    visitedWidgetIds: Set<String> = emptySet()
+): List<ItemsWidgetTile> {
     val state = bridge.launcherState
     val appsByKey = bridge.appsByKey
     val excludedKeys = HashSet<String>(externalExcludedKeys)
@@ -44,10 +44,10 @@ internal fun resolveSmartHubItems(
         } else {
             state.homeScreenPlacedItems()
         }
-        excludedKeys.addAll(homePlaced.toSmartHubTokens())
+        excludedKeys.addAll(homePlaced.toItemsWidgetTokens())
     }
     if (container.excludeFolderItems) {
-        val includedFolderSet = if (SmartHubContainerSource.FOLDER_CONTENTS in container.sources) {
+        val includedFolderSet = if (ItemsWidgetSource.FOLDER_CONTENTS in container.sources) {
             container.sourceFolderIds.toSet()
         } else {
             emptySet()
@@ -60,20 +60,44 @@ internal fun resolveSmartHubItems(
             f.childFolderIds.forEach { cid -> excludedKeys.add("folder:$cid") }
         }
     }
+    val nextVisited = visitedWidgetIds + container.id
+    if (container.excludedContainerIds.isNotEmpty()) {
+        val targetIds = container.excludedContainerIds.filterTo(HashSet()) { it !in nextVisited }
+        if (targetIds.isNotEmpty()) {
+            state.pages.forEach { page ->
+                page.items.forEach { item ->
+                    val otherCfg = (item as? HomeItem.BuiltinWidget)
+                        ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
+                        ?.itemsConfig
+                    if (otherCfg != null && otherCfg.id in targetIds) {
+                        resolveItemsWidgetTiles(
+                            container = otherCfg,
+                            bridge = bridge,
+                            applyMaxLimit = true,
+                            externalExcludedKeys = emptySet(),
+                            nowMillis = nowMillis,
+                            visitedWidgetIds = nextVisited
+                        ).forEach { excludedKeys.add(it.uniqueKey) }
+                    }
+                }
+            }
+        }
+    }
     if (container.excludedSources.isNotEmpty()) {
-        val tempEx = SmartHubItemContainer(
+        val tempEx = ItemsWidgetConfig(
             id = "__ex_${container.id}",
             title = "",
             sources = container.excludedSources,
             maxItems = 0,
-            sortMode = SmartHubContainerSortMode.SOURCE_ORDER
+            sortMode = ItemsWidgetSortMode.SOURCE_ORDER
         )
-        resolveSmartHubItems(
+        resolveItemsWidgetTiles(
             container = tempEx,
             bridge = bridge,
             applyMaxLimit = false,
             externalExcludedKeys = emptySet(),
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            visitedWidgetIds = nextVisited
         ).forEach { excludedKeys.add(it.uniqueKey) }
     }
 
@@ -81,15 +105,15 @@ internal fun resolveSmartHubItems(
 
     val useSourceSplit = applyMaxLimit && container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()
 
-    fun collectSourceCandidates(source: SmartHubContainerSource): List<SmartHubTileItem> {
+    fun collectSourceCandidates(source: ItemsWidgetSource): List<ItemsWidgetTile> {
         val localSeen = HashSet<String>()
-        val list = mutableListOf<SmartHubTileItem>()
-        fun addCandidate(tile: SmartHubTileItem) {
+        val list = mutableListOf<ItemsWidgetTile>()
+        fun addCandidate(tile: ItemsWidgetTile) {
             val typeAllowed = when (tile) {
-                is SmartHubTileItem.AppTile -> container.includeApps
-                is SmartHubTileItem.ShortcutTile -> container.includeShortcuts
-                is SmartHubTileItem.ContactTile -> container.includeContacts
-                is SmartHubTileItem.FolderTile -> container.includeFolders
+                is ItemsWidgetTile.AppTile -> container.includeApps
+                is ItemsWidgetTile.ShortcutTile -> container.includeShortcuts
+                is ItemsWidgetTile.ContactTile -> container.includeContacts
+                is ItemsWidgetTile.FolderTile -> container.includeFolders
             }
             if (!typeAllowed) return
             if (tile.uniqueKey in excludedKeys) return
@@ -99,20 +123,20 @@ internal fun resolveSmartHubItems(
         }
 
         when (source) {
-            SmartHubContainerSource.PINNED -> {
+            ItemsWidgetSource.PINNED -> {
                 for (token in state.orderedPinnedDrawerItemTokens()) {
                     val ak = DrawerPinnedItemKeys.appKeyFrom(token)
                     val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
                     val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
                     when {
-                        ak != null -> appsByKey[ak]?.let { addCandidate(SmartHubTileItem.AppTile(it, isPinned = true)) }
-                        sid != null -> state.pinnedShortcuts[sid]?.let { addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = true)) }
-                        lk != null -> state.cachedContacts[lk]?.let { addCandidate(SmartHubTileItem.ContactTile(it, isPinned = true)) }
+                        ak != null -> appsByKey[ak]?.let { addCandidate(ItemsWidgetTile.AppTile(it, isPinned = true)) }
+                        sid != null -> state.pinnedShortcuts[sid]?.let { addCandidate(ItemsWidgetTile.ShortcutTile(it, isPinned = true)) }
+                        lk != null -> state.cachedContacts[lk]?.let { addCandidate(ItemsWidgetTile.ContactTile(it, isPinned = true)) }
                     }
                 }
             }
 
-            SmartHubContainerSource.MOST_USED -> {
+            ItemsWidgetSource.FREQUENT -> {
                 val excludedAppKeys = if (excludedKeys.isEmpty()) {
                     emptySet()
                 } else {
@@ -127,60 +151,50 @@ internal fun resolveSmartHubItems(
                 }
                 val nonAppExclusions = (excludedKeys.size - excludedAppKeys.size).coerceAtLeast(0)
                 val baseLimit = when {
+                    container.sortMode == ItemsWidgetSortMode.FRECENCY ||
+                        container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
+                        container.sortMode == ItemsWidgetSortMode.MOST_USED -> maxOf(container.maxItems * 2, 48)
                     useSourceSplit -> maxOf(container.maxItems, 24) + 12
                     container.sources.size == 1 && container.maxItems > 0 -> container.maxItems
                     container.maxItems > 0 -> container.maxItems + 12
                     else -> 24
                 }
                 val limit = (baseLimit + nonAppExclusions).coerceAtMost(80)
-                val entries = state.topMostUsedEntries(
+                val entries = state.topFrequentEntries(
                     limit = limit,
                     availableAppKeys = eligibleAppKeys,
                     nowMillis = nowMillis,
                     includeApps = container.includeApps,
                     includeShortcuts = container.includeShortcuts,
-                    includeContacts = container.includeContacts
+                    includeContacts = container.includeContacts,
+                    includeFolders = container.includeFolders
                 )
                 for (entry in entries) {
                     when (entry) {
-                        is MostUsedEntry.App -> appsByKey[entry.appKey]?.let {
-                            addCandidate(SmartHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
+                        is FrequentEntry.App -> appsByKey[entry.appKey]?.let {
+                            addCandidate(ItemsWidgetTile.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
                         }
-                        is MostUsedEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let {
-                            addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
+                        is FrequentEntry.Shortcut -> state.pinnedShortcuts[entry.shortcutId]?.let {
+                            addCandidate(ItemsWidgetTile.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
                         }
-                        is MostUsedEntry.Contact -> addCandidate(SmartHubTileItem.ContactTile(entry.contact, isPinned = state.isContactPinnedInDrawer(entry.contact.lookupKey)))
-                    }
-                }
-            }
-
-            SmartHubContainerSource.RECENTLY_USED -> {
-                for (recent in state.recentlyUsedItems) {
-                    when (recent) {
-                        is RecentlyUsedItem.App -> appsByKey[recent.appKey]?.let {
-                            addCandidate(SmartHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
-                        }
-                        is RecentlyUsedItem.Shortcut -> state.pinnedShortcuts[recent.shortcutId]?.let {
-                            addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
-                        }
-                        is RecentlyUsedItem.Contact -> state.cachedContacts[recent.lookupKey]?.let {
-                            addCandidate(SmartHubTileItem.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey)))
-                        }
-                        is RecentlyUsedItem.Folder -> state.resolveFolder(
-                            folderId = recent.folderId,
+                        is FrequentEntry.Contact -> addCandidate(
+                            ItemsWidgetTile.ContactTile(entry.contact, isPinned = state.isContactPinnedInDrawer(entry.contact.lookupKey))
+                        )
+                        is FrequentEntry.Folder -> state.resolveFolder(
+                            folderId = entry.folderId,
                             availableAppKeys = appsByKey.keys,
                             notifiedAppKeys = notifiedAppKeys
                         )?.let { folder ->
-                            addCandidate(SmartHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                            addCandidate(ItemsWidgetTile.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
                         }
                     }
                 }
             }
 
-            SmartHubContainerSource.FOLDERS -> {
+            ItemsWidgetSource.FOLDERS -> {
                 val folderList = buildList {
-                    if (container.includeSmartFolders && state.settings.showMostUsedFolderInDrawer) {
-                        state.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { add(it) }
+                    if (container.includeSmartFolders && state.settings.showFrequentFolderInDrawer) {
+                        state.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { add(it) }
                     }
                     if (container.includeSmartFolders && state.settings.showNotificationsFolderInDrawer && notifiedAppKeys.isNotEmpty()) {
                         state.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
@@ -200,11 +214,11 @@ internal fun resolveSmartHubItems(
                     }
                 }
                 for (folder in folderList) {
-                    addCandidate(SmartHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                    addCandidate(ItemsWidgetTile.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
                 }
             }
 
-            SmartHubContainerSource.FOLDER_CONTENTS -> {
+            ItemsWidgetSource.FOLDER_CONTENTS -> {
                 for (folderId in container.sourceFolderIds) {
                     val folder = state.resolveFolder(
                         folderId = folderId,
@@ -212,7 +226,7 @@ internal fun resolveSmartHubItems(
                         nowMillis = nowMillis,
                         notifiedAppKeys = notifiedAppKeys
                     ) ?: continue
-                    val folderTiles = mutableListOf<SmartHubTileItem>()
+                    val folderTiles = mutableListOf<ItemsWidgetTile>()
                     folder.childFolderIds.forEach { childId ->
                         state.resolveFolder(
                             folderId = childId,
@@ -221,7 +235,7 @@ internal fun resolveSmartHubItems(
                             notifiedAppKeys = notifiedAppKeys
                         )?.let { childFolder ->
                             folderTiles.add(
-                                SmartHubTileItem.FolderTile(
+                                ItemsWidgetTile.FolderTile(
                                     folder = childFolder,
                                     isLinked = state.isFolderLinked(childFolder.id)
                                 )
@@ -231,7 +245,7 @@ internal fun resolveSmartHubItems(
                     folder.appKeys.forEach { ak ->
                         appsByKey[ak]?.let { app ->
                             folderTiles.add(
-                                SmartHubTileItem.AppTile(
+                                ItemsWidgetTile.AppTile(
                                     app = app,
                                     isPinned = state.isAppPinnedInDrawer(app.key)
                                 )
@@ -241,7 +255,7 @@ internal fun resolveSmartHubItems(
                     folder.shortcutIds.forEach { sid ->
                         state.pinnedShortcuts[sid]?.let { sc ->
                             folderTiles.add(
-                                SmartHubTileItem.ShortcutTile(
+                                ItemsWidgetTile.ShortcutTile(
                                     shortcut = sc,
                                     isPinned = state.isShortcutPinnedInDrawer(sc.id)
                                 )
@@ -250,15 +264,15 @@ internal fun resolveSmartHubItems(
                     }
                     folder.contactLookupKeys.forEach { lk ->
                         state.cachedContacts[lk]?.let { c ->
-                            folderTiles.add(SmartHubTileItem.ContactTile(c, isPinned = state.isContactPinnedInDrawer(c.lookupKey)))
+                            folderTiles.add(ItemsWidgetTile.ContactTile(c, isPinned = state.isContactPinnedInDrawer(c.lookupKey)))
                         }
                     }
                     val effectiveFolderSort = folder.sortMode ?: state.settings.folderSortMode
                     val orderedFolderTiles = when (effectiveFolderSort) {
                         FolderSortMode.NAME -> folderTiles.sortedBy { it.label.lowercase() }
                         FolderSortMode.USAGE -> folderTiles.sortedWith(
-                            compareByDescending<SmartHubTileItem> { tile ->
-                                smartHubTileUsageScore(tile, state, nowMillis)
+                            compareByDescending<ItemsWidgetTile> { tile ->
+                                itemsWidgetTileUsageScore(tile, state, nowMillis)
                             }.thenBy { it.label.lowercase() }
                         )
                         FolderSortMode.USER_DEFINED -> {
@@ -271,7 +285,7 @@ internal fun resolveSmartHubItems(
                                 }
                                 folderTiles.withIndex()
                                     .sortedWith(
-                                        compareBy<IndexedValue<SmartHubTileItem>> {
+                                        compareBy<IndexedValue<ItemsWidgetTile>> {
                                             orderIdx[it.value.uniqueKey] ?: Int.MAX_VALUE
                                         }.thenBy { it.index }
                                     )
@@ -283,14 +297,14 @@ internal fun resolveSmartHubItems(
                 }
             }
 
-            SmartHubContainerSource.NOTIFICATIONS -> {
+            ItemsWidgetSource.NOTIFICATIONS -> {
                 for (appKey in notifiedAppKeys) {
                     val app = appsByKey[appKey] ?: continue
-                    addCandidate(SmartHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
+                    addCandidate(ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
                 }
             }
 
-            SmartHubContainerSource.NEWLY_INSTALLED -> {
+            ItemsWidgetSource.NEWLY_INSTALLED -> {
                 val newlyInstalled = NewlyInstalledConfig.resolveNewlyInstalledApps(
                     allApps = bridge.allApps,
                     state = state,
@@ -298,29 +312,39 @@ internal fun resolveSmartHubItems(
                     windowDays = container.newlyInstalledDays
                 )
                 for (app in newlyInstalled) {
-                    addCandidate(SmartHubTileItem.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
+                    addCandidate(ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
                 }
             }
 
-            SmartHubContainerSource.MANUAL -> {
+            ItemsWidgetSource.ALL_APPS -> {
+                bridge.allApps
+                    .asSequence()
+                    .filter { !state.isAppHiddenInDrawer(it.key) }
+                    .sortedBy { it.label.lowercase() }
+                    .forEach { app ->
+                        addCandidate(ItemsWidgetTile.AppTile(app, isPinned = state.isAppPinnedInDrawer(app.key)))
+                    }
+            }
+
+            ItemsWidgetSource.MANUAL -> {
                 for (token in container.manualItemTokens) {
                     when {
                         token.startsWith("app:") -> {
                             val appKey = token.removePrefix("app:")
                             appsByKey[appKey]?.let {
-                                addCandidate(SmartHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
+                                addCandidate(ItemsWidgetTile.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key)))
                             }
                         }
                         token.startsWith("shortcut:") -> {
                             val sid = token.removePrefix("shortcut:")
                             state.pinnedShortcuts[sid]?.let {
-                                addCandidate(SmartHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
+                                addCandidate(ItemsWidgetTile.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id)))
                             }
                         }
                         token.startsWith("contact:") -> {
                             val lk = token.removePrefix("contact:")
                             state.cachedContacts[lk]?.let {
-                                addCandidate(SmartHubTileItem.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey)))
+                                addCandidate(ItemsWidgetTile.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey)))
                             }
                         }
                         token.startsWith("folder:") -> {
@@ -330,7 +354,7 @@ internal fun resolveSmartHubItems(
                                 availableAppKeys = appsByKey.keys,
                                 notifiedAppKeys = notifiedAppKeys
                             )?.let { folder ->
-                                addCandidate(SmartHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
+                                addCandidate(ItemsWidgetTile.FolderTile(folder, isLinked = state.isFolderLinked(folder.id)))
                             }
                         }
                     }
@@ -341,11 +365,21 @@ internal fun resolveSmartHubItems(
     }
 
     val seen = HashSet<String>()
-    val result = mutableListOf<SmartHubTileItem>()
+    val result = mutableListOf<ItemsWidgetTile>()
+    val frecencyCtx = if (container.sortMode == ItemsWidgetSortMode.FRECENCY) {
+        buildFrecencyContext(
+            state = state,
+            container = container,
+            notifiedAppKeys = notifiedAppKeys,
+            nowMs = nowMillis
+        )
+    } else {
+        null
+    }
 
     if (useSourceSplit) {
         val customOrderIndex = if (
-            container.sortMode == SmartHubContainerSortMode.CUSTOM &&
+            container.sortMode == ItemsWidgetSortMode.CUSTOM &&
             container.customItemOrder.isNotEmpty()
         ) {
             HashMap<String, Int>(container.customItemOrder.size).apply {
@@ -359,7 +393,7 @@ internal fun resolveSmartHubItems(
             if (currentSum == container.maxItems) {
                 container.sourceMaxItems
             } else {
-                SmartHubContainerConfig.rescaleSourceSplitToTotal(
+                ItemsWidgetDefaults.rescaleSourceSplitToTotal(
                     sources = container.sources,
                     current = container.sourceMaxItems,
                     newTotal = container.maxItems
@@ -369,27 +403,29 @@ internal fun resolveSmartHubItems(
             container.sourceMaxItems
         }
 
-        val selectedBySource = LinkedHashMap<SmartHubContainerSource, MutableList<SmartHubTileItem>>(container.sources.size)
-        val overflowBySource = LinkedHashMap<SmartHubContainerSource, MutableList<SmartHubTileItem>>(container.sources.size)
+        val selectedBySource = LinkedHashMap<ItemsWidgetSource, MutableList<ItemsWidgetTile>>(container.sources.size)
+        val overflowBySource = LinkedHashMap<ItemsWidgetSource, MutableList<ItemsWidgetTile>>(container.sources.size)
         var totalSelected = 0
 
         // Pass 1: allocate each source up to its configured quota (deduplicated across earlier sources)
         for (source in container.sources) {
             val rawCandidates = collectSourceCandidates(source)
-            val candidates = if (customOrderIndex != null) {
-                rawCandidates.withIndex()
-                    .sortedWith(
-                        compareBy<IndexedValue<SmartHubTileItem>> {
-                            customOrderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
-                        }.thenBy { it.index }
-                    )
-                    .map { it.value }
-            } else {
-                rawCandidates
+            val candidates = when {
+                customOrderIndex != null -> {
+                    rawCandidates.withIndex()
+                        .sortedWith(
+                            compareBy<IndexedValue<ItemsWidgetTile>> {
+                                customOrderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
+                            }.thenBy { it.index }
+                        )
+                        .map { it.value }
+                }
+                frecencyCtx != null -> sortTilesByFrecency(rawCandidates, frecencyCtx)
+                else -> rawCandidates
             }
             val quota = (effectiveQuotas[source] ?: 0).coerceAtLeast(0)
-            val selected = mutableListOf<SmartHubTileItem>()
-            val overflow = mutableListOf<SmartHubTileItem>()
+            val selected = mutableListOf<ItemsWidgetTile>()
+            val overflow = mutableListOf<ItemsWidgetTile>()
             for (tile in candidates) {
                 if (tile.uniqueKey in seen) continue
                 val withinQuota = if (container.maxItems > 0) {
@@ -429,7 +465,7 @@ internal fun resolveSmartHubItems(
             selectedBySource[source]?.let { result.addAll(it) }
         }
     } else {
-        val needsFullCollectBeforeLimit = container.sortMode != SmartHubContainerSortMode.SOURCE_ORDER || !applyMaxLimit
+        val needsFullCollectBeforeLimit = container.sortMode != ItemsWidgetSortMode.SOURCE_ORDER || !applyMaxLimit
         for (source in container.sources) {
             if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
             val candidates = collectSourceCandidates(source)
@@ -442,18 +478,28 @@ internal fun resolveSmartHubItems(
         }
     }
 
-    val sorted: List<SmartHubTileItem> = when (container.sortMode) {
-        SmartHubContainerSortMode.SOURCE_ORDER -> result
-        SmartHubContainerSortMode.NAME_ASC -> result.sortedBy { it.label.lowercase() }
-        SmartHubContainerSortMode.NAME_DESC -> result.sortedByDescending { it.label.lowercase() }
-        SmartHubContainerSortMode.MOST_USED -> {
+    val sorted: List<ItemsWidgetTile> = when (container.sortMode) {
+        ItemsWidgetSortMode.SOURCE_ORDER -> result
+        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(result, frecencyCtx!!)
+        ItemsWidgetSortMode.MOST_RECENT -> {
             result.sortedWith(
-                compareByDescending<SmartHubTileItem> { tile ->
-                    smartHubTileUsageScore(tile, state, nowMillis)
+                compareByDescending<ItemsWidgetTile> { tile ->
+                    itemsWidgetTileLastLaunchMillis(tile, state)
+                }.thenByDescending { tile ->
+                    itemsWidgetTileUsageScore(tile, state, nowMillis)
                 }.thenBy { it.label.lowercase() }
             )
         }
-        SmartHubContainerSortMode.CUSTOM -> {
+        ItemsWidgetSortMode.NAME_ASC -> result.sortedBy { it.label.lowercase() }
+        ItemsWidgetSortMode.NAME_DESC -> result.sortedByDescending { it.label.lowercase() }
+        ItemsWidgetSortMode.MOST_USED -> {
+            result.sortedWith(
+                compareByDescending<ItemsWidgetTile> { tile ->
+                    itemsWidgetTileUsageScore(tile, state, nowMillis)
+                }.thenBy { it.label.lowercase() }
+            )
+        }
+        ItemsWidgetSortMode.CUSTOM -> {
             if (container.customItemOrder.isEmpty()) {
                 result
             } else {
@@ -463,7 +509,7 @@ internal fun resolveSmartHubItems(
                 }
                 result.withIndex()
                     .sortedWith(
-                        compareBy<IndexedValue<SmartHubTileItem>> {
+                        compareBy<IndexedValue<ItemsWidgetTile>> {
                             orderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
                         }.thenBy { it.index }
                     )
@@ -479,175 +525,162 @@ internal fun resolveSmartHubItems(
     }
 }
 
-private fun smartHubTileUsageScore(
-    tile: SmartHubTileItem,
+private class ItemsWidgetFrecencyContext(
+    val state: LauncherState,
+    val nowMs: Long,
+    val recentRankByToken: Map<String, Int>,
+    val notifiedAppKeysSet: Set<String>,
+    val boostNewlyInstalled: Boolean,
+    val newlyInstalledDays: Int
+)
+
+private fun buildFrecencyContext(
+    state: LauncherState,
+    container: ItemsWidgetConfig,
+    notifiedAppKeys: List<String>,
+    nowMs: Long
+): ItemsWidgetFrecencyContext {
+    val recentMap = HashMap<String, Int>(12)
+    state.usageStats.entries
+        .asSequence()
+        .filter { it.value.isActiveUsage && it.value.lastLaunchMillis > 0L }
+        .sortedByDescending { it.value.lastLaunchMillis }
+        .take(8)
+        .forEachIndexed { idx, (key, _) ->
+            val token = when {
+                UsageKeys.isShortcutKey(key) || UsageKeys.isContactKey(key) || UsageKeys.isFolderKey(key) -> key
+                else -> "app:$key"
+            }
+            recentMap.putIfAbsent(token, idx)
+        }
+    val notifiedSet = if (ItemsWidgetSource.NOTIFICATIONS in container.sources && notifiedAppKeys.isNotEmpty()) {
+        notifiedAppKeys.toHashSet()
+    } else {
+        emptySet()
+    }
+    return ItemsWidgetFrecencyContext(
+        state = state,
+        nowMs = nowMs,
+        recentRankByToken = recentMap,
+        notifiedAppKeysSet = notifiedSet,
+        boostNewlyInstalled = ItemsWidgetSource.NEWLY_INSTALLED in container.sources,
+        newlyInstalledDays = container.newlyInstalledDays
+    )
+}
+
+private fun itemsWidgetTileLastLaunchMillis(
+    tile: ItemsWidgetTile,
+    state: LauncherState
+): Long = when (tile) {
+    is ItemsWidgetTile.AppTile -> state.usageStats[tile.app.key]?.lastLaunchMillis ?: 0L
+    is ItemsWidgetTile.ShortcutTile -> state.usageStats[UsageKeys.forShortcut(tile.shortcut.id)]?.lastLaunchMillis ?: 0L
+    is ItemsWidgetTile.ContactTile -> state.usageStats[UsageKeys.forContact(tile.contact.lookupKey)]?.lastLaunchMillis ?: 0L
+    is ItemsWidgetTile.FolderTile -> {
+        var latest = state.usageStats[UsageKeys.forFolder(tile.folder.id)]?.lastLaunchMillis ?: 0L
+        val folder = state.folders[tile.folder.id] ?: tile.folder
+        folder.appKeys.forEach { ak ->
+            val t = state.usageStats[ak]?.lastLaunchMillis ?: 0L
+            if (t > latest) latest = t
+        }
+        folder.shortcutIds.forEach { sid ->
+            val t = state.usageStats[UsageKeys.forShortcut(sid)]?.lastLaunchMillis ?: 0L
+            if (t > latest) latest = t
+        }
+        folder.contactLookupKeys.forEach { lk ->
+            val t = state.usageStats[UsageKeys.forContact(lk)]?.lastLaunchMillis ?: 0L
+            if (t > latest) latest = t
+        }
+        latest
+    }
+}
+
+private fun itemsWidgetTileFrecencyScore(
+    tile: ItemsWidgetTile,
+    ctx: ItemsWidgetFrecencyContext,
+    lastLaunchMs: Long
+): Double {
+    val effUsage = itemsWidgetTileUsageScore(tile, ctx.state, ctx.nowMs)
+    val freqScore = ln(1.0 + effUsage.coerceAtLeast(0.0)) * 1.35
+
+    val recencyScore = if (lastLaunchMs > 0L) {
+        val ageHours = (ctx.nowMs - lastLaunchMs).coerceAtLeast(0L).toDouble() / 3_600_000.0
+        4.2 * 2.0.pow(-ageHours / 1.5) + 1.8 * 2.0.pow(-ageHours / 12.0)
+    } else {
+        0.0
+    }
+
+    val recentIdx = ctx.recentRankByToken[tile.uniqueKey]
+    val recentRankBoost = if (recentIdx != null && recentIdx in 0 until 8) {
+        1.2 * (1.0 - recentIdx / 8.0)
+    } else {
+        0.0
+    }
+
+    val isPinned = when (tile) {
+        is ItemsWidgetTile.AppTile -> tile.isPinned
+        is ItemsWidgetTile.ShortcutTile -> tile.isPinned
+        is ItemsWidgetTile.ContactTile -> tile.isPinned
+        is ItemsWidgetTile.FolderTile -> false
+    }
+    val pinBoost = if (isPinned) 2.2 else 0.0
+
+    val newInstallBoost = if (
+        ctx.boostNewlyInstalled &&
+        tile is ItemsWidgetTile.AppTile &&
+        NewlyInstalledConfig.isNewlyInstalled(tile.app, ctx.state, ctx.nowMs, ctx.newlyInstalledDays)
+    ) {
+        val installAgeHours = (ctx.nowMs - tile.app.firstInstallTime).coerceAtLeast(0L).toDouble() / 3_600_000.0
+        7.5 * 2.0.pow(-installAgeHours / 24.0)
+    } else {
+        0.0
+    }
+
+    val notificationBoost = if (
+        ctx.notifiedAppKeysSet.isNotEmpty() &&
+        tile is ItemsWidgetTile.AppTile &&
+        tile.app.key in ctx.notifiedAppKeysSet
+    ) {
+        2.5
+    } else {
+        0.0
+    }
+
+    return freqScore + recencyScore + recentRankBoost + pinBoost + newInstallBoost + notificationBoost
+}
+
+private fun sortTilesByFrecency(
+    tiles: List<ItemsWidgetTile>,
+    ctx: ItemsWidgetFrecencyContext
+): List<ItemsWidgetTile> {
+    if (tiles.size <= 1) return tiles
+    return tiles
+        .map { tile ->
+            val lastMs = itemsWidgetTileLastLaunchMillis(tile, ctx.state)
+            Triple(tile, itemsWidgetTileFrecencyScore(tile, ctx, lastMs), lastMs)
+        }
+        .sortedWith(
+            compareByDescending<Triple<ItemsWidgetTile, Double, Long>> { it.second }
+                .thenByDescending { it.third }
+                .thenBy { it.first.label.lowercase() }
+        )
+        .map { it.first }
+}
+
+private fun itemsWidgetTileUsageScore(
+    tile: ItemsWidgetTile,
     state: LauncherState,
     nowMs: Long
 ): Double = when (tile) {
-    is SmartHubTileItem.AppTile -> state.usageStats[tile.app.key]?.effectiveScore(nowMs) ?: 0.0
-    is SmartHubTileItem.ShortcutTile -> state.usageStats[MostUsedKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMs) ?: 0.0
-    is SmartHubTileItem.ContactTile -> state.usageStats[MostUsedKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMs) ?: 0.0
-    is SmartHubTileItem.FolderTile -> state.folderUsageScoreRecursive(tile.folder.id, nowMs)
-}
-
-internal fun resolveAllSmartHubContainers(
-    activeContainers: List<SmartHubItemContainer>,
-    bridge: SmartHubBridge,
-    nowMillis: Long = System.currentTimeMillis(),
-    baseExcludedKeys: Set<String> = emptySet(),
-    alwaysExcludeHomeItems: Boolean = false
-): Map<String, List<SmartHubTileItem>> {
-    if (activeContainers.isEmpty()) return emptyMap()
-    val allById = bridge.containers.associateBy { it.id }
-    val resolvedCache = LinkedHashMap<String, List<SmartHubTileItem>>()
-    val shownAboveKeys = LinkedHashSet<String>()
-    val hubLevelExcluded = if (alwaysExcludeHomeItems) {
-        val homePlaced = if (!bridge.homeScreenPlacedItems.isEmpty) {
-            bridge.homeScreenPlacedItems
-        } else {
-            bridge.launcherState.homeScreenPlacedItems()
-        }
-        HashSet<String>(baseExcludedKeys).apply {
-            addAll(homePlaced.toSmartHubTokens())
-        }
-    } else {
-        baseExcludedKeys
-    }
-
-    fun resolveForReference(containerId: String, visiting: MutableSet<String>): List<SmartHubTileItem> {
-        resolvedCache[containerId]?.let { return it }
-        if (!visiting.add(containerId)) return emptyList()
-        val target = allById[containerId] ?: return emptyList()
-        val extExcluded = HashSet<String>(hubLevelExcluded)
-        target.excludedContainerIds.forEach { refId ->
-            if (refId != containerId) {
-                resolveForReference(refId, visiting).forEach { extExcluded.add(it.uniqueKey) }
-            }
-        }
-        val items = resolveSmartHubItems(
-            container = target,
-            bridge = bridge,
-            applyMaxLimit = true,
-            externalExcludedKeys = extExcluded,
-            nowMillis = nowMillis
-        )
-        visiting.remove(containerId)
-        return items
-    }
-
-    activeContainers.forEach { container ->
-        val extExcluded = HashSet<String>(hubLevelExcluded)
-        if (container.excludeShownAbove) {
-            extExcluded.addAll(shownAboveKeys)
-        }
-        if (container.excludedContainerIds.isNotEmpty()) {
-            val visiting = hashSetOf(container.id)
-            container.excludedContainerIds.forEach { refId ->
-                if (refId != container.id) {
-                    val refItems = resolvedCache[refId] ?: resolveForReference(refId, visiting)
-                    refItems.forEach { extExcluded.add(it.uniqueKey) }
-                }
-            }
-        }
-        val items = resolveSmartHubItems(
-            container = container,
-            bridge = bridge,
-            applyMaxLimit = true,
-            externalExcludedKeys = extExcluded,
-            nowMillis = nowMillis
-        )
-        resolvedCache[container.id] = items
-        items.forEach { shownAboveKeys.add(it.uniqueKey) }
-    }
-    return resolvedCache
-}
-
-/**
- * Resolves the set of item tokens (`app:...`, `shortcut:...`, `contact:...`, `folder:...`)
- * already shown in Smart Hubs positioned earlier in reading order (row, then col) on the same page.
- */
-internal fun resolveEarlierHubExcludedTokens(
-    targetHub: HomeItem.SmartHub,
-    pageSmartHubs: List<HomeItem.SmartHub>,
-    bridge: SmartHubBridge,
-    nowMillis: Long = System.currentTimeMillis(),
-    allPages: List<HomePage> = emptyList(),
-    targetPageIndex: Int = 0
-): Set<String> {
-    val scope = targetHub.effectiveDedupScope
-    if (scope == SmartHubDedupScope.OFF) return emptySet()
-    val candidateEntries: List<Pair<Int, HomeItem.SmartHub>> = when (scope) {
-        SmartHubDedupScope.OFF -> emptyList()
-        SmartHubDedupScope.SAME_PAGE -> pageSmartHubs.map { targetPageIndex to it }
-        SmartHubDedupScope.ALL_PAGES -> {
-            if (allPages.isNotEmpty()) {
-                buildList {
-                    allPages.forEachIndexed { pIdx, p ->
-                        p.items.filterIsInstance<HomeItem.SmartHub>().forEach { add(pIdx to it) }
-                    }
-                }
-            } else {
-                pageSmartHubs.map { targetPageIndex to it }
-            }
-        }
-    }
-    if (candidateEntries.size < 2) return emptySet()
-    val orderedHubs = candidateEntries.sortedWith(
-        compareBy<Pair<Int, HomeItem.SmartHub>> { it.second.dedupPriority.rank }
-            .thenBy { it.first }
-            .thenBy { it.second.row }
-            .thenBy { it.second.col }
-            .thenBy { it.second.id }
+    is ItemsWidgetTile.AppTile -> state.usageStats[tile.app.key]?.effectiveScore(nowMs) ?: 0.0
+    is ItemsWidgetTile.ShortcutTile -> state.usageStats[UsageKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMs) ?: 0.0
+    is ItemsWidgetTile.ContactTile -> state.usageStats[UsageKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMs) ?: 0.0
+    is ItemsWidgetTile.FolderTile -> maxOf(
+        state.usageStats[UsageKeys.forFolder(tile.folder.id)]?.effectiveScore(nowMs) ?: 0.0,
+        state.folderUsageScoreRecursive(tile.folder.id, nowMs)
     )
-    val accumulated = LinkedHashSet<String>()
-    val globalOrder = bridge.launcherState.settings.smartHubSectionOrder
-    for ((_, hub) in orderedHubs) {
-        if (hub.id == targetHub.id) break
-        val disabled = hub.disabledSectionTokens
-        val rawContainers = (hub.enabledContainerIdsOverride?.let { ids ->
-            val idSet = ids.toSet()
-            bridge.containers.filter { it.id in idSet }
-        } ?: bridge.containers.filter { it.enabled })
-            .filterNot { SmartHubSectionKeys.forContainer(it.id) in disabled }
-        val rawWidgets = (hub.enabledHubWidgetIdsOverride?.let { ids ->
-            val idSet = ids.toSet()
-            bridge.smartHubWidgets.filter { it.id in idSet }
-        } ?: bridge.smartHubWidgets.filter { it.enabled })
-            .filterNot { SmartHubSectionKeys.forWidget(it.id) in disabled }
-        val rawBuiltins = (hub.enabledBuiltinIdsOverride?.let { ids ->
-            val idSet = ids.toSet()
-            bridge.smartHubBuiltins.filter { it.id in idSet }
-        } ?: bridge.smartHubBuiltins.filter { it.enabled })
-            .filterNot { SmartHubSectionKeys.forBuiltin(it.id) in disabled }
-        val sectionTokens = SmartHubSectionKeys.sanitizeOrder(
-            rawOrder = hub.sectionOrderOverride ?: globalOrder,
-            containerIds = rawContainers.map { it.id },
-            widgetIds = rawWidgets.map { it.id },
-            builtinIds = rawBuiltins.map { it.id }
-        )
-        val containersById = rawContainers.associateBy { it.id }
-        val activeContainers = sectionTokens.mapNotNull { tok ->
-            SmartHubSectionKeys.containerIdFrom(tok)?.let { containersById[it] }
-        }
-        val hubBaseExcluded = if (hub.effectiveDedupScope != SmartHubDedupScope.OFF) accumulated.toSet() else emptySet()
-        val resolved = resolveAllSmartHubContainers(
-            activeContainers = activeContainers,
-            bridge = bridge,
-            nowMillis = nowMillis,
-            baseExcludedKeys = hubBaseExcluded,
-            alwaysExcludeHomeItems = hub.hideHomeItems
-        )
-        resolved.values.forEach { tiles ->
-            tiles.forEach { tile -> accumulated.add(tile.uniqueKey) }
-        }
-        rawWidgets.forEach { hw ->
-            hw.canvasIcons.forEach { icon -> accumulated.add(icon.token) }
-        }
-    }
-    return accumulated
 }
 
-internal fun buildSmartHubAzPadRows(
+internal fun buildDockAzPadRows(
     state: LauncherState,
     allApps: List<AppInfo>
 ): List<List<DrawerAzPadCell>> {
@@ -677,59 +710,23 @@ internal fun buildSmartHubAzPadRows(
     return buildAzPadGridRowsFromLabels(labels)
 }
 
-internal fun resolveSmartHubTileForToken(
-    token: String,
-    bridge: SmartHubBridge
-): SmartHubTileItem? {
-    val state = bridge.launcherState
-    return when {
-        token.startsWith("app:") -> {
-            val appKey = token.removePrefix("app:")
-            bridge.appsByKey[appKey]?.let {
-                SmartHubTileItem.AppTile(it, isPinned = state.isAppPinnedInDrawer(it.key))
-            }
-        }
-        token.startsWith("shortcut:") -> {
-            val sid = token.removePrefix("shortcut:")
-            state.pinnedShortcuts[sid]?.let {
-                SmartHubTileItem.ShortcutTile(it, isPinned = state.isShortcutPinnedInDrawer(it.id))
-            }
-        }
-        token.startsWith("contact:") -> {
-            val lk = token.removePrefix("contact:")
-            state.cachedContacts[lk]?.let {
-                SmartHubTileItem.ContactTile(it, isPinned = state.isContactPinnedInDrawer(it.lookupKey))
-            }
-        }
-        token.startsWith("folder:") -> {
-            val fid = token.removePrefix("folder:")
-            state.resolveFolder(
-                folderId = fid,
-                availableAppKeys = bridge.appsByKey.keys,
-                notifiedAppKeys = bridge.notifiedAppKeys
-            )?.let { folder ->
-                SmartHubTileItem.FolderTile(folder, isLinked = state.isFolderLinked(folder.id))
-            }
-        }
-        else -> null
-    }
-}
-
-internal fun smartHubChipBadgeInfo(
-    tile: SmartHubTileItem,
+internal fun itemsWidgetChipBadgeInfo(
+    tile: ItemsWidgetTile,
     state: LauncherState,
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? = when (tile) {
-    is SmartHubTileItem.AppTile -> badgesByPackage[tile.app.notificationBadgeKey]
-    is SmartHubTileItem.ShortcutTile -> if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
+    is ItemsWidgetTile.AppTile -> badgesByPackage[tile.app.notificationBadgeKey]
+    is ItemsWidgetTile.ShortcutTile -> if (LauncherBuiltinShortcuts.isAllNotifications(tile.shortcut)) {
         aggregateAllNotificationsBadge(badgesByPackage)
     } else {
         null
     }
-    is SmartHubTileItem.FolderTile -> aggregateFolderNotificationBadge(
+    is ItemsWidgetTile.FolderTile -> aggregateFolderNotificationBadge(
         folder = tile.folder,
         allFolders = state.folders,
         badgesByPackage = badgesByPackage
     )
     else -> null
 }
+
+

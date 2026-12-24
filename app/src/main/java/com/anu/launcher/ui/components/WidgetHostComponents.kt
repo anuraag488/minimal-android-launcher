@@ -47,7 +47,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -247,6 +252,7 @@ fun GridWidgetCard(
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     isResizing: Boolean,
+    showOutlineHighlight: Boolean = false,
     paddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
     maxSubColumns: Int,
     maxSubRows: Int,
@@ -258,9 +264,7 @@ fun GridWidgetCard(
     onResizeRect: (GridRect) -> Boolean,
     onRebindWidgetClick: () -> Unit,
     onStartWidgetDrag: (DragPayload.HomeWidget, Offset) -> Unit,
-    onWidgetDragDelta: (Offset) -> Unit,
     onEndWidgetDrag: () -> Unit,
-    onCancelWidgetDrag: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -281,23 +285,13 @@ fun GridWidgetCard(
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     )
     val cardShape = RoundedCornerShape(18.dp)
-    val outerPad = if (isResizing) 9.dp else safePadDp.dp
+    val outerPad = safePadDp.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(outerPad)
-                .then(
-                    if (isResizing) {
-                        Modifier
-                            .clip(cardShape)
-                            .background(palette.cardSurface.copy(alpha = 0.24f))
-                            .border(2.dp, palette.primary, cardShape)
-                    } else {
-                        Modifier
-                    }
-                )
         ) {
             if (providerInfo == null) {
                 val canRestore = !widgetItem.providerComponent.isNullOrBlank()
@@ -356,7 +350,22 @@ fun GridWidgetCard(
             }
         }
 
+        if (!isResizing && showOutlineHighlight) {
+            WidgetGuideOutlineOverlay(
+                outerPad = outerPad,
+                cornerRadius = 18.dp,
+                label = null
+            )
+        }
+
         if (isResizing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(outerPad)
+                    .clip(cardShape)
+                    .border(2.dp, palette.primary, cardShape)
+            )
             HomeWidgetResizeFrame(
                 itemId = widgetItem.id,
                 currentRect = widgetItem.gridRect(),
@@ -381,9 +390,7 @@ fun GridWidgetCard(
                         startRoot
                     )
                 },
-                onDragDelta = onWidgetDragDelta,
-                onEndDrag = onEndWidgetDrag,
-                onCancelDrag = onCancelWidgetDrag
+                onEndDrag = onEndWidgetDrag
             )
         }
     }
@@ -999,15 +1006,11 @@ internal fun BoxScope.HomeWidgetResizeFrame(
     onFinishResize: () -> Unit,
     onResizeRect: (GridRect) -> Boolean,
     onStartDrag: (startRoot: Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onEndDrag: () -> Unit,
-    onCancelDrag: () -> Unit
+    onEndDrag: () -> Unit
 ) {
     val barPosHolder = remember(itemId) { WidgetBarOffsetHolder() }
     val latestStartDrag by rememberUpdatedState(onStartDrag)
-    val latestDragDelta by rememberUpdatedState(onDragDelta)
     val latestEndDrag by rememberUpdatedState(onEndDrag)
-    val latestCancelDrag by rememberUpdatedState(onCancelDrag)
 
     Box(
         modifier = Modifier
@@ -1018,32 +1021,16 @@ internal fun BoxScope.HomeWidgetResizeFrame(
                 barPosHolder.rootPos = coords.positionInRoot()
             }
             .pointerInput(itemId) {
-                var lastRootPos = Offset.Zero
                 detectDragGestures(
                     onDragStart = { localOffset ->
                         val startRoot = barPosHolder.coords
                             ?.takeIf { it.isAttached }
                             ?.localToRoot(localOffset)
                             ?: (barPosHolder.rootPos + localOffset)
-                        lastRootPos = startRoot
                         latestStartDrag(startRoot)
                     },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val curRoot = barPosHolder.coords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(change.position)
-                        val rootDelta = if (curRoot != null) {
-                            val d = curRoot - lastRootPos
-                            lastRootPos = curRoot
-                            d
-                        } else {
-                            dragAmount
-                        }
-                        latestDragDelta(rootDelta)
-                    },
-                    onDragEnd = { latestEndDrag() },
-                    onDragCancel = { latestCancelDrag() }
+                    onDrag = { change, _ -> change.consume() },
+                    onDragEnd = { latestEndDrag() }
                 )
             }
     )
@@ -1061,9 +1048,7 @@ internal fun BoxScope.HomeWidgetResizeFrame(
     WidgetResizeFloatingDoneChip(
         spanLabel = "${HomeGridConfig.formatSubSpan(currentRect.colSpan)}×${HomeGridConfig.formatSubSpan(currentRect.rowSpan)}",
         onFinish = onFinishResize,
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 14.dp)
+        modifier = Modifier.align(Alignment.Center)
     )
 }
 
@@ -1108,6 +1093,74 @@ private fun WidgetResizeFloatingDoneChip(
                 tint = palette.secondary,
                 modifier = Modifier.size(15.dp)
             )
+        }
+    }
+}
+
+/**
+ * Dashed guide outline rendered over non-active widgets whenever any widget is being resized
+ * or any item/widget is being dragged on Home, so borderless widgets (Empty, Notifications,
+ * Dock, transparent widgets) have clearly visible boundaries.
+ */
+@Composable
+internal fun WidgetGuideOutlineOverlay(
+    outerPad: Dp,
+    cornerRadius: Dp,
+    label: String? = null,
+    centerLabel: Boolean = false
+) {
+    val palette = LocalLauncherPalette.current
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val outlineColor = palette.primary.copy(alpha = 0.72f)
+    val fillColor = palette.primary.copy(alpha = if (centerLabel) 0.08f else 0.04f)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(outerPad)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 1.5.dp.toPx()
+            val inset = strokePx / 2f
+            val r = cornerRadius.toPx()
+            val rectSize = androidx.compose.ui.geometry.Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f)
+            )
+            drawRoundRect(
+                color = fillColor,
+                topLeft = Offset(inset, inset),
+                size = rectSize,
+                cornerRadius = CornerRadius(r, r)
+            )
+            drawRoundRect(
+                color = outlineColor,
+                topLeft = Offset(inset, inset),
+                size = rectSize,
+                cornerRadius = CornerRadius(r, r),
+                style = Stroke(
+                    width = strokePx,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                )
+            )
+        }
+        if (!label.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(if (centerLabel) Alignment.Center else Alignment.TopStart)
+                    .padding(if (centerLabel) 4.dp else 6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.dialogSurface.copy(alpha = 0.84f))
+                    .border(0.75.dp, outlineColor, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

@@ -38,50 +38,31 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.IconShapeOption
-import com.anu.launcher.model.NotificationSwipeAction
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import kotlin.math.roundToInt
 
 @Composable
 fun AppNotificationsPreviewDialog(
     app: AppInfo,
     notifications: List<ActiveNotificationItem>,
     iconShape: IconShapeOption,
-    swipeLeftAction: NotificationSwipeAction,
-    swipeRightAction: NotificationSwipeAction,
-    defaultSnoozeMinutes: Int,
-    showCloseButton: Boolean,
-    closeButtonOnLeft: Boolean,
-    cornerRadiusDp: Int,
+    rowConfig: NotificationRowDisplayConfig,
     onDismiss: () -> Unit,
     onLaunchApp: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
-    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
     onSnoozeNotification: (String, Int) -> Unit,
-    onClearAllForApp: () -> Unit,
-    onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit
+    onClearAllForApp: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val dispatch = LocalLauncherDispatch.current
     var menuNotification by remember(app.packageName) { mutableStateOf<ActiveNotificationItem?>(null) }
     val clearableCount = remember(notifications) {
         notifications.count { it.isClearable && !it.isMedia && !it.isOngoing }
     }
-    val safeRadius = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
-    val rowCornerRadius = (safeRadius * 0.72f).roundToInt().coerceIn(0, safeRadius).dp
+    val rowCornerRadius = rowConfig.rowCornerRadius
 
-    LauncherBottomSheetDialog(
-        onDismiss = onDismiss,
-    ) {
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -151,20 +132,8 @@ fun AppNotificationsPreviewDialog(
 
             HorizontalDivider(color = palette.divider)
 
-            // Notifications list
             if (notifications.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "All notifications cleared",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textMuted
-                    )
-                }
+                PickerStatusPlaceholder(message = "All notifications cleared", height = 96.dp)
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -173,27 +142,24 @@ fun AppNotificationsPreviewDialog(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(
-                        items = notifications,
-                        key = { it.key }
-                    ) { notif ->
+                    items(items = notifications, key = { it.key }) { notif ->
                         SwipeableNotificationRow(
                             notification = notif,
-                            swipeLeftAction = swipeLeftAction,
-                            swipeRightAction = swipeRightAction,
-                            defaultSnoozeMinutes = defaultSnoozeMinutes,
-                            showCloseButton = showCloseButton,
-                            closeButtonOnLeft = closeButtonOnLeft,
+                            swipeLeftAction = rowConfig.swipeLeftAction,
+                            swipeRightAction = rowConfig.swipeRightAction,
+                            defaultSnoozeMinutes = rowConfig.defaultSnoozeMinutes,
+                            showCloseButton = rowConfig.showCloseButton,
+                            closeButtonOnLeft = rowConfig.closeButtonOnLeft,
                             cardCornerRadius = rowCornerRadius,
                             onOpen = {
                                 onDismiss()
                                 onOpenNotification(notif)
                             },
-                            onTriggerAction = { action -> onTriggerAction(notif, action) },
+                            onTriggerAction = { action -> dispatch(LauncherCommand.TriggerNotificationAction(notif, action)) },
                             onSendDirectReply = { action, replyText, fromChoice ->
-                                onSendDirectReply(notif, action, replyText, fromChoice)
+                                dispatch(LauncherCommand.SendDirectReply(notif, action, replyText, fromChoice))
                             },
-                            onDismiss = { onDismissNotification(notif.key) },
+                            onDismiss = { dispatch(LauncherCommand.DismissNotification(notif.key)) },
                             onSnooze = { mins -> onSnoozeNotification(notif.key, mins) },
                             onLongPress = { menuNotification = notif }
                         )
@@ -203,7 +169,6 @@ fun AppNotificationsPreviewDialog(
 
             HorizontalDivider(color = palette.divider)
 
-            // Sticky bottom Launch App button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -247,12 +212,12 @@ fun AppNotificationsPreviewDialog(
             },
             onDismissNotification = {
                 menuNotification = null
-                onDismissNotification(liveSelected.key)
+                dispatch(LauncherCommand.DismissNotification(liveSelected.key))
             },
             onCreateRule = {
                 menuNotification = null
                 onDismiss()
-                onCreateRuleFromNotification(liveSelected)
+                dispatch(LauncherCommand.CreateRuleFromNotification(liveSelected))
             },
             onResizeWidget = null
         )

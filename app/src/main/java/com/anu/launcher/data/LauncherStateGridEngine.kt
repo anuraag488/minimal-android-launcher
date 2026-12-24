@@ -107,8 +107,41 @@ internal fun placeItemWithOverflowPage(
         }
         return current.copy(pages = nextPages)
     }
+    if (current.settings.allowOverlappingWidgets) {
+        val probe = builder(GridRect(0, 0, safeCSpan, targetRSpan))
+        if (preferred != null) {
+            val prefRect = GridRect(
+                col = preferred.col.coerceIn(0, (subCols - safeCSpan).coerceAtLeast(0)),
+                row = preferred.row.coerceIn(0, (targetSubRows - targetRSpan).coerceAtLeast(0)),
+                colSpan = safeCSpan,
+                rowSpan = targetRSpan
+            )
+            val overlapsOnlyWidgets = targetPage.items.none {
+                it !is HomeItem.Resizable && it.gridRect().overlaps(prefRect)
+            }
+            if (probe is HomeItem.Resizable || overlapsOnlyWidgets) {
+                val item = builder(prefRect)
+                val nextPages = current.pages.mapIndexed { idx, page ->
+                    if (idx == idxSafe) page.copy(items = page.items + item) else page
+                }
+                return current.copy(pages = nextPages)
+            }
+        } else if (probe is HomeItem.Resizable) {
+            val overlapRect = GridRect(
+                col = ((subCols - safeCSpan) / 2).coerceAtLeast(0),
+                row = ((targetSubRows - targetRSpan) / 2).coerceAtLeast(0),
+                colSpan = safeCSpan,
+                rowSpan = targetRSpan
+            )
+            val item = builder(overlapRect)
+            val nextPages = current.pages.mapIndexed { idx, page ->
+                if (idx == idxSafe) page.copy(items = page.items + item) else page
+            }
+            return current.copy(pages = nextPages)
+        }
+    }
 
-    // 2. Scan all other existing pages for empty cells before creating a new page
+    // 2. Scan all other existing Grid pages for empty cells before creating a new Grid page
     val probeItem = builder(GridRect(0, 0, safeCSpan, 1))
     val fallbackPageOrder = ((idxSafe + 1) until current.pages.size) + (0 until idxSafe)
     for (pageIdx in fallbackPageOrder) {
@@ -126,17 +159,19 @@ internal fun placeItemWithOverflowPage(
         }
     }
 
-    // 3. Append a new page if below MAX_PAGES; otherwise auto-expand target page vertically
+    // 3. Append a new Grid page if below MAX_PAGES; otherwise auto-expand an existing Grid page vertically
     if (current.pages.size < HomeGridConfig.MAX_PAGES) {
         val newPageRSpan = rowSpan.coerceIn(1, current.subRows)
         val item = builder(GridRect(0, 0, safeCSpan, newPageRSpan))
         val newPage = HomePage(id = UUID.randomUUID().toString(), items = listOf(item))
         return current.copy(pages = current.pages + newPage)
     }
+    val expandPageIdx = idxSafe
+    val expandPage = current.pages[expandPageIdx]
     val expandedSubRows = maxOf(current.subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS)
     val expandedRSpan = rowSpan.coerceIn(1, expandedSubRows)
     val expandedSlot = findFreeCellInList(
-        items = targetPage.items,
+        items = expandPage.items,
         subColumns = subCols,
         subRows = expandedSubRows,
         colSpan = safeCSpan,
@@ -145,7 +180,7 @@ internal fun placeItemWithOverflowPage(
     ) ?: return current
     val item = builder(expandedSlot)
     val nextPages = current.pages.mapIndexed { idx, page ->
-        if (idx == idxSafe) page.copy(items = page.items + item, verticalScrollEnabled = true) else page
+        if (idx == expandPageIdx) page.copy(items = page.items + item, verticalScrollEnabled = true) else page
     }
     return current.copy(pages = nextPages)
 }
@@ -267,12 +302,6 @@ internal fun withPosition(item: HomeItem, rect: GridRect): HomeItem = when (item
         colSpan = rect.colSpan,
         rowSpan = rect.rowSpan
     )
-    is HomeItem.SmartHub -> item.copy(
-        col = rect.col,
-        row = rect.row,
-        colSpan = rect.colSpan,
-        rowSpan = rect.rowSpan
-    )
     is HomeItem.BuiltinWidget -> item.copy(
         col = rect.col,
         row = rect.row,
@@ -303,18 +332,28 @@ internal fun reflowHomeGridSize(
         page.items.forEach { item ->
             val cSpan = item.colSpan.coerceIn(1, subCols)
             val rSpan = item.rowSpan.coerceIn(1, pageSubRows)
-            val slot = findFreeCellInList(
-                items = placedOnPage,
-                subColumns = subCols,
-                subRows = pageSubRows,
-                colSpan = cSpan,
-                rowSpan = rSpan,
-                preferred = GridCell(item.col, item.row)
-            )
-            if (slot != null) {
-                placedOnPage.add(withPosition(item, slot))
+            if (current.settings.allowOverlappingWidgets) {
+                val clamped = GridRect(
+                    col = item.col.coerceIn(0, (subCols - cSpan).coerceAtLeast(0)),
+                    row = item.row.coerceIn(0, (pageSubRows - rSpan).coerceAtLeast(0)),
+                    colSpan = cSpan,
+                    rowSpan = rSpan
+                )
+                placedOnPage.add(withPosition(item, clamped))
             } else {
-                overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                val slot = findFreeCellInList(
+                    items = placedOnPage,
+                    subColumns = subCols,
+                    subRows = pageSubRows,
+                    colSpan = cSpan,
+                    rowSpan = rSpan,
+                    preferred = GridCell(item.col, item.row)
+                )
+                if (slot != null) {
+                    placedOnPage.add(withPosition(item, slot))
+                } else {
+                    overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                }
             }
         }
         page.copy(items = placedOnPage)
@@ -436,6 +475,115 @@ internal fun reflowPageVerticalScrollDisabled(
     var result = current.copy(pages = nextPages)
     overflow.forEach { item ->
         result = placeOverflowItemWithoutDuplicate(result, item)
+    }
+    return result
+}
+
+/**
+ * Computes an AOSP Launcher3-style live push-aside reflow for items overlapping [desiredRect].
+ * Returns:
+ * - `emptyMap()` when [desiredRect] is already completely free
+ * - a non-empty map of `displacedItemId -> newGridRect` when all overlapping items can be cleanly pushed aside
+ * - `null` when the drop cannot fit (out of bounds, overlaps a pinned widget, or no vacant cells exist)
+ */
+internal fun computeHomeGridReflow(
+    items: List<HomeItem>,
+    desiredRect: GridRect,
+    subColumns: Int,
+    subRows: Int,
+    ignoreItemId: String? = null
+): Map<String, GridRect>? {
+    if (!desiredRect.isWithinGrid(subColumns, subRows)) return null
+    val overlapping = items.filter { it.id != ignoreItemId && it.gridRect().overlaps(desiredRect) }
+    if (overlapping.isEmpty()) return emptyMap()
+    // Never displace pinned widgets out from under a drag
+    if (overlapping.any { it.pinMode.isPinned }) return null
+
+    val overlappingIds = overlapping.mapTo(HashSet()) { it.id }
+    val occupied = ArrayList<GridRect>(items.size + 1)
+    occupied.add(desiredRect)
+    items.forEach { item ->
+        if (item.id != ignoreItemId && item.id !in overlappingIds) {
+            occupied.add(item.gridRect())
+        }
+    }
+
+    val result = LinkedHashMap<String, GridRect>(overlapping.size)
+    val sortedDisplaced = overlapping.sortedWith(compareBy<HomeItem> { it.row }.thenBy { it.col })
+    val stepFull = HomeGridConfig.SUBGRID_SCALE
+
+    for (displaced in sortedDisplaced) {
+        val cSpan = displaced.colSpan
+        val rSpan = displaced.rowSpan
+        if (cSpan > subColumns || rSpan > subRows) return null
+
+        fun isFree(candidate: GridRect): Boolean =
+            candidate.isWithinGrid(subColumns, subRows) && occupied.none { it.overlaps(candidate) }
+
+        val origCol = displaced.col
+        val origRow = displaced.row
+        var chosen: GridRect? = null
+
+        // 1. Prefer immediate horizontal neighbor on the same row (right, then left)
+        val sameRowCandidates = listOf(
+            GridRect(origCol + stepFull, origRow, cSpan, rSpan),
+            GridRect(origCol - stepFull, origRow, cSpan, rSpan),
+            GridRect(origCol + cSpan, origRow, cSpan, rSpan),
+            GridRect(origCol - cSpan, origRow, cSpan, rSpan)
+        )
+        for (cand in sameRowCandidates) {
+            if (isFree(cand)) {
+                chosen = cand
+                break
+            }
+        }
+
+        // 2. Nearest full-cell aligned vacant slot on the page
+        if (chosen == null) {
+            var bestDist = Int.MAX_VALUE
+            var r = 0
+            while (r <= subRows - rSpan) {
+                var c = 0
+                while (c <= subColumns - cSpan) {
+                    val cand = GridRect(c, r, cSpan, rSpan)
+                    if (isFree(cand)) {
+                        val dc = c - origCol
+                        val dr = r - origRow
+                        // Slightly favor staying on the same row / nearby row
+                        val dist = dc * dc + dr * dr * 2
+                        if (dist < bestDist) {
+                            bestDist = dist
+                            chosen = cand
+                        }
+                    }
+                    c += stepFull
+                }
+                r += stepFull
+            }
+        }
+
+        // 3. Fallback to any half-cell sub-grid slot if full cells are packed
+        if (chosen == null) {
+            var bestDist = Int.MAX_VALUE
+            for (r in 0..(subRows - rSpan)) {
+                for (c in 0..(subColumns - cSpan)) {
+                    val cand = GridRect(c, r, cSpan, rSpan)
+                    if (isFree(cand)) {
+                        val dc = c - origCol
+                        val dr = r - origRow
+                        val dist = dc * dc + dr * dr * 2
+                        if (dist < bestDist) {
+                            bestDist = dist
+                            chosen = cand
+                        }
+                    }
+                }
+            }
+        }
+
+        val placedRect = chosen ?: return null
+        occupied.add(placedRect)
+        result[displaced.id] = placedRect
     }
     return result
 }

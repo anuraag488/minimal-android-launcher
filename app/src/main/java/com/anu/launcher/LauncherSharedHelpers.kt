@@ -114,7 +114,7 @@ internal fun LauncherState.shouldRedactPackageNotification(packageName: String):
 }
 
 /**
- * Unified notification snooze helper shared by notification dialogs and Smart Hub cards.
+ * Unified notification snooze helper shared by notification dialogs and built-in widgets cards.
  */
 internal fun snoozeNotificationWithRecord(
     context: Context,
@@ -170,55 +170,16 @@ internal fun handleDrawerDragStart(
     isEditLocked: Boolean,
     resolveDragThresholdPx: (DragPayload) -> Float
 ) {
+    val rootStart = ui.layout.lastTouchRootPos ?: startPos
     if (!isEditLocked) {
         ui.activeDrag = ActiveDrag(
             payload = payload,
-            currentPosition = startPos,
+            currentPosition = rootStart,
+            startPosition = rootStart,
             dragThresholdPx = resolveDragThresholdPx(payload)
         )
     }
     if (payload !is DragPayload.SearchAppShortcut || isEditLocked) {
-        ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
-    }
-}
-
-internal fun handleDrawerDragDelta(
-    ui: LauncherUiState,
-    delta: Offset,
-    getDrawerHomeDropY: () -> Float
-) {
-    ui.activeDrag = ui.activeDrag?.let { current ->
-        val nextPos = current.currentPosition + delta
-        val nextDist = current.totalDistancePx + delta.getDistance()
-        val isPromotableDrawerItem =
-            current.payload is DragPayload.DrawerFolder ||
-                current.payload is DragPayload.DrawerApp ||
-                current.payload is DragPayload.DrawerShortcut ||
-                current.payload is DragPayload.DrawerContact ||
-                current.payload is DragPayload.SearchAppShortcut ||
-                current.payload is DragPayload.SearchContact
-        val shouldPromote = current.promotedToHome ||
-            (isPromotableDrawerItem && nextDist >= current.dragThresholdPx && nextPos.y < getDrawerHomeDropY())
-        val next = current.copy(
-            currentPosition = nextPos,
-            totalDistancePx = nextDist,
-            promotedToHome = shouldPromote
-        )
-        if (next.hasEnteredDragMode) {
-            ui.dismissImmediateOverlays()
-        }
-        next
-    }
-}
-
-internal fun handleDrawerDragCancel(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder
-) {
-    val wasDragging = ui.activeDrag?.hasEnteredDragMode == true
-    ui.activeDrag = null
-    if (wasDragging) {
-        ui.dismissImmediateOverlays()
-        stateHolder.pruneEmptyPagesIfEnabled()
+        ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, rootStart)
     }
 }

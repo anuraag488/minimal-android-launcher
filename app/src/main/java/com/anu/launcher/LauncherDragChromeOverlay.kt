@@ -22,7 +22,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,20 +62,9 @@ internal fun BoxScope.LauncherDragChromeOverlay(
     val palette = LocalLauncherPalette.current
     val drag = ui.activeDrag ?: return
 
-    val isDrawerToHomeDrag = drag.isOverHomeCanvas && (
-        drag.payload is DragPayload.DrawerFolder ||
-            drag.payload is DragPayload.DrawerApp ||
-            drag.payload is DragPayload.DrawerShortcut ||
-            drag.payload is DragPayload.DrawerContact ||
-            drag.payload is DragPayload.SearchAppShortcut ||
-            drag.payload is DragPayload.SearchContact
-        )
+    val isDrawerToHomeDrag = drag.isOverHomeCanvas && drag.payload.isDrawerOrSearchOrigin
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas
-    val isHomeItemDrag = drag.payload is DragPayload.HomeApp ||
-        drag.payload is DragPayload.HomeFolder ||
-        drag.payload is DragPayload.HomeResizable ||
-        drag.payload is DragPayload.HomePinnedShortcut ||
-        drag.payload is DragPayload.HomeContact
+    val isHomeItemDrag = drag.payload.isHomeOrigin
 
     if (drag.hasEnteredDragMode && (isHomeItemDrag || isFolderToHomeDrag || isDrawerToHomeDrag)) {
         val pageCount = launcherState.pages.size
@@ -114,7 +109,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                             iconRes = R.drawable.ic_delete,
                             label = "Remove",
                             isActive = hoverTarget == HoverTarget.TopRemoveZone,
-                            activeColor = Color(0xDDDC2626),
+                            activeColor = palette.dangerContainer,
                             modifier = Modifier.weight(1f)
                         )
                         TopDropZonePill(
@@ -130,7 +125,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                             iconRes = R.drawable.ic_close,
                             label = "Remove",
                             isActive = hoverTarget == HoverTarget.TopRemoveZone,
-                            activeColor = Color(0xDDDC2626),
+                            activeColor = palette.dangerContainer,
                             modifier = Modifier.weight(1f)
                         )
                         if (drag.payload is DragPayload.HomeApp) {
@@ -138,7 +133,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                                 iconRes = R.drawable.ic_delete,
                                 label = "Uninstall",
                                 isActive = hoverTarget == HoverTarget.TopUninstallZone,
-                                activeColor = Color(0xDDB91C1C),
+                                activeColor = palette.dangerContainer.copy(alpha = 0.96f),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -227,7 +222,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         val foldersWithSmart = remember(launcherState.folders, launcherState.usageStats, appsByKey, notifiedAppKeys, resumeTick) {
             buildMap {
                 putAll(launcherState.folders)
-                launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { put(it.id, it) }
+                launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { put(it.id, it) }
                 launcherState.resolveFolder(
                     SmartFolders.NOTIFICATIONS_ID,
                     appsByKey.keys,
@@ -239,6 +234,8 @@ internal fun BoxScope.LauncherDragChromeOverlay(
                 )?.let { put(it.id, it) }
             }
         }
+        val thumbLiftPx = with(LocalDensity.current) { 36.dp.toPx() }
+        var previewSize by remember { mutableStateOf(IntSize.Zero) }
         DragFloatingPreview(
             payload = drag.payload,
             hoverTarget = hoverTarget,
@@ -249,12 +246,16 @@ internal fun BoxScope.LauncherDragChromeOverlay(
             cachedContacts = launcherState.cachedContacts,
             cachedContactPhotos = ui.cachedContactPhotos,
             iconShape = launcherState.settings.iconShape,
-            modifier = Modifier.offset {
-                IntOffset(
-                    x = (drag.currentPosition.x - 170f).roundToInt().coerceAtLeast(16),
-                    y = (drag.currentPosition.y - 125f).roundToInt().coerceAtLeast(16)
-                )
-            }
+            modifier = Modifier
+                .onSizeChanged { previewSize = it }
+                .offset {
+                    val halfW = if (previewSize.width > 0) previewSize.width * 0.5f else 84f
+                    val h = if (previewSize.height > 0) previewSize.height.toFloat() else 120f
+                    IntOffset(
+                        x = (drag.currentPosition.x - halfW).roundToInt(),
+                        y = (drag.currentPosition.y - h - thumbLiftPx).roundToInt().coerceAtLeast(8)
+                    )
+                }
         )
     }
 }
@@ -268,14 +269,14 @@ private fun TopDropZonePill(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val fg = if (isActive) Color.White else palette.textPrimary
+    val fg = if (isActive) palette.onDangerContainer else palette.textPrimary
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .background(if (isActive) activeColor else palette.dialogSurface)
             .border(
                 width = 1.5.dp,
-                color = if (isActive) Color.White else palette.borderStrong,
+                color = if (isActive) palette.onDangerContainer else palette.borderStrong,
                 shape = RoundedCornerShape(999.dp)
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),

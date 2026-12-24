@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,11 +62,10 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.IconAppearanceConfig
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.MostUsedEntry
+import com.anu.launcher.model.FrequentEntry
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -81,6 +81,39 @@ import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
  * In-window Folder overlay displaying live hosted widgets (if any), nested subfolders, and
  * apps/shortcuts/contacts sorted by Name, Usage, or User-defined order with configurable grid columns.
  */
+@Stable
+class FolderOverlayDragCallbacks(
+    val onStartDrag: (DragPayload, Offset) -> Unit,
+    val onEndDrag: (wasShortLongPress: Boolean) -> Unit
+)
+
+@Stable
+class FolderOverlayWidgetCallbacks(
+    val onAddWidget: () -> Unit,
+    val onResizeWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
+    val onOpenWidgetSettings: (appWidgetId: Int) -> Unit,
+    val onToggleWidgetPadding: (folderWidgetId: String) -> Unit,
+    val onMoveWidgetToHome: (folderWidgetId: String) -> Unit,
+    val onRebindWidget: (FolderWidget) -> Unit,
+    val onRemoveWidget: (folderWidgetId: String) -> Unit
+)
+
+@Stable
+class FolderOverlayMenuCallbacks(
+    val onRename: () -> Unit,
+    val onManageItems: () -> Unit,
+    val onCreateSubfolder: (() -> Unit)? = null,
+    val onFolderSettings: () -> Unit = {},
+    val onUpdateCustomOrder: (List<String>) -> Unit = {},
+    val onLinkToggle: () -> Unit,
+    val onDeleteOrUnlink: () -> Unit,
+    val onDeleteEverywhere: (() -> Unit)? = null,
+    val onResetFrequent: (() -> Unit)? = null,
+    val onPreviewAllNotifications: (() -> Unit)? = null,
+    val onClearAllNotifications: (() -> Unit)? = null,
+    val onRequestNotificationAccess: (() -> Unit)? = null
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderOpenOverlay(
@@ -94,55 +127,61 @@ fun FolderOpenOverlay(
     heldFolderTileKey: String? = null,
     anchorRect: Rect? = null,
     touchPosition: Offset? = null,
-    smartMostUsedEntries: List<MostUsedEntry> = emptyList(),
-    showFolderSections: Boolean = false,
-    showSmartFolderSections: Boolean = false,
-    defaultFolderColumns: Int = FolderGridConfig.DEFAULT_COLUMNS,
-    defaultFolderRows: Int = FolderGridConfig.DEFAULT_ROWS,
-    defaultFolderSortMode: FolderSortMode = FolderSortMode.USER_DEFINED,
-    iconSizePercent: Int,
-    iconShape: IconShapeOption,
+    smartFrequentEntries: List<FrequentEntry> = emptyList(),
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
-    pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
-    cachedContacts: Map<String, CachedContact>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     initialReorderMode: Boolean = false,
     onReorderModeConsumed: () -> Unit = {},
+    hasNotificationAccess: Boolean = true,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,
     onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
     onOpenContact: (CachedContact) -> Unit,
     onOpenSubfolder: (LauncherFolder) -> Unit = {},
-    onStartFolderDrag: (DragPayload, Offset) -> Unit,
-    onFolderDragDelta: (Offset) -> Unit,
-    onEndFolderDrag: (wasShortLongPress: Boolean) -> Unit,
-    onCancelFolderDrag: () -> Unit,
-    onRenameClick: () -> Unit,
-    onManageAppsClick: () -> Unit,
-    onCreateSubfolderClick: (() -> Unit)? = null,
-    onFolderSettingsClick: () -> Unit = {},
-    onUpdateCustomOrder: (List<String>) -> Unit = {},
-    onAddWidgetClick: () -> Unit,
-    defaultWidgetPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    onResizeFolderWidget: (folderWidgetId: String, deltaDp: Int) -> Unit,
-    onOpenFolderWidgetSettings: (appWidgetId: Int) -> Unit,
-    onToggleFolderWidgetPadding: (folderWidgetId: String) -> Unit,
-    onMoveFolderWidgetToHome: (folderWidgetId: String) -> Unit,
-    onRebindFolderWidget: (FolderWidget) -> Unit,
-    onRemoveFolderWidget: (folderWidgetId: String) -> Unit,
-    onLinkToggle: () -> Unit,
-    onDeleteOrUnlinkClick: () -> Unit,
-    onDeleteEverywhereClick: (() -> Unit)? = null,
-    onResetMostUsedClick: (() -> Unit)? = null,
-    hasNotificationAccess: Boolean = true,
-    onPreviewAllNotificationsClick: (() -> Unit)? = null,
-    onClearAllNotificationsClick: (() -> Unit)? = null,
-    onRequestNotificationAccessClick: (() -> Unit)? = null
+    dragCallbacks: FolderOverlayDragCallbacks,
+    widgetCallbacks: FolderOverlayWidgetCallbacks,
+    menuCallbacks: FolderOverlayMenuCallbacks
 ) {
+    val settings = launcherState.settings
+    val showFolderSections = settings.showFolderSections
+    val showSmartFolderSections = settings.showFrequentFolderSections
+    val defaultFolderColumns = settings.folderColumns
+    val defaultFolderRows = settings.folderRows
+    val defaultFolderSortMode = settings.folderSortMode
+    val iconSizePercent = settings.iconSizePercent
+    val iconShape = settings.iconShape
+    val defaultWidgetPaddingDp = settings.widgetPaddingDp
+    val pinnedShortcuts = launcherState.pinnedShortcuts
+    val cachedContacts = launcherState.cachedContacts
+
+    val onStartFolderDrag = dragCallbacks.onStartDrag
+    val onEndFolderDrag = dragCallbacks.onEndDrag
+
+    val onAddWidgetClick = widgetCallbacks.onAddWidget
+    val onResizeFolderWidget = widgetCallbacks.onResizeWidget
+    val onOpenFolderWidgetSettings = widgetCallbacks.onOpenWidgetSettings
+    val onToggleFolderWidgetPadding = widgetCallbacks.onToggleWidgetPadding
+    val onMoveFolderWidgetToHome = widgetCallbacks.onMoveWidgetToHome
+    val onRebindFolderWidget = widgetCallbacks.onRebindWidget
+    val onRemoveFolderWidget = widgetCallbacks.onRemoveWidget
+
+    val onRenameClick = menuCallbacks.onRename
+    val onManageAppsClick = menuCallbacks.onManageItems
+    val onCreateSubfolderClick = menuCallbacks.onCreateSubfolder
+    val onFolderSettingsClick = menuCallbacks.onFolderSettings
+    val onUpdateCustomOrder = menuCallbacks.onUpdateCustomOrder
+    val onLinkToggle = menuCallbacks.onLinkToggle
+    val onDeleteOrUnlinkClick = menuCallbacks.onDeleteOrUnlink
+    val onDeleteEverywhereClick = menuCallbacks.onDeleteEverywhere
+    val onResetFrequentClick = menuCallbacks.onResetFrequent
+    val onPreviewAllNotificationsClick = menuCallbacks.onPreviewAllNotifications
+    val onClearAllNotificationsClick = menuCallbacks.onClearAllNotifications
+    val onRequestNotificationAccessClick = menuCallbacks.onRequestNotificationAccess
+
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
     val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
@@ -171,10 +210,11 @@ fun FolderOpenOverlay(
         isNotifSmart,
         isOtherSmart,
         folder.appKeys,
-        smartMostUsedEntries,
+        smartFrequentEntries,
         effectiveSortMode,
         appsByKey,
         pinnedShortcuts,
+        launcherState.folders,
         launcherState.usageStats,
         nowMillis
     ) {
@@ -187,26 +227,27 @@ fun FolderOpenOverlay(
             } else {
                 baseApps
             }
-            ordered.map { MostUsedEntry.App(it.key) }
+            ordered.map { FrequentEntry.App(it.key) }
         } else if (isOtherSmart) {
             val baseApps = folder.appKeys.mapNotNull { appsByKey[it] }
             val ordered = if (effectiveSortMode == FolderSortMode.USAGE) {
                 baseApps.sortedWith(
-                    compareByDescending<AppInfo> { launcherState.usageStats[it.key]?.effectiveScore(nowMillis) ?: 0.0 }
+                    compareByDescending<AppInfo> { launcherState.usageStats[it.key]?.frecencyScore(nowMillis) ?: 0.0 }
                         .thenBy { it.label.lowercase() }
                 )
             } else {
                 baseApps.sortedBy { it.label.lowercase() }
             }
-            ordered.map { MostUsedEntry.App(it.key) }
+            ordered.map { FrequentEntry.App(it.key) }
         } else if (effectiveSortMode != FolderSortMode.NAME) {
-            smartMostUsedEntries
+            smartFrequentEntries
         } else {
-            smartMostUsedEntries.sortedBy { entry ->
+            smartFrequentEntries.sortedBy { entry ->
                 when (entry) {
-                    is MostUsedEntry.App -> appsByKey[entry.appKey]?.label.orEmpty().lowercase()
-                    is MostUsedEntry.Shortcut -> pinnedShortcuts[entry.shortcutId]?.label.orEmpty().lowercase()
-                    is MostUsedEntry.Contact -> entry.contact.displayName.lowercase()
+                    is FrequentEntry.App -> appsByKey[entry.appKey]?.label.orEmpty().lowercase()
+                    is FrequentEntry.Shortcut -> pinnedShortcuts[entry.shortcutId]?.label.orEmpty().lowercase()
+                    is FrequentEntry.Contact -> entry.contact.displayName.lowercase()
+                    is FrequentEntry.Folder -> launcherState.folders[entry.folderId]?.name.orEmpty().lowercase()
                 }
             }
         }
@@ -581,7 +622,7 @@ fun FolderOpenOverlay(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Recency-weighted • 7-day half-life",
+                                    text = "Frecency • Frequency & recency blend",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = overlayPalette.onTertiaryContainer
                                 )
@@ -777,14 +818,14 @@ fun FolderOpenOverlay(
                                         onClearAllNotificationsClick()
                                     }
                                 )
-                            } else if (isSmart && !isNotifSmart && !isOtherSmart && onResetMostUsedClick != null && hasAnyContent) {
+                            } else if (isSmart && !isNotifSmart && !isOtherSmart && onResetFrequentClick != null && hasAnyContent) {
                                 LauncherPopupMenuItem(
-                                    text = "Reset most-used history",
+                                    text = "Reset frequent history",
                                     iconRes = R.drawable.ic_delete,
                                     tint = palette.danger,
                                     onClick = {
                                         overflowMenuExpanded = false
-                                        onResetMostUsedClick()
+                                        onResetFrequentClick()
                                     }
                                 )
                             } else if (!isSmart && !isEditLocked) {
@@ -964,16 +1005,20 @@ fun FolderOpenOverlay(
                         ) {
                         if (isSmart) {
                             if (effectiveShowSections) {
+                                val smartFolders = remember(orderedSmartEntries) {
+                                    orderedSmartEntries.filterIsInstance<FrequentEntry.Folder>()
+                                }
                                 val smartApps = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<MostUsedEntry.App>()
+                                    orderedSmartEntries.filterIsInstance<FrequentEntry.App>()
                                 }
                                 val smartShortcuts = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<MostUsedEntry.Shortcut>()
+                                    orderedSmartEntries.filterIsInstance<FrequentEntry.Shortcut>()
                                 }
                                 val smartContacts = remember(orderedSmartEntries) {
-                                    orderedSmartEntries.filterIsInstance<MostUsedEntry.Contact>()
+                                    orderedSmartEntries.filterIsInstance<FrequentEntry.Contact>()
                                 }
-                                val sections = buildList<Triple<String, Color, List<MostUsedEntry>>> {
+                                val sections = buildList<Triple<String, Color, List<FrequentEntry>>> {
+                                    if (smartFolders.isNotEmpty()) add(Triple("Folders", overlayPalette.secondary, smartFolders))
                                     if (smartApps.isNotEmpty()) add(Triple("Apps", overlayPalette.primary, smartApps))
                                     if (smartShortcuts.isNotEmpty()) add(Triple("Shortcuts", overlayPalette.tertiary, smartShortcuts))
                                     if (smartContacts.isNotEmpty()) add(Triple("Contacts", overlayPalette.secondary, smartContacts))
@@ -1006,10 +1051,10 @@ fun FolderOpenOverlay(
                                             onLaunchApp = onLaunchApp,
                                             onLaunchPinnedShortcut = onLaunchPinnedShortcut,
                                             onOpenContact = onOpenContact,
+                                            allFolders = launcherState.folders,
+                                            onOpenSubfolder = onOpenSubfolder,
                                             onStartFolderDrag = onStartFolderDrag,
-                                            onFolderDragDelta = onFolderDragDelta,
                                             onEndFolderDrag = onEndFolderDrag,
-                                            onCancelFolderDrag = onCancelFolderDrag,
                                             onMeasureFirstRowHeight = onFirstRowMeasured
                                         )
                                     }
@@ -1032,10 +1077,10 @@ fun FolderOpenOverlay(
                                     onLaunchApp = onLaunchApp,
                                     onLaunchPinnedShortcut = onLaunchPinnedShortcut,
                                     onOpenContact = onOpenContact,
+                                    allFolders = launcherState.folders,
+                                    onOpenSubfolder = onOpenSubfolder,
                                     onStartFolderDrag = onStartFolderDrag,
-                                    onFolderDragDelta = onFolderDragDelta,
                                     onEndFolderDrag = onEndFolderDrag,
-                                    onCancelFolderDrag = onCancelFolderDrag,
                                             onMeasureFirstRowHeight = onFirstRowMeasured
                                 )
                             }
@@ -1164,9 +1209,7 @@ fun FolderOpenOverlay(
                                                 onOpenContact = onOpenContact,
                                                 onOpenSubfolder = onOpenSubfolder,
                                                 onStartFolderDrag = onStartFolderDrag,
-                                                onFolderDragDelta = onFolderDragDelta,
                                                 onEndFolderDrag = onEndFolderDrag,
-                                                onCancelFolderDrag = onCancelFolderDrag,
                                                 onMeasureFirstRowHeight = onFirstRowMeasured
                                             )
                                         }
@@ -1201,9 +1244,7 @@ fun FolderOpenOverlay(
                                         onOpenContact = onOpenContact,
                                         onOpenSubfolder = onOpenSubfolder,
                                         onStartFolderDrag = onStartFolderDrag,
-                                        onFolderDragDelta = onFolderDragDelta,
                                         onEndFolderDrag = onEndFolderDrag,
-                                        onCancelFolderDrag = onCancelFolderDrag,
                                         onMeasureFirstRowHeight = onFirstRowMeasured
                                     )
                                 }

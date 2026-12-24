@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,22 +87,25 @@ internal fun WeatherCalendarCombinedCard(
     showCalendar: Boolean,
     hasCalendarPermission: Boolean,
     upcomingEvents: List<UpcomingCalendarEvent>,
-    onRefreshWeather: () -> Unit,
-    onConfigureWeather: () -> Unit,
-    onRequestLocationPermission: () -> Unit,
-    onOpenWeatherDetails: () -> Unit,
-    onRequestCalendarPermission: () -> Unit,
-    onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
-    onOpenCalendarApp: () -> Unit,
     cardCornerRadius: Dp = 14.dp,
+    fillHeight: Boolean = false,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val dispatch = LocalLauncherDispatch.current
+    val onRefreshWeather: () -> Unit = { dispatch(LauncherCommand.RefreshWeather) }
+    val onConfigureWeather: () -> Unit = { dispatch(LauncherCommand.ConfigureWeather) }
+    val onRequestLocationPermission: () -> Unit = { dispatch(LauncherCommand.RequestLocationPermission) }
+    val onOpenWeatherDetails: () -> Unit = { dispatch(LauncherCommand.OpenWeatherDetails) }
+    val onRequestCalendarPermission: () -> Unit = { dispatch(LauncherCommand.RequestCalendarPermission) }
+    val onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit = { dispatch(LauncherCommand.OpenCalendarEvent(it)) }
+    val onOpenCalendarApp: () -> Unit = { dispatch(LauncherCommand.OpenCalendarApp) }
     val combinedShape = RoundedCornerShape(cardCornerRadius)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .wallpaperBlurBackdrop(shape = combinedShape)
             .then(
                 if (palette.isTransparentTheme) {
@@ -117,16 +123,20 @@ internal fun WeatherCalendarCombinedCard(
                         .border(0.75.dp, palette.borderSubtle, combinedShape)
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = if (fillHeight) Alignment.CenterStart else Alignment.TopStart
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 
         when {
             sideBySide -> {
                 val dividerColor = palette.divider
+                val weatherScrollMod = if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                val calendarScrollMod = if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .drawBehind {
                             val x = size.width * 0.5f
                             val inset = 3.dp.toPx()
@@ -137,7 +147,7 @@ internal fun WeatherCalendarCombinedCard(
                                 strokeWidth = 1.dp.toPx()
                             )
                         },
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = if (fillHeight) Alignment.CenterVertically else Alignment.Top
                 ) {
                     // Left side (50%): Weather (Google Weather API)
                     WeatherSidePane(
@@ -151,6 +161,7 @@ internal fun WeatherCalendarCombinedCard(
                         onLongPress = onLongPress,
                         modifier = Modifier
                             .weight(1f)
+                            .then(weatherScrollMod)
                             .padding(end = 6.dp)
                     )
 
@@ -166,6 +177,7 @@ internal fun WeatherCalendarCombinedCard(
                         onLongPress = onLongPress,
                         modifier = Modifier
                             .weight(1f)
+                            .then(calendarScrollMod)
                             .padding(start = 8.dp)
                     )
                 }
@@ -174,7 +186,9 @@ internal fun WeatherCalendarCombinedCard(
             showWeather && showCalendar -> {
                 // Very narrow card fallback: keep both inside the single card stacked cleanly
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WeatherSidePane(
@@ -213,7 +227,9 @@ internal fun WeatherCalendarCombinedCard(
                     onRequestLocation = onRequestLocationPermission,
                     onOpenDetails = onOpenWeatherDetails,
                     onLongPress = onLongPress,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 )
             }
 
@@ -227,7 +243,9 @@ internal fun WeatherCalendarCombinedCard(
                     onOpenCalendarApp = onOpenCalendarApp,
                     cardCornerRadius = cardCornerRadius,
                     onLongPress = onLongPress,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 )
             }
         }

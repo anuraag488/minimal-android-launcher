@@ -683,6 +683,9 @@ internal fun buildPaletteFromColorScheme(
         val secondaryRoles = buildGlassAccentRoles(scheme.secondary, darkMix = 0.32f, lightMix = 0.19f, containerAlpha = accentGlassAlpha)
         val tertiaryRoles = buildGlassAccentRoles(scheme.tertiary, darkMix = 0.32f, lightMix = 0.19f, containerAlpha = accentGlassAlpha)
         val dangerRoles = buildGlassAccentRoles(scheme.error, darkMix = 0.32f, lightMix = 0.20f, containerAlpha = semanticGlassAlpha)
+        val glassDangerPillFill = TonalPalette.from(scheme.error).toneColor(40)
+        val glassDangerPillBg = glassDangerPillFill.copy(alpha = 0.88f)
+        val glassOnDangerPill = ColorMath.bestOnColor(glassDangerPillFill)
         val warningRoles = buildHarmonizedSemanticRoles(
             baseSeed = SemanticWarningSeed,
             harmonizeWith = primaryRoles.main,
@@ -767,10 +770,12 @@ internal fun buildPaletteFromColorScheme(
             onTertiaryContainer = tertiaryRoles.onContainer,
             danger = dangerRoles.main,
             onDanger = dangerRoles.onMain,
-            dangerContainer = Color(0xE0DC2626),
+            dangerContainer = glassDangerPillBg,
+            onDangerContainer = glassOnDangerPill,
             errorContainer = dangerRoles.container,
             onErrorContainer = dangerRoles.onContainer,
             warning = warningRoles.main,
+            onWarning = warningRoles.onMain,
             warningContainer = warningRoles.container,
             onWarningContainer = warningRoles.onContainer,
             success = successRoles.main,
@@ -882,6 +887,9 @@ internal fun buildPaletteFromColorScheme(
         backdrop = surfaceElev,
         minRatio = minContrastRatio
     )
+    val tonalDangerPillFill = TonalPalette.from(scheme.error).toneColor(40)
+    val tonalDangerPillBg = tonalDangerPillFill.copy(alpha = 0.88f)
+    val tonalOnDangerPill = ColorMath.bestOnColor(tonalDangerPillFill)
     return LauncherPalette(
         isDark = isDark,
         isTransparentTheme = false,
@@ -901,10 +909,12 @@ internal fun buildPaletteFromColorScheme(
         onTertiaryContainer = scheme.onTertiaryContainer,
         danger = scheme.error,
         onDanger = scheme.onError,
-        dangerContainer = Color(0xE0DC2626),
+        dangerContainer = tonalDangerPillBg,
+        onDangerContainer = tonalOnDangerPill,
         errorContainer = if (isDark) scheme.errorContainer.copy(alpha = 0.88f) else scheme.errorContainer,
         onErrorContainer = scheme.onErrorContainer,
         warning = tonalWarningRoles.main,
+        onWarning = tonalWarningRoles.onMain,
         warningContainer = tonalWarningRoles.container,
         onWarningContainer = tonalWarningRoles.onContainer,
         success = tonalSuccessRoles.main,

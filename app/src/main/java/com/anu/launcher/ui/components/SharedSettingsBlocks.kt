@@ -1,29 +1,24 @@
 package com.anu.launcher.ui.components
 
-import kotlin.math.roundToInt
 
-import com.anu.launcher.model.FloatingSearchPageScope
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,15 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
-import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.model.DrawerLayoutStyle
-import com.anu.launcher.model.DrawerSearchBarPosition
-import com.anu.launcher.model.FloatingSearchExtraButton
-import com.anu.launcher.model.FloatingSearchGestureAction
-import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.WeatherConfig
@@ -52,17 +39,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.data.moveFloatingSearchButtonOrder
+import com.anu.launcher.data.resetNotificationElementImageSizes
+import com.anu.launcher.data.resetNotificationElementTextSizes
 
 /**
  * Shared Notification swipe, default snooze duration, appearance preview/controls,
- * and history retention UI used across both Smart Hub and Standalone Notifications dialogs.
+ * and history retention UI used across both built-in widgets and Standalone Notifications dialogs.
  */
 @Composable
 internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
     settings: LauncherSettings,
     stateHolder: LauncherStateHolder,
-    onOpenPreviewStudio: () -> Unit,
     onOpenNotificationHistory: () -> Unit,
     historySubtitle: String = "Keep a local searchable log of received and dismissed notifications"
 ) {
@@ -94,44 +81,18 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
         style = MaterialTheme.typography.titleSmall,
         color = palette.textPrimary
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES.forEach { mins ->
-            val isSelected = settings.notificationSnoozeMinutes == mins
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { stateHolder.setNotificationSnoozeMinutes(mins) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = NotificationWidgetConfig.formatSnoozeLabel(mins),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                    maxLines = 1
-                )
+    SettingsChoiceChipRow(
+        options = NotificationWidgetConfig.SNOOZE_PRESETS_MINUTES,
+        selected = settings.notificationSnoozeMinutes,
+        labelOf = NotificationWidgetConfig::formatSnoozeLabel,
+        onSelect = { mins ->
+            stateHolder.updateClampedInt(mins, NotificationWidgetConfig.MIN_SNOOZE_MINUTES, NotificationWidgetConfig.MAX_SNOOZE_MINUTES) {
+                copy(notificationSnoozeMinutes = it)
             }
         }
-    }
+    )
 
     HorizontalDivider(color = palette.divider)
-
-    NotificationAppearanceLivePreviewCard(
-        settings = settings,
-        showPinStudioButton = true,
-        onOpenPreviewStudio = onOpenPreviewStudio
-    )
 
     NotificationAppearanceControls(
         stateHolder = stateHolder,
@@ -148,19 +109,17 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
     )
 
     if (settings.notificationHistoryEnabled) {
-        SettingSliderRow(
+        BoundSettingSliderRow(
+            stateHolder = stateHolder,
             title = "History retention limit",
             subtitle = "Maximum saved notification history entries",
             value = settings.notificationHistoryLimit,
             min = NotificationWidgetConfig.MIN_HISTORY_LIMIT,
             max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
             step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
-            valueSuffix = "",
-            onValueChange = { limit ->
-                stateHolder.setNotificationHistoryLimit(limit)
-                NotificationHistoryStore.trimToLimit(context, limit)
-            }
-        )
+            debounce = false,
+            onAfterChange = { limit -> NotificationHistoryStore.trimToLimit(context, limit) }
+        ) { copy(notificationHistoryLimit = it) }
     }
 
     ActionMenuRow(
@@ -172,501 +131,8 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
 }
 
 /**
- * Shared App Drawer layout, column count, control bar, A–Z rail/pad, sections, and
- * hide-home-apps defaults shared between Smart Hub and Standalone App Drawer config sheets.
- */
-@Composable
-internal fun SharedAppDrawerDefaultControls(
-    settings: LauncherSettings,
-    stateHolder: LauncherStateHolder,
-    labelSuffix: String = "",
-    showSmartHubHeightSlider: Boolean = false
-) {
-    val palette = LocalLauncherPalette.current
-
-    Text(
-        text = "Applies across main App Drawer, Smart Hub App Drawer, and App Drawer widgets (saves immediately)",
-        style = MaterialTheme.typography.labelSmall,
-        color = palette.primary
-    )
-
-    StandaloneChoiceRow(
-        title = "Layout style$labelSuffix",
-        selected = settings.drawerLayoutStyle,
-        options = listOf(
-            DrawerLayoutStyle.ICON_GRID to DrawerLayoutStyle.ICON_GRID.label,
-            DrawerLayoutStyle.COMPACT_CHIPS to DrawerLayoutStyle.COMPACT_CHIPS.label
-        ),
-        onSelect = { stateHolder.updateSettings { copy(drawerLayoutStyle = it) } }
-    )
-
-    StandaloneChoiceRow(
-        title = "Grid columns$labelSuffix",
-        selected = settings.drawerColumns,
-        options = (HomeGridConfig.MIN_DRAWER_COLUMNS..HomeGridConfig.MAX_DRAWER_COLUMNS).map { it to "$it" },
-        onSelect = { stateHolder.setDrawerColumns(it) }
-    )
-
-    SettingToggleRow(
-        title = "Show control bar$labelSuffix",
-        subtitle = "Display Search, Sort, Filter & Menu controls in App Drawer",
-        checked = settings.showDrawerBottomBar,
-        onCheckedChange = { stateHolder.updateSettings { copy(showDrawerBottomBar = it) } }
-    )
-
-    if (settings.showDrawerBottomBar) {
-        StandaloneChoiceRow(
-            title = "Search & bar position$labelSuffix",
-            selected = settings.drawerSearchBarPosition,
-            options = listOf(
-                DrawerSearchBarPosition.TOP to DrawerSearchBarPosition.TOP.label,
-                DrawerSearchBarPosition.BOTTOM to DrawerSearchBarPosition.BOTTOM.label
-            ),
-            onSelect = { stateHolder.updateSettings { copy(drawerSearchBarPosition = it) } }
-        )
-    }
-
-    StandaloneChoiceRow(
-        title = "A–Z fast-scroll rail / pad$labelSuffix",
-        selected = settings.drawerAzRailPosition,
-        options = DrawerAzRailPosition.entries.map { it to it.label },
-        onSelect = { stateHolder.updateSettings { copy(drawerAzRailPosition = it) } }
-    )
-
-    SettingToggleRow(
-        title = "Show section headers$labelSuffix",
-        subtitle = "Display Pinned, Folders, Most Used & All Apps headers",
-        checked = settings.showDrawerSections,
-        onCheckedChange = { stateHolder.updateSettings { copy(showDrawerSections = it) } }
-    )
-
-    SettingToggleRow(
-        title = "Hide Home screen apps$labelSuffix",
-        subtitle = "Hide apps already placed on Home from App Drawer",
-        checked = settings.hideHomeAppsInDrawer,
-        onCheckedChange = { stateHolder.updateSettings { copy(hideHomeAppsInDrawer = it) } }
-    )
-
-    if (showSmartHubHeightSlider) {
-        SettingSliderRow(
-            title = "Smart Hub App Drawer height",
-            subtitle = "Height of the embedded App Drawer section inside Smart Hub",
-            value = settings.smartHubAppDrawerHeightDp,
-            min = NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-            max = NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP,
-            step = NotificationWidgetConfig.SMART_HUB_DRAWER_HEIGHT_STEP_DP,
-            valueSuffix = "dp",
-            onValueChange = { stateHolder.setSmartHubAppDrawerHeightDp(it) }
-        )
-    }
-}
-
-/**
- * Shared Floating Search position selector, gesture rows, optional accessibility status banner,
- * and action button order controls shared between Smart Hub Settings and Hub Config dialog.
- */
-@Composable
-internal fun SharedFloatingSearchControls(
-    settings: LauncherSettings,
-    stateHolder: LauncherStateHolder,
-    showLockAccessibilityStatus: Boolean = false,
-    hasLockAccessibility: Boolean = false,
-    onOpenAccessibilitySettings: (() -> Unit)? = null,
-    onEnterMoveMode: (() -> Unit)? = null,
-    showSlideTip: Boolean = false
-) {
-    val palette = LocalLauncherPalette.current
-    val launcherState = stateHolder.state
-
-    SettingToggleRow(
-        title = "Enable Floating Search",
-        subtitle = "Pin a floating search & quick-actions button anywhere on your Home screen",
-        checked = settings.floatingSearchEnabled,
-        onCheckedChange = { enabled ->
-            stateHolder.updateSettings { copy(floatingSearchEnabled = enabled) }
-        }
-    )
-
-    if (settings.floatingSearchEnabled) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Show on pages",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.primary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            FloatingSearchPageScope.entries.forEach { scopeOpt ->
-                val isSelected = scopeOpt == settings.floatingSearchPageScope
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable {
-                            stateHolder.updateSettings {
-                                val nextIds = if (
-                                    scopeOpt == FloatingSearchPageScope.SELECTED_PAGES &&
-                                    floatingSearchPageIds.isEmpty()
-                                ) {
-                                    launcherState.pages
-                                        .getOrNull(launcherState.safePrimaryPageIndex)
-                                        ?.id
-                                        ?.let { setOf(it) }
-                                        ?: emptySet()
-                                } else {
-                                    floatingSearchPageIds
-                                }
-                                copy(
-                                    floatingSearchPageScope = scopeOpt,
-                                    floatingSearchPageIds = nextIds
-                                )
-                            }
-                        }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = scopeOpt.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        if (settings.floatingSearchPageScope == FloatingSearchPageScope.SELECTED_PAGES) {
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                launcherState.pages.forEachIndexed { idx, page ->
-                    val isChecked = page.id in settings.floatingSearchPageIds
-                    val label = if (idx == launcherState.safePrimaryPageIndex) {
-                        "Page ${idx + 1} (Main)"
-                    } else {
-                        "Page ${idx + 1}"
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (isChecked) palette.primaryContainer else palette.cardSurfaceSubtle)
-                            .border(
-                                width = if (isChecked) 1.5.dp else 1.dp,
-                                color = if (isChecked) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(999.dp)
-                            )
-                            .clickable {
-                                stateHolder.updateSettings {
-                                    val next = if (page.id in floatingSearchPageIds) {
-                                        floatingSearchPageIds - page.id
-                                    } else {
-                                        floatingSearchPageIds + page.id
-                                    }
-                                    copy(floatingSearchPageIds = next)
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isChecked) palette.onPrimaryContainer else palette.textPrimary
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "Position (X ${(settings.floatingSearchPosXFraction * 100f).roundToInt()}% • Y ${(settings.floatingSearchPosYFraction * 100f).roundToInt()}%)",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.primary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        val presets = listOf(
-            Triple("Bottom left", 0.06f, 0.95f),
-            Triple("Bottom center", 0.50f, 0.95f),
-            Triple("Bottom right", 0.94f, 0.95f)
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            presets.forEach { (lbl, px, py) ->
-                val isSelected = kotlin.math.abs(settings.floatingSearchPosXFraction - px) < 0.04f &&
-                    kotlin.math.abs(settings.floatingSearchPosYFraction - py) < 0.04f
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable {
-                            stateHolder.updateSettings {
-                                copy(
-                                    floatingSearchPosXFraction = px,
-                                    floatingSearchPosYFraction = py
-                                )
-                            }
-                        }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = lbl,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-        if (onEnterMoveMode != null) {
-            Spacer(modifier = Modifier.height(6.dp))
-            ActionMenuRow(
-                iconRes = R.drawable.ic_search,
-                label = "Move freely on screen",
-                tint = palette.primary,
-                onClick = onEnterMoveMode
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "Floating Search gestures",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.primary
-            )
-            val tapOptions = remember {
-                listOf(
-                    FloatingSearchGestureAction.OFF,
-                    FloatingSearchGestureAction.OPEN_DRAWER,
-                    FloatingSearchGestureAction.OPEN_SEARCH,
-                    FloatingSearchGestureAction.EXPAND_ACTIONS,
-                    FloatingSearchGestureAction.LOCK_SCREEN
-                )
-            }
-            val dragOrHoldOptions = remember { FloatingSearchGestureAction.entries }
-
-            FloatingSearchGestureRow(
-                label = "Tap",
-                selected = settings.floatingSearchTapAction,
-                options = tapOptions,
-                onSelect = { stateHolder.updateSettings { copy(floatingSearchTapAction = it) } }
-            )
-            FloatingSearchGestureRow(
-                label = "Long press",
-                selected = settings.floatingSearchLongPressAction,
-                options = dragOrHoldOptions,
-                onSelect = { stateHolder.updateSettings { copy(floatingSearchLongPressAction = it) } }
-            )
-            FloatingSearchGestureRow(
-                label = "Swipe up",
-                selected = settings.floatingSearchSwipeUpAction,
-                options = dragOrHoldOptions,
-                onSelect = { stateHolder.updateSettings { copy(floatingSearchSwipeUpAction = it) } }
-            )
-            FloatingSearchGestureRow(
-                label = "Slide left / right",
-                selected = settings.floatingSearchSlideAction,
-                options = dragOrHoldOptions,
-                onSelect = { stateHolder.updateSettings { copy(floatingSearchSlideAction = it) } }
-            )
-
-            if (showLockAccessibilityStatus && onOpenAccessibilitySettings != null) {
-                val floatingUsesLock = settings.floatingSearchTapAction == FloatingSearchGestureAction.LOCK_SCREEN ||
-                    settings.floatingSearchLongPressAction == FloatingSearchGestureAction.LOCK_SCREEN ||
-                    settings.floatingSearchSwipeUpAction == FloatingSearchGestureAction.LOCK_SCREEN ||
-                    settings.floatingSearchSlideAction == FloatingSearchGestureAction.LOCK_SCREEN
-                if (floatingUsesLock) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (hasLockAccessibility) palette.cardSurfaceElevated else palette.warningContainer)
-                            .border(
-                                width = 0.75.dp,
-                                color = if (hasLockAccessibility) palette.borderSubtle else palette.warning.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable(onClick = onOpenAccessibilitySettings)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(if (hasLockAccessibility) R.drawable.ic_check else R.drawable.ic_lock),
-                            contentDescription = null,
-                            tint = if (hasLockAccessibility) palette.secondary else palette.onWarningContainer,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (hasLockAccessibility) {
-                                "Lock screen Accessibility service is enabled"
-                            } else {
-                                "Tap to enable Lock Screen Accessibility service"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hasLockAccessibility) palette.textSecondary else palette.onWarningContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            if (showSlideTip) {
-                Text(
-                    text = "Tip: With Slide set to Actions, keep holding as you slide across Sort, Filter & 3-Dot Menu and lift on a button to open it directly.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textHint
-                )
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Action buttons order (left → right)",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.primary
-            )
-            val orderedExtraButtons = remember(settings.floatingSearchButtonOrder) {
-                FloatingSearchExtraButton.sanitizeOrder(settings.floatingSearchButtonOrder)
-            }
-            orderedExtraButtons.forEachIndexed { idx, btn ->
-                val btnIconRes = when (btn) {
-                    FloatingSearchExtraButton.SORT -> R.drawable.ic_sort
-                    FloatingSearchExtraButton.FILTER -> R.drawable.ic_filter_list
-                    FloatingSearchExtraButton.MENU -> R.drawable.ic_more_vert
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(btnIconRes),
-                        contentDescription = null,
-                        tint = palette.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "${idx + 1}. ${btn.label}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.textPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, -1) },
-                        enabled = idx > 0,
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_up),
-                            contentDescription = "Move ${btn.label} left",
-                            tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { stateHolder.moveFloatingSearchButtonOrder(btn, +1) },
-                        enabled = idx < orderedExtraButtons.lastIndex,
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = "Move ${btn.label} right",
-                            tint = if (idx < orderedExtraButtons.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.35f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun FloatingSearchGestureRow(
-    label: String,
-    selected: FloatingSearchGestureAction,
-    options: List<FloatingSearchGestureAction>,
-    onSelect: (FloatingSearchGestureAction) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.textSecondary
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            options.forEach { opt ->
-                val isSel = opt == selected
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSel) 1.25.dp else 0.75.dp,
-                            color = if (isSel) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable { onSelect(opt) }
-                        .padding(vertical = 6.dp, horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = opt.shortLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * Shared global Weather & Calendar toggles, provider summary action, and upcoming event count
- * stepper used by both Smart Hub built-in editors and standalone Weather & Calendar settings.
+ * stepper used by both built-in widgets built-in editors and standalone Weather & Calendar settings.
  */
 @Composable
 internal fun SharedWeatherCalendarDefaultControls(
@@ -679,21 +145,21 @@ internal fun SharedWeatherCalendarDefaultControls(
     val palette = LocalLauncherPalette.current
 
     Text(
-        text = "Applies across Smart Hub and standalone Weather & Calendar widgets (saves immediately)",
+        text = "Applies across all Weather & Calendar widgets (saves immediately)",
         style = MaterialTheme.typography.labelSmall,
         color = palette.primary
     )
 
     SettingToggleRow(
-        title = "Show weather (${settings.weatherProvider.label})",
+        title = "Show weather (Google Weather)",
         subtitle = weatherSubtitle,
-        checked = settings.showWeatherInSmartHub,
-        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherInSmartHub = it) } }
+        checked = settings.showWeatherWidget,
+        onCheckedChange = { stateHolder.updateSettings { copy(showWeatherWidget = it) } }
     )
 
-    if (settings.showWeatherInSmartHub) {
+    if (settings.showWeatherWidget) {
         val weatherConfigLabel = buildString {
-            append("${settings.weatherProvider.label} & location (")
+            append("Google Weather & location (")
             append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
             if (settings.weatherManualLocation.isNotBlank()) {
                 append(" • ${settings.weatherManualLocation}")
@@ -714,146 +180,360 @@ internal fun SharedWeatherCalendarDefaultControls(
     SettingToggleRow(
         title = "Show upcoming calendar events",
         subtitle = calendarSubtitle,
-        checked = settings.showCalendarInSmartHub,
-        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarInSmartHub = it) } }
+        checked = settings.showCalendarWidget,
+        onCheckedChange = { stateHolder.updateSettings { copy(showCalendarWidget = it) } }
     )
 
-    if (settings.showCalendarInSmartHub) {
+    if (settings.showCalendarWidget) {
         GridStepperRow(
             title = "Upcoming events shown",
             value = settings.calendarEventCount,
             min = CalendarWidgetConfig.MIN_EVENT_COUNT,
             max = CalendarWidgetConfig.MAX_EVENT_COUNT,
-            onChange = { stateHolder.setCalendarEventCount(it) }
+            onChange = { stateHolder.updateClampedInt(it, CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT) { copy(calendarEventCount = it) } }
         )
     }
 }
 
-/**
- * Shared per-instance Notifications overrides form (group by app, max visible count, and
- * include/exclude app filter pickers) reused across both Smart Hub built-in Notifications
- * editors and standalone Notifications widget config dialogs.
- */
 @Composable
-internal fun SharedNotificationInstanceOverridesForm(
-    instanceKey: String,
-    globalGroupByApp: Boolean,
-    globalMaxVisibleCount: Int,
-    groupOverride: Boolean?,
-    onGroupOverrideChange: (Boolean?) -> Unit,
-    useCustomMaxVisible: Boolean,
-    onUseCustomMaxVisibleChange: (Boolean) -> Unit,
-    customMaxVisible: Int,
-    onCustomMaxVisibleChange: (Int) -> Unit,
-    useCustomAppFilters: Boolean,
-    onUseCustomAppFiltersChange: (Boolean) -> Unit,
-    customIncludePackages: List<String>,
-    customExcludePackages: List<String>,
-    onUpdateAppFilters: (includePackages: List<String>, excludePackages: List<String>) -> Unit,
-    uniqueApps: List<AppInfo>,
-    iconShape: IconShapeOption,
-    showDividers: Boolean = false
+internal fun NotificationAppearanceControls(
+    stateHolder: LauncherStateHolder,
+    includeHeaderToggle: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
-    var showIncludePicker by remember(instanceKey) { mutableStateOf(false) }
-    var showExcludePicker by remember(instanceKey) { mutableStateOf(false) }
-    var includeSearch by remember(instanceKey) { mutableStateOf("") }
-    var excludeSearch by remember(instanceKey) { mutableStateOf("") }
+    val settings = stateHolder.state.settings
 
-    StandaloneTriStateRow(
-        title = "Group notifications by app",
-        globalLabel = if (globalGroupByApp) "Global (Group)" else "Global (Flat)",
-        trueLabel = "Group",
-        falseLabel = "Flat",
-        value = groupOverride,
-        onChange = onGroupOverrideChange
+    Text(
+        text = "Dismiss × button",
+        style = MaterialTheme.typography.titleSmall,
+        color = palette.textPrimary
     )
-
-    if (showDividers) {
-        HorizontalDivider(color = palette.divider)
+    Text(
+        text = "Choose where to place the close button on notification cards, or hide it",
+        style = MaterialTheme.typography.bodySmall,
+        color = palette.textMuted
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    val closeMode = when {
+        !settings.showNotificationCloseButton -> "Hidden"
+        settings.notificationCloseButtonOnLeft -> "Left"
+        else -> "Right"
     }
-
-    SettingToggleRow(
-        title = "Custom max visible count",
-        subtitle = if (useCustomMaxVisible) {
-            if (customMaxVisible == 0) "Unlimited notifications in this widget"
-            else "Show up to $customMaxVisible notifications in this widget"
-        } else {
-            "Following global limit (${if (globalMaxVisibleCount == 0) "All" else globalMaxVisibleCount.toString()})"
-        },
-        checked = useCustomMaxVisible,
-        onCheckedChange = onUseCustomMaxVisibleChange
+    SettingsChoiceChipRow(
+        options = listOf("Hidden", "Left", "Right"),
+        selected = closeMode,
+        labelOf = { it },
+        onSelect = { choice ->
+            val show = choice != "Hidden"
+            val onLeft = if (choice == "Hidden") settings.notificationCloseButtonOnLeft else choice == "Left"
+            stateHolder.updateSettings { copy(showNotificationCloseButton = show, notificationCloseButtonOnLeft = onLeft) }
+        }
     )
-    if (useCustomMaxVisible) {
+
+    if (settings.showNotificationCloseButton) {
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingToggleRow(
+            title = "Show snooze button",
+            subtitle = "Display the quick snooze clock button beside the Dismiss × button",
+            checked = settings.showNotificationSnoozeButton,
+            onCheckedChange = { stateHolder.updateSettings { copy(showNotificationSnoozeButton = it) } }
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         SettingSliderRow(
-            title = "Max visible notifications",
-            subtitle = "0 = show all notifications",
-            value = customMaxVisible,
-            min = NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-            max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
-            step = 1,
-            valueSuffix = "",
-            onValueChange = onCustomMaxVisibleChange
+            title = "Close & snooze button size",
+            subtitle = "Scale the Dismiss × and Snooze circular buttons on notification cards",
+            value = settings.notificationControlButtonScalePercent,
+            min = NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+            max = NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT,
+            step = NotificationWidgetConfig.CONTROL_BUTTON_SCALE_STEP_PERCENT,
+            valueSuffix = "%",
+            onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT, NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationControlButtonScalePercent = it) } }
         )
     }
 
-    if (showDividers) {
-        HorizontalDivider(color = palette.divider)
-    }
+    Spacer(modifier = Modifier.height(6.dp))
 
-    SettingToggleRow(
-        title = "Custom app filters",
-        subtitle = if (useCustomAppFilters) {
-            buildList {
-                if (customIncludePackages.isNotEmpty()) add("Only ${customIncludePackages.size} included")
-                if (customExcludePackages.isNotEmpty()) add("${customExcludePackages.size} excluded")
-            }.joinToString(" • ").ifEmpty { "Showing all apps for this widget" }
-        } else {
-            "Following global Notifications app filters"
-        },
-        checked = useCustomAppFilters,
-        onCheckedChange = onUseCustomAppFiltersChange
+    SettingSliderRow(
+        title = "Action buttons size",
+        subtitle = "Scale Reply, Mark read, Media controls & Call action buttons",
+        value = settings.notificationActionButtonScalePercent,
+        min = NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+        max = NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT,
+        step = NotificationWidgetConfig.ACTION_BUTTON_SCALE_STEP_PERCENT,
+        valueSuffix = "%",
+        onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT, NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationActionButtonScalePercent = it) } }
     )
 
-    if (useCustomAppFilters) {
-        StandaloneAppFilterPickerBlock(
-            title = "Include only apps (${customIncludePackages.size})",
-            subtitle = "When non-empty, only selected apps appear in this widget",
-            expanded = showIncludePicker,
-            onToggleExpanded = { showIncludePicker = !showIncludePicker },
-            searchQuery = includeSearch,
-            onSearchQueryChange = { includeSearch = it },
-            selectedPackages = customIncludePackages,
-            uniqueApps = uniqueApps,
-            iconShape = iconShape,
-            onTogglePackage = { pkg ->
-                if (pkg in customIncludePackages) {
-                    onUpdateAppFilters(customIncludePackages.filterNot { it == pkg }, customExcludePackages)
-                } else {
-                    onUpdateAppFilters(customIncludePackages + pkg, customExcludePackages.filterNot { it == pkg })
-                }
-            },
-            onClear = { onUpdateAppFilters(emptyList(), customExcludePackages) }
-        )
+    Spacer(modifier = Modifier.height(10.dp))
 
-        StandaloneAppFilterPickerBlock(
-            title = "Exclude apps (${customExcludePackages.size})",
-            subtitle = "Hide notifications from selected apps in this widget",
-            expanded = showExcludePicker,
-            onToggleExpanded = { showExcludePicker = !showExcludePicker },
-            searchQuery = excludeSearch,
-            onSearchQueryChange = { excludeSearch = it },
-            selectedPackages = customExcludePackages,
-            uniqueApps = uniqueApps,
-            iconShape = iconShape,
-            onTogglePackage = { pkg ->
-                if (pkg in customExcludePackages) {
-                    onUpdateAppFilters(customIncludePackages, customExcludePackages.filterNot { it == pkg })
-                } else {
-                    onUpdateAppFilters(customIncludePackages.filterNot { it == pkg }, customExcludePackages + pkg)
+    SettingSliderRow(
+        title = "Notification widget corner radius",
+        subtitle = "Uniformly adjusts outer frame, cards, actions, badges, and conversation bubbles",
+        value = settings.cardCornerRadiusDp,
+        min = NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        max = NotificationWidgetConfig.MAX_CORNER_RADIUS_DP,
+        step = NotificationWidgetConfig.CORNER_RADIUS_STEP_DP,
+        valueSuffix = "dp",
+        onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_CORNER_RADIUS_DP, NotificationWidgetConfig.MAX_CORNER_RADIUS_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(cardCornerRadiusDp = it) } }
+    )
+
+    SettingSliderRow(
+        title = "Notification text size (overall)",
+        subtitle = "Master scale for all text inside the Notification card",
+        value = settings.notificationTextScalePercent,
+        min = NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
+        max = NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT,
+        step = NotificationWidgetConfig.TEXT_SCALE_STEP_PERCENT,
+        valueSuffix = "%",
+        onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationTextScalePercent = it) } }
+    )
+
+    var expandIndividualTextSizes by remember { mutableStateOf(false) }
+    val hasCustomElementTextSizes =
+        settings.notificationHeaderTextScalePercent != NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT ||
+            settings.notificationTitleTextScalePercent != NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT ||
+            settings.notificationBodyTextScalePercent != NotificationWidgetConfig.DEFAULT_ELEMENT_TEXT_SCALE_PERCENT
+    val textSummary = if (hasCustomElementTextSizes) {
+        "Header ${settings.notificationHeaderTextScalePercent}% • Title ${settings.notificationTitleTextScalePercent}% • Body ${settings.notificationBodyTextScalePercent}%"
+    } else {
+        "Default (100% each)"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expandIndividualTextSizes = !expandIndividualTextSizes }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Individual text sizes",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = textSummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasCustomElementTextSizes) palette.primary else palette.textMuted
+                )
+            }
+            Icon(
+                painter = painterResource(if (expandIndividualTextSizes) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expandIndividualTextSizes) "Collapse" else "Expand",
+                tint = palette.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (expandIndividualTextSizes) {
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingSliderRow(
+                title = "Header & time text",
+                subtitle = "App name, timestamp, badges & chat sender names",
+                value = settings.notificationHeaderTextScalePercent,
+                min = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT,
+                step = NotificationWidgetConfig.ELEMENT_TEXT_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationHeaderTextScalePercent = it) } }
+            )
+            SettingSliderRow(
+                title = "Title text",
+                subtitle = "Notification title & conversation name",
+                value = settings.notificationTitleTextScalePercent,
+                min = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT,
+                step = NotificationWidgetConfig.ELEMENT_TEXT_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationTitleTextScalePercent = it) } }
+            )
+            SettingSliderRow(
+                title = "Body & messages text",
+                subtitle = "Notification content & chat message bubbles",
+                value = settings.notificationBodyTextScalePercent,
+                min = NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT,
+                step = NotificationWidgetConfig.ELEMENT_TEXT_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT, NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBodyTextScalePercent = it) } }
+            )
+            if (hasCustomElementTextSizes) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { stateHolder.resetNotificationElementTextSizes() }) {
+                        Text("Reset text sizes", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                    }
                 }
-            },
-            onClear = { onUpdateAppFilters(customIncludePackages, emptyList()) }
+            }
+        }
+    }
+
+    SettingSliderRow(
+        title = "Notification image size (overall)",
+        subtitle = "Master scale for all images inside notifications",
+        value = settings.notificationImageScalePercent,
+        min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+        max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+        step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+        valueSuffix = "%",
+        onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationImageScalePercent = it) } }
+    )
+
+    var expandIndividualImageSizes by remember { mutableStateOf(false) }
+    val hasCustomElementImageSizes =
+        settings.notificationAppIconScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT ||
+            settings.notificationThumbScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT ||
+            settings.notificationBigPictureScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT ||
+            settings.notificationChatPhotoScalePercent != NotificationWidgetConfig.DEFAULT_IMAGE_SCALE_PERCENT
+    val imageSummary = if (hasCustomElementImageSizes) {
+        "Icon ${settings.notificationAppIconScalePercent}% • Thumb ${settings.notificationThumbScalePercent}% • Picture ${settings.notificationBigPictureScalePercent}% • Chat ${settings.notificationChatPhotoScalePercent}%"
+    } else {
+        "Default (100% each)"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.cardSurfaceSubtle)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expandIndividualImageSizes = !expandIndividualImageSizes }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Individual image sizes",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = imageSummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasCustomElementImageSizes) palette.primary else palette.textMuted
+                )
+            }
+            Icon(
+                painter = painterResource(if (expandIndividualImageSizes) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+                contentDescription = if (expandIndividualImageSizes) "Collapse" else "Expand",
+                tint = palette.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (expandIndividualImageSizes) {
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingSliderRow(
+                title = "App icon & avatar",
+                subtitle = "Small app icon, conversation avatar & group sender avatars",
+                value = settings.notificationAppIconScalePercent,
+                min = NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT,
+                step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT, NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationAppIconScalePercent = it) } }
+            )
+            SettingSliderRow(
+                title = "Thumbnail (large icon)",
+                subtitle = "Right-side notification thumbnail, album art & caller photo",
+                value = settings.notificationThumbScalePercent,
+                min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+                step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationThumbScalePercent = it) } }
+            )
+            SettingSliderRow(
+                title = "Big picture",
+                subtitle = "Expanded banner image inside rich notifications",
+                value = settings.notificationBigPictureScalePercent,
+                min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+                step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBigPictureScalePercent = it) } }
+            )
+            SettingSliderRow(
+                title = "Chat photo preview",
+                subtitle = "Inline image attachments inside MessagingStyle bubbles",
+                value = settings.notificationChatPhotoScalePercent,
+                min = NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                max = NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT,
+                step = NotificationWidgetConfig.IMAGE_SCALE_STEP_PERCENT,
+                valueSuffix = "%",
+                onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT, NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationChatPhotoScalePercent = it) } }
+            )
+            if (hasCustomElementImageSizes) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { stateHolder.resetNotificationElementImageSizes() }) {
+                        Text("Reset image sizes", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                    }
+                }
+            }
+        }
+    }
+
+    SettingSliderRow(
+        title = "Notification item spacing",
+        subtitle = "Vertical gap between notification rows inside the Notifications widget",
+        value = settings.notificationItemSpacingDp,
+        min = NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
+        max = NotificationWidgetConfig.MAX_ITEM_SPACING_DP,
+        step = NotificationWidgetConfig.ITEM_SPACING_STEP_DP,
+        valueSuffix = "dp",
+        onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_ITEM_SPACING_DP, NotificationWidgetConfig.MAX_ITEM_SPACING_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationItemSpacingDp = it) } }
+    )
+
+    if (!settings.hideNotificationsBackground) {
+        SettingSliderRow(
+            title = "Notifications card padding",
+            subtitle = "Inner padding around content inside the Notifications widget (0dp = flush edges)",
+            value = settings.notificationCardPaddingDp,
+            min = NotificationWidgetConfig.MIN_CARD_PADDING_DP,
+            max = NotificationWidgetConfig.MAX_CARD_PADDING_DP,
+            step = NotificationWidgetConfig.CARD_PADDING_STEP_DP,
+            valueSuffix = "dp",
+            onValueChange = { stateHolder.updateClampedInt(it, NotificationWidgetConfig.MIN_CARD_PADDING_DP, NotificationWidgetConfig.MAX_CARD_PADDING_DP, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationCardPaddingDp = it) } }
+        )
+    }
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    SettingToggleRow(
+        title = "Hide Notifications outer background",
+        subtitle = "Remove the outer Notifications widget frame & border so individual notification cards float cleanly over the wallpaper",
+        checked = settings.hideNotificationsBackground,
+        onCheckedChange = { stateHolder.updateSettings { copy(hideNotificationsBackground = it) } }
+    )
+
+    if (includeHeaderToggle) {
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingToggleRow(
+            title = "Show Notifications header bar",
+            subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
+            checked = settings.showNotificationsHeader,
+            onCheckedChange = { stateHolder.setShowNotificationsHeader(it) }
         )
     }
 }

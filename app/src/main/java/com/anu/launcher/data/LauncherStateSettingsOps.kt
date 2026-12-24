@@ -4,9 +4,8 @@ import android.appwidget.AppWidgetManager
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
+import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerHiddenItemKeys
-import com.anu.launcher.model.DrawerControlBarButton
-import com.anu.launcher.model.DrawerSectionOption
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGestureSlot
 import com.anu.launcher.model.HomeGridConfig
@@ -14,22 +13,19 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.MostUsedKeys
-import com.anu.launcher.model.SmartHubItemContainer
-import com.anu.launcher.model.FloatingSearchExtraButton
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentlyUsedConfig
-import com.anu.launcher.model.RecentlyUsedItem
+import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WeatherConfig
-import com.anu.launcher.model.WeatherProviderOption
 import java.util.UUID
 import com.anu.launcher.model.BadgeCornerPosition
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
-import com.anu.launcher.model.SmartHubSectionKeys
+import com.anu.launcher.model.DockAppearanceConfig
+import com.anu.launcher.model.DockTokens
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.service.AppLockSessionStore
@@ -38,13 +34,6 @@ import android.content.pm.ShortcutInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private fun prependRecentUsedItem(
-    current: List<RecentlyUsedItem>,
-    entry: RecentlyUsedItem
-): List<RecentlyUsedItem> =
-    (listOf(entry) + current.filterNot { it.id == entry.id })
-        .take(RecentlyUsedConfig.STORAGE_MAX_ITEMS)
 
 private fun incrementUsageStat(
     current: Map<String, ItemUsageStats>,
@@ -138,376 +127,6 @@ fun LauncherStateHolder.deleteNotificationRule(ruleId: String) {
     }
 }
 
-fun LauncherStateHolder.moveFloatingSearchButtonOrder(button: FloatingSearchExtraButton, delta: Int) {
-    update { current ->
-        val list = FloatingSearchExtraButton.sanitizeOrder(current.settings.floatingSearchButtonOrder).toMutableList()
-        val idx = list.indexOf(button)
-        if (idx < 0) return@update current
-        val target = (idx + delta).coerceIn(0, list.lastIndex)
-        if (target == idx) return@update current
-        list.add(target, list.removeAt(idx))
-        current.copy(settings = current.settings.copy(floatingSearchButtonOrder = list))
-    }
-}
-
-fun LauncherStateHolder.updateSmartHub(
-    itemId: String,
-    transform: (HomeItem.SmartHub) -> HomeItem.SmartHub
-) {
-    update { current ->
-        val nextPages = current.pages.map { page ->
-            page.copy(
-                items = page.items.map { item ->
-                    if (item is HomeItem.SmartHub && item.id == itemId) {
-                        val next = transform(item)
-                        next.copy(
-                            enabledContainerIdsOverride = next.enabledContainerIdsOverride?.distinct(),
-                            enabledHubWidgetIdsOverride = next.enabledHubWidgetIdsOverride?.distinct(),
-                            enabledBuiltinIdsOverride = next.enabledBuiltinIdsOverride?.distinct(),
-                            sectionOrderOverride = next.sectionOrderOverride?.distinct()
-                        )
-                    } else {
-                        item
-                    }
-                }
-            )
-        }
-        current.copy(pages = nextPages)
-    }
-}
-
-internal fun LauncherStateHolder.pruneOrphanedDisabledHubSections(
-    current: LauncherState,
-    candidateContainerIds: Set<String>,
-    candidateWidgetIds: Set<String>,
-    candidateBuiltinIds: Set<String> = emptySet()
-): LauncherState {
-    if (candidateContainerIds.isEmpty() && candidateWidgetIds.isEmpty() && candidateBuiltinIds.isEmpty()) return current
-    val remainingHubs = current.pages
-        .asSequence()
-        .flatMap { it.items.asSequence() }
-        .filterIsInstance<HomeItem.SmartHub>()
-        .toList()
-
-    val orphanContainerIds = if (candidateContainerIds.isEmpty()) {
-        emptySet()
-    } else {
-        current.smartHubContainers
-            .asSequence()
-            .filter { c ->
-                c.id in candidateContainerIds &&
-                    !c.enabled &&
-                    remainingHubs.none { hub -> hub.enabledContainerIdsOverride?.contains(c.id) == true }
-            }
-            .map { it.id }
-            .toSet()
-    }
-    val orphanWidgets = if (candidateWidgetIds.isEmpty()) {
-        emptyList()
-    } else {
-        current.smartHubWidgets.filter { hw ->
-            hw.id in candidateWidgetIds &&
-                !hw.enabled &&
-                remainingHubs.none { hub -> hub.enabledHubWidgetIdsOverride?.contains(hw.id) == true }
-        }
-    }
-    val orphanWidgetIds = orphanWidgets.mapTo(HashSet()) { it.id }
-    val orphanBuiltinIds = if (candidateBuiltinIds.isEmpty()) {
-        emptySet()
-    } else {
-        current.smartHubBuiltins
-            .asSequence()
-            .filter { bw ->
-                bw.id in candidateBuiltinIds &&
-                    !bw.enabled &&
-                    remainingHubs.none { hub -> hub.enabledBuiltinIdsOverride?.contains(bw.id) == true }
-            }
-            .map { it.id }
-            .toSet()
-    }
-    if (orphanContainerIds.isEmpty() && orphanWidgetIds.isEmpty() && orphanBuiltinIds.isEmpty()) return current
-
-    orphanWidgets.forEach { hw ->
-        hw.slots.forEach { slot -> safeDeleteWidgetId(slot.appWidgetId) }
-    }
-    val removedTokens = buildSet {
-        orphanContainerIds.forEach { add(SmartHubSectionKeys.forContainer(it)) }
-        orphanWidgetIds.forEach { add(SmartHubSectionKeys.forWidget(it)) }
-        orphanBuiltinIds.forEach { add(SmartHubSectionKeys.forBuiltin(it)) }
-    }
-    val removedShortcutIds = buildList {
-        current.smartHubContainers
-            .filter { it.id in orphanContainerIds }
-            .forEach { c ->
-                c.manualItemTokens.forEach { tok ->
-                    if (tok.startsWith("shortcut:")) add(tok.removePrefix("shortcut:"))
-                }
-            }
-        orphanWidgets.forEach { hw ->
-            hw.canvasIcons.forEach { ic ->
-                if (ic.token.startsWith("shortcut:")) add(ic.token.removePrefix("shortcut:"))
-            }
-        }
-    }.distinct()
-
-    val nextContainers = if (orphanContainerIds.isEmpty()) {
-        current.smartHubContainers
-    } else {
-        current.smartHubContainers
-            .filterNot { it.id in orphanContainerIds }
-            .map { c ->
-                if (c.excludedContainerIds.any { it in orphanContainerIds }) {
-                    c.copy(excludedContainerIds = c.excludedContainerIds.filterNot { it in orphanContainerIds })
-                } else {
-                    c
-                }
-            }
-    }
-    val nextWidgets = if (orphanWidgetIds.isEmpty()) {
-        current.smartHubWidgets
-    } else {
-        current.smartHubWidgets.filterNot { it.id in orphanWidgetIds }
-    }
-    val nextBuiltins = if (orphanBuiltinIds.isEmpty()) {
-        current.smartHubBuiltins
-    } else {
-        current.smartHubBuiltins.filterNot { it.id in orphanBuiltinIds }
-    }
-    val nextGlobalOrder = current.settings.smartHubSectionOrder.filterNot { it in removedTokens }
-    val nextPages = current.pages.map { page ->
-        val needsCleanup = page.items.any {
-            it is HomeItem.SmartHub && (
-                it.enabledContainerIdsOverride?.any { id -> id in orphanContainerIds } == true ||
-                    it.enabledHubWidgetIdsOverride?.any { id -> id in orphanWidgetIds } == true ||
-                    it.enabledBuiltinIdsOverride?.any { id -> id in orphanBuiltinIds } == true ||
-                    it.sectionOrderOverride?.any { tok -> tok in removedTokens } == true
-                )
-        }
-        if (!needsCleanup) {
-            page
-        } else {
-            page.copy(
-                items = page.items.map { item ->
-                    if (item is HomeItem.SmartHub) {
-                        item.copy(
-                            enabledContainerIdsOverride = item.enabledContainerIdsOverride?.filterNot { it in orphanContainerIds },
-                            enabledHubWidgetIdsOverride = item.enabledHubWidgetIdsOverride?.filterNot { it in orphanWidgetIds },
-                            enabledBuiltinIdsOverride = item.enabledBuiltinIdsOverride?.filterNot { it in orphanBuiltinIds },
-                            sectionOrderOverride = item.sectionOrderOverride?.filterNot { it in removedTokens }
-                        )
-                    } else {
-                        item
-                    }
-                }
-            )
-        }
-    }
-    val cleaned = current.copy(
-        pages = nextPages,
-        smartHubContainers = nextContainers,
-        smartHubWidgets = nextWidgets,
-        smartHubBuiltins = nextBuiltins,
-        settings = current.settings.copy(smartHubSectionOrder = nextGlobalOrder)
-    )
-    return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
-}
-
-fun LauncherStateHolder.updateHomeBuiltinWidget(
-    itemId: String,
-    transform: (HomeItem.BuiltinWidget) -> HomeItem.BuiltinWidget
-) {
-    update { current ->
-        var changed = false
-        val nextPages = current.pages.map { page ->
-            val hasTarget = page.items.any { it is HomeItem.BuiltinWidget && it.id == itemId }
-            if (!hasTarget) {
-                page
-            } else {
-                page.copy(
-                    items = page.items.map { item ->
-                        if (item is HomeItem.BuiltinWidget && item.id == itemId) {
-                            val updated = transform(item)
-                            if (updated != item) changed = true
-                            updated
-                        } else {
-                            item
-                        }
-                    }
-                )
-            }
-        }
-        if (changed) current.copy(pages = nextPages) else current
-    }
-}
-
-fun LauncherStateHolder.addOrUpdateSmartHubContainer(container: SmartHubItemContainer) {
-    update { current ->
-        val exists = current.smartHubContainers.any { it.id == container.id }
-        val next = if (exists) {
-            current.smartHubContainers.map { if (it.id == container.id) container else it }
-        } else {
-            current.smartHubContainers + container
-        }
-        val nextOrder = if (current.settings.smartHubSectionOrder.isNotEmpty()) {
-            SmartHubSectionKeys.sanitizeOrder(
-                rawOrder = current.settings.smartHubSectionOrder,
-                containerIds = next.map { it.id },
-                widgetIds = current.smartHubWidgets.map { it.id },
-                builtinIds = current.smartHubBuiltins.map { it.id }
-            )
-        } else {
-            current.settings.smartHubSectionOrder
-        }
-        current.copy(
-            smartHubContainers = next,
-            settings = current.settings.copy(smartHubSectionOrder = nextOrder)
-        )
-    }
-}
-
-fun LauncherStateHolder.toggleSmartHubContainerEnabled(containerId: String, enabled: Boolean) {
-    update { current ->
-        current.copy(
-            smartHubContainers = current.smartHubContainers.map {
-                if (it.id == containerId) it.copy(enabled = enabled) else it
-            }
-        )
-    }
-}
-
-fun LauncherStateHolder.deleteSmartHubContainer(containerId: String) {
-    update { current ->
-        val nextContainers = current.smartHubContainers
-            .filterNot { it.id == containerId }
-            .map { c ->
-                if (containerId in c.excludedContainerIds) {
-                    c.copy(excludedContainerIds = c.excludedContainerIds.filterNot { it == containerId })
-                } else {
-                    c
-                }
-            }
-        val token = SmartHubSectionKeys.forContainer(containerId)
-        val nextOrder = current.settings.smartHubSectionOrder.filterNot { it == token }
-        val nextPages = current.pages.map { page ->
-            val needsCleanup = page.items.any {
-                it is HomeItem.SmartHub && (
-                    it.enabledContainerIdsOverride?.contains(containerId) == true ||
-                        it.sectionOrderOverride?.contains(token) == true
-                    )
-            }
-            if (!needsCleanup) {
-                page
-            } else {
-                page.copy(
-                    items = page.items.map { item ->
-                        if (item is HomeItem.SmartHub) {
-                            item.copy(
-                                enabledContainerIdsOverride = item.enabledContainerIdsOverride?.filterNot { it == containerId },
-                                sectionOrderOverride = item.sectionOrderOverride?.filterNot { it == token }
-                            )
-                        } else {
-                            item
-                        }
-                    }
-                )
-            }
-        }
-        val removedShortcutIds = current.smartHubContainers
-            .firstOrNull { it.id == containerId }
-            ?.manualItemTokens
-            ?.mapNotNull { tok -> tok.takeIf { it.startsWith("shortcut:") }?.removePrefix("shortcut:") }
-            .orEmpty()
-        val updated = current.copy(
-            pages = nextPages,
-            smartHubContainers = nextContainers,
-            settings = current.settings.copy(smartHubSectionOrder = nextOrder)
-        )
-        pruneOrphanShortcutStats(updated, removedShortcutIds)
-    }
-}
-
-fun LauncherStateHolder.moveSmartHubSection(token: String, delta: Int) {
-    update { current ->
-        val sanitized = SmartHubSectionKeys.sanitizeOrder(
-            rawOrder = current.settings.smartHubSectionOrder,
-            containerIds = current.smartHubContainers.map { it.id },
-            widgetIds = current.smartHubWidgets.map { it.id },
-            builtinIds = current.smartHubBuiltins.map { it.id }
-        ).toMutableList()
-        val idx = sanitized.indexOf(token)
-        if (idx < 0 || delta == 0) return@update current
-        val step = if (delta < 0) -1 else 1
-        val targetIdx = idx + step
-        if (targetIdx !in sanitized.indices || targetIdx == idx) return@update current
-        val moved = sanitized.removeAt(idx)
-        sanitized.add(targetIdx, moved)
-        val containerRank = HashMap<String, Int>()
-        sanitized.forEachIndexed { i, t ->
-            SmartHubSectionKeys.containerIdFrom(t)?.let { cid -> containerRank[cid] = i }
-        }
-        val sortedContainers = current.smartHubContainers.sortedBy { containerRank[it.id] ?: Int.MAX_VALUE }
-        current.copy(
-            smartHubContainers = sortedContainers,
-            settings = current.settings.copy(smartHubSectionOrder = sanitized)
-        )
-    }
-}
-
-fun LauncherStateHolder.resetSmartHubSectionOrder() {
-    update { current ->
-        current.copy(
-            settings = current.settings.copy(smartHubSectionOrder = emptyList())
-        )
-    }
-}
-
-fun LauncherStateHolder.toggleDrawerSectionVisibility(section: DrawerSectionOption) {
-    update { current ->
-        val nextHidden = if (section in current.settings.hiddenDrawerSections) {
-            current.settings.hiddenDrawerSections - section
-        } else {
-            current.settings.hiddenDrawerSections + section
-        }
-        current.copy(
-            settings = current.settings.copy(
-                hiddenDrawerSections = nextHidden
-            )
-        )
-    }
-}
-
-fun LauncherStateHolder.resetDrawerSectionOrder() {
-    update { current ->
-        current.copy(
-            settings = current.settings.copy(
-                drawerSectionOrder = DrawerSectionOption.DEFAULT_ORDER,
-                hiddenDrawerSections = emptySet()
-            )
-        )
-    }
-}
-
-fun LauncherStateHolder.recordRecentlyUsedItem(item: RecentlyUsedItem) {
-    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        val next = (listOf(item) + current.recentlyUsedItems.filterNot { it.id == item.id })
-            .take(RecentlyUsedConfig.STORAGE_MAX_ITEMS)
-        current.copy(recentlyUsedItems = next)
-    }
-}
-
-fun LauncherStateHolder.removeRecentlyUsedItem(itemId: String) {
-    if (itemId.isBlank()) return
-    update { current ->
-        current.copy(recentlyUsedItems = current.recentlyUsedItems.filterNot { it.id == itemId })
-    }
-}
-
-fun LauncherStateHolder.clearRecentlyUsedItems() {
-    update { current ->
-        current.copy(recentlyUsedItems = emptyList())
-    }
-}
-
 fun LauncherStateHolder.moveIconBadgeOrder(badge: IconBadgeType, delta: Int) {
     val currentOrder = IconBadgeType.sanitizeOrder(state.settings.iconBadgeOrder).toMutableList()
     val idx = currentOrder.indexOf(badge)
@@ -531,6 +150,86 @@ fun LauncherStateHolder.setBadgeCorner(badge: IconBadgeType, corner: BadgeCorner
     }
 }
 
+fun LauncherStateHolder.moveDrawerSection(section: DrawerBrowseSection, delta: Int) {
+    val currentOrder = DrawerBrowseSection.sanitizeOrder(state.settings.drawerSectionOrder).toMutableList()
+    val idx = currentOrder.indexOf(section)
+    val targetIdx = (idx + delta).coerceIn(0, currentOrder.lastIndex)
+    if (idx < 0 || idx == targetIdx) return
+    val moved = currentOrder.removeAt(idx)
+    currentOrder.add(targetIdx, moved)
+    updateSettings { copy(drawerSectionOrder = currentOrder) }
+}
+
+fun LauncherStateHolder.toggleDrawerSectionHidden(section: DrawerBrowseSection) {
+    updateSettings {
+        val cur = hiddenDrawerSections.toMutableList()
+        if (section in cur) cur.removeAll { it == section } else cur.add(section)
+        copy(hiddenDrawerSections = cur.distinct())
+    }
+}
+
+fun LauncherStateHolder.addDockToken(token: String): Boolean {
+    if (!DockTokens.isValidToken(token)) return false
+    var added = false
+    updateSettings {
+        val current = DockTokens.sanitize(dockTokens)
+        if (token in current || current.size >= DockTokens.MAX_TOKENS) {
+            this
+        } else {
+            added = true
+            copy(dockTokens = current + token)
+        }
+    }
+    return added
+}
+
+fun LauncherStateHolder.removeDockToken(token: String): Boolean {
+    var removed = false
+    updateSettings {
+        val current = DockTokens.sanitize(dockTokens)
+        if (token !in current || current.size <= 1) {
+            this
+        } else {
+            removed = true
+            copy(dockTokens = current.filterNot { it == token })
+        }
+    }
+    return removed
+}
+
+fun LauncherStateHolder.moveDockToken(token: String, delta: Int) {
+    if (delta == 0) return
+    updateSettings {
+        val current = DockTokens.sanitize(dockTokens).toMutableList()
+        val idx = current.indexOf(token)
+        val targetIdx = (idx + delta).coerceIn(0, current.lastIndex)
+        if (idx < 0 || idx == targetIdx) return@updateSettings this
+        val moved = current.removeAt(idx)
+        current.add(targetIdx, moved)
+        copy(dockTokens = current)
+    }
+}
+
+fun LauncherStateHolder.resetDockToDefaults() {
+    updateSettings {
+        copy(
+            dockTokens = DockTokens.DEFAULT_TOKENS,
+            dockShowBackground = false,
+            dockIconSizePercent = DockAppearanceConfig.DEFAULT_ICON_SIZE_PERCENT
+        )
+    }
+}
+
+fun LauncherStateHolder.resetDrawerSectionsToDefaults() {
+    updateSettings {
+        copy(
+            showDrawerSections = true,
+            drawerSectionOrder = DrawerBrowseSection.DEFAULT_ORDER,
+            hiddenDrawerSections = emptyList()
+        )
+    }
+}
+
 fun LauncherStateHolder.resetIconBadgesToDefaults() {
     updateSettings {
         copy(
@@ -546,9 +245,7 @@ fun LauncherStateHolder.resetIconBadgesToDefaults() {
 }
 
 fun LauncherStateHolder.setWeatherConfig(
-    provider: WeatherProviderOption = state.settings.weatherProvider,
     apiKey: String,
-    openWeatherApiKey: String = state.settings.openWeatherApiKey,
     manualLocation: String,
     useFahrenheit: Boolean,
     updateIntervalMinutes: Int = state.settings.weatherUpdateIntervalMinutes,
@@ -566,9 +263,7 @@ fun LauncherStateHolder.setWeatherConfig(
     )
     updateSettings {
         copy(
-            weatherProvider = provider,
             weatherApiKey = apiKey.trim(),
-            openWeatherApiKey = openWeatherApiKey.trim(),
             weatherManualLocation = manualLocation.trim(),
             weatherUseFahrenheit = useFahrenheit,
             weatherUpdateIntervalMinutes = clampedInterval,
@@ -583,23 +278,29 @@ fun LauncherStateHolder.setWeatherConfig(
     }
 }
 
+private fun nextWidgetPaddingOverride(currentRemovePadding: Boolean?, defaultZero: Boolean): Boolean? {
+    val nextRemove = !(currentRemovePadding ?: defaultZero)
+    return if (nextRemove == defaultZero) null else nextRemove
+}
+
 fun LauncherStateHolder.toggleHomeWidgetPadding(itemId: String) {
     update { current ->
-        val defaultZero = current.settings.widgetPaddingDp == 0
-        val nextPages = current.pages.map { page ->
-            page.copy(
-                items = page.items.map { item ->
-                    if (item is HomeItem.Widget && item.id == itemId) {
-                        val currentlyRemoved = item.removePadding ?: defaultZero
-                        val nextRemove = !currentlyRemoved
-                        item.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
-                    } else {
-                        item
+        current.copy(
+            pages = current.pages.map { page ->
+                val defaultZero = page.removePadding || current.settings.widgetPaddingDp == 0
+                page.copy(
+                    items = page.items.map { item ->
+                        when {
+                            item is HomeItem.Widget && item.id == itemId ->
+                                item.copy(removePadding = nextWidgetPaddingOverride(item.removePadding, defaultZero))
+                            item is HomeItem.BuiltinWidget && item.id == itemId ->
+                                item.copy(removePadding = nextWidgetPaddingOverride(item.removePadding, defaultZero))
+                            else -> item
+                        }
                     }
-                }
-            )
-        }
-        current.copy(pages = nextPages)
+                )
+            }
+        )
     }
 }
 
@@ -609,9 +310,7 @@ fun LauncherStateHolder.toggleFolderWidgetPadding(folderId: String, folderWidget
         val defaultZero = current.settings.widgetPaddingDp == 0
         val nextWidgets = folder.widgets.map { fw ->
             if (fw.id == folderWidgetId) {
-                val currentlyRemoved = fw.removePadding ?: defaultZero
-                val nextRemove = !currentlyRemoved
-                fw.copy(removePadding = if (nextRemove == defaultZero) null else nextRemove)
+                fw.copy(removePadding = nextWidgetPaddingOverride(fw.removePadding, defaultZero))
             } else {
                 fw
             }
@@ -622,24 +321,16 @@ fun LauncherStateHolder.toggleFolderWidgetPadding(folderId: String, folderWidget
 
 fun LauncherStateHolder.recordAppLaunch(appKey: String, nowMillis: Long = System.currentTimeMillis()) {
     if (appKey.isBlank()) return
-    val recentEntry = RecentlyUsedItem.App(appKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(
-            usageStats = incrementUsageStat(current.usageStats, appKey, nowMillis),
-            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
-        )
+        current.copy(usageStats = incrementUsageStat(current.usageStats, appKey, nowMillis))
     }
 }
 
 fun LauncherStateHolder.recordShortcutLaunch(shortcutId: String, nowMillis: Long = System.currentTimeMillis()) {
     if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return
-    val usageKey = MostUsedKeys.forShortcut(shortcutId)
-    val recentEntry = RecentlyUsedItem.Shortcut(shortcutId)
+    val usageKey = UsageKeys.forShortcut(shortcutId)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
-        current.copy(
-            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis),
-            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
-        )
+        current.copy(usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis))
     }
 }
 
@@ -666,12 +357,10 @@ fun LauncherStateHolder.recordAppShortcutLaunch(
         } else {
             current.pinnedShortcuts + (shortcut.id to shortcut)
         }
-        val usageKey = MostUsedKeys.forShortcut(targetId)
-        val recentEntry = RecentlyUsedItem.Shortcut(targetId)
+        val usageKey = UsageKeys.forShortcut(targetId)
         current.copy(
             pinnedShortcuts = nextShortcuts,
-            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis),
-            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
+            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis)
         )
     }
     return resolvedId
@@ -682,14 +371,20 @@ fun LauncherStateHolder.recordContactInteraction(
     nowMillis: Long = System.currentTimeMillis()
 ) {
     if (contact.lookupKey.isBlank()) return
-    val usageKey = MostUsedKeys.forContact(contact.lookupKey)
-    val recentEntry = RecentlyUsedItem.Contact(contact.lookupKey)
+    val usageKey = UsageKeys.forContact(contact.lookupKey)
     update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
         current.copy(
             cachedContacts = current.cachedContacts + (contact.lookupKey to contact),
-            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis),
-            recentlyUsedItems = prependRecentUsedItem(current.recentlyUsedItems, recentEntry)
+            usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis)
         )
+    }
+}
+
+fun LauncherStateHolder.recordFolderOpen(folderId: String, nowMillis: Long = System.currentTimeMillis()) {
+    if (folderId.isBlank() || SmartFolders.isSmartFolder(folderId) || folderId !in state.folders) return
+    val usageKey = UsageKeys.forFolder(folderId)
+    update(debounceSaveMs = LauncherStateHolder.USAGE_SAVE_DEBOUNCE_MS) { current ->
+        current.copy(usageStats = incrementUsageStat(current.usageStats, usageKey, nowMillis))
     }
 }
 
@@ -730,7 +425,7 @@ private fun clearUsageMapPreservingRecentLaunches(
     return preserved
 }
 
-fun LauncherStateHolder.removeFromMostUsed(usageKey: String) {
+fun LauncherStateHolder.removeFromFrequent(usageKey: String) {
     if (usageKey.isBlank()) return
     val nowMillis = System.currentTimeMillis()
     update { current ->
@@ -738,153 +433,80 @@ fun LauncherStateHolder.removeFromMostUsed(usageKey: String) {
     }
 }
 
-fun LauncherStateHolder.clearMostUsedHistory() {
+fun LauncherStateHolder.resetItemUsage(usageKey: String?) {
+    val cleanUsageKey = usageKey?.takeIf { it.isNotBlank() } ?: return
+    val nowMillis = System.currentTimeMillis()
+    update { current ->
+        if (cleanUsageKey !in current.usageStats) return@update current
+        current.copy(usageStats = resetUsageMapEntry(current.usageStats, cleanUsageKey, nowMillis))
+    }
+}
+
+fun LauncherStateHolder.clearUsageHistory() {
     val nowMillis = System.currentTimeMillis()
     update { current ->
         current.copy(usageStats = clearUsageMapPreservingRecentLaunches(current.usageStats, nowMillis))
     }
 }
 
-fun LauncherStateHolder.resetItemUsage(
-    usageKey: String? = null,
-    recentItemId: String? = null
-) {
-    val cleanUsageKey = usageKey?.takeIf { it.isNotBlank() }
-    val cleanRecentId = recentItemId?.takeIf { it.isNotBlank() }
-    if (cleanUsageKey == null && cleanRecentId == null) return
-    val nowMillis = System.currentTimeMillis()
+private fun LauncherStateHolder.togglePinnedDrawerToken(
+    resolveTokenAndHidden: (LauncherState) -> Pair<String, String>,
+    onPinExtra: (LauncherState) -> LauncherState = { it }
+): Boolean {
+    var nowPinned = false
     update { current ->
-        val nextUsage = if (cleanUsageKey != null && cleanUsageKey in current.usageStats) {
-            resetUsageMapEntry(current.usageStats, cleanUsageKey, nowMillis)
+        val (token, hiddenToken) = resolveTokenAndHidden(current)
+        val currentOrder = current.orderedPinnedDrawerItemTokens()
+        if (token in currentOrder) {
+            nowPinned = false
+            current.copy(pinnedDrawerItemOrder = currentOrder.filterNot { it == token })
         } else {
-            current.usageStats
-        }
-        val nextRecent = if (cleanRecentId != null) {
-            current.recentlyUsedItems.filterNot { it.id == cleanRecentId }
-        } else {
-            current.recentlyUsedItems
-        }
-        current.copy(
-            usageStats = nextUsage,
-            recentlyUsedItems = nextRecent
-        )
-    }
-}
-
-fun LauncherStateHolder.clearAllUsageHistory() {
-    val nowMillis = System.currentTimeMillis()
-    update { current ->
-        current.copy(
-            usageStats = clearUsageMapPreservingRecentLaunches(current.usageStats, nowMillis),
-            recentlyUsedItems = emptyList()
-        )
-    }
-}
-
-fun LauncherStateHolder.toggleDrawerBottomBarButtonVisibility(button: DrawerControlBarButton) {
-    update { current ->
-        val nextHidden = if (button in current.settings.hiddenDrawerBottomBarButtons) {
-            current.settings.hiddenDrawerBottomBarButtons - button
-        } else {
-            current.settings.hiddenDrawerBottomBarButtons + button
-        }
-        current.copy(settings = current.settings.copy(hiddenDrawerBottomBarButtons = nextHidden))
-    }
-}
-
-fun LauncherStateHolder.resetDrawerBottomBarButtons() {
-    update { current ->
-        current.copy(
-            settings = current.settings.copy(
-                drawerBottomBarOrder = DrawerControlBarButton.DEFAULT_ORDER,
-                hiddenDrawerBottomBarButtons = emptySet()
+            nowPinned = true
+            onPinExtra(current).copy(
+                pinnedDrawerItemOrder = (currentOrder + token).distinct(),
+                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
             )
-        )
+        }
     }
+    return nowPinned
 }
 
 fun LauncherStateHolder.togglePinAppInDrawer(appKey: String): Boolean {
     if (appKey.isBlank()) return false
-    var nowPinned = false
-    val token = DrawerPinnedItemKeys.forApp(appKey)
-    update { current ->
-        val currentOrder = current.orderedPinnedDrawerItemTokens()
-        if (token in currentOrder) {
-            nowPinned = false
-            current.copy(
-                pinnedDrawerItemOrder = currentOrder.filterNot { it == token }
-            )
-        } else {
-            nowPinned = true
-            val hiddenToken = DrawerHiddenItemKeys.forApp(appKey)
-            current.copy(
-                pinnedDrawerItemOrder = (currentOrder + token).distinct(),
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
-            )
-        }
-    }
-    return nowPinned
+    val pair = DrawerPinnedItemKeys.forApp(appKey) to DrawerHiddenItemKeys.forApp(appKey)
+    return togglePinnedDrawerToken(resolveTokenAndHidden = { pair })
 }
 
 fun LauncherStateHolder.togglePinShortcutInDrawer(shortcutId: String): Boolean {
     if (shortcutId.isBlank() || shortcutId !in state.pinnedShortcuts) return false
-    var nowPinned = false
-    val token = DrawerPinnedItemKeys.forShortcut(shortcutId)
-    update { current ->
-        val currentOrder = current.orderedPinnedDrawerItemTokens()
-        if (token in currentOrder) {
-            nowPinned = false
-            current.copy(
-                pinnedDrawerItemOrder = currentOrder.filterNot { it == token }
-            )
-        } else {
-            nowPinned = true
-            val hiddenToken = DrawerHiddenItemKeys.forShortcut(shortcutId)
-            val nextDrawer = if (shortcutId in current.drawerShortcutIds) {
-                current.drawerShortcutIds
-            } else {
-                current.drawerShortcutIds + shortcutId
-            }
-            current.copy(
-                drawerShortcutIds = nextDrawer,
-                pinnedDrawerItemOrder = (currentOrder + token).distinct(),
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
-            )
+    val pair = DrawerPinnedItemKeys.forShortcut(shortcutId) to DrawerHiddenItemKeys.forShortcut(shortcutId)
+    return togglePinnedDrawerToken(
+        resolveTokenAndHidden = { pair },
+        onPinExtra = { cur ->
+            if (shortcutId in cur.drawerShortcutIds) cur
+            else cur.copy(drawerShortcutIds = cur.drawerShortcutIds + shortcutId)
         }
-    }
-    return nowPinned
+    )
 }
 
 fun LauncherStateHolder.togglePinContactInDrawer(contact: CachedContact): Boolean {
     if (contact.lookupKey.isBlank()) return false
-    var nowPinned = false
-    update { current ->
-        val resolvedKey = if (contact.lookupKey in current.cachedContacts) {
-            contact.lookupKey
-        } else {
-            current.cachedContacts.values.firstOrNull {
-                contact.contactId > 0L && it.contactId == contact.contactId
-            }?.lookupKey ?: contact.lookupKey
+    var resolvedKey = contact.lookupKey
+    return togglePinnedDrawerToken(
+        resolveTokenAndHidden = { cur ->
+            resolvedKey = if (contact.lookupKey in cur.cachedContacts) {
+                contact.lookupKey
+            } else {
+                cur.cachedContacts.values.firstOrNull {
+                    contact.contactId > 0L && it.contactId == contact.contactId
+                }?.lookupKey ?: contact.lookupKey
+            }
+            DrawerPinnedItemKeys.forContact(resolvedKey) to DrawerHiddenItemKeys.forContact(resolvedKey)
+        },
+        onPinExtra = { cur ->
+            cur.copy(cachedContacts = cur.cachedContacts + (resolvedKey to contact.copy(lookupKey = resolvedKey)))
         }
-        val token = DrawerPinnedItemKeys.forContact(resolvedKey)
-        val currentOrder = current.orderedPinnedDrawerItemTokens()
-        if (token in currentOrder) {
-            nowPinned = false
-            current.copy(
-                pinnedDrawerItemOrder = currentOrder.filterNot { it == token }
-            )
-        } else {
-            nowPinned = true
-            val hiddenToken = DrawerHiddenItemKeys.forContact(resolvedKey)
-            val merged = contact.copy(lookupKey = resolvedKey)
-            current.copy(
-                cachedContacts = current.cachedContacts + (resolvedKey to merged),
-                pinnedDrawerItemOrder = (currentOrder + token).distinct(),
-                hiddenDrawerItemKeys = current.hiddenDrawerItemKeys - hiddenToken
-            )
-        }
-    }
-    return nowPinned
+    )
 }
 
 fun LauncherStateHolder.togglePinContactInDrawer(lookupKey: String): Boolean {
@@ -972,7 +594,7 @@ fun LauncherStateHolder.resetGesturesToDefaults() {
         copy(
             doubleTapHomeAction = HomeGestureAction.LOCK_SCREEN,
             doubleTapHomeTarget = "",
-            swipeUpHomeAction = HomeGestureAction.OPEN_DRAWER,
+            swipeUpHomeAction = HomeGestureAction.OPEN_SEARCH,
             swipeUpHomeTarget = "",
             swipeDownHomeAction = HomeGestureAction.OPEN_SEARCH,
             swipeDownHomeTarget = "",
@@ -1000,7 +622,6 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
             blurBehindFolder = defaults.blurBehindFolder,
             blurBehindAppDrawer = defaults.blurBehindAppDrawer,
-            blurSmartHubBackground = defaults.blurSmartHubBackground,
             cardCornerRadiusDp = defaults.cardCornerRadiusDp,
             showWidgetBorders = defaults.showWidgetBorders,
             widgetBlurEnabled = defaults.widgetBlurEnabled,
@@ -1017,10 +638,7 @@ fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean =
     val defaults = LauncherSettings()
     update { current ->
         val nextSettings = if (keepWeatherApiKeys) {
-            defaults.copy(
-                weatherApiKey = current.settings.weatherApiKey,
-                openWeatherApiKey = current.settings.openWeatherApiKey
-            )
+            defaults.copy(weatherApiKey = current.settings.weatherApiKey)
         } else {
             defaults
         }
@@ -1254,3 +872,31 @@ fun LauncherStateHolder.setPageVerticalScrollEnabled(pageIndex: Int, enabled: Bo
         }
     }
 }
+
+fun LauncherStateHolder.setPageRemovePadding(pageIndex: Int, enabled: Boolean) {
+    if (pageIndex !in state.pages.indices) return
+    if (state.pages[pageIndex].removePadding == enabled) return
+    LauncherLogger.d("LauncherStateHolder", "Page $pageIndex removePadding=$enabled")
+    update { current ->
+        current.copy(
+            pages = current.pages.mapIndexed { idx, p ->
+                if (idx != pageIndex) {
+                    p
+                } else {
+                    p.copy(
+                        removePadding = enabled,
+                        items = p.items.map { item ->
+                            when (item) {
+                                is HomeItem.Widget -> if (item.removePadding != null) item.copy(removePadding = null) else item
+                                is HomeItem.BuiltinWidget -> if (item.removePadding != null) item.copy(removePadding = null) else item
+                                else -> item
+                            }
+                        }
+                    )
+                }
+            }
+        )
+    }
+}
+
+

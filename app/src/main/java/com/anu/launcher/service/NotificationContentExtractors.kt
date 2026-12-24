@@ -173,7 +173,7 @@ internal fun summarizeRuleMatches(matchedRules: List<NotificationRule>): Pair<St
         if (rule.actionAutoTap) actions.add("Auto-tap")
         if (rule.actionSnooze) actions.add("Snooze")
         if (rule.actionAutoDismiss) actions.add("Dismiss")
-        if (rule.actionIncludeInSmartHub) actions.add("Show")
+        if (rule.actionIncludeInNotificationsWidget) actions.add("Show")
     }
     return names.joinToString(", ") to actions.joinToString(", ")
 }

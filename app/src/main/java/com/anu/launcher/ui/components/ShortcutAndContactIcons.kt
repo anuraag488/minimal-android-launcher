@@ -28,11 +28,21 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherActionType
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.draw.alpha
 import com.anu.launcher.model.ContactDefaultActionType
 
 private val WHITESPACE_REGEX = Regex("\\s+")
+
+internal fun builtinIconPlateBackground(
+    palette: LauncherPalette,
+    containerTintFraction: Float = if (palette.isDark) 0.28f else 0.36f
+): Color = lerp(
+    palette.cardSurfaceElevated.copy(alpha = 1f),
+    palette.primaryContainer.copy(alpha = 1f),
+    containerTintFraction
+)
 
 @Composable
 fun PinnedShortcutIcon(
@@ -87,11 +97,7 @@ fun PinnedShortcutIcon(
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
     val ownerBadgeBaseDp = (size.value * 0.36f).coerceIn(14f, 22f)
-    val fallbackPlateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
-    } else {
-        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
-    }
+    val fallbackPlateBg = builtinIconPlateBackground(palette)
 
     Box(modifier = modifier.size(size)) {
         if (icon != null) {
@@ -205,14 +211,12 @@ fun ContactAvatarIcon(
             val badgeBg = when {
                 hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondaryContainer
                 hasDefault -> palette.primaryContainer
-                palette.isDark -> Color(0xEE0F172A)
-                else -> Color(0xF5FFFFFF)
+                else -> palette.dialogSurface.copy(alpha = 0.94f)
             }
             val badgeBorder = when {
                 hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.secondary
                 hasDefault -> palette.primary
-                palette.isDark -> Color(0xCCFFFFFF)
-                else -> Color(0x380F172A)
+                else -> palette.borderStrong
             }
             val badgeTint = when {
                 hasDefault && savedDefault.type == ContactDefaultActionType.CALL -> palette.onSecondaryContainer
@@ -266,11 +270,7 @@ private fun LauncherActionShortcutIcon(
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val plateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
-    } else {
-        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
-    }
+    val plateBg = builtinIconPlateBackground(palette)
     Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -302,11 +302,7 @@ private fun PopupWidgetShortcutIcon(
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val plateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.primaryContainer, 0.28f)
-    } else {
-        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.38f)
-    }
+    val plateBg = builtinIconPlateBackground(palette)
     val badgeSize = (size * 0.36f).coerceIn(13.dp, 20.dp)
     Box(modifier = modifier.size(size)) {
         if (icon != null) {
@@ -323,7 +319,7 @@ private fun PopupWidgetShortcutIcon(
                         .align(Alignment.BottomEnd)
                         .size(badgeSize)
                         .clip(CircleShape)
-                        .background(if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF))
+                        .background(palette.dialogSurface.copy(alpha = 0.94f))
                         .border(1.dp, palette.primary.copy(alpha = 0.7f), CircleShape)
                         .padding(2.dp),
                     contentAlignment = Alignment.Center
@@ -366,11 +362,7 @@ private fun AllNotificationsShortcutIcon(
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val plateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
-    } else {
-        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
-    }
+    val plateBg = builtinIconPlateBackground(palette)
     val allBadges = LocalNotificationBadgesByPackage.current
     val allCountBadge = remember(allBadges) { aggregateAllNotificationsBadge(allBadges) }
 
@@ -406,11 +398,7 @@ private fun NotificationHistoryShortcutIcon(
 ) {
     val palette = LocalLauncherPalette.current
     val containerShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val plateBg = if (palette.isDark) {
-        lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
-    } else {
-        lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
-    }
+    val plateBg = builtinIconPlateBackground(palette)
 
     Box(modifier = modifier.size(size)) {
         Box(
@@ -431,4 +419,6 @@ private fun NotificationHistoryShortcutIcon(
         IconTileCornerBadges(isPinned = isPinnedBadge)
     }
 }
+
+
 

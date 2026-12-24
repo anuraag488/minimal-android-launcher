@@ -24,8 +24,6 @@ import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import java.util.concurrent.ConcurrentHashMap
-import android.content.pm.LauncherApps
-import android.os.UserManager
 import com.anu.launcher.data.UserProfileRepository
 import com.anu.launcher.model.AppProfileType
 
@@ -67,8 +65,8 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
     return runCatching {
         val notification = sbn.notification ?: return SingleParseOutcome.Ignore
         val sbnUser = sbn.user
-        val launcherApps = getSystemService(LauncherApps::class.java)
-        val userManager = getSystemService(UserManager::class.java)
+        val launcherApps = cachedLauncherApps
+        val userManager = cachedUserManager
         val (profileType, _) = if (sbnUser != null) {
             UserProfileRepository.classifyProfile(launcherApps, sbnUser)
         } else {
@@ -401,7 +399,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             }
         }
 
-        val ruleForceIncluded = matchedRules.any { it.actionIncludeInSmartHub }
+        val ruleForceIncluded = matchedRules.any { it.actionIncludeInNotificationsWidget }
         val rulePinned = matchedRules.any { it.actionPinToTop }
         val ruleHighlightColor = matchedRules.firstOrNull { it.actionHighlight }?.highlightColorArgb
 
@@ -484,9 +482,8 @@ internal fun LauncherNotificationListenerService.resolveChannelInfo(sbn: StatusB
         sbn.notification?.channelId?.takeIf { it.isNotBlank() }
     }.getOrNull()
     val channelName = runCatching {
-        val ranking = NotificationListenerService.Ranking()
-        if (currentRanking?.getRanking(sbn.key, ranking) == true) {
-            ranking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        if (currentRanking?.getRanking(sbn.key, reusableRanking) == true) {
+            reusableRanking.channel?.name?.toString()?.trim()?.takeIf { it.isNotBlank() }
         } else {
             null
         }

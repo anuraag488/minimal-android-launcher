@@ -4,9 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,109 +90,6 @@ internal fun WidgetConfigEditorBottomBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StandaloneTriStateRow(
-    title: String,
-    globalLabel: String,
-    value: Boolean?,
-    trueLabel: String = "Show",
-    falseLabel: String = "Hide",
-    onChange: (Boolean?) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf<Pair<Boolean?, String>>(
-                null to globalLabel,
-                true to trueLabel,
-                false to falseLabel
-            ).forEach { (opt, lbl) ->
-                val isSel = value == opt
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSel) 1.5.dp else 0.75.dp,
-                            color = if (isSel) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .clickable { onChange(opt) }
-                        .padding(vertical = 7.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = lbl,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun <T> StandaloneChoiceRow(
-    title: String,
-    selected: T,
-    options: List<Pair<T, String>>,
-    onSelect: (T) -> Unit
-) {
-    val palette = LocalLauncherPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            options.forEach { (opt, lbl) ->
-                val isSel = selected == opt
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
-                        .border(
-                            width = if (isSel) 1.5.dp else 0.75.dp,
-                            color = if (isSel) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .clickable { onSelect(opt) }
-                        .padding(vertical = 7.dp, horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = lbl,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
-                        maxLines = 1
-                    )
-                }
             }
         }
     }

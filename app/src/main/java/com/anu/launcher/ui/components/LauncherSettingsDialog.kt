@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 import com.anu.launcher.model.ThemeAppearanceConfig
 
-import com.anu.launcher.model.FloatingSearchPageScope
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,12 +60,6 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.HomeGestureSlot
-import com.anu.launcher.model.CompactChipConfig
-import com.anu.launcher.model.DrawerAzRailPosition
-import com.anu.launcher.model.DrawerLayoutStyle
-import com.anu.launcher.model.DrawerScrollMode
-import com.anu.launcher.model.DrawerKeyboardMode
-import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.ThemeModeOption
@@ -77,7 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
-import com.anu.launcher.model.MostUsedConfig
+import com.anu.launcher.model.FrequentConfig
 import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.data.resetAllSettingsToDefaults
@@ -87,36 +80,20 @@ enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),
     ICONS("Icons, Chips & Badges"),
     HOME("Home Screen"),
-    FLOATING_SEARCH("Floating Search"),
-    APP_DRAWER("App Drawer"),
+    FLOATING_SEARCH("App Drawer"),
     FOLDERS("Folders & Smart Lists"),
-    SMART_HUB("Smart Hub"),
     NOTIFICATIONS("Notifications & Weather"),
     GESTURES("Gestures"),
     SYSTEM("Permissions, Backup & System")
 }
 
 class LauncherSettingsUiCallbacks(
-    val onOpenReorderPinnedItems: () -> Unit,
-    val onOpenNotificationHistory: () -> Unit,
-    val onOpenNotificationRules: () -> Unit,
-    val onOpenSmartHubSectionsForCard: (String?) -> Unit,
-    val onCustomizeSmartHubCard: (String) -> Unit = {},
-    val onMoveFloatingSearch: () -> Unit = {},
-    val onOpenNotificationsContainerSettings: () -> Unit = {},
-    val onOpenWeatherCalendarContainerSettings: () -> Unit = {},
     val onPickGestureShortcut: (HomeGestureSlot) -> Unit = {},
-    val onConfigureWeatherClick: () -> Unit,
-    val onOpenNotificationAccessSettings: () -> Unit,
     val onOpenAccessibilitySettings: () -> Unit,
     val onRequestWallpaperBlurPermission: () -> Unit = {},
     val onRequestContactsPermission: () -> Unit,
     val onRequestCallPhonePermission: () -> Unit = {},
-    val onOpenManageLockedApps: () -> Unit = {},
     val onAuthenticateUser: (title: String, subtitle: String, onSuccess: () -> Unit) -> Unit = { _, _, ok -> ok() },
-    val onBackupLayout: () -> Unit,
-    val onRestoreLayout: () -> Unit,
-    val onOpenLogViewer: () -> Unit = {},
     val onExportDebugLogs: () -> Unit,
     val onExportErrorLogs: () -> Unit,
     val onClearCrashLog: () -> Unit,
@@ -134,13 +111,13 @@ private data class SettingsSearchEntry(
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer smart hub vibrancy saturation frost grain wallpaper permission"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Color palette, custom color & wallpaper swatches", "material you dynamic colors wallpaper swatches custom hex hue indigo emerald crimson gold plum cobalt teal sage amber terracotta rose violet mono"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Scheme style (Tonal Spot, Expressive, Vibrant, CMF)", "palette style tonal spot expressive vibrant fidelity content neutral rainbow fruit salad cmf materialkolor"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Contrast level & surface tint intensity", "contrast wcag surface tint neutral subtle tinted rich"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Motion style & font family", "material expressive springs standard reduced motion animations font sans serif mono typography"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface opacity / frost", "transparency card alpha"),
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "smart hub app drawer widget section header roundness corners"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Card & widget corner radius", "built-in widgets app drawer widget section header roundness corners"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Widget borders", "outline frame border"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Transparent status & navigation bar", "system bars black"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Reset theme & surfaces to defaults", "restore default theme glass blur opacity reset"),
@@ -150,7 +127,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Icon shape", "circle squircle rounded square teardrop system cookie clover burst sunny arch pentagon expressive"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Normalize & reshape legacy icons", "uniform adaptive plate"),
     SettingsSearchEntry(LauncherSettingsSection.ICONS, "Compact chip size & corner radius", "chips pill size scale roundness corners radius drawer recent"),
-    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "pin count link shortcut owner badge pill size scale order corner hide show"),
+    SettingsSearchEntry(LauncherSettingsSection.ICONS, "Badges & pills (size, order, corner, shortcut owner)", "favourite favourites pin count link shortcut owner badge pill size scale order corner hide show"),
 
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Home columns & rows", "grid size layout density"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Lock layout editing", "prevent move resize edit lock"),
@@ -161,44 +138,28 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Home side & vertical margins", "edge padding spacing"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Icon tile & widget padding", "icon gap spacing 0dp edge to edge"),
 
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer layout & chip columns", "compact chips icon grid columns auto"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer columns & height", "sheet height thumb reach"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Scroll to expand drawer height", "full screen expand"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer scroll behavior", "continuous snap row paged page scrolling"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer search bar position", "top bottom search"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Show App Drawer bottom bar, button order & visibility", "hide bottom bar rearrange reorder search sort filter menu buttons"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "A–Z fast-scroll rail & pad", "alphabet index pad width dim background"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Controls & Go-to-Top button position", "left center right scroll top"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reset sort to Smart on Back", "sort name installed updated"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Hide Home screen apps", "duplicate home drawer"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Drawer sections & section order", "headers dividers pinned folders reorder"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder pinned items", "pin order"),
-    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Smart folders in Drawer (Most Used, Notifications, Other)", "most used notifications other uncategorized apps folder"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "App Drawer view type (Grid, App Library)", "drawer view type grid app library large folder cards"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Search bar position, grid columns & A–Z pad", "top bottom search columns alphabet index pad width dim background"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "App Drawer sections (Notifications, show, hide & reorder)", "drawer sections notifications favourites frequent frecency newly installed folders apps hide reorder show"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Reorder favourites & reset sort on Back", "favourites pin order sort name installed updated"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Smart folders (Frequent, Notifications, Other)", "frequent frecency most used recent notifications other uncategorized apps folder"),
 
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder icon style & App Library columns (2×2, 3×3, App Library)", "folder preview style 3x3 2x2 app library 2 columns 3 columns resize large cards thumbnail"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder grid columns & rows", "auto folder size"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Default folder sort order", "name usage custom user defined"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Show sections in folders", "headers widgets folders apps shortcuts contacts"),
-    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Hide folder items in App Drawer", "hide drawer folder highlights"),
-    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Include in Most Used & limits", "apps shortcuts contacts drawer rows folder count auto reset history"),
-    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Recently used items, types, layout & reset usage", "recently used recent searches chips grid limit clear reset usage most used history"),
+    SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Frequent (Frecency) types, limits & reset usage", "frequent frecency most used recent apps shortcuts contacts folders drawer rows folder count auto clear reset usage history"),
 
-    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub sections, built-in widgets, containers & canvases", "smart hub reorder sections weather calendar notifications app drawer third party widgets free grid canvas mix icons resize move auto collapse pinned most used recently used newly installed folders folder contents horizontal strip chips manual split include item types apps shortcuts contacts"),
-    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Auto-collapse containers on Back press", "smart hub back button collapse fold"),
-    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Stick container headers & pin collapsed scrolled headers", "smart hub sticky header pin collapsed scroll container notification group"),
-    SettingsSearchEntry(LauncherSettingsSection.SMART_HUB, "Smart Hub container spacing, padding & hide background", "0dp gap space between containers transparent background"),
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Floating Search button, page scope, move mode & gestures", "floating search pin all pages selected pages move anywhere free float bottom left center right az pad tap long press swipe up slide scrub sort filter menu order lock screen"),
-
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification widget, filters, swipe & snooze settings", "notifications include exclude filter apps pin swipe snooze preview text scale group"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification widget, filters, swipe & snooze settings", "notifications include exclude filter apps pin swipe snooze text scale group"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification rules & auto-OTP", "rules filter highlight pin auto copy otp dismiss snooze"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history log", "history past dismissed alerts log"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar settings", "google weather openweathermap owm api key temperature forecast location upcoming calendar events pin"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar settings", "google weather api key temperature forecast location upcoming calendar events pin"),
 
     SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Double-tap empty area", "lock screen gesture launcher action pull notification status bar recents drawer search settings"),
     SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe up & swipe down on Home", "open drawer search settings lock pull notification status bar recents notifications launcher action"),
-    SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe down to close App Drawer", "pull down dismiss"),
+    SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe down to close App Drawer", "pull down dismiss app drawer search overlay"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Permissions (Notification, Accessibility, Contacts)", "access grant"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "Direct dial contacts", "call phone permission immediate dialer keypad contact default action"),
     SettingsSearchEntry(LauncherSettingsSection.SYSTEM, "App lock & Hidden items vault", "lock app biometric fingerprint pin password privacy vault grace timeout redact hide notification content lock now"),
@@ -243,9 +204,7 @@ private data class LauncherSettingsSummaries(
     val theme: String,
     val icons: String,
     val home: String,
-    val appDrawer: String,
     val folders: String,
-    val smartHub: String,
     val notifications: String,
     val gestures: String,
     val system: String
@@ -304,30 +263,6 @@ private fun buildLauncherSettingsSummaries(
         append(" • Pad ${settings.iconTilePaddingDp}/${settings.widgetPaddingDp}dp")
     }
 
-    val appDrawerSummary = buildString {
-        if (settings.drawerLayoutStyle == DrawerLayoutStyle.COMPACT_CHIPS) {
-            val colsPart = if (settings.drawerCompactChipColumns > CompactChipConfig.AUTO_COLUMNS) {
-                "${settings.drawerCompactChipColumns} cols"
-            } else {
-                "Auto"
-            }
-            append("Compact chips ($colsPart)")
-        } else {
-            append("${settings.drawerColumns} cols")
-        }
-        if (settings.drawerScrollMode != DrawerScrollMode.CONTINUOUS) {
-            append(" • ${settings.drawerScrollMode.label}")
-        }
-        if (settings.drawerHeightPercent < 100) append(" • ${settings.drawerHeightPercent}% height")
-        if (!settings.showDrawerBottomBar) append(" • Bar hidden")
-        else if (settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM) append(" • Bottom bar")
-        if (settings.drawerKeyboardMode != DrawerKeyboardMode.SYSTEM) append(" • ${settings.drawerKeyboardMode.label} keypad")
-        if (settings.drawerAzRailPosition == DrawerAzRailPosition.PAD) append(" • A–Z Pad (${settings.drawerAzPadPosition.label})") else if (settings.drawerAzRailPosition != DrawerAzRailPosition.OFF) append(" • A–Z ${settings.drawerAzRailPosition.label}")
-        if (settings.showDrawerSections) append(" • Sections")
-        if (settings.hiddenDrawerSections.isNotEmpty()) append(" • ${settings.hiddenDrawerSections.size} hidden")
-        if (settings.hideHomeAppsInDrawer) append(" • Hide Home apps")
-    }
-
     val foldersSummary = buildList {
         val colsShort = FolderGridConfig.formatColumnsShort(settings.folderColumns)
         val rowsShort = FolderGridConfig.formatRowsLabel(settings.folderRows)
@@ -336,34 +271,23 @@ private fun buildLauncherSettingsSummaries(
             add(settings.folderPreviewStyle.label)
         }
         add(settings.folderSortMode.label)
-        val drawerMostUsedLabel = if (settings.mostUsedDrawerLimit <= MostUsedConfig.DRAWER_LIMIT_AUTO) {
+        val drawerFrequentLabel = if (settings.frequentDrawerLimit <= FrequentConfig.DRAWER_LIMIT_AUTO) {
             "Auto"
         } else {
-            "${settings.mostUsedDrawerLimit}"
+            "${settings.frequentDrawerLimit}"
         }
-        add("Most Used $drawerMostUsedLabel/${settings.mostUsedFolderLimit}")
-        add("Recent ${settings.recentlyUsedLimit}")
+        add("Frequent $drawerFrequentLabel/${settings.frequentFolderLimit}")
     }.joinToString(" • ")
-
-    val smartHubSummary = buildList {
-        val activeBuiltins = launcherState.smartHubBuiltins.count { it.enabled }
-        val activeContainers = launcherState.smartHubContainers.count { it.enabled }
-        val activeWidgets = launcherState.smartHubWidgets.count { it.enabled }
-        if (activeBuiltins > 0) add("$activeBuiltins built-in${if (activeBuiltins == 1) "" else "s"}")
-        if (activeContainers > 0) add("$activeContainers container${if (activeContainers == 1) "" else "s"}")
-        if (activeWidgets > 0) add("$activeWidgets canvas${if (activeWidgets == 1) "" else "es"}")
-        if (settings.hideSmartHubBackground) add("No bg")
-    }.joinToString(" • ").ifEmpty { "Built-in widgets, containers & canvases" }
 
     val notifSummary = buildList {
         if (notificationRuleCount > 0) {
             add("$notificationRuleCount rule${if (notificationRuleCount == 1) "" else "s"}")
         }
         if (settings.showNotificationBadges) add("Badges")
-        if (settings.showWeatherInSmartHub) {
+        if (settings.showWeatherWidget) {
             add(if (settings.weatherUseFahrenheit) "Weather (°F)" else "Weather (°C)")
         }
-        if (settings.showCalendarInSmartHub) {
+        if (settings.showCalendarWidget) {
             add("Calendar (${settings.calendarEventCount})")
         }
     }.joinToString(" • ").ifEmpty { "Filters, rules, badges, Weather & Calendar" }
@@ -378,9 +302,7 @@ private fun buildLauncherSettingsSummaries(
         theme = themeSummary,
         icons = iconsSummary,
         home = homeSummary,
-        appDrawer = appDrawerSummary,
         folders = foldersSummary,
-        smartHub = smartHubSummary,
         notifications = notifSummary,
         gestures = gesturesSummary,
         system = systemSummary
@@ -573,8 +495,7 @@ fun LauncherSettingsDialog(
 
         if (showResetAllSettingsConfirm) {
             val currentSettings = stateHolder.state.settings
-            val hasWeatherKeys = currentSettings.weatherApiKey.isNotBlank() ||
-                currentSettings.openWeatherApiKey.isNotBlank()
+            val hasWeatherKeys = currentSettings.weatherApiKey.isNotBlank()
             ResetAllSettingsConfirmDialog(
                 hasWeatherKeys = hasWeatherKeys,
                 keepWeatherKeysOnReset = keepWeatherKeysOnReset,
@@ -893,16 +814,7 @@ private fun LauncherSettingsSectionsList(
 
         if (isSectionVisible(LauncherSettingsSection.FLOATING_SEARCH)) {
             val fsSettings = stateHolder.state.settings
-            val fsBaseSummary = if (!fsSettings.floatingSearchEnabled) {
-                "Off"
-            } else {
-                val scopeText = when (fsSettings.floatingSearchPageScope) {
-                    FloatingSearchPageScope.ALL_PAGES -> "All pages"
-                    FloatingSearchPageScope.PRIMARY_PAGE -> "Main page"
-                    FloatingSearchPageScope.SELECTED_PAGES -> "${fsSettings.floatingSearchPageIds.size} selected page${if (fsSettings.floatingSearchPageIds.size == 1) "" else "s"}"
-                }
-                "On • $scopeText • Tap ${fsSettings.floatingSearchTapAction.shortLabel}"
-            }
+            val fsBaseSummary = "${fsSettings.drawerViewType.label} • ${fsSettings.drawerColumns} cols • ${fsSettings.drawerKeyboardMode.label}" 
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
                     sectionOffsetsY[LauncherSettingsSection.FLOATING_SEARCH] = coords.positionInParent().y.roundToInt()
@@ -911,27 +823,9 @@ private fun LauncherSettingsSectionsList(
                 FloatingSearchSettingsSection(
                     stateHolder = stateHolder,
                     uiCallbacks = uiCallbacks,
-                    hasLockAccessibility = hasLockAccessibility,
                     summary = effectiveSummary(LauncherSettingsSection.FLOATING_SEARCH, fsBaseSummary),
                     expanded = isSectionExpanded(LauncherSettingsSection.FLOATING_SEARCH),
                     onToggle = { onToggleSection(LauncherSettingsSection.FLOATING_SEARCH) },
-                    onDismiss = onDismiss
-                )
-            }
-        }
-
-        if (isSectionVisible(LauncherSettingsSection.APP_DRAWER)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                AppDrawerSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    summary = effectiveSummary(LauncherSettingsSection.APP_DRAWER, summaries.appDrawer),
-                    expanded = isSectionExpanded(LauncherSettingsSection.APP_DRAWER),
-                    onToggle = { onToggleSection(LauncherSettingsSection.APP_DRAWER) },
                     onDismiss = onDismiss
                 )
             }
@@ -949,24 +843,6 @@ private fun LauncherSettingsSectionsList(
                     summary = effectiveSummary(LauncherSettingsSection.FOLDERS, summaries.folders),
                     expanded = isSectionExpanded(LauncherSettingsSection.FOLDERS),
                     onToggle = { onToggleSection(LauncherSettingsSection.FOLDERS) }
-                )
-            }
-        }
-
-        if (isSectionVisible(LauncherSettingsSection.SMART_HUB)) {
-            Box(
-                modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.SMART_HUB] = coords.positionInParent().y.roundToInt()
-                }
-            ) {
-                SmartHubSettingsSection(
-                    stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    hasLockAccessibility = hasLockAccessibility,
-                    summary = effectiveSummary(LauncherSettingsSection.SMART_HUB, summaries.smartHub),
-                    expanded = isSectionExpanded(LauncherSettingsSection.SMART_HUB),
-                    onToggle = { onToggleSection(LauncherSettingsSection.SMART_HUB) },
-                    onDismiss = onDismiss
                 )
             }
         }
@@ -1057,7 +933,7 @@ private fun ResetAllSettingsConfirmDialog(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Resets all launcher settings (theme, icons, grid, drawer, folders, Smart Hub, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
+                text = "Resets all launcher settings (theme, icons, grid, drawer, folders, notifications, weather, and gestures) to defaults. Your Home pages, folders, widgets, shortcuts, contacts, and notification rules will be kept.",
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary
             )
@@ -1065,7 +941,7 @@ private fun ResetAllSettingsConfirmDialog(
                 Spacer(modifier = Modifier.height(10.dp))
                 SettingToggleRow(
                     title = "Keep saved Weather API keys",
-                    subtitle = "Preserve your Google Weather / OpenWeatherMap API keys",
+                    subtitle = "Preserve your Google Weather API key",
                     checked = keepWeatherKeysOnReset,
                     onCheckedChange = onKeepWeatherKeysChange
                 )
@@ -1091,3 +967,5 @@ private fun ResetAllSettingsConfirmDialog(
         }
     }
 }
+
+

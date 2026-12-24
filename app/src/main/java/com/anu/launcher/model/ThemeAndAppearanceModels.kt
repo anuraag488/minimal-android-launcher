@@ -177,7 +177,7 @@ enum class IconBadgeType(
     override val storageKey: String,
     val label: String
 ) : StorageKeyEnum {
-    PIN("pin", "Pin"),
+    PIN("pin", "Favourite"),
     COUNT("count", "Count"),
     LINK("link", "Link"),
     SHORTCUT("shortcut", "Shortcut");
@@ -238,3 +238,5 @@ object LayoutSpacingConfig {
     const val MIN_WIDGET_PADDING_DP = 0
     const val MAX_WIDGET_PADDING_DP = 16
 }
+
+

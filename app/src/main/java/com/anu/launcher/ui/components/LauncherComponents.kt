@@ -102,7 +102,7 @@ fun AppIconImage(
                     .align(Alignment.BottomStart)
                     .size(lockPillSize)
                     .clip(CircleShape)
-                    .background(if (palette.isDark) Color(0xE80F172A) else Color(0xF5FFFFFF))
+                    .background(palette.dialogSurface.copy(alpha = 0.94f))
                     .border(1.dp, palette.primary.copy(alpha = 0.85f), CircleShape)
                     .padding(2.dp),
                 contentAlignment = Alignment.Center

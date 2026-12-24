@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.model.SmartHubContainerSource
 
 import com.anu.launcher.model.HomeScreenPlacedItems
 
@@ -53,17 +52,14 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CompactChipConfig
-import com.anu.launcher.model.DrawerFilterMode
-import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.SmartHubContainerConfig
-import com.anu.launcher.model.SmartHubContainerStyle
-import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetSortMode
+import com.anu.launcher.model.ItemsWidgetStyle
+import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
-import com.anu.launcher.ui.screens.DrawerAzPadCell
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -72,11 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import com.anu.launcher.model.CompactChipMetrics
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import androidx.compose.runtime.LaunchedEffect
-import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.SmartHubBuiltinWidget
-import com.anu.launcher.model.SmartHubWidget
 import androidx.compose.runtime.DisposableEffect
-import com.anu.launcher.model.SmartHubWidgetSlot
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderPreviewStyle
 import androidx.compose.foundation.clickable
@@ -89,9 +81,12 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import com.anu.launcher.model.DragPayload
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 @Stable
-class SmartHubBridge(
+class BuiltinWidgetBridge(
     val launcherState: LauncherState = LauncherState(),
     val allApps: List<AppInfo> = emptyList(),
     val appsByKey: Map<String, AppInfo> = emptyMap(),
@@ -100,91 +95,50 @@ class SmartHubBridge(
     val cachedContactPhotos: Map<String, ImageBitmap?> = emptyMap(),
     val notifiedAppKeys: List<String> = emptyList(),
     val homeScreenPlacedItems: HomeScreenPlacedItems = HomeScreenPlacedItems(),
-    val containers: List<SmartHubItemContainer> = emptyList(),
-    val smartHubWidgets: List<SmartHubWidget> = emptyList(),
-    val smartHubBuiltins: List<SmartHubBuiltinWidget> = emptyList(),
-    val editingSmartHubWidgetId: String? = null,
-    val azPadRows: List<List<DrawerAzPadCell>> = emptyList(),
-    val foldersCount: Int = 0,
-    val addedItemsCount: Int = 0,
-    val hiddenItemsCount: Int = 0,
-    val hasReorderablePinnedItems: Boolean = false,
     val onLaunchApp: (AppInfo) -> Unit = {},
-    val onLongPressApp: (AppInfo, Rect?) -> Unit = { _, _ -> },
     val onLaunchShortcut: (PinnedShortcut) -> Unit = {},
-    val onLongPressShortcut: (PinnedShortcut, Rect?) -> Unit = { _, _ -> },
     val onOpenContact: (CachedContact) -> Unit = {},
-    val onLongPressContact: (CachedContact, Rect?) -> Unit = { _, _ -> },
     val onOpenFolder: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
-    val onLongPressFolder: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
-    val onLongPressFolderItem: ((folderId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit)? = null,
-    val onOpenDrawer: () -> Unit = {},
-    val onOpenDrawerSearch: () -> Unit = {},
-    val onOpenDrawerWithAzLetter: (String) -> Unit = {},
-    val onLockScreen: () -> Unit = {},
-    val onUpdateAzPadOverlay: (ActiveAzPadOverlayState?) -> Unit = {},
-    val onSelectSortModeAndOpenDrawer: (DrawerSortMode) -> Unit = {},
-    val onSelectFilterModeAndOpenDrawer: (DrawerFilterMode) -> Unit = {},
-    val onCreateDrawerFolder: () -> Unit = {},
-    val onReorderPinnedItems: () -> Unit = {},
-    val onAddDrawerShortcut: () -> Unit = {},
-    val onAddDrawerContact: () -> Unit = {},
-    val onCreateContact: () -> Unit = {},
-    val onOpenSettings: () -> Unit = {},
-    val onOpenFloatingSearchSettings: () -> Unit = {},
-    val onEnterMoveFloatingSearch: () -> Unit = {},
-    val onBackupLayout: () -> Unit = {},
-    val onRestoreLayout: () -> Unit = {},
-    val onSetEditingSmartHubWidgetId: (String?) -> Unit = {},
-    val onAddWidgetToSmartHubContainer: (String) -> Unit = {},
-    val onToggleSmartHubWidgetSlotPadding: (containerId: String, slotId: String) -> Unit = { _, _ -> },
-    val onOpenSmartHubWidgetSettings: (Int) -> Unit = {},
-    val onRebindSmartHubWidgetSlot: (containerId: String, slot: SmartHubWidgetSlot) -> Unit = { _, _ -> },
-    val onDeleteSmartHubWidgetSlot: (containerId: String, slotId: String) -> Unit = { _, _ -> },
-    val onAddIconsToSmartHubCanvas: (containerId: String) -> Unit = {},
-    val onMoveOrResizeSmartHubCanvasWidget: (containerId: String, slotId: String, newRect: GridRect) -> Boolean = { _, _, _ -> false },
-    val onMoveSmartHubCanvasIcon: (containerId: String, iconId: String, targetCol: Int, targetRow: Int) -> Boolean = { _, _, _, _ -> false },
-    val onDeleteSmartHubCanvasIcon: (containerId: String, iconId: String) -> Unit = { _, _ -> },
-    val onUpdateSmartHubCanvasGridSize: (containerId: String, gridColumns: Int?, gridRows: Int?) -> Boolean = { _, _, _ -> false },
-    val onSetSmartHubCanvasDynamicHeight: (containerId: String, dynamicHeight: Boolean) -> Unit = { _, _ -> },
-    val onLongPressCanvasIcon: (containerId: String, iconId: String, tile: SmartHubTileItem, anchorRect: Rect?) -> Unit = { _, _, _, _ -> },
-    val onLongPressCanvasWidget: (containerId: String, slotId: String, anchorRect: Rect?) -> Unit = { _, _, _ -> },
-    val onLongPressSmartHubContainer: (cardId: String, sectionToken: String) -> Unit = { _, _ -> },
-    val onEditSmartHubBuiltin: (cardId: String, builtinId: String) -> Unit = { _, _ -> },
+    val onLongPressTile: (
+        tile: ItemsWidgetTile,
+        anchorRect: Rect?,
+        folderId: String?
+    ) -> Unit = { _, _, _ -> },
     val getHoveredFolderId: () -> String? = { null },
     val onRegisterFolderBounds: (key: String, folderId: String, rect: Rect) -> Unit = { _, _, _ -> },
     val onUnregisterFolderBounds: (key: String) -> Unit = {},
-    val getHoveredSmartHubContainerKey: () -> String? = { null },
-    val onRegisterContainerBounds: (key: String, cardId: String, containerId: String, rect: Rect) -> Unit = { _, _, _, _ -> },
-    val onUnregisterContainerBounds: (key: String) -> Unit = {},
     val onStartDrag: ((DragPayload, Offset) -> Unit)? = null,
-    val onDragDelta: ((Offset) -> Unit)? = null,
-    val onEndDrag: ((wasShortLongPress: Boolean) -> Unit)? = null,
-    val onCancelDrag: (() -> Unit)? = null
-)
+    val onEndDrag: ((wasShortLongPress: Boolean) -> Unit)? = null
+) {
+    fun longPressTile(
+        tile: ItemsWidgetTile,
+        anchorRect: Rect?,
+        folderId: String? = null
+    ) = onLongPressTile(tile, anchorRect, folderId)
+}
 
-val LocalSmartHubBridge = compositionLocalOf { SmartHubBridge() }
+val LocalBuiltinWidgetBridge = compositionLocalOf { BuiltinWidgetBridge() }
 
-sealed interface SmartHubTileItem {
+sealed interface ItemsWidgetTile {
     val uniqueKey: String
     val label: String
 
-    data class AppTile(val app: AppInfo, val isPinned: Boolean) : SmartHubTileItem {
+    data class AppTile(val app: AppInfo, val isPinned: Boolean) : ItemsWidgetTile {
         override val uniqueKey: String get() = "app:${app.key}"
         override val label: String get() = app.label
     }
 
-    data class ShortcutTile(val shortcut: PinnedShortcut, val isPinned: Boolean) : SmartHubTileItem {
+    data class ShortcutTile(val shortcut: PinnedShortcut, val isPinned: Boolean) : ItemsWidgetTile {
         override val uniqueKey: String get() = "shortcut:${shortcut.id}"
         override val label: String get() = shortcut.label
     }
 
-    data class ContactTile(val contact: CachedContact, val isPinned: Boolean = false) : SmartHubTileItem {
+    data class ContactTile(val contact: CachedContact, val isPinned: Boolean = false) : ItemsWidgetTile {
         override val uniqueKey: String get() = "contact:${contact.lookupKey}"
         override val label: String get() = contact.displayName
     }
 
-    data class FolderTile(val folder: LauncherFolder, val isLinked: Boolean) : SmartHubTileItem {
+    data class FolderTile(val folder: LauncherFolder, val isLinked: Boolean) : ItemsWidgetTile {
         override val uniqueKey: String get() = "folder:${folder.id}"
         override val label: String get() = folder.name
     }
@@ -192,28 +146,30 @@ sealed interface SmartHubTileItem {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SmartHubContainerCard(
-    container: SmartHubItemContainer,
-    bridge: SmartHubBridge,
+internal fun ItemsWidgetCard(
+    container: ItemsWidgetConfig,
+    bridge: BuiltinWidgetBridge,
     cardCornerRadius: Dp,
     cardId: String = "",
     onLongPressCard: () -> Unit,
-    preResolvedItems: List<SmartHubTileItem>? = null,
-    stickyScrollPastTopPx: (() -> Float)? = null
+    preResolvedItems: List<ItemsWidgetTile>? = null,
+    fillContainerHeight: Boolean = false,
+    hideWhenEmpty: Boolean = true
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    val frecencyRefreshKey = if (container.sortMode == ItemsWidgetSortMode.FRECENCY) isLauncherStarted else false
     val items = preResolvedItems ?: remember(
         container,
         bridge.launcherState,
         bridge.allApps,
-        bridge.notifiedAppKeys
+        bridge.notifiedAppKeys,
+        frecencyRefreshKey
     ) {
-        resolveSmartHubItems(container, bridge)
+        resolveItemsWidgetTiles(container, bridge)
     }
-    if (items.isEmpty()) return
-
-    val isLauncherStarted = LocalIsLauncherStarted.current
+    if (items.isEmpty() && hideWhenEmpty) return
     var expanded by remember(container.id, container.autoCollapse, container.showHeader) {
         mutableStateOf(!(container.autoCollapse && container.showHeader))
     }
@@ -246,78 +202,26 @@ internal fun SmartHubContainerCard(
     val iconShape = bridge.launcherState.settings.iconShape
     val state = bridge.launcherState
 
-    val containerDropKey = "$cardId:${container.id}"
-    val isDropTargetContainer = cardId.isNotEmpty() && (
-        SmartHubContainerSource.MANUAL in container.sources ||
-            SmartHubContainerSource.PINNED in container.sources ||
-            (SmartHubContainerSource.FOLDER_CONTENTS in container.sources &&
-                container.sourceFolderIds.size == 1 &&
-                !SmartFolders.isSmartFolder(container.sourceFolderIds.first()))
-        )
-    DisposableEffect(containerDropKey, isDropTargetContainer) {
-        if (!isDropTargetContainer) {
-            bridge.onUnregisterContainerBounds(containerDropKey)
-        }
-        onDispose {
-            bridge.onUnregisterContainerBounds(containerDropKey)
-        }
-    }
-    val isContainerDropHighlighted = isDropTargetContainer &&
-        bridge.getHoveredSmartHubContainerKey() == containerDropKey
-
     val cardSurfaceMod = Modifier
-        .then(
-            if (isDropTargetContainer) {
-                Modifier.onGloballyPositioned { coords ->
-                    if (coords.isAttached) {
-                        bridge.onRegisterContainerBounds(
-                            containerDropKey,
-                            cardId,
-                            container.id,
-                            coords.boundsInRoot()
-                        )
-                    }
-                }
-            } else {
-                Modifier
-            }
-        )
         .wallpaperBlurBackdrop(shape = shape)
         .then(
             if (palette.isTransparentTheme) {
                 Modifier.frostedGlassSurface(
                     palette = palette,
                     shape = shape,
-                    surfaceColor = if (isContainerDropHighlighted) {
-                        palette.primaryContainer.copy(alpha = 0.45f)
-                    } else {
-                        palette.cardSurfaceSubtle
-                    },
-                    borderWidth = if (isContainerDropHighlighted) 2.dp else 0.75.dp,
+                    surfaceColor = palette.cardSurfaceSubtle,
+                    borderWidth = 0.75.dp,
                     elevatedSheen = false
                 )
             } else {
                 Modifier
                     .clip(shape)
-                    .background(
-                        if (isContainerDropHighlighted) {
-                            palette.primaryContainer.copy(alpha = 0.40f)
-                        } else {
-                            palette.cardSurfaceSubtle
-                        }
-                    )
+                    .background(palette.cardSurfaceSubtle)
                     .border(
-                        width = if (isContainerDropHighlighted) 2.dp else 0.75.dp,
-                        color = if (isContainerDropHighlighted) palette.primary else palette.borderSubtle,
+                        width = 0.75.dp,
+                        color = palette.borderSubtle,
                         shape = shape
                     )
-            }
-        )
-        .then(
-            if (isContainerDropHighlighted && palette.isTransparentTheme) {
-                Modifier.border(2.dp, palette.primary, shape)
-            } else {
-                Modifier
             }
         )
         .combinedClickable(onClick = {}, onLongClick = onLongPressCard)
@@ -357,14 +261,32 @@ internal fun SmartHubContainerCard(
     val isAppLibraryFoldersContainer = remember(folderPreviewStyle, items) {
         folderPreviewStyle == FolderPreviewStyle.APP_LIBRARY &&
             items.isNotEmpty() &&
-            items.all { it is SmartHubTileItem.FolderTile }
+            items.all { it is ItemsWidgetTile.FolderTile }
     }
+    val fitGridToHeight = fillContainerHeight &&
+        container.fitToHeight &&
+        container.style == ItemsWidgetStyle.GRID
 
     val renderBody: @Composable () -> Unit = {
-            if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW && isAppLibraryFoldersContainer) {
+            if (items.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No items in '${container.title}' • Hold to configure",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else if (container.style == ItemsWidgetStyle.HORIZONTAL_ROW && isAppLibraryFoldersContainer) {
                 val stripRowCount = container.stripRows.coerceIn(
-                    SmartHubContainerConfig.MIN_STRIP_ROWS,
-                    SmartHubContainerConfig.MAX_STRIP_ROWS
+                    ItemsWidgetDefaults.MIN_STRIP_ROWS,
+                    ItemsWidgetDefaults.MAX_STRIP_ROWS
                 )
                 val stripCols = remember(items, stripRowCount) { items.chunked(stripRowCount) }
                 val appLibIconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(26.dp, 72.dp)
@@ -384,8 +306,8 @@ internal fun SmartHubContainerCard(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             colItems.forEach { tile ->
-                                SmartHubAppLibraryFolderTile(
-                                    folderTile = tile as SmartHubTileItem.FolderTile,
+                                ItemsWidgetAppLibraryFolderTile(
+                                    folderTile = tile as ItemsWidgetTile.FolderTile,
                                     boundsKeyPrefix = "$cardId:${container.id}",
                                     bridge = bridge,
                                     iconShape = iconShape,
@@ -397,10 +319,10 @@ internal fun SmartHubContainerCard(
                         }
                     }
                 }
-            } else if (container.style == SmartHubContainerStyle.HORIZONTAL_ROW) {
+            } else if (container.style == ItemsWidgetStyle.HORIZONTAL_ROW) {
                 val stripRowCount = container.stripRows.coerceIn(
-                    SmartHubContainerConfig.MIN_STRIP_ROWS,
-                    SmartHubContainerConfig.MAX_STRIP_ROWS
+                    ItemsWidgetDefaults.MIN_STRIP_ROWS,
+                    ItemsWidgetDefaults.MAX_STRIP_ROWS
                 )
                 val stripCols = remember(items, stripRowCount) { items.chunked(stripRowCount) }
                 val iconSize = (42.dp * (state.settings.iconSizePercent / 100f)).coerceIn(28.dp, 54.dp)
@@ -418,8 +340,8 @@ internal fun SmartHubContainerCard(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             colItems.forEach { tile ->
-                                val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                                val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+                                val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
+                                val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
                                     tile = tile,
                                     boundsKeyPrefix = "$cardId:${container.id}",
                                     bridge = bridge,
@@ -443,23 +365,23 @@ internal fun SmartHubContainerCard(
                                                 Modifier
                                             }
                                         )
-                                        .smartHubTileClickAndDrag(
+                                        .itemsWidgetTileClickAndDrag(
                                             tileKey = "${container.id}_row_${tile.uniqueKey}",
                                             tile = tile,
                                             bridge = bridge,
                                             boundsHolder = tileBoundsHolder,
                                             onClick = {
                                                 onTileActivated()
-                                                triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                                                triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
                                             },
                                             onFallbackLongPress = {
-                                                triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                                triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                             }
                                         )
                                         .padding(vertical = 2.dp, horizontal = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    SmartHubTileIcon(
+                                    ItemsWidgetTileIcon(
                                         tile = tile,
                                         size = iconSize,
                                         bridge = bridge,
@@ -473,7 +395,7 @@ internal fun SmartHubContainerCard(
                         }
                     }
                 }
-            } else if (container.style == SmartHubContainerStyle.CHIPS) {
+            } else if (container.style == ItemsWidgetStyle.CHIPS) {
                 val chipMetrics = remember(
                     container.chipSizePercent,
                     state.settings.compactChipSizePercent,
@@ -505,7 +427,7 @@ internal fun SmartHubContainerCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 rowTiles.forEach { tile ->
-                                    SmartHubCompactChipItem(
+                                    ItemsWidgetCompactChipItem(
                                         tile = tile,
                                         bridge = bridge,
                                         iconShape = iconShape,
@@ -533,7 +455,7 @@ internal fun SmartHubContainerCard(
                         verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
                     ) {
                         items.forEach { tile ->
-                            SmartHubCompactChipItem(
+                            ItemsWidgetCompactChipItem(
                                 tile = tile,
                                 bridge = bridge,
                                 iconShape = iconShape,
@@ -552,53 +474,91 @@ internal fun SmartHubContainerCard(
             } else if (isAppLibraryFoldersContainer) {
                 val appLibCols = state.settings.appLibraryFolderColumns.coerceIn(2, 3)
                 val appLibGap = if (appLibCols >= 3) 8.dp else 10.dp
-                val appLibIconSize = ((if (appLibCols >= 3) 40.dp else 46.dp) * (state.settings.iconSizePercent / 100f)).coerceIn(24.dp, 80.dp)
                 val appLibRows = remember(items, appLibCols) { items.chunked(appLibCols) }
-                Column(verticalArrangement = Arrangement.spacedBy(appLibGap)) {
-                    appLibRows.forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(appLibGap)
-                        ) {
-                            rowItems.forEach { tile ->
-                                SmartHubAppLibraryFolderTile(
-                                    folderTile = tile as SmartHubTileItem.FolderTile,
-                                    boundsKeyPrefix = "$cardId:${container.id}",
-                                    bridge = bridge,
-                                    iconShape = iconShape,
-                                    targetIconSize = appLibIconSize,
-                                    onTileActivated = onTileActivated,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(appLibCols - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
+                val baseAppLibIcon = ((if (appLibCols >= 3) 40.dp else 46.dp) * (state.settings.iconSizePercent / 100f)).coerceIn(24.dp, 80.dp)
+                BoxWithConstraints(
+                    modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+                ) {
+                    val labelReserve = (LocalIconLabelSizeSp.current + 12).dp
+                    val appLibIconSize = if (fitGridToHeight && appLibRows.isNotEmpty()) {
+                        val rowCount = appLibRows.size
+                        val rowH = ((maxHeight - appLibGap * (rowCount - 1)) / rowCount).coerceAtLeast(48.dp)
+                        val maxCardH = (rowH - labelReserve).coerceAtLeast(36.dp)
+                        val maxMiniIcon = ((maxCardH - 20.dp) / 2.3f).coerceAtLeast(18.dp)
+                        minOf(baseAppLibIcon, maxMiniIcon)
+                    } else {
+                        baseAppLibIcon
+                    }
+                    Column(
+                        modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        verticalArrangement = if (fitGridToHeight) Arrangement.SpaceEvenly else Arrangement.spacedBy(appLibGap)
+                    ) {
+                        appLibRows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (fitGridToHeight) Modifier.weight(1f) else Modifier),
+                                horizontalArrangement = Arrangement.spacedBy(appLibGap),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                rowItems.forEach { tile ->
+                                    ItemsWidgetAppLibraryFolderTile(
+                                        folderTile = tile as ItemsWidgetTile.FolderTile,
+                                        boundsKeyPrefix = "$cardId:${container.id}",
+                                        bridge = bridge,
+                                        iconShape = iconShape,
+                                        targetIconSize = appLibIconSize,
+                                        onTileActivated = onTileActivated,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(appLibCols - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
                 }
             } else {
                 val cols = container.columns.coerceIn(
-                    SmartHubContainerConfig.MIN_COLUMNS,
-                    SmartHubContainerConfig.MAX_COLUMNS
+                    ItemsWidgetDefaults.MIN_COLUMNS,
+                    ItemsWidgetDefaults.MAX_COLUMNS
                 )
                 val rows = remember(items, cols) { items.chunked(cols) }
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val labelReserveDp = (LocalIconLabelSizeSp.current + 11).dp
+                BoxWithConstraints(
+                    modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+                ) {
                     val hGap = 4.dp
                     val colW = ((maxWidth - hGap * (cols - 1)) / cols).coerceAtLeast(36.dp)
                     val baseIcon = if (cols >= 6) 36.dp else if (cols == 5) 42.dp else 46.dp
-                    val iconSize = (baseIcon * (state.settings.iconSizePercent / 100f))
+                    val widthIconSize = (baseIcon * (state.settings.iconSizePercent / 100f))
                         .coerceIn(26.dp, (colW - 6.dp).coerceAtLeast(26.dp))
+                    val iconSize = if (fitGridToHeight && rows.isNotEmpty()) {
+                        val rowCount = rows.size
+                        val rowGap = if (rowCount <= 1) 0.dp else 4.dp
+                        val availRowH = ((maxHeight - rowGap * (rowCount - 1)) / rowCount).coerceAtLeast(34.dp)
+                        val heightCappedIcon = (availRowH - labelReserveDp).coerceAtLeast(20.dp)
+                        minOf(widthIconSize, heightCappedIcon).coerceAtLeast(20.dp)
+                    } else {
+                        widthIconSize
+                    }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = if (fitGridToHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                        verticalArrangement = if (fitGridToHeight) Arrangement.SpaceEvenly else Arrangement.spacedBy(8.dp)
+                    ) {
                         rows.forEach { rowItems ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(hGap)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (fitGridToHeight) Modifier.weight(1f) else Modifier),
+                                horizontalArrangement = Arrangement.spacedBy(hGap),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 rowItems.forEach { tile ->
-                                    val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-                                    val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+                                    val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
+                                    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
                                         tile = tile,
                                         boundsKeyPrefix = "$cardId:${container.id}",
                                         bridge = bridge,
@@ -622,23 +582,24 @@ internal fun SmartHubContainerCard(
                                                     Modifier
                                                 }
                                             )
-                                            .smartHubTileClickAndDrag(
+                                            .itemsWidgetTileClickAndDrag(
                                                 tileKey = "${container.id}_grid_${tile.uniqueKey}",
                                                 tile = tile,
                                                 bridge = bridge,
                                                 boundsHolder = tileBoundsHolder,
                                                 onClick = {
                                                     onTileActivated()
-                                                    triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                                                    triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
                                                 },
                                                 onFallbackLongPress = {
-                                                    triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                                    triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
                                                 }
                                             )
                                             .padding(vertical = 2.dp, horizontal = 2.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
                                     ) {
-                                        SmartHubTileIcon(
+                                        ItemsWidgetTileIcon(
                                             tile = tile,
                                             size = iconSize,
                                             bridge = bridge,
@@ -659,32 +620,41 @@ internal fun SmartHubContainerCard(
             }
     }
 
-    if (container.showHeader && expanded && stickyScrollPastTopPx != null) {
-        StickyHeaderCard(
-            stickyEnabled = true,
-            scrollPastTopPx = stickyScrollPastTopPx,
-            surfaceModifier = cardSurfaceMod,
-            horizontalPadding = 8.dp,
-            verticalPadding = 6.dp,
-            headerGap = 6.dp,
-            topBorderColor = palette.borderSubtle,
-            header = renderHeader,
-            body = { renderBody() }
-        )
-    } else {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(cardSurfaceMod)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            if (container.showHeader) {
-                renderHeader()
-                if (expanded) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
+    val outerSizeMod = if (fillContainerHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+    Column(
+        modifier = outerSizeMod
+            .then(cardSurfaceMod)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        if (container.showHeader) {
+            renderHeader()
+            if (expanded) {
+                Spacer(modifier = Modifier.height(6.dp))
             }
-            if (expanded || !container.showHeader) {
+        }
+        if (expanded || !container.showHeader) {
+            if (fillContainerHeight) {
+                val verticalBodyMod = if (container.style == ItemsWidgetStyle.HORIZONTAL_ROW || fitGridToHeight) {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                }
+                Box(
+                    modifier = verticalBodyMod,
+                    contentAlignment = if (items.isEmpty() || container.style == ItemsWidgetStyle.HORIZONTAL_ROW) {
+                        Alignment.CenterStart
+                    } else {
+                        Alignment.TopStart
+                    }
+                ) {
+                    renderBody()
+                }
+            } else {
                 renderBody()
             }
         }
@@ -693,10 +663,10 @@ internal fun SmartHubContainerCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SmartHubAppLibraryFolderTile(
-    folderTile: SmartHubTileItem.FolderTile,
+private fun ItemsWidgetAppLibraryFolderTile(
+    folderTile: ItemsWidgetTile.FolderTile,
     boundsKeyPrefix: String,
-    bridge: SmartHubBridge,
+    bridge: BuiltinWidgetBridge,
     iconShape: IconShapeOption,
     targetIconSize: Dp,
     onTileActivated: () -> Unit,
@@ -704,8 +674,8 @@ private fun SmartHubAppLibraryFolderTile(
 ) {
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
-    val tileBoundsHolder = remember(folderTile.uniqueKey) { SmartHubBoundsHolder() }
-    val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+    val tileBoundsHolder = remember(folderTile.uniqueKey) { ItemsWidgetBoundsHolder() }
+    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
         tile = folderTile,
         boundsKeyPrefix = boundsKeyPrefix,
         bridge = bridge,
@@ -717,7 +687,7 @@ private fun SmartHubAppLibraryFolderTile(
     }
     val onLongPressThisFolder: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        bridge.onLongPressFolder(folderTile.folder, tileBoundsHolder.rect)
+        bridge.longPressTile(folderTile, tileBoundsHolder.rect)
     }
     Column(
         modifier = modifier
@@ -769,39 +739,23 @@ private fun SmartHubAppLibraryFolderTile(
                 bridge.onOpenFolder(child, tileBoundsHolder.rect)
             },
             onLongPressApp = { app, anchor ->
-                val handler = bridge.onLongPressFolderItem
-                if (handler != null) {
-                    handler(folderTile.folder.id, SmartHubTileItem.AppTile(app, false), anchor)
-                } else {
-                    bridge.onLongPressApp(app, anchor)
-                }
+                bridge.longPressTile(ItemsWidgetTile.AppTile(app, false), anchor, folderId = folderTile.folder.id)
             },
             onLongPressShortcut = { sc, anchor ->
-                val handler = bridge.onLongPressFolderItem
-                if (handler != null) {
-                    handler(folderTile.folder.id, SmartHubTileItem.ShortcutTile(sc, false), anchor)
-                } else {
-                    bridge.onLongPressShortcut(sc, anchor)
-                }
+                bridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), anchor, folderId = folderTile.folder.id)
             },
             onLongPressContact = { c, anchor ->
-                val handler = bridge.onLongPressFolderItem
-                if (handler != null) {
-                    handler(folderTile.folder.id, SmartHubTileItem.ContactTile(c, false), anchor)
-                } else {
-                    bridge.onLongPressContact(c, anchor)
-                }
+                bridge.longPressTile(ItemsWidgetTile.ContactTile(c, false), anchor, folderId = folderTile.folder.id)
             },
             onLongPressSubfolder = { child, anchor ->
-                val handler = bridge.onLongPressFolderItem
-                if (handler != null) {
-                    handler(folderTile.folder.id, SmartHubTileItem.FolderTile(child, bridge.launcherState.isFolderLinked(child.id)), anchor)
-                } else {
-                    bridge.onLongPressFolder(child, anchor)
-                }
+                bridge.longPressTile(
+                    ItemsWidgetTile.FolderTile(child, bridge.launcherState.isFolderLinked(child.id)),
+                    anchor,
+                    folderId = folderTile.folder.id
+                )
             },
             onLongPressFolder = onLongPressThisFolder,
-            folderSurfaceModifier = Modifier.smartHubTileClickAndDrag(
+            folderSurfaceModifier = Modifier.itemsWidgetTileClickAndDrag(
                 tileKey = "${boundsKeyPrefix}_applib_card_${folderTile.uniqueKey}",
                 tile = folderTile,
                 bridge = bridge,
@@ -815,7 +769,7 @@ private fun SmartHubAppLibraryFolderTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .smartHubTileClickAndDrag(
+                .itemsWidgetTileClickAndDrag(
                     tileKey = "${boundsKeyPrefix}_applib_label_${folderTile.uniqueKey}",
                     tile = folderTile,
                     bridge = bridge,
@@ -832,9 +786,9 @@ private fun SmartHubAppLibraryFolderTile(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SmartHubCompactChipItem(
-    tile: SmartHubTileItem,
-    bridge: SmartHubBridge,
+private fun ItemsWidgetCompactChipItem(
+    tile: ItemsWidgetTile,
+    bridge: BuiltinWidgetBridge,
     iconShape: IconShapeOption,
     chipMetrics: CompactChipMetrics,
     chipShape: RoundedCornerShape,
@@ -849,22 +803,22 @@ private fun SmartHubCompactChipItem(
     val palette = LocalLauncherPalette.current
     val haptic = LocalHapticFeedback.current
     val badgeAppearance = LocalIconBadgeAppearance.current
-    val tileBoundsHolder = remember(tile.uniqueKey) { SmartHubBoundsHolder() }
-    val (isDropHighlighted, onPositionedTile) = rememberSmartHubFolderDropTracking(
+    val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
+    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
         tile = tile,
         boundsKeyPrefix = boundsKeyPrefix,
         bridge = bridge,
         boundsHolder = tileBoundsHolder
     )
-    val tileBadge = smartHubChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
+    val tileBadge = itemsWidgetChipBadgeInfo(tile, bridge.launcherState, badgesByPackage)
     val isTilePinned = when (tile) {
-        is SmartHubTileItem.AppTile -> tile.isPinned
-        is SmartHubTileItem.ShortcutTile -> tile.isPinned
-        is SmartHubTileItem.ContactTile -> tile.isPinned
+        is ItemsWidgetTile.AppTile -> tile.isPinned
+        is ItemsWidgetTile.ShortcutTile -> tile.isPinned
+        is ItemsWidgetTile.ContactTile -> tile.isPinned
         else -> false
     }
-    val isTileLinked = (tile as? SmartHubTileItem.FolderTile)?.isLinked == true
-    val shortcutTile = tile as? SmartHubTileItem.ShortcutTile
+    val isTileLinked = (tile as? ItemsWidgetTile.FolderTile)?.isLinked == true
+    val shortcutTile = tile as? ItemsWidgetTile.ShortcutTile
     val hasShortcutOwner = shortcutTile != null && !LauncherBuiltinShortcuts.isBuiltin(shortcutTile.shortcut)
     val shortcutOwnerIcon = if (hasShortcutOwner) {
         shortcutTile?.let { bridge.appIconByPackage[it.shortcut.packageName] }
@@ -885,17 +839,17 @@ private fun SmartHubCompactChipItem(
                 color = if (isDropHighlighted) palette.primary else palette.borderSubtle,
                 shape = chipShape
             )
-            .smartHubTileClickAndDrag(
+            .itemsWidgetTileClickAndDrag(
                 tileKey = "${boundsKeyPrefix}_chip_${tile.uniqueKey}",
                 tile = tile,
                 bridge = bridge,
                 boundsHolder = tileBoundsHolder,
                 onClick = {
                     onAfterClick()
-                    triggerSmartHubTileClick(tile, tileBoundsHolder.rect, bridge)
+                    triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
                 },
                 onFallbackLongPress = {
-                    triggerSmartHubTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                    triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
                 }
             )
             .padding(
@@ -910,7 +864,7 @@ private fun SmartHubCompactChipItem(
             LocalNotificationBadgesByPackage provides emptyMap(),
             LocalIconBadgeAppearance provides badgeAppearance.copy(suppressIconOverlayBadges = true)
         ) {
-            SmartHubTileIcon(
+            ItemsWidgetTileIcon(
                 tile = tile,
                 size = chipMetrics.iconSizeDp.dp,
                 bridge = bridge,
@@ -939,22 +893,22 @@ private fun SmartHubCompactChipItem(
 }
 
 @Composable
-internal fun SmartHubTileIcon(
-    tile: SmartHubTileItem,
+internal fun ItemsWidgetTileIcon(
+    tile: ItemsWidgetTile,
     size: Dp,
-    bridge: SmartHubBridge,
+    bridge: BuiltinWidgetBridge,
     iconShape: IconShapeOption,
     showBadges: Boolean
 ) {
     when (tile) {
-        is SmartHubTileItem.AppTile -> AppIconImage(
+        is ItemsWidgetTile.AppTile -> AppIconImage(
             app = tile.app,
             size = size,
             iconShape = iconShape,
             showNotificationBadge = showBadges,
             isPinnedBadge = showBadges && tile.isPinned
         )
-        is SmartHubTileItem.ShortcutTile -> PinnedShortcutIcon(
+        is ItemsWidgetTile.ShortcutTile -> PinnedShortcutIcon(
             shortcut = tile.shortcut,
             icon = bridge.shortcutIcons[tile.shortcut.id],
             parentAppIcon = bridge.appIconByPackage[tile.shortcut.packageName],
@@ -962,7 +916,7 @@ internal fun SmartHubTileIcon(
             iconShape = iconShape,
             isPinnedBadge = showBadges && tile.isPinned
         )
-        is SmartHubTileItem.ContactTile -> ContactAvatarIcon(
+        is ItemsWidgetTile.ContactTile -> ContactAvatarIcon(
             displayName = tile.contact.displayName,
             photo = bridge.cachedContactPhotos[tile.contact.lookupKey],
             size = size,
@@ -971,7 +925,7 @@ internal fun SmartHubTileIcon(
             contactLookupKey = tile.contact.lookupKey,
             isPinnedBadge = showBadges && tile.isPinned
         )
-        is SmartHubTileItem.FolderTile -> FolderPreviewIcon(
+        is ItemsWidgetTile.FolderTile -> FolderPreviewIcon(
             folder = tile.folder,
             appsByKey = bridge.appsByKey,
             isLinked = tile.isLinked,
@@ -986,25 +940,25 @@ internal fun SmartHubTileIcon(
     }
 }
 
-internal class SmartHubBoundsHolder {
+internal class ItemsWidgetBoundsHolder {
     var rect: Rect? = null
     var coords: LayoutCoordinates? = null
     var rootPosition: Offset = Offset.Zero
 }
 
-internal fun smartHubTileToDragPayload(tile: SmartHubTileItem): DragPayload = when (tile) {
-    is SmartHubTileItem.AppTile -> DragPayload.DrawerApp(tile.app.key)
-    is SmartHubTileItem.ShortcutTile -> DragPayload.DrawerShortcut(tile.shortcut.id)
-    is SmartHubTileItem.ContactTile -> DragPayload.DrawerContact(tile.contact.lookupKey)
-    is SmartHubTileItem.FolderTile -> DragPayload.DrawerFolder(tile.folder.id)
+internal fun itemsWidgetTileToDragPayload(tile: ItemsWidgetTile): DragPayload = when (tile) {
+    is ItemsWidgetTile.AppTile -> DragPayload.DrawerApp(tile.app.key)
+    is ItemsWidgetTile.ShortcutTile -> DragPayload.DrawerShortcut(tile.shortcut.id)
+    is ItemsWidgetTile.ContactTile -> DragPayload.DrawerContact(tile.contact.lookupKey)
+    is ItemsWidgetTile.FolderTile -> DragPayload.DrawerFolder(tile.folder.id)
 }
 
 @Composable
-internal fun Modifier.smartHubTileClickAndDrag(
+internal fun Modifier.itemsWidgetTileClickAndDrag(
     tileKey: String,
-    tile: SmartHubTileItem,
-    bridge: SmartHubBridge,
-    boundsHolder: SmartHubBoundsHolder,
+    tile: ItemsWidgetTile,
+    bridge: BuiltinWidgetBridge,
+    boundsHolder: ItemsWidgetBoundsHolder,
     onClick: () -> Unit,
     onFallbackLongPress: () -> Unit,
     overrideShortLongPress: (() -> Unit)? = null
@@ -1015,7 +969,7 @@ internal fun Modifier.smartHubTileClickAndDrag(
     val latestBridge by rememberUpdatedState(bridge)
     val latestFallback by rememberUpdatedState(onFallbackLongPress)
     val latestOverrideShort by rememberUpdatedState(overrideShortLongPress)
-    val surfaceBounds = remember(tileKey) { SmartHubBoundsHolder() }
+    val surfaceBounds = remember(tileKey) { ItemsWidgetBoundsHolder() }
 
     return this
         .onGloballyPositioned { coords ->
@@ -1025,7 +979,6 @@ internal fun Modifier.smartHubTileClickAndDrag(
         .clickable(onClick = onClick)
         .pointerInput(tileKey) {
             var movedDistance = 0f
-            var lastRootPos = Offset.Zero
             detectDragGesturesAfterLongPress(
                 onDragStart = { localOffset ->
                     movedDistance = 0f
@@ -1036,8 +989,7 @@ internal fun Modifier.smartHubTileClickAndDrag(
                             ?: boundsHolder.coords?.takeIf { it.isAttached }
                         val startRoot = activeCoords?.localToRoot(localOffset)
                             ?: (surfaceBounds.rootPosition + localOffset)
-                        lastRootPos = startRoot
-                        startCb(smartHubTileToDragPayload(latestTile), startRoot)
+                        startCb(itemsWidgetTileToDragPayload(latestTile), startRoot)
                         latestOverrideShort?.invoke()
                     } else {
                         latestFallback()
@@ -1046,28 +998,12 @@ internal fun Modifier.smartHubTileClickAndDrag(
                 onDrag = { change, dragAmount ->
                     if (latestBridge.onStartDrag != null) {
                         change.consume()
-                        val activeCoords = surfaceBounds.coords?.takeIf { it.isAttached }
-                            ?: boundsHolder.coords?.takeIf { it.isAttached }
-                        val curRoot = activeCoords?.localToRoot(change.position)
-                        val rootDelta = if (curRoot != null) {
-                            val d = curRoot - lastRootPos
-                            lastRootPos = curRoot
-                            d
-                        } else {
-                            dragAmount
-                        }
-                        movedDistance += rootDelta.getDistance()
-                        latestBridge.onDragDelta?.invoke(rootDelta)
+                        movedDistance += dragAmount.getDistance()
                     }
                 },
                 onDragEnd = {
                     if (latestBridge.onStartDrag != null) {
                         latestBridge.onEndDrag?.invoke(movedDistance < dragSlopPx)
-                    }
-                },
-                onDragCancel = {
-                    if (latestBridge.onStartDrag != null) {
-                        latestBridge.onCancelDrag?.invoke()
                     }
                 }
             )
@@ -1075,14 +1011,14 @@ internal fun Modifier.smartHubTileClickAndDrag(
 }
 
 @Composable
-private fun rememberSmartHubFolderDropTracking(
-    tile: SmartHubTileItem,
+private fun rememberItemsWidgetFolderDropTracking(
+    tile: ItemsWidgetTile,
     boundsKeyPrefix: String,
-    bridge: SmartHubBridge,
-    boundsHolder: SmartHubBoundsHolder
+    bridge: BuiltinWidgetBridge,
+    boundsHolder: ItemsWidgetBoundsHolder
 ): Pair<Boolean, (Rect) -> Unit> {
     val isCurrentHomePage = LocalIsCurrentHomePage.current
-    val dropFolderId = (tile as? SmartHubTileItem.FolderTile)
+    val dropFolderId = (tile as? ItemsWidgetTile.FolderTile)
         ?.folder?.id
         ?.takeIf { !SmartFolders.isSmartFolder(it) }
     val folderBoundsKey = dropFolderId?.let { "$boundsKeyPrefix:$it" }
@@ -1108,28 +1044,25 @@ private fun rememberSmartHubFolderDropTracking(
     return isDropHighlighted to onPositioned
 }
 
-internal fun triggerSmartHubTileClick(
-    tile: SmartHubTileItem,
+internal fun triggerItemsWidgetTileClick(
+    tile: ItemsWidgetTile,
     bounds: Rect?,
-    bridge: SmartHubBridge
+    bridge: BuiltinWidgetBridge
 ) {
     when (tile) {
-        is SmartHubTileItem.AppTile -> bridge.onLaunchApp(tile.app)
-        is SmartHubTileItem.ShortcutTile -> bridge.onLaunchShortcut(tile.shortcut)
-        is SmartHubTileItem.ContactTile -> bridge.onOpenContact(tile.contact)
-        is SmartHubTileItem.FolderTile -> bridge.onOpenFolder(tile.folder, bounds)
+        is ItemsWidgetTile.AppTile -> bridge.onLaunchApp(tile.app)
+        is ItemsWidgetTile.ShortcutTile -> bridge.onLaunchShortcut(tile.shortcut)
+        is ItemsWidgetTile.ContactTile -> bridge.onOpenContact(tile.contact)
+        is ItemsWidgetTile.FolderTile -> bridge.onOpenFolder(tile.folder, bounds)
     }
 }
 
-internal fun triggerSmartHubTileLongPress(
-    tile: SmartHubTileItem,
+internal fun triggerItemsWidgetTileLongPress(
+    tile: ItemsWidgetTile,
     bounds: Rect?,
-    bridge: SmartHubBridge
+    bridge: BuiltinWidgetBridge
 ) {
-    when (tile) {
-        is SmartHubTileItem.AppTile -> bridge.onLongPressApp(tile.app, bounds)
-        is SmartHubTileItem.ShortcutTile -> bridge.onLongPressShortcut(tile.shortcut, bounds)
-        is SmartHubTileItem.ContactTile -> bridge.onLongPressContact(tile.contact, bounds)
-        is SmartHubTileItem.FolderTile -> bridge.onLongPressFolder(tile.folder, bounds)
-    }
+    bridge.longPressTile(tile, bounds)
 }
+
+

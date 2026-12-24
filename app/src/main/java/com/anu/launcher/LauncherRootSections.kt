@@ -36,14 +36,12 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinDestination
-import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.ui.components.AppDrawerWidgetHostBridge
 import com.anu.launcher.ui.components.HomePagesOverviewOverlay
 import com.anu.launcher.ui.components.PopupWidgetDialog
+import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
@@ -56,289 +54,32 @@ import com.anu.launcher.model.LauncherState
 import kotlinx.coroutines.CoroutineScope
 import com.anu.launcher.data.addHomePage
 import com.anu.launcher.data.addHomePageAtLeft
-import com.anu.launcher.data.clearRecentlyUsedItems
 import com.anu.launcher.data.moveHomePage
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.recordRecentlyUsedItem
+import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.data.removeHomePage
 import com.anu.launcher.data.setPrimaryHomePage
 import com.anu.launcher.data.updatePopupWidgetShortcutHeight
-import androidx.compose.ui.geometry.Rect
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.ui.screens.AppDrawerActions
-import com.anu.launcher.ui.screens.AppDrawerData
-import com.anu.launcher.ui.screens.AppDrawerDragState
-import com.anu.launcher.ui.screens.AppDrawerEmbeddedHost
-import com.anu.launcher.data.clearMostUsedHistory
+import com.anu.launcher.ui.screens.AppDrawerOverlayActions
+import com.anu.launcher.ui.screens.AppDrawerOverlayData
+import com.anu.launcher.ui.screens.AppDrawerOverlayDragState
+import com.anu.launcher.data.clearUsageHistory
 
-private fun openDrawerContactContextMenu(
+internal fun openDrawerContactContextMenu(
     ui: LauncherUiState,
     state: LauncherState,
     contact: CachedContact
 ) {
     val inDrawer = state.isContactInDrawer(contact.lookupKey)
-    val recentId = state.recentlyUsedItems.firstOrNull {
-        it is RecentlyUsedItem.Contact && it.lookupKey == contact.lookupKey
-    }?.id
     ui.activeContextMenu = ContextMenuTarget.Contact(
         ContactMenuTarget(
             contact = contact,
             isInDrawer = inDrawer,
-            isMostUsedOnly = !inDrawer && (state.hasActiveUsage(MostUsedKeys.forContact(contact.lookupKey)) || recentId != null),
-            recentlyUsedItemId = recentId
+            isFrequentOnly = !inDrawer && state.hasActiveUsage(UsageKeys.forContact(contact.lookupKey))
         )
     )
-}
-
-private fun openRecentlyUsedItemContextMenu(
-    ui: LauncherUiState,
-    state: LauncherState,
-    appsByKey: Map<String, AppInfo>,
-    recentItem: RecentlyUsedItem,
-    anchorRect: Rect?
-) {
-    when (recentItem) {
-        is RecentlyUsedItem.App -> {
-            appsByKey[recentItem.appKey]?.let { app ->
-                ui.activeContextMenu = ContextMenuTarget.App(
-                    AppMenuTarget(
-                        app = app,
-                        homeItemId = null,
-                        isInDrawer = true,
-                        anchorRect = anchorRect,
-                        recentlyUsedItemId = recentItem.id
-                    )
-                )
-            }
-        }
-        is RecentlyUsedItem.Folder -> {
-            ui.activeContextMenu = ContextMenuTarget.Folder(
-                FolderContextTarget(
-                    folderId = recentItem.folderId,
-                    location = FolderLocation.DRAWER,
-                    anchorRect = anchorRect,
-                    recentlyUsedItemId = recentItem.id
-                )
-            )
-        }
-        is RecentlyUsedItem.Shortcut -> {
-            val inDrawer = state.isShortcutInDrawer(recentItem.shortcutId)
-            ui.activeContextMenu = ContextMenuTarget.Shortcut(
-                PinnedShortcutMenuTarget(
-                    shortcutId = recentItem.shortcutId,
-                    homeItemId = null,
-                    folderId = null,
-                    isInDrawer = inDrawer,
-                    isMostUsedOnly = !inDrawer,
-                    anchorRect = anchorRect,
-                    recentlyUsedItemId = recentItem.id
-                )
-            )
-        }
-        is RecentlyUsedItem.Contact -> {
-            state.cachedContacts[recentItem.lookupKey]?.let { contact ->
-                val inDrawer = state.isContactInDrawer(contact.lookupKey)
-                ui.activeContextMenu = ContextMenuTarget.Contact(
-                    ContactMenuTarget(
-                        contact = contact,
-                        isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer && state.hasActiveUsage(MostUsedKeys.forContact(contact.lookupKey)),
-                        anchorRect = anchorRect,
-                        recentlyUsedItemId = recentItem.id
-                    )
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun rememberAppDrawerWidgetBridge(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    hasContactsPermission: Boolean,
-    resumeTick: Int,
-    homeSwipeDownCallback: (() -> Unit)?,
-    homeSwipeUpCallback: (() -> Unit)?,
-    isDraggingOverHomeGlobal: Boolean,
-    isDraggingDrawerAppInDrawerGlobal: Boolean,
-    draggedDrawerAppKey: String?,
-    draggedDrawerShortcutId: String?,
-    draggedDrawerContactLookupKey: String?,
-    hoverTarget: HoverTarget?,
-    appsByKey: Map<String, AppInfo>,
-    requestBackupLayout: () -> Unit,
-    launchOrPreviewApp: (AppInfo) -> Unit,
-    executePinnedShortcut: (PinnedShortcut) -> Unit,
-    onOpenContact: (CachedContact) -> Unit,
-    resolveDragThresholdPx: (DragPayload) -> Float,
-    getDrawerHomeDropY: () -> Float,
-    onEndDragAction: (Boolean) -> Unit,
-    callbacks: LauncherActivityCallbacks
-): AppDrawerWidgetHostBridge {
-    val context = LocalContext.current
-    val latestLaunchOrPreviewApp by rememberUpdatedState(launchOrPreviewApp)
-    val latestExecutePinnedShortcut by rememberUpdatedState(executePinnedShortcut)
-    val latestOnOpenContact by rememberUpdatedState(onOpenContact)
-    val latestRequestBackupLayout by rememberUpdatedState(requestBackupLayout)
-    val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
-    val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
-    val latestGetDrawerHomeDropY by rememberUpdatedState(getDrawerHomeDropY)
-    val latestAppsByKey by rememberUpdatedState(appsByKey)
-    val latestHomeSwipeDown by rememberUpdatedState(homeSwipeDownCallback)
-    val latestHomeSwipeUp by rememberUpdatedState(homeSwipeUpCallback)
-    val latestIsDraggingOverHomeState = rememberUpdatedState(isDraggingOverHomeGlobal)
-    val latestIsDraggingDrawerAppState = rememberUpdatedState(isDraggingDrawerAppInDrawerGlobal)
-    val latestDraggedAppKeyState = rememberUpdatedState(draggedDrawerAppKey)
-    val latestDraggedShortcutIdState = rememberUpdatedState(draggedDrawerShortcutId)
-    val latestDraggedContactKeyState = rememberUpdatedState(draggedDrawerContactLookupKey)
-    val latestHoverTargetState = rememberUpdatedState(hoverTarget)
-
-    return remember(
-        ui.isDrawerOpen,
-        hasContactsPermission,
-        resumeTick,
-        homeSwipeDownCallback != null,
-        homeSwipeUpCallback != null
-    ) {
-        AppDrawerWidgetHostBridge(
-            isFullDrawerOpen = ui.isDrawerOpen,
-            hasContactsPermission = hasContactsPermission,
-            refreshKey = resumeTick,
-            getWidgetSearchQuery = { id -> ui.widgetSearchQueries[id].orEmpty() },
-            onWidgetSearchQueryChange = { id, q ->
-                if (q.isEmpty()) ui.widgetSearchQueries.remove(id) else ui.widgetSearchQueries[id] = q
-            },
-            getWidgetAzLetter = { id -> ui.widgetAzFilterLetters[id] },
-            onWidgetAzLetterChange = { id, letter ->
-                if (letter.isNullOrEmpty()) ui.widgetAzFilterLetters.remove(id) else ui.widgetAzFilterLetters[id] = letter
-            },
-            getWidgetFilterMode = { id -> ui.widgetFilterModes[id] ?: DrawerFilterMode.ALL },
-            onWidgetSelectFilterMode = { id, mode ->
-                if (mode == DrawerFilterMode.ALL) {
-                    ui.widgetFilterModes.remove(id)
-                } else if (mode == DrawerFilterMode.HIDDEN && ui.widgetFilterModes[id] != DrawerFilterMode.HIDDEN) {
-                    stateHolder.runWithHiddenVaultUnlock(callbacks) {
-                        ui.widgetAzFilterLetters.remove(id)
-                        ui.widgetFilterModes[id] = DrawerFilterMode.HIDDEN
-                    }
-                } else {
-                    ui.widgetAzFilterLetters.remove(id)
-                    ui.widgetFilterModes[id] = mode
-                }
-            },
-            onSelectSortMode = { mode -> stateHolder.updateSettings { copy(drawerSortMode = mode) } },
-            getIsDraggingOverHome = { latestIsDraggingOverHomeState.value },
-            getIsDraggingDrawerAppInDrawer = { latestIsDraggingDrawerAppState.value },
-            getDraggedAppKey = { latestDraggedAppKeyState.value },
-            getDraggedShortcutId = { latestDraggedShortcutIdState.value },
-            getDraggedContactLookupKey = { latestDraggedContactKeyState.value },
-            getHoverTarget = { latestHoverTargetState.value },
-            onRegisterDrawerBounds = { key, rect -> ui.layout.drawerTileBounds[key] = rect },
-            onUnregisterDrawerBounds = { key -> ui.layout.drawerTileBounds.remove(key) },
-            onRegisterDrawerTopY = { topY -> ui.layout.embeddedDrawerTopY = topY },
-            onCreateDrawerFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER)) },
-            onReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
-            onAddDrawerShortcut = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
-            onAddDrawerContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
-            onCreateContact = { callbacks.onRequestCreateContact(null) },
-            onOpenSettings = { ui.openDialog(LauncherDialog.Settings()) },
-            onBackupLayout = { latestRequestBackupLayout() },
-            onRestoreLayout = callbacks.onRestoreLayout,
-            onRequestContactsPermission = callbacks.onRequestContactsPermission,
-            onLaunchApp = { app ->
-                latestLaunchOrPreviewApp(app)
-            },
-            onLaunchPinnedShortcut = { sc -> latestExecutePinnedShortcut(sc) },
-            onLaunchAvailableShortcut = { item ->
-                launchAvailableShortcutRespectingLock(
-                    context = context,
-                    item = item,
-                    stateHolder = stateHolder,
-                    callbacks = callbacks
-                )
-            },
-            onPinAvailableShortcut = { item -> ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(item)) },
-            onOpenContact = { contact ->
-                latestOnOpenContact(contact)
-            },
-            onDialContact = { contact ->
-                stateHolder.recordContactInteraction(contact)
-                val phone = contact.primaryPhone
-                if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onDialContact(phone)
-            },
-            onMessageContact = { contact ->
-                stateHolder.recordContactInteraction(contact)
-                val phone = contact.primaryPhone
-                if (phone.isNullOrBlank()) callbacks.onOpenContact(contact) else callbacks.onMessageContact(phone)
-            },
-            onLongPressContact = { contact ->
-                openDrawerContactContextMenu(ui, stateHolder.state, contact)
-            },
-            onFolderClick = { folder ->
-                stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
-                val anchor = ui.layout.drawerTileBounds["folder:${folder.id}"] ?: ui.layout.drawerTileBounds["recent_folder:${folder.id}"]
-                ui.openFolderTarget = FolderContextTarget(
-                    folderId = folder.id,
-                    location = FolderLocation.DRAWER,
-                    anchorRect = anchor,
-                    touchPosition = ui.layout.lastTouchRootPos
-                )
-            },
-            onLongPressRecentlyUsedItem = { recentItem, anchorRect ->
-                openRecentlyUsedItemContextMenu(ui, stateHolder.state, latestAppsByKey, recentItem, anchorRect)
-            },
-            onClearRecentlyUsed = {
-                stateHolder.clearRecentlyUsedItems()
-                callbacks.onShowToast("Recently used cleared")
-            },
-            onClearMostUsed = {
-                stateHolder.clearMostUsedHistory()
-                callbacks.onShowToast("Most-used history cleared")
-            },
-            onStartDrag = { payload, startPos ->
-                handleDrawerDragStart(
-                    ui = ui,
-                    stateHolder = stateHolder,
-                    appsByKey = latestAppsByKey,
-                    payload = payload,
-                    startPos = startPos,
-                    isEditLocked = stateHolder.state.settings.lockLayoutEditing,
-                    resolveDragThresholdPx = latestResolveDragThresholdPx
-                )
-            },
-            onDragDelta = { delta ->
-                handleDrawerDragDelta(ui, delta, latestGetDrawerHomeDropY)
-            },
-            onEndDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-            onCancelDrag = { handleDrawerDragCancel(ui, stateHolder) },
-            onSwipeDownAtTop = if (homeSwipeDownCallback != null) ({ latestHomeSwipeDown?.invoke() }) else null,
-            onSwipeUpAtBottom = if (homeSwipeUpCallback != null) ({ latestHomeSwipeUp?.invoke() }) else null,
-            onWidgetSearchFocusChange = { widgetId, focused ->
-                if (focused) {
-                    ui.focusedDrawerWidgetId = widgetId
-                } else if (ui.focusedDrawerWidgetId == widgetId) {
-                    ui.focusedDrawerWidgetId = null
-                }
-            },
-            onUpdateWidgetAzPadOverlay = { overlayState ->
-                ui.activeWidgetAzPadOverlay = overlayState
-            },
-            onRegisterWidgetScrollController = { widgetId, isScrolled, scrollToTop ->
-                ui.layout.drawerWidgetScrollControllers[widgetId] = isScrolled to scrollToTop
-            },
-            onUnregisterWidgetScrollController = { widgetId ->
-                ui.layout.drawerWidgetScrollControllers.remove(widgetId)
-            },
-            onRegisterWidgetSearchOverlayCloser = { widgetId, isOpen, close ->
-                ui.layout.drawerWidgetSearchOverlayClosers[widgetId] = isOpen to close
-            },
-            onUnregisterWidgetSearchOverlayCloser = { widgetId ->
-                ui.layout.drawerWidgetSearchOverlayClosers.remove(widgetId)
-            }
-        )
-    }
 }
 
 @Composable
@@ -348,7 +89,6 @@ internal fun LauncherAppDrawerOverlayHost(
     launcherState: LauncherState,
     appsByKey: Map<String, AppInfo>,
     hasContactsPermission: Boolean,
-    visibleNotifications: List<ActiveNotificationItem>,
     resumeTick: Int,
     isDraggingOverHomeGlobal: Boolean,
     isDraggingDrawerAppInDrawerGlobal: Boolean,
@@ -358,7 +98,6 @@ internal fun LauncherAppDrawerOverlayHost(
     hoverTarget: HoverTarget?,
     isEditLocked: Boolean,
     resolveDragThresholdPx: (DragPayload) -> Float,
-    getDrawerHomeDropY: () -> Float,
     requestBackupLayout: () -> Unit,
     launchOrPreviewApp: (AppInfo) -> Unit,
     executePinnedShortcut: (PinnedShortcut) -> Unit,
@@ -367,12 +106,9 @@ internal fun LauncherAppDrawerOverlayHost(
     callbacks: LauncherActivityCallbacks
 ) {
     val context = LocalContext.current
-    val isDraggingOverHome = isDraggingOverHomeGlobal
-    val isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawerGlobal
     val latestAppsByKey by rememberUpdatedState(appsByKey)
     val latestIsEditLocked by rememberUpdatedState(isEditLocked)
     val latestResolveDragThresholdPx by rememberUpdatedState(resolveDragThresholdPx)
-    val latestGetDrawerHomeDropY by rememberUpdatedState(getDrawerHomeDropY)
     val latestRequestBackupLayout by rememberUpdatedState(requestBackupLayout)
     val latestLaunchOrPreviewApp by rememberUpdatedState(launchOrPreviewApp)
     val latestExecutePinnedShortcut by rememberUpdatedState(executePinnedShortcut)
@@ -380,7 +116,7 @@ internal fun LauncherAppDrawerOverlayHost(
     val latestOnEndDragAction by rememberUpdatedState(onEndDragAction)
 
     val drawerActions = remember(ui, stateHolder, context, callbacks) {
-        AppDrawerActions(
+        AppDrawerOverlayActions(
             onSelectFilterMode = { mode ->
                 if (mode == DrawerFilterMode.HIDDEN && ui.drawerFilterMode != DrawerFilterMode.HIDDEN) {
                     stateHolder.runWithHiddenVaultUnlock(callbacks) {
@@ -393,10 +129,11 @@ internal fun LauncherAppDrawerOverlayHost(
                 }
             },
             onSelectSortMode = { mode -> stateHolder.updateSettings { copy(drawerSortMode = mode) } },
+            onSelectViewType = { viewType -> stateHolder.updateSettings { copy(drawerViewType = viewType) } },
             onSearchAutoFocusConsumed = { ui.drawerAutoFocusSearch = false },
-            onRegisterDrawerBounds = { key, rect -> ui.layout.drawerTileBounds[key] = rect },
-            onUnregisterDrawerBounds = { key -> ui.layout.drawerTileBounds.remove(key) },
-            onRegisterDrawerTopY = { topY -> ui.layout.fullDrawerTopY = topY },
+            onRegisterBounds = { key, rect -> ui.layout.drawerTileBounds[key] = rect },
+            onUnregisterBounds = { key -> ui.layout.drawerTileBounds.remove(key) },
+            onRegisterTopY = { topY -> ui.layout.fullDrawerTopY = topY },
             onSearchQueryChange = { q ->
                 ui.drawerSearchQuery = q
                 if (q.isNotBlank()) ui.drawerAzFilterLetter = null
@@ -407,11 +144,12 @@ internal fun LauncherAppDrawerOverlayHost(
                 ui.drawerAutoFocusSearch = false
                 ui.isDrawerOpen = false
             },
-            onCreateDrawerFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER)) },
-            onReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
-            onAddDrawerShortcut = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
-            onAddDrawerContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
+            onCreateFolder = { ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER)) },
+            onReorderFavourites = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
+            onAddShortcut = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
+            onAddContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
             onCreateContact = { callbacks.onRequestCreateContact(null) },
+            onOpenDrawerSections = { ui.openDialog(LauncherDialog.Settings(LauncherSettingsSection.FLOATING_SEARCH)) },
             onOpenSettings = { ui.openDialog(LauncherDialog.Settings()) },
             onBackupLayout = { latestRequestBackupLayout() },
             onRestoreLayout = callbacks.onRestoreLayout,
@@ -458,7 +196,7 @@ internal fun LauncherAppDrawerOverlayHost(
                 openDrawerContactContextMenu(ui, stateHolder.state, contact)
             },
             onFolderClick = { folder ->
-                stateHolder.recordRecentlyUsedItem(RecentlyUsedItem.Folder(folder.id))
+                stateHolder.recordFolderOpen(folder.id)
                 val anchor = ui.layout.drawerTileBounds["folder:${folder.id}"] ?: ui.layout.drawerTileBounds["recent_folder:${folder.id}"]
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
@@ -467,16 +205,9 @@ internal fun LauncherAppDrawerOverlayHost(
                     touchPosition = ui.layout.lastTouchRootPos
                 )
             },
-            onLongPressRecentlyUsedItem = { recentItem, anchorRect ->
-                openRecentlyUsedItemContextMenu(ui, stateHolder.state, latestAppsByKey, recentItem, anchorRect)
-            },
-            onClearRecentlyUsed = {
-                stateHolder.clearRecentlyUsedItems()
-                callbacks.onShowToast("Recently used cleared")
-            },
-            onClearMostUsed = {
-                stateHolder.clearMostUsedHistory()
-                callbacks.onShowToast("Most-used history cleared")
+            onClearUsageSuggestions = {
+                stateHolder.clearUsageHistory()
+                callbacks.onShowToast("Cleared Frequent history")
             },
             onStartDrag = { payload, startPos ->
                 handleDrawerDragStart(
@@ -489,16 +220,7 @@ internal fun LauncherAppDrawerOverlayHost(
                     resolveDragThresholdPx = latestResolveDragThresholdPx
                 )
             },
-            onDragDelta = { delta ->
-                handleDrawerDragDelta(ui, delta, latestGetDrawerHomeDropY)
-            },
             onEndDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-            onCancelDrag = { handleDrawerDragCancel(ui, stateHolder) }
-        )
-    }
-    val drawerEmbeddedHost = remember(ui) {
-        AppDrawerEmbeddedHost(
-            isEmbeddedWidget = false,
             onRegisterScrollController = { isScrolled, scrollToTop ->
                 ui.layout.fullDrawerScrollController = isScrolled to scrollToTop
             },
@@ -516,7 +238,7 @@ internal fun LauncherAppDrawerOverlayHost(
 
     AppDrawerOverlay(
         state = launcherState,
-        data = AppDrawerData(
+        data = AppDrawerOverlayData(
             allApps = ui.allApps,
             appsByKey = appsByKey,
             shortcutIcons = ui.shortcutIcons,
@@ -524,23 +246,21 @@ internal fun LauncherAppDrawerOverlayHost(
             appShortcutSearchResults = ui.appShortcutSearchResults,
             contactSearchResults = ui.contactSearchResults,
             hasContactsPermission = hasContactsPermission,
-            notifications = visibleNotifications,
             searchQuery = ui.drawerSearchQuery,
             selectedAzLetter = ui.drawerAzFilterLetter,
             filterMode = ui.drawerFilterMode,
             autoFocusSearch = ui.drawerAutoFocusSearch,
             refreshKey = resumeTick
         ),
-        drag = AppDrawerDragState(
-            isDraggingOverHome = isDraggingOverHome,
-            isDraggingDrawerAppInDrawer = isDraggingDrawerAppInDrawer,
+        drag = AppDrawerOverlayDragState(
+            isDraggingOverHome = isDraggingOverHomeGlobal,
+            isDraggingInOverlay = isDraggingDrawerAppInDrawerGlobal,
             draggedAppKey = draggedDrawerAppKey,
             draggedShortcutId = draggedDrawerShortcutId,
             draggedContactLookupKey = draggedDrawerContactLookupKey,
             hoverTarget = hoverTarget
         ),
-        actions = drawerActions,
-        embedded = drawerEmbeddedHost
+        actions = drawerActions
     )
 }
 
@@ -657,14 +377,16 @@ internal fun LauncherPagesOverviewHost(
             onAddPageRight = {
                 val newIdx = stateHolder.addHomePage()
                 scope.launch { pagerState.scrollToPage(newIdx) }
-                callbacks.onShowToast("Added Page ${newIdx + 1}")
+                callbacks.onShowToast("Added Grid Page ${newIdx + 1}")
             },
             onRemovePage = { targetIdx ->
                 val targetPage = launcherState.pages.getOrNull(targetIdx)
-                if (targetPage != null && targetPage.items.isNotEmpty()) {
-                    ui.openDialog(LauncherDialog.RemovePageConfirm(targetIdx))
-                } else if (stateHolder.removeHomePage(targetIdx)) {
-                    scope.launch { pagerState.scrollToPage((targetIdx - 1).coerceAtLeast(0)) }
+                if (targetPage != null && launcherState.pages.size > 1) {
+                    if (targetPage.items.isNotEmpty()) {
+                        ui.openDialog(LauncherDialog.RemovePageConfirm(targetIdx))
+                    } else if (stateHolder.removeHomePage(targetIdx)) {
+                        scope.launch { pagerState.scrollToPage((targetIdx - 1).coerceAtLeast(0)) }
+                    }
                 }
             },
             onDismiss = { ui.isPagesOverviewOpen = false }
@@ -724,3 +446,5 @@ internal fun LauncherPopupWidgetDialogHost(
         }
     }
 }
+
+

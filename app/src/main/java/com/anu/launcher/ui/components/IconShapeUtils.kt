@@ -26,18 +26,6 @@ private const val ICON_SHAPE_TAG = "IconShapeUtils"
 private val unitPathCacheLock = Any()
 private val unitPathCache = HashMap<IconShapeOption, AndroidPath>()
 
-/**
- * Returns true when [iconComposeShape] produces a native Compose convex Outline
- * suitable for hardware shadow elevation across all supported Android versions.
- */
-fun isConvexIconShape(shape: IconShapeOption): Boolean = when (shape) {
-    IconShapeOption.CIRCLE,
-    IconShapeOption.ROUNDED_SQUARE,
-    IconShapeOption.TEARDROP,
-    IconShapeOption.SQUARE -> true
-    else -> false
-}
-
 private fun buildRoundedSquareUnitPath(radiusFraction: Float = 0.24f): AndroidPath =
     AndroidPath().apply {
         addRoundRect(RectF(0f, 0f, 1f, 1f), radiusFraction, radiusFraction, AndroidPath.Direction.CW)

@@ -35,22 +35,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.WeatherConfig
-import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeatherConfigDialog(
-    currentProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
     currentApiKey: String,
-    currentOpenWeatherApiKey: String = "",
     currentManualLocation: String,
     currentUseFahrenheit: Boolean,
     currentUpdateIntervalMinutes: Int,
@@ -65,9 +65,7 @@ fun WeatherConfigDialog(
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onSave: (
-        provider: WeatherProviderOption,
         apiKey: String,
-        openWeatherApiKey: String,
         manualLocation: String,
         useFahrenheit: Boolean,
         updateIntervalMinutes: Int,
@@ -80,9 +78,7 @@ fun WeatherConfigDialog(
         showSunset: Boolean
     ) -> Unit
 ) {
-    var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
     var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
-    var openWeatherApiKey by remember(currentOpenWeatherApiKey) { mutableStateOf(currentOpenWeatherApiKey) }
     var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableIntStateOf(currentUpdateIntervalMinutes) }
@@ -94,6 +90,8 @@ fun WeatherConfigDialog(
     var showSunrise by remember(currentShowSunrise) { mutableStateOf(currentShowSunrise) }
     var showSunset by remember(currentShowSunset) { mutableStateOf(currentShowSunset) }
     val palette = LocalLauncherPalette.current
+    val context = LocalContext.current
+    val weatherApiKeyUrl = "https://console.cloud.google.com/google/maps-hosted/tos" 
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -118,79 +116,54 @@ fun WeatherConfigDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Weather provider",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.textPrimary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WeatherProviderOption.entries.forEach { opt ->
-                        val isSel = opt == provider
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                .border(
-                                    width = if (isSel) 1.5.dp else 1.dp,
-                                    color = if (isSel) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable { provider = opt }
-                                .padding(vertical = 9.dp, horizontal = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = opt.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSel) palette.onPrimaryContainer else palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                        "Uses OpenWeatherMap One Call 4.0 API (api.openweathermap.org/data/4.0/onecall). Requires a One Call subscription (includes 1,000 free calls/day)."
-                    } else {
-                        "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below."
-                    },
+                    text = "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-                val activeKeyInput = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) openWeatherApiKey else googleApiKey
-                OutlinedTextField(
-                    value = activeKeyInput,
-                    onValueChange = { next ->
-                        if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                            openWeatherApiKey = next
-                        } else {
-                            googleApiKey = next
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.primaryContainer.copy(alpha = 0.65f))
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(weatherApiKeyUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                         }
-                    },
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_link),
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Get Google Weather API key",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline,
+                        color = palette.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = googleApiKey,
+                    onValueChange = { googleApiKey = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = {
-                        Text(
-                            if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) "OpenWeatherMap API Key" else "Google Weather API Key"
-                        )
-                    },
-                    placeholder = {
-                        Text(
-                            if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) "32-character API key" else "AIza..."
-                        )
-                    }
+                    label = { Text("Google Weather API Key") },
+                    placeholder = { Text("AIza...") }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -286,11 +259,7 @@ fun WeatherConfigDialog(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = if (provider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                        "Choose which details appear below the current temperature (Sunrise/Sunset are included; High/Low & Precipitation use 1 cached One Call 4.0 daily timeline call)"
-                    } else {
-                        "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)"
-                    },
+                    text = "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
@@ -374,9 +343,7 @@ fun WeatherConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                provider,
                                 googleApiKey.trim(),
-                                openWeatherApiKey.trim(),
                                 manualLocation.trim(),
                                 useFahrenheit,
                                 updateIntervalMinutes,
@@ -397,3 +364,5 @@ fun WeatherConfigDialog(
             }
     }
 }
+
+

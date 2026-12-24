@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -96,7 +95,7 @@ fun NotificationCountBadge(
             .defaultMinSize(minWidth = minSizeDp, minHeight = minSizeDp)
             .clip(CircleShape)
             .background(badgeBg)
-            .border(borderDp, Color.White, CircleShape)
+            .border(borderDp, badgeFg, CircleShape)
             .padding(horizontal = if (badgeText.length > 1) hPadDp else 0.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -133,8 +132,8 @@ fun IconPinBadgePill(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_pin),
-            contentDescription = "Pinned",
+            painter = painterResource(R.drawable.ic_star),
+            contentDescription = "Favourite",
             tint = palette.onPrimary,
             modifier = Modifier.size(iconDp)
         )
@@ -182,8 +181,8 @@ fun IconShortcutOwnerBadgePill(
     val pillDp = (baseSizeDp * scale).coerceIn(10f, 34f).dp
     val borderDp = (1f * scale).coerceIn(0.6f, 1.8f).dp
     val innerPadDp = (1.5f * scale).coerceIn(1f, 3f).dp
-    val cornerBadgeBg = if (palette.isDark) Color(0xEE0F172A) else Color(0xF5FFFFFF)
-    val cornerBadgeBorder = if (palette.isDark) Color(0xCCFFFFFF) else Color(0x380F172A)
+    val cornerBadgeBg = palette.dialogSurface.copy(alpha = 0.94f)
+    val cornerBadgeBorder = palette.borderStrong
     Box(
         modifier = modifier
             .size(pillDp)
@@ -342,37 +341,6 @@ fun CompactChipTrailingBadges(
     }
 }
 
-internal fun estimateCompactChipTrailingBadgesWidthDp(
-    appearance: IconBadgeAppearance,
-    chipScale: Float,
-    isPinned: Boolean = false,
-    notificationCount: Int = 0,
-    isLinked: Boolean = false,
-    showShortcutOwner: Boolean = false
-): Float {
-    val pillScale = chipScale.coerceIn(0.75f, 1.35f)
-    val gap = (4f * pillScale).coerceIn(3f, 6f)
-    var total = 0f
-    if (isPinned) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
-        total += gap + (17f * s).coerceIn(10f, 30f)
-    }
-    if (isLinked) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
-        total += gap + (18f * s).coerceIn(10f, 30f)
-    }
-    if (showShortcutOwner && appearance.showShortcutOwnerBadge) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
-        total += gap + (17f * s).coerceIn(10f, 34f)
-    }
-    if (notificationCount > 0) {
-        val s = (IconBadgeConfig.sanitizeSizePercent(appearance.badgeSizePercent) / 100f) * pillScale
-        val digitsExtra = if (notificationCount >= 10) 7f * s else 0f
-        total += gap + (18f * s).coerceIn(11f, 32f) + digitsExtra
-    }
-    return total
-}
-
 internal fun aggregateAllNotificationsBadge(
     badgesByPackage: Map<String, NotificationBadgeInfo>
 ): NotificationBadgeInfo? {
@@ -426,3 +394,5 @@ internal fun aggregateFolderNotificationBadge(
     }
     return if (totalCount > 0) NotificationBadgeInfo(totalCount, anyUnseen) else null
 }
+
+

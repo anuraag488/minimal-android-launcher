@@ -104,9 +104,8 @@ object DebugLogExporter {
         }
 
         val homeWidgets = state.pages.flatMap { it.items }.filterIsInstance<HomeItem.Widget>()
+        val builtinWidgets = state.pages.flatMap { it.items }.filterIsInstance<HomeItem.BuiltinWidget>()
         val folderWidgets = state.folders.values.flatMap { it.widgets }
-        val smartHubCanvases = state.smartHubWidgets
-        val smartHubCanvasWidgetCount = smartHubCanvases.sumOf { it.slots.size }
         val settings = state.settings
 
         return buildString(if (errorsOnly) 24 * 1024 else 64 * 1024) {
@@ -145,35 +144,30 @@ object DebugLogExporter {
             appendLine("Pinned shortcuts: ${state.pinnedShortcuts.size} (inDrawer=${state.drawerShortcutIds.size})")
             appendLine("Cached contacts: ${state.cachedContacts.size} (inDrawer=${state.drawerContactLookupKeys.size})")
             appendLine("Notification rules: ${state.notificationRules.size} (enabled=${state.notificationRules.count { it.enabled }})")
-            appendLine("Widgets: home=${homeWidgets.size}, folder=${folderWidgets.size}, smartHubCanvas=$smartHubCanvasWidgetCount (canvases=${smartHubCanvases.size})")
-            if (homeWidgets.isNotEmpty() || folderWidgets.isNotEmpty() || smartHubCanvases.isNotEmpty()) {
+            appendLine("Widgets: home=${homeWidgets.size}, builtin=${builtinWidgets.size}, folder=${folderWidgets.size}")
+            if (homeWidgets.isNotEmpty() || builtinWidgets.isNotEmpty() || folderWidgets.isNotEmpty()) {
                 homeWidgets.forEach { w ->
                     val bound = appWidgetManager?.getAppWidgetInfo(w.appWidgetId) != null
-                    appendLine("  Home widget id=${w.appWidgetId} bound=$bound span=${w.colSpan}x${w.rowSpan} provider=${w.providerComponent ?: "unknown"}")
+                    appendLine("  Home widget id=${w.appWidgetId} bound=$bound span=${w.colSpan}x${w.rowSpan} pin=${w.pinMode.storageKey} provider=${w.providerComponent ?: "unknown"}")
+                }
+                builtinWidgets.forEach { bw ->
+                    appendLine("  Builtin widget type=${bw.type.storageKey} span=${bw.colSpan}x${bw.rowSpan} pin=${bw.pinMode.storageKey}")
                 }
                 folderWidgets.forEach { fw ->
                     val bound = appWidgetManager?.getAppWidgetInfo(fw.appWidgetId) != null
                     appendLine("  Folder widget id=${fw.appWidgetId} bound=$bound heightDp=${fw.heightDp} provider=${fw.providerComponent ?: "unknown"}")
-                }
-                smartHubCanvases.forEach { hw ->
-                    val heightMode = if (hw.dynamicCanvasHeight) "auto" else "${hw.gridRows}r"
-                    appendLine("  Smart Hub canvas '${hw.title}' enabled=${hw.enabled} cols=${hw.gridColumns} height=$heightMode icons=${hw.canvasIcons.size} widgets=${hw.slots.size}")
-                    hw.slots.forEach { slot ->
-                        val bound = appWidgetManager?.getAppWidgetInfo(slot.appWidgetId) != null
-                        appendLine("    Canvas widget id=${slot.appWidgetId} bound=$bound rect=(${slot.col},${slot.row} ${slot.colSpan}x${slot.rowSpan}) provider=${slot.providerComponent ?: "unknown"}")
-                    }
                 }
             }
             appendLine()
 
             appendLine("=== Settings Snapshot (Secrets Redacted) ===")
             appendLine("Theme: mode=${settings.themeMode.storageKey}, accent=${settings.themeAccent.storageKey}, style=${settings.themeSchemeStyle.storageKey}, swatchIdx=${settings.wallpaperSwatchIndex}, contrast=${settings.themeContrast.storageKey}, surfaceTint=${settings.themeSurfaceTint.storageKey}, motion=${settings.themeMotionStyle.storageKey}, font=${settings.themeFontStyle.storageKey}, transparent=${settings.transparentSurfaces}, amoledDark=${settings.useAmoledInDarkMode}, opacity=${settings.surfaceOpacityPercent}%, blur=${settings.glassBlurRadiusDp}dp, widgetBlur=${settings.widgetBlurEnabled}(${settings.widgetBlurRadiusDp}dp, vibrancy=${settings.widgetBlurVibrancyPercent}%, grain=${settings.widgetBlurGrainEnabled})")
-            appendLine("Grid: home=${settings.homeColumns}x${settings.homeRows}, subGrid=${settings.subGridPositioning}, drawerCols=${settings.drawerColumns}, drawerHeight=${settings.drawerHeightPercent}%")
-            appendLine("Drawer: searchPos=${settings.drawerSearchBarPosition.storageKey}, keyboard=${settings.drawerKeyboardMode.storageKey}, azRail=${settings.drawerAzRailPosition.storageKey}, sections=${settings.showDrawerSections}, hideHomeApps=${settings.hideHomeAppsInDrawer}")
-            appendLine("Folders: sections=${settings.showFolderSections}, mostUsedSections=${settings.showMostUsedFolderSections}, hideMode=${settings.hideFolderAppsMode.storageKey}, hideHighlights=${settings.hideFolderAppsInDrawerHighlights}")
+            appendLine("Grid: home=${settings.homeColumns}x${settings.homeRows}, subGrid=${settings.subGridPositioning}, searchCols=${settings.drawerColumns}")
+            appendLine("Search: searchPos=${settings.drawerSearchBarPosition.storageKey}, keyboard=${settings.drawerKeyboardMode.storageKey}, azPadWidth=${settings.drawerAzPadWidthPercent}%")
+            appendLine("Folders: sections=${settings.showFolderSections}, frequentSections=${settings.showFrequentFolderSections}")
             appendLine("Gestures: doubleTap=${settings.doubleTapHomeAction.storageKey}, swipeUp=${settings.swipeUpHomeAction.storageKey}, swipeDown=${settings.swipeDownHomeAction.storageKey}, drawerSwipeClose=${settings.drawerSwipeDownToClose}")
             appendLine("Icons: size=${settings.iconSizePercent}%, shape=${settings.iconShape.storageKey}, normalizeSizes=${settings.normalizeIconSizes}, reshapeLegacy=${settings.reshapeLegacyIcons}, widgetPaddingDp=${settings.widgetPaddingDp}dp")
-            appendLine("Weather: enabled=${settings.showWeatherInSmartHub}, provider=${settings.weatherProvider.storageKey}, apiKey=${if (settings.activeWeatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
+            appendLine("Weather: enabled=${settings.showWeatherWidget}, provider=google, apiKey=${if (settings.activeWeatherApiKey.isBlank()) "<empty>" else "<set>"}, manualLocation=${if (settings.weatherManualLocation.isBlank()) "<empty>" else "<set>"}, intervalMin=${settings.weatherUpdateIntervalMinutes}")
             appendLine("Diagnostics: verboseDebugLogging=${settings.enableDebugLogging}")
             appendLine()
 
@@ -450,3 +444,5 @@ object DebugLogExporter {
         }
     }
 }
+
+

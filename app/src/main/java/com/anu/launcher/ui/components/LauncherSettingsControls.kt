@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -35,8 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.SplitButtonLayout
-import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,32 +43,18 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +65,10 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.IconShapeOption
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
@@ -256,88 +243,6 @@ internal fun <T> ExpressiveConnectedButtonGroup(
                     style = if (isSelected) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-internal data class SplitButtonMenuOption(
-    val label: String,
-    val iconRes: Int,
-    val onClick: () -> Unit
-)
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun LauncherSplitActionButton(
-    primaryLabel: String,
-    primaryIconRes: Int,
-    onPrimaryClick: () -> Unit,
-    menuOptions: List<SplitButtonMenuOption>,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalLauncherPalette.current
-    var expanded by remember { mutableStateOf(false) }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "split_btn_chevron"
-    )
-    val tonalColors = ButtonDefaults.filledTonalButtonColors(
-        containerColor = palette.primaryContainer,
-        contentColor = palette.onPrimaryContainer
-    )
-    Box(modifier = modifier) {
-        SplitButtonLayout(
-            leadingButton = {
-                SplitButtonDefaults.TonalLeadingButton(
-                    onClick = onPrimaryClick,
-                    colors = tonalColors
-                ) {
-                    Icon(
-                        painter = painterResource(primaryIconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize)
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(
-                        text = primaryLabel,
-                        style = MaterialTheme.typography.labelLargeEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            },
-            trailingButton = {
-                SplitButtonDefaults.TonalTrailingButton(
-                    checked = expanded,
-                    onCheckedChange = { expanded = it },
-                    colors = tonalColors
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_down),
-                        contentDescription = "More $primaryLabel options",
-                        modifier = Modifier
-                            .size(SplitButtonDefaults.TrailingIconSize)
-                            .graphicsLayer { rotationZ = chevronRotation }
-                    )
-                }
-            }
-        )
-        LauncherPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            alignment = Alignment.BottomEnd
-        ) {
-            menuOptions.forEach { opt ->
-                LauncherPopupMenuItem(
-                    text = opt.label,
-                    iconRes = opt.iconRes,
-                    onClick = {
-                        expanded = false
-                        opt.onClick()
-                    }
                 )
             }
         }
@@ -611,11 +516,13 @@ internal fun SettingSliderRow(
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textMuted
-                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(8.dp))
             Box(
@@ -953,113 +860,187 @@ internal fun NotificationSwipeActionRow(
     )
 }
 
+/**
+ * Slider bound directly to [LauncherStateHolder] with automatic bounds clamping/sanitizing
+ * and optional save debouncing, eliminating one-line setter methods on [LauncherStateHolder].
+ */
 @Composable
-internal fun <T : Any> ReorderableHandleColumn(
-    items: List<T>,
-    keyOf: (T) -> Any,
-    onReorder: (List<T>) -> Unit,
-    modifier: Modifier = Modifier,
-    rowSpacing: Dp = 6.dp,
-    handleHitWidth: Dp = 48.dp,
-    rowContent: @Composable (index: Int, item: T, isDragging: Boolean, rowModifier: Modifier) -> Unit
+internal fun BoundSettingSliderRow(
+    stateHolder: LauncherStateHolder,
+    title: String,
+    subtitle: String? = null,
+    value: Int,
+    min: Int,
+    max: Int,
+    step: Int = 1,
+    valueSuffix: String = "",
+    debounce: Boolean = true,
+    sanitize: ((Int) -> Int)? = null,
+    onAfterChange: ((Int) -> Unit)? = null,
+    apply: LauncherSettings.(Int) -> LauncherSettings
 ) {
-    val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val rowGapPx = with(density) { rowSpacing.toPx() }
-    val handleHitWidthPx = with(density) { handleHitWidth.toPx() }
-    var localOrder by remember { mutableStateOf(items) }
-    var draggingItem by remember { mutableStateOf<T?>(null) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var rowHeightPx by remember { mutableIntStateOf(0) }
-    val latestItems by rememberUpdatedState(items)
-    val latestOnReorder by rememberUpdatedState(onReorder)
+    val debounceMs = if (debounce) LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS else 0L
+    SettingSliderRow(
+        title = title,
+        subtitle = subtitle.orEmpty(),
+        value = value,
+        min = min,
+        max = max,
+        step = step,
+        valueSuffix = valueSuffix,
+        onValueChange = { next ->
+            val resolved = sanitize?.invoke(next) ?: next.coerceIn(min, max)
+            stateHolder.updateSettings(debounceSaveMs = debounceMs) { apply(resolved) }
+            onAfterChange?.invoke(resolved)
+        }
+    )
+}
 
-    LaunchedEffect(items) {
-        if (draggingItem == null) {
-            localOrder = items
+@Composable
+internal fun <T> SettingsChoiceChipRow(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    cornerRadiusDp: Int = 12,
+    compact: Boolean = false
+) {
+    val palette = LocalLauncherPalette.current
+    val shape = RoundedCornerShape(cornerRadiusDp.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+    ) {
+        options.forEach { option ->
+            val isSelected = option == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(
+                        if (isSelected) palette.primaryContainer
+                        else if (compact) palette.cardSurfaceSubtle else palette.cardSurfaceElevated
+                    )
+                    .border(
+                        width = if (isSelected) (if (compact) 1.25.dp else 1.5.dp) else (if (compact) 0.75.dp else 1.dp),
+                        color = if (isSelected) palette.primary else palette.borderSubtle,
+                        shape = shape
+                    )
+                    .clickable { onSelect(option) }
+                    .padding(vertical = if (compact) 7.dp else 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = labelOf(option),
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) palette.onPrimaryContainer else if (compact) palette.textSecondary else palette.textPrimary,
+                    maxLines = 1
+                )
+            }
         }
     }
+}
 
-    Column(
-        modifier = modifier
+@Composable
+internal fun SettingsStatusBanner(
+    iconRes: Int,
+    text: String,
+    isWarning: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
-            .pointerInput(rowGapPx, handleHitWidthPx, layoutDirection) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val fromStartX = if (layoutDirection == LayoutDirection.Rtl) {
-                        size.width - down.position.x
-                    } else {
-                        down.position.x
-                    }
-                    if (fromStartX > handleHitWidthPx || localOrder.size < 2) {
-                        return@awaitEachGesture
-                    }
-                    val stepPx = (rowHeightPx + rowGapPx).coerceAtLeast(44f)
-                    val startIdx = (down.position.y / stepPx).toInt().coerceIn(0, localOrder.lastIndex)
-                    val targetItem = localOrder[startIdx]
-                    down.consume()
+            .clip(shape)
+            .background(if (isWarning) palette.warningContainer else palette.cardSurfaceElevated)
+            .border(
+                width = 0.75.dp,
+                color = if (isWarning) palette.warning.copy(alpha = 0.55f) else palette.borderSubtle,
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (isWarning) palette.onWarningContainer else palette.secondary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isWarning) palette.onWarningContainer else palette.textSecondary,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
 
-                    var curIdx = startIdx
-                    val startY = down.position.y
-                    draggingItem = targetItem
-                    dragOffsetY = 0f
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                change.consume()
-                                break
-                            }
-                            change.consume()
-                            val totalDeltaY = change.position.y - startY
-                            var visualY = totalDeltaY - (curIdx - startIdx) * stepPx
-                            while (visualY > stepPx * 0.5f && curIdx < localOrder.lastIndex) {
-                                val mutable = localOrder.toMutableList()
-                                mutable.add(curIdx + 1, mutable.removeAt(curIdx))
-                                localOrder = mutable
-                                curIdx++
-                                visualY = totalDeltaY - (curIdx - startIdx) * stepPx
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            while (visualY < -stepPx * 0.5f && curIdx > 0) {
-                                val mutable = localOrder.toMutableList()
-                                mutable.add(curIdx - 1, mutable.removeAt(curIdx))
-                                localOrder = mutable
-                                curIdx--
-                                visualY = totalDeltaY - (curIdx - startIdx) * stepPx
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            val minVisual = -(curIdx * stepPx) - stepPx * 0.2f
-                            val maxVisual = ((localOrder.lastIndex - curIdx) * stepPx) + stepPx * 0.2f
-                            dragOffsetY = visualY.coerceIn(minVisual, maxVisual)
-                        }
-                    } finally {
-                        draggingItem = null
-                        dragOffsetY = 0f
-                        if (localOrder != latestItems) {
-                            latestOnReorder(localOrder)
-                        }
+@Composable
+internal fun <T> SettingsSearchPickerDialog(
+    title: String,
+    searchPlaceholder: String,
+    items: List<T>,
+    keyOf: (T) -> Any,
+    filter: (List<T>, String) -> List<T>,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    headerContent: (@Composable () -> Unit)? = null,
+    itemIcon: @Composable (T) -> Unit,
+    itemLabel: (T) -> String
+) {
+    val palette = LocalLauncherPalette.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(items, query) { filter(items, query) }
+
+    LauncherBottomSheetDialog(onDismiss = onDismiss) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            PickerSheetHeader(title = title, onClose = onDismiss)
+            if (headerContent != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                headerContent()
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            PickerSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = searchPlaceholder
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(filtered, key = keyOf) { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(item) }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        itemIcon(item)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = itemLabel(item),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-            },
-        verticalArrangement = Arrangement.spacedBy(rowSpacing)
-    ) {
-        localOrder.forEachIndexed { idx, item ->
-            key(keyOf(item)) {
-                val isDragging = draggingItem == item
-                val rowMod = Modifier
-                    .fillMaxWidth()
-                    .zIndex(if (isDragging) 2f else 0f)
-                    .graphicsLayer {
-                        translationY = if (isDragging) dragOffsetY else 0f
-                        scaleX = if (isDragging) 1.02f else 1f
-                        scaleY = if (isDragging) 1.02f else 1f
-                    }
-                    .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
-                rowContent(idx, item, isDragging, rowMod)
             }
         }
     }

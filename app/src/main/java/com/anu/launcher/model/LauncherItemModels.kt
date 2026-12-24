@@ -57,7 +57,8 @@ enum class HomeGestureAction(
         get() = launcherAction?.needsNotificationAccess == true
 
     companion object {
-        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction = enumFromStorageKey(key, default)
+        fun fromStorageKey(key: String?, default: HomeGestureAction): HomeGestureAction =
+            enumFromStorageKey(key, default)
     }
 }
 
@@ -255,7 +256,7 @@ enum class LauncherActionType(
         id = "builtin_search",
         uri = "launcher://builtin/search",
         label = "Search",
-        subtitle = "Open App Drawer directly in search mode"
+        subtitle = "Open App Drawer with search focused"
     ),
     NOTIFICATIONS(
         id = "builtin_all_notifications",
@@ -510,6 +511,21 @@ data class LauncherFolder(
  * All [col], [row], [colSpan], [rowSpan] values are stored in sub-grid units
  * where 2 units = 1 full grid cell (0.5-cell precision).
  */
+enum class HomeItemPinMode(
+    override val storageKey: String,
+    val label: String
+) : StorageKeyEnum {
+    NONE("none", "Off"),
+    THIS_PAGE("this_page", "This page"),
+    ALL_PAGES("all_pages", "All pages");
+
+    val isPinned: Boolean get() = this != NONE
+
+    companion object {
+        fun fromStorageKey(key: String?): HomeItemPinMode = enumFromStorageKey(key, NONE)
+    }
+}
+
 @Immutable
 sealed interface HomeItem {
     val id: String
@@ -517,6 +533,7 @@ sealed interface HomeItem {
     val row: Int
     val colSpan: Int
     val rowSpan: Int
+    val pinMode: HomeItemPinMode get() = HomeItemPinMode.NONE
 
     fun gridRect(): GridRect = GridRect(col, row, colSpan, rowSpan)
 
@@ -555,47 +572,9 @@ sealed interface HomeItem {
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
         val providerComponent: String? = null,
-        val removePadding: Boolean? = null
+        val removePadding: Boolean? = null,
+        override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE
     ) : Resizable
-
-    @Immutable
-    data class SmartHub(
-        override val id: String,
-        override val col: Int = 0,
-        override val row: Int = 0,
-        override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
-        override val rowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
-        val hideBackgroundOverride: Boolean? = null,
-        val blurBackgroundOverride: Boolean? = null,
-        val enabledContainerIdsOverride: List<String>? = null,
-        val enabledHubWidgetIdsOverride: List<String>? = null,
-        val sectionOrderOverride: List<String>? = null,
-        val enabledBuiltinIdsOverride: List<String>? = null,
-        val hideHomeItems: Boolean = false,
-        val excludeItemsFromEarlierHubs: Boolean = false,
-        val dedupScope: SmartHubDedupScope = if (excludeItemsFromEarlierHubs) SmartHubDedupScope.SAME_PAGE else SmartHubDedupScope.OFF,
-        val dedupPriority: SmartHubDedupPriority = SmartHubDedupPriority.NORMAL,
-        val disabledSectionTokens: Set<String> = emptySet()
-    ) : Resizable {
-        val effectiveDedupScope: SmartHubDedupScope
-            get() = when {
-                dedupScope != SmartHubDedupScope.OFF -> dedupScope
-                excludeItemsFromEarlierHubs -> SmartHubDedupScope.SAME_PAGE
-                else -> SmartHubDedupScope.OFF
-            }
-
-        val hasCustomOverrides: Boolean
-            get() = hideBackgroundOverride != null ||
-                blurBackgroundOverride != null ||
-                enabledContainerIdsOverride != null ||
-                enabledHubWidgetIdsOverride != null ||
-                enabledBuiltinIdsOverride != null ||
-                sectionOrderOverride != null ||
-                hideHomeItems ||
-                effectiveDedupScope != SmartHubDedupScope.OFF ||
-                dedupPriority != SmartHubDedupPriority.NORMAL ||
-                disabledSectionTokens.isNotEmpty()
-    }
 
     @Immutable
     data class BuiltinWidget(
@@ -605,17 +584,10 @@ sealed interface HomeItem {
         override val row: Int = 0,
         override val colSpan: Int = 4 * HomeGridConfig.SUBGRID_SCALE,
         override val rowSpan: Int = type.defaultHomeRowSpan,
-        val title: String = type.defaultTitle,
-        val showHeaderOverride: Boolean? = null,
-        val hideBackgroundOverride: Boolean? = null,
-        val config: BuiltinWidgetConfig = SmartHubBuiltinDefaults.defaultConfigFor(type)
-    ) : Resizable {
-        val hasCustomOverrides: Boolean
-            get() = showHeaderOverride != null ||
-                hideBackgroundOverride != null ||
-                (title.isNotBlank() && title != type.defaultTitle) ||
-                config != SmartHubBuiltinDefaults.defaultConfigFor(type)
-    }
+        val removePadding: Boolean? = null,
+        override val pinMode: HomeItemPinMode = HomeItemPinMode.NONE,
+        val itemsConfig: ItemsWidgetConfig? = null
+    ) : Resizable
 
     @Immutable
     data class PinnedShortcutRef(
@@ -644,7 +616,8 @@ sealed interface HomeItem {
 data class HomePage(
     val id: String,
     val items: List<HomeItem> = emptyList(),
-    val verticalScrollEnabled: Boolean = false
+    val verticalScrollEnabled: Boolean = false,
+    val removePadding: Boolean = false
 )
 
 @Immutable
@@ -670,17 +643,13 @@ sealed interface WidgetDestination {
     data class FolderTarget(val folderId: String) : WidgetDestination
 
     @Immutable
-    data class SmartHubContainerTarget(val containerId: String) : WidgetDestination
-    @Immutable
-    data class SmartHubDirectWidgetTarget(val targetHubId: String? = null) : WidgetDestination
-    @Immutable
     data class RebindHomeWidget(val itemId: String) : WidgetDestination
     @Immutable
     data class RebindFolderWidget(val folderId: String, val folderWidgetId: String) : WidgetDestination
-    @Immutable
-    data class RebindSmartHubWidget(val hubWidgetId: String, val slotId: String) : WidgetDestination
     @Immutable
     data class PopupWidgetShortcutTarget(val pinDestination: PinDestination) : WidgetDestination
     @Immutable
     data class RebindPopupWidgetShortcut(val shortcutId: String) : WidgetDestination
 }
+
+

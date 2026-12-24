@@ -2,6 +2,7 @@ package com.anu.launcher
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.anu.launcher.model.DragOrigin
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherState
@@ -21,17 +22,13 @@ internal class LauncherLayoutRegistry {
     fun getPageScrollY(pageIndex: Int): Float =
         pageScrollOffsetProviders[pageIndex]?.invoke() ?: 0f
     val pageScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val drawerWidgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val drawerWidgetSearchOverlayClosers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
-    val smartHubScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    val widgetScrollControllers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
+    val embeddedDrawerBackHandlers = HashMap<String, Pair<() -> Boolean, () -> Unit>>()
     var fullDrawerScrollController: Pair<() -> Boolean, () -> Unit>? = null
     var fullDrawerSearchOverlayCloser: Pair<() -> Boolean, () -> Unit>? = null
     val drawerTileBounds = HashMap<String, Rect>()
-    val smartHubFolderBounds = HashMap<String, Pair<String, Rect>>()
-    val smartHubContainerBounds = HashMap<String, Triple<String, String, Rect>>()
+    val widgetFolderBounds = HashMap<String, Pair<String, Rect>>()
     var hoveredFolderDropId by mutableStateOf<String?>(null)
-    var hoveredSmartHubContainerKey by mutableStateOf<String?>(null)
-    var hoveredSmartHubCardId by mutableStateOf<String?>(null)
     var dragLayoutVersion by mutableIntStateOf(0)
         private set
     val topPagePillBounds = HashMap<String, Rect>()
@@ -41,7 +38,6 @@ internal class LauncherLayoutRegistry {
     }
     var topActionRowBottomY: Float = 0f
     var fullDrawerTopY: Float = 0f
-    var embeddedDrawerTopY: Float = 0f
     var lastTouchRootPos: Offset? = null
 
     private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {
@@ -66,7 +62,7 @@ internal class LauncherLayoutRegistry {
         val subRows = state.subRows.coerceAtLeast(1)
         val subCellW = grid.width / subCols
         val subCellH = grid.height / subRows
-        val scrollY = getPageScrollY(pageIndex)
+        val scrollY = if (item.pinMode.isPinned) 0f else getPageScrollY(pageIndex)
         val left = grid.left + item.col * subCellW
         val top = grid.top + item.row * subCellH - scrollY
         return Rect(
@@ -93,19 +89,12 @@ internal class LauncherLayoutRegistry {
         state: LauncherState? = null
     ): Rect? {
         val touchFallback = touchPos?.let { Rect(it.x - 42f, it.y - 42f, it.x + 42f, it.y + 42f) }
+        val homeOrigin = payload.origin as? DragOrigin.Home
+        if (homeOrigin != null) {
+            return state?.let { resolveHomeItemBoundsById(it, homeOrigin.pageIndex, homeOrigin.itemId) }
+                ?: touchFallback
+        }
         return when (payload) {
-            is DragPayload.HomeApp ->
-                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
-                    ?: touchFallback
-            is DragPayload.HomeFolder ->
-                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
-                    ?: touchFallback
-            is DragPayload.HomePinnedShortcut ->
-                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
-                    ?: touchFallback
-            is DragPayload.HomeContact ->
-                state?.let { resolveHomeItemBoundsById(it, payload.sourcePageIndex, payload.itemId) }
-                    ?: touchFallback
             is DragPayload.DrawerFolder -> closestDrawerRect(
                 listOf(
                     drawerTileBounds["hidden_folder:${payload.folderId}"],
@@ -158,3 +147,5 @@ internal class LauncherLayoutRegistry {
         return resolveHomeItemBounds(state, pageIndex, ref)
     }
 }
+
+

@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -273,6 +275,55 @@ internal fun LauncherBottomSheetDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Shared frosted/glass scrollable popup card anchored beside an item or touch point.
+ */
+@Composable
+internal fun AnchoredFrostedPopupCard(
+    anchorRect: Rect?,
+    isPointerStillDown: Boolean = false,
+    touchPosition: Offset? = null,
+    maxPopupWidth: Dp = 304.dp,
+    maxPopupHeightFraction: Float = 0.96f,
+    contentPadding: Dp = 14.dp,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val popupShape = MaterialTheme.shapes.large
+    val scrollState = rememberScrollState()
+    AnchoredOverlayBox(
+        anchorRect = anchorRect,
+        isPointerStillDown = isPointerStillDown,
+        touchPosition = touchPosition,
+        maxPopupWidth = maxPopupWidth,
+        maxPopupHeightFraction = maxPopupHeightFraction,
+        onDismiss = onDismiss
+    ) { popupModifier ->
+        Surface(
+            modifier = popupModifier.fillMaxWidth(),
+            shape = popupShape,
+            color = Color.Transparent,
+            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
+                    .frostedGlassSurface(
+                        palette = palette,
+                        shape = popupShape,
+                        surfaceColor = palette.dialogSurface,
+                        borderWidth = 1.dp,
+                        elevatedSheen = true
+                    )
+                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
+                    .padding(contentPadding),
+                content = content
+            )
         }
     }
 }

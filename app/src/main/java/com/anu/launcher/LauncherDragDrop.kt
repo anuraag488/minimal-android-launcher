@@ -1,29 +1,53 @@
 package com.anu.launcher
 
 import androidx.compose.foundation.pager.PagerState
-import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.DragPayload
-import com.anu.launcher.model.FolderLocation
-import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import com.anu.launcher.data.addHomePage
-import com.anu.launcher.data.addHomePageAtLeft
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.data.addHomePage
+import com.anu.launcher.data.addHomePageAtLeft
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.GridRect
+import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.LauncherState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+
+internal const val DRAG_WORKSPACE_SCALE = 0.86f
+internal val DRAG_WORKSPACE_OFFSET_Y_DP = 26.dp
+
+internal fun transformGridBoundsForDragZoom(
+    unscaled: Rect?,
+    isZoomedOut: Boolean,
+    offsetYPx: Float
+): Rect? {
+    if (unscaled == null || !isZoomedOut) return unscaled
+    val cx = (unscaled.left + unscaled.right) * 0.5f
+    val cy = (unscaled.top + unscaled.bottom) * 0.5f
+    val halfW = unscaled.width * 0.5f * DRAG_WORKSPACE_SCALE
+    val halfH = unscaled.height * 0.5f * DRAG_WORKSPACE_SCALE
+    return Rect(
+        left = cx - halfW,
+        top = cy - halfH + offsetYPx,
+        right = cx + halfW,
+        bottom = cy + halfH + offsetYPx
+    )
+}
 
 internal data class ActiveDragDerivedFlags(
     val isDragActive: Boolean = false,
@@ -40,8 +64,8 @@ internal class LauncherDragSession(
     val isDragSessionActive: Boolean,
     val dragEdgeDirection: Int,
     val hoverTarget: HoverTarget?,
+    val previewReflowPositions: Map<String, GridRect>,
     val flags: ActiveDragDerivedFlags,
-    val getDrawerHomeDropY: () -> Float,
     val onEndDragAction: (Boolean) -> Unit
 )
 
@@ -63,6 +87,7 @@ internal fun rememberLauncherDragSession(
     val topZoneHeightPx = with(density) { 96.dp.toPx() }
     val topRemoveExtraPx = with(density) { 6.dp.toPx() }
     val minTopChromeBlockPx = with(density) { 148.dp.toPx() }
+    val workspaceOffsetYPx = with(density) { DRAG_WORKSPACE_OFFSET_Y_DP.toPx() }
     val resolveTopRemoveBottomY: () -> Float = {
         val measured = ui.layout.topActionRowBottomY
         if (measured > 0f) measured + topRemoveExtraPx else topZoneHeightPx
@@ -76,15 +101,12 @@ internal fun rememberLauncherDragSession(
             ui.layout.topPagePillBounds.clear()
             ui.layout.topActionRowBottomY = 0f
             ui.layout.hoveredFolderDropId = null
-            ui.layout.hoveredSmartHubContainerKey = null
-            ui.layout.hoveredSmartHubCardId = null
         }
     }
 
-    // Edge-hover auto page switching while dragging over the Home Screen.
-    // Generous 42dp edge strip so thumbs don't fight system back gesture or phone case edges.
-    val edgeMarginPx = with(density) { 42.dp.toPx() }
-    val deepBezelPx = with(density) { 22.dp.toPx() }
+    // Edge-hover auto page switching while dragging over the spring-loaded Home workspace.
+    val edgeMarginPx = with(density) { 44.dp.toPx() }
+    val deepBezelPx = with(density) { 24.dp.toPx() }
     val edgePushDeltaPx = with(density) { 6.dp.toPx() }
     val dragEdgeDirection by remember(ui, edgeMarginPx, deepBezelPx, edgePushDeltaPx, topZoneHeightPx, topRemoveExtraPx, minTopChromeBlockPx) {
         derivedStateOf {
@@ -93,9 +115,7 @@ internal fun rememberLauncherDragSession(
             val drag = ui.activeDrag
             val width = ui.rootSize.width.toFloat()
             val topChromeBlockY = maxOf(resolveTopRemoveBottomY(), minTopChromeBlockPx)
-            val hoveringSmartHubTarget = ui.layout.hoveredSmartHubContainerKey != null ||
-                ui.layout.hoveredSmartHubCardId != null
-            if (drag == null || !drag.isOverHomeCanvas || hoveringSmartHubTarget || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
+            if (drag == null || !drag.isOverHomeCanvas || width <= 0f || drag.currentPosition.y < topChromeBlockY) {
                 0
             } else if (drag.currentPosition.x < edgeMarginPx) {
                 val startedInLeftEdge = drag.startPosition.x < edgeMarginPx
@@ -120,27 +140,30 @@ internal fun rememberLauncherDragSession(
             val pagesNow = latestPages
             val pageCount = pagesNow.size.coerceAtLeast(1)
             val current = pagerState.settledPage.coerceIn(0, pageCount - 1)
+            val currentPageObj = pagesNow.getOrNull(current)
+            val currentHasContent = currentPageObj != null && currentPageObj.items.isNotEmpty()
             val isCreatingNewPage = (dragEdgeDirection < 0 && current == 0) ||
                 (dragEdgeDirection > 0 && current >= pageCount - 1)
-            if (isCreatingNewPage && pagesNow.getOrNull(current)?.items.isNullOrEmpty()) {
+            if (isCreatingNewPage && !currentHasContent) {
                 break
             }
-            delay(if (isCreatingNewPage) 750L else 360L)
+            delay(if (isCreatingNewPage) 650L else 300L)
             val livePages = latestPages
             val liveCount = livePages.size.coerceAtLeast(1)
             val liveCurrent = pagerState.settledPage.coerceIn(0, liveCount - 1)
+            val firstHasContent = livePages.getOrNull(0)?.items?.isNotEmpty() == true
+            val liveCurHasContent = livePages.getOrNull(liveCurrent)?.items?.isNotEmpty() == true
             if (dragEdgeDirection < 0) {
                 if (liveCurrent > 0) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent - 1)
-                } else if (liveCount < HomeGridConfig.MAX_PAGES && livePages.getOrNull(0)?.items?.isNotEmpty() == true) {
+                } else if (liveCount < HomeGridConfig.MAX_PAGES && firstHasContent) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     stateHolder.addHomePageAtLeft()
                     ui.activeDrag = ui.activeDrag?.let { active ->
-                        active.copy(payload = shiftHomePayloadPageIndex(active.payload, +1))
+                        active.copy(payload = active.payload.shiftSourcePageIndex(+1))
                     }
                     callbacks.onShowToast("Added page on left")
-                    // Let keyed HorizontalPager shift old Page 1 to index 1, then glide onto the new Page 0
                     delay(16L)
                     pagerState.animateScrollToPage(0)
                     break
@@ -151,7 +174,7 @@ internal fun rememberLauncherDragSession(
                 if (liveCurrent < liveCount - 1) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent + 1)
-                } else if (liveCount < HomeGridConfig.MAX_PAGES && livePages.getOrNull(liveCurrent)?.items?.isNotEmpty() == true) {
+                } else if (liveCount < HomeGridConfig.MAX_PAGES && liveCurHasContent) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val newIdx = stateHolder.addHomePage()
                     pagerState.animateScrollToPage(newIdx)
@@ -169,7 +192,7 @@ internal fun rememberLauncherDragSession(
         if (ui.isDrawerOpen) {
             maxOf(topRemoveY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
         } else {
-            maxOf(topRemoveY, ui.layout.embeddedDrawerTopY)
+            topRemoveY
         }
     }
 
@@ -180,7 +203,8 @@ internal fun rememberLauncherDragSession(
         currentPageIndex,
         topZoneHeightPx,
         topRemoveExtraPx,
-        drawerDropExtraPx
+        drawerDropExtraPx,
+        workspaceOffsetYPx
     ) {
         derivedStateOf {
             @Suppress("UNUSED_VARIABLE")
@@ -193,25 +217,63 @@ internal fun rememberLauncherDragSession(
                 val dropY = if (ui.isDrawerOpen) {
                     maxOf(topRemoveY, ui.layout.fullDrawerTopY + drawerDropExtraPx)
                 } else {
-                    maxOf(topRemoveY, ui.layout.embeddedDrawerTopY)
+                    topRemoveY
                 }
+                val rawGridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex]
+                val zoomedGridBounds = transformGridBoundsForDragZoom(
+                    unscaled = rawGridBounds,
+                    isZoomedOut = drag.isOverHomeCanvas,
+                    offsetYPx = workspaceOffsetYPx
+                )
                 computeHoverTarget(
                     drag = drag,
                     state = launcherState,
-                    stateHolder = stateHolder,
                     currentPageIndex = currentPageIndex,
                     rootSize = ui.rootSize,
                     topZoneHeightPx = topRemoveY,
                     drawerHomeDropY = dropY,
-                    gridBounds = ui.layout.pageGridBounds[-1] ?: ui.layout.pageGridBounds[currentPageIndex],
+                    gridBounds = zoomedGridBounds,
                     pageScrollY = ui.layout.getPageScrollY(currentPageIndex),
                     drawerTileBounds = ui.layout.drawerTileBounds,
-                    smartHubFolderBounds = ui.layout.smartHubFolderBounds,
-                    smartHubContainerBounds = ui.layout.smartHubContainerBounds,
+                    widgetFolderBounds = ui.layout.widgetFolderBounds,
                     isFullDrawerOpen = ui.isDrawerOpen,
                     topPagePillBounds = ui.layout.topPagePillBounds
                 )
             }
+        }
+    }
+
+    // AOSP Launcher3 dwell-debounced live push-aside reflow preview (130ms) so fast sweeps
+    // across the screen never jitter neighboring icons, while pausing smoothly parts them.
+    var previewReflowPositions by remember { mutableStateOf<Map<String, GridRect>>(emptyMap()) }
+    val slotHover = hoverTarget as? HoverTarget.HomeGridSlot
+    LaunchedEffect(slotHover?.rect, slotHover?.canPlace, slotHover?.reflowPositions, currentPageIndex) {
+        val nextReflow = slotHover?.takeIf { it.canPlace }?.reflowPositions.orEmpty()
+        if (nextReflow.isEmpty()) {
+            if (previewReflowPositions.isNotEmpty()) {
+                previewReflowPositions = emptyMap()
+            }
+            return@LaunchedEffect
+        }
+        delay(130L)
+        if (previewReflowPositions != nextReflow) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            previewReflowPositions = nextReflow
+        }
+    }
+
+    // Tactile tick when entering folder-merge rings or Remove/Uninstall danger pills
+    val hapticHoverKey = when (val h = hoverTarget) {
+        is HoverTarget.HomeApp -> "merge_app:${h.itemId}"
+        is HoverTarget.HomeFolder -> "merge_folder:${h.itemId}"
+        HoverTarget.TopRemoveZone -> "top_remove"
+        HoverTarget.TopUninstallZone -> "top_uninstall"
+        is HoverTarget.TopPageDropZone -> "page_pill:${h.pageIndex}"
+        else -> null
+    }
+    LaunchedEffect(hapticHoverKey) {
+        if (hapticHoverKey != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
 
@@ -223,24 +285,12 @@ internal fun rememberLauncherDragSession(
     LaunchedEffect(hoveredDropFolderId) {
         ui.layout.hoveredFolderDropId = hoveredDropFolderId
     }
-    val hoveredDropContainerKey = (hoverTarget as? HoverTarget.SmartHubContainer)?.let {
-        "${it.cardId}:${it.containerId}"
-    }
-    LaunchedEffect(hoveredDropContainerKey) {
-        ui.layout.hoveredSmartHubContainerKey = hoveredDropContainerKey
-    }
-    val hoveredDropHubCardId = (hoverTarget as? HoverTarget.HomeSmartHubCard)?.cardId
-    LaunchedEffect(hoveredDropHubCardId) {
-        ui.layout.hoveredSmartHubCardId = hoveredDropHubCardId
-    }
 
-    // Hovering briefly over a page pill in the Top Page Drop Bar switches to that page
-    // so the user can either release immediately (quick move) or drop onto an exact cell.
     val hoveredTopPageIndex = (hoverTarget as? HoverTarget.TopPageDropZone)?.pageIndex
     LaunchedEffect(hoveredTopPageIndex) {
         val targetIdx = hoveredTopPageIndex ?: return@LaunchedEffect
         if (targetIdx == pagerState.currentPage) return@LaunchedEffect
-        delay(320L)
+        delay(280L)
         if (targetIdx in latestPages.indices && targetIdx != pagerState.currentPage) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             pagerState.animateScrollToPage(targetIdx)
@@ -252,26 +302,8 @@ internal fun rememberLauncherDragSession(
             val drag = ui.activeDrag
             val entered = drag?.hasEnteredDragMode == true
             val payload = if (entered) drag?.payload else null
-            val homeId = when (payload) {
-                is DragPayload.HomeApp -> payload.itemId
-                is DragPayload.HomeFolder -> payload.itemId
-                is DragPayload.HomeResizable -> payload.itemId
-                is DragPayload.HomePinnedShortcut -> payload.itemId
-                is DragPayload.HomeContact -> payload.itemId
-                else -> null
-            }
-            val inDrawer = drag != null && entered && !drag.promotedToHome && (
-                payload is DragPayload.DrawerFolder ||
-                    payload is DragPayload.DrawerApp ||
-                    payload is DragPayload.DrawerShortcut ||
-                    payload is DragPayload.DrawerContact ||
-                    payload is DragPayload.SearchAppShortcut ||
-                    payload is DragPayload.SearchContact ||
-                    (payload is DragPayload.FolderApp && payload.fromLocation == FolderLocation.DRAWER) ||
-                    (payload is DragPayload.FolderShortcut && payload.fromLocation == FolderLocation.DRAWER) ||
-                    (payload is DragPayload.FolderContact && payload.fromLocation == FolderLocation.DRAWER) ||
-                    (payload is DragPayload.FolderSubfolder && payload.fromLocation == FolderLocation.DRAWER)
-                )
+            val homeId = payload?.homeItemIdOrNull
+            val inDrawer = drag != null && entered && drag.isDrawerSide
             ActiveDragDerivedFlags(
                 isDragActive = entered,
                 isOverHomeCanvas = drag?.isOverHomeCanvas == true,
@@ -295,6 +327,7 @@ internal fun rememberLauncherDragSession(
             appsByKey = appsByKey,
             topZoneHeightPx = resolveTopRemoveBottomY(),
             drawerHomeDropY = getDrawerHomeDropY(),
+            workspaceOffsetYPx = workspaceOffsetYPx,
             callbacks = callbacks
         )
     }
@@ -303,8 +336,8 @@ internal fun rememberLauncherDragSession(
         isDragSessionActive = isDragSessionActive,
         dragEdgeDirection = dragEdgeDirection,
         hoverTarget = hoverTarget,
+        previewReflowPositions = previewReflowPositions,
         flags = activeDragFlags,
-        getDrawerHomeDropY = getDrawerHomeDropY,
         onEndDragAction = onEndDragAction
     )
 }

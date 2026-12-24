@@ -1,6 +1,8 @@
 package com.anu.launcher.service
 
 import android.app.Notification
+import android.content.pm.LauncherApps
+import android.os.UserManager
 import android.content.ComponentCallbacks2
 import android.content.res.Resources
 import android.graphics.drawable.Icon
@@ -41,6 +43,15 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal val processedAutoTapFingerprints = ConcurrentHashMap<RuleActionFingerprint, Long>()
     internal val processedSnoozeFingerprints = ConcurrentHashMap<RuleActionFingerprint, Long>()
     internal val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
+    // Cached system services and reusable Ranking accessed on NotificationSyncThread
+    internal val cachedLauncherApps: LauncherApps? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        getSystemService(LauncherApps::class.java)
+    }
+    internal val cachedUserManager: UserManager? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        getSystemService(UserManager::class.java)
+    }
+    internal val reusableRanking = Ranking()
+
     // Per-key live notification state maintained exclusively on NotificationSyncThread
     private val rawActiveByKey = LinkedHashMap<String, StatusBarNotification>()
     private val parsedByKey = LinkedHashMap<String, ParsedNotificationRecord>()

@@ -1,9 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.data.updateSmartHubBuiltin
-
-import com.anu.launcher.model.BuiltinWidgetType
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,17 +40,14 @@ import com.anu.launcher.data.setNotificationExcludePackages
 import com.anu.launcher.data.setNotificationIncludePackages
 
 @Composable
-fun SmartHubWeatherCalendarSettingsDialog(
+fun WeatherCalendarWidgetSettingsDialog(
     stateHolder: LauncherStateHolder,
     onDismiss: () -> Unit,
     onConfigureWeatherClick: () -> Unit,
-    subtitle: String = "Configure Weather, Calendar & Pin for Smart Hub"
+    subtitle: String = "Configure Weather provider, forecast & Calendar events"
 ) {
     val palette = LocalLauncherPalette.current
     val settings = stateHolder.state.settings
-    var activeTab by remember { mutableStateOf(WidgetConfigEditorTab.SHARED_SETTINGS) }
-    val wcBuiltins = stateHolder.state.smartHubBuiltins.filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
-    val effectivePinAtTop = wcBuiltins.any { it.pinnedAtTop }
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -92,11 +85,7 @@ fun SmartHubWeatherCalendarSettingsDialog(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
-                                "Shared across Weather & Calendar widgets & Smart Hub"
-                            } else {
-                                subtitle
-                            },
+                            text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -116,51 +105,23 @@ fun SmartHubWeatherCalendarSettingsDialog(
             HorizontalDivider(color = palette.divider)
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (activeTab == WidgetConfigEditorTab.SHARED_SETTINGS) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SharedWeatherCalendarDefaultControls(
-                        settings = settings,
-                        stateHolder = stateHolder,
-                        onConfigureWeatherClick = {
-                            onDismiss()
-                            onConfigureWeatherClick()
-                        },
-                        weatherSubtitle = "Display live temperature, feels-like & rain chance",
-                        calendarSubtitle = "Display your next upcoming calendar events inside the container"
-                    )
-
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SettingToggleRow(
-                        title = "Pin at top",
-                        subtitle = "Keep Weather & Calendar fixed at the top while scrolling other Smart Hub sections",
-                        checked = effectivePinAtTop,
-                        onCheckedChange = { pinned ->
-                            stateHolder.state.smartHubBuiltins
-                                .filter { it.type == BuiltinWidgetType.WEATHER_CALENDAR && it.enabled }
-                                .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) }
-                        }
-                    )
-
-                    Text(
-                        text = "Switch to Shared Settings below to configure Weather provider, location, and Calendar events.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SharedWeatherCalendarDefaultControls(
+                    settings = settings,
+                    stateHolder = stateHolder,
+                    onConfigureWeatherClick = {
+                        onDismiss()
+                        onConfigureWeatherClick()
+                    },
+                    weatherSubtitle = "Display live temperature, feels-like & rain chance",
+                    calendarSubtitle = "Display your next upcoming calendar events inside the widget"
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -178,17 +139,12 @@ fun SmartHubWeatherCalendarSettingsDialog(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            WidgetConfigEditorBottomBar(
-                selectedTab = activeTab,
-                onSelectTab = { activeTab = it }
-            )
         }
     }
 }
 
 @Composable
-fun SmartHubNotificationsSettingsDialog(
+fun NotificationsWidgetSettingsDialog(
     stateHolder: LauncherStateHolder,
     allApps: List<AppInfo>,
     onDismiss: () -> Unit,
@@ -199,8 +155,6 @@ fun SmartHubNotificationsSettingsDialog(
     val launcherState = stateHolder.state
     val settings = launcherState.settings
     var activeTab by remember { mutableStateOf(WidgetConfigEditorTab.THIS_WIDGET) }
-    val notifBuiltins = launcherState.smartHubBuiltins.filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
-    val effPinNotif = notifBuiltins.any { it.pinnedAtTop }
     val effIncludePackages = settings.notificationIncludePackages
     val effExcludePackages = settings.notificationExcludePackages
     val effMaxVisible = settings.notificationMaxVisibleCount
@@ -211,7 +165,6 @@ fun SmartHubNotificationsSettingsDialog(
     var includeAppSearch by remember { mutableStateOf("") }
     var showExcludeAppsPicker by remember { mutableStateOf(false) }
     var excludeAppSearch by remember { mutableStateOf("") }
-    var showNotificationPreviewStudio by remember { mutableStateOf(false) }
 
     val uniqueApps = remember(allApps) {
         allApps
@@ -288,7 +241,7 @@ fun SmartHubNotificationsSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Applies across Smart Hub and all Notifications widgets (saves immediately)",
+                        text = "Applies across all Notifications widgets (saves immediately)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.primary
                     )
@@ -301,7 +254,7 @@ fun SmartHubNotificationsSettingsDialog(
                     )
 
                     SettingToggleRow(
-                        title = "Auto-collapse container",
+                        title = "Auto-collapse widget",
                         subtitle = "Start collapsed and automatically collapse after opening a notification, on Back press, or returning Home",
                         checked = settings.autoCollapseEmptyNotifications && effShowHeader,
                         onCheckedChange = { enabled ->
@@ -314,7 +267,6 @@ fun SmartHubNotificationsSettingsDialog(
                     SharedNotificationSwipeSnoozeAndHistoryControls(
                         settings = settings,
                         stateHolder = stateHolder,
-                        onOpenPreviewStudio = { showNotificationPreviewStudio = true },
                         onOpenNotificationHistory = {
                             onDismiss()
                             onOpenNotificationHistory()
@@ -343,17 +295,6 @@ fun SmartHubNotificationsSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SettingToggleRow(
-                        title = "Pin at top",
-                        subtitle = "Keep the Notifications container pinned at the top while scrolling other Smart Hub sections",
-                        checked = effPinNotif,
-                        onCheckedChange = { pinned ->
-                            stateHolder.state.smartHubBuiltins
-                                .filter { it.type == BuiltinWidgetType.NOTIFICATIONS && it.enabled }
-                                .forEach { bw -> stateHolder.updateSmartHubBuiltin(bw.copy(pinnedAtTop = pinned)) }
-                        }
-                    )
-
-                    SettingToggleRow(
                         title = "Show Notifications header bar",
                         subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
                         checked = effShowHeader,
@@ -375,7 +316,7 @@ fun SmartHubNotificationsSettingsDialog(
                         max = NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT,
                         step = 1,
                         valueSuffix = "",
-                        onValueChange = { limit -> stateHolder.setNotificationMaxVisibleCount(limit) }
+                        onValueChange = { limit -> stateHolder.updateClampedInt(limit, NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT, NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT) { copy(notificationMaxVisibleCount = it) } }
                     )
 
                     HorizontalDivider(color = palette.divider)
@@ -393,7 +334,7 @@ fun SmartHubNotificationsSettingsDialog(
                         } else {
                             "Include apps (All apps)"
                         },
-                        subtitle = "When selected, only notifications from these apps appear in this container",
+                        subtitle = "When selected, only notifications from these apps appear in this widget",
                         expanded = showIncludeAppsPicker,
                         onToggleExpanded = { showIncludeAppsPicker = !showIncludeAppsPicker },
                         searchQuery = includeAppSearch,
@@ -421,7 +362,7 @@ fun SmartHubNotificationsSettingsDialog(
                         } else {
                             "Exclude apps (None)"
                         },
-                        subtitle = "Hide notifications from selected apps in this container",
+                        subtitle = "Hide notifications from selected apps in this widget",
                         expanded = showExcludeAppsPicker,
                         onToggleExpanded = { showExcludeAppsPicker = !showExcludeAppsPicker },
                         searchQuery = excludeAppSearch,
@@ -470,13 +411,7 @@ fun SmartHubNotificationsSettingsDialog(
         }
     }
 
-    if (showNotificationPreviewStudio) {
-        NotificationAppearancePreviewStudioDialog(
-            stateHolder = stateHolder,
-            onDismiss = {
-                showNotificationPreviewStudio = false
-            }
-        )
-    }
 }
+
+
 

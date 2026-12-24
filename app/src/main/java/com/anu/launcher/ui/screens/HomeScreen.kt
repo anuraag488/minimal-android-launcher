@@ -38,6 +38,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableLongStateOf
 import android.os.SystemClock
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.anu.launcher.DRAG_WORKSPACE_OFFSET_Y_DP
+import com.anu.launcher.DRAG_WORKSPACE_SCALE
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -59,7 +62,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,6 +79,9 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherState
+import com.anu.launcher.model.HomeItemPinMode
+import com.anu.launcher.ui.components.LauncherCommand
+import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -94,14 +99,11 @@ fun HomeScreen(
     data: HomeScreenData,
     drag: HomeScreenDragState,
     bounds: HomeScreenBoundsCallbacks,
-    interactions: HomeScreenInteractionCallbacks,
-    feeds: HomeScreenFeedCallbacks
+    interactions: HomeScreenInteractionCallbacks
 ) {
     val allApps = data.allApps
     val appsByKey = data.appsByKey
     val resizingWidgetId = drag.resizingWidgetId
-    val isEditingSmartHubCanvas = drag.isEditingSmartHubCanvas
-    val isMovingFloatingSearch = drag.isMovingFloatingSearch
     val draggedHomeItemId = drag.draggedHomeItemId
     val hoverTarget = drag.hoverTarget
     val isDropTargetActive = drag.isDropTargetActive
@@ -115,13 +117,7 @@ fun HomeScreen(
     val onLongPressEmptySpace = interactions.onLongPressEmptySpace
     val onSwipeUpHome = interactions.onSwipeUpHome
     val onSwipeDownHome = interactions.onSwipeDownHome
-    val onLongPressWidget = interactions.onLongPressWidget
-    val onFinishResizeWidget = interactions.onFinishResizeWidget
-    val onOpenPagesOverview = interactions.onOpenPagesOverview
-    val onOpenFloatingSearchSettings = interactions.onOpenFloatingSearchSettings
-    val onEnterMoveFloatingSearch = interactions.onEnterMoveFloatingSearch
-    val onMoveFloatingSearchFraction = interactions.onMoveFloatingSearchFraction
-    val onFinishMoveFloatingSearch = interactions.onFinishMoveFloatingSearch
+    val dispatch = LocalLauncherDispatch.current
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -134,11 +130,8 @@ fun HomeScreen(
     val isSwipeDownEnabled = state.settings.swipeDownHomeAction != HomeGestureAction.NONE
     val latestOnDoubleTap by rememberUpdatedState(onDoubleTapEmptySpace)
     val latestOnLongPressEmpty by rememberUpdatedState(onLongPressEmptySpace)
-    val latestOnFinishResize by rememberUpdatedState(onFinishResizeWidget)
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
-    val latestOnOpenPagesOverview by rememberUpdatedState(onOpenPagesOverview)
-    val latestOnFinishMoveFloatingSearch by rememberUpdatedState(onFinishMoveFloatingSearch)
     val latestGetDragPosY by rememberUpdatedState(getDragPositionY)
     val pinchHaptic = LocalHapticFeedback.current
     var lastPagerScrollEndMs by remember { mutableLongStateOf(0L) }
@@ -147,43 +140,34 @@ fun HomeScreen(
             lastPagerScrollEndMs = SystemClock.uptimeMillis()
         }
     }
-    val latestOnLongPressWidget by rememberUpdatedState(onLongPressWidget)
     val isWidgetLongPressSuppressed: () -> Boolean = remember(pagerState) {
         { pagerState.isScrollInProgress || (SystemClock.uptimeMillis() - lastPagerScrollEndMs) < 250L }
     }
-    val guardedOnLongPressWidget: (String) -> Unit = remember(isWidgetLongPressSuppressed) {
+    val guardedOnLongPressWidget: (String) -> Unit = remember(isWidgetLongPressSuppressed, dispatch) {
         { widgetId ->
             if (!isWidgetLongPressSuppressed()) {
-                latestOnLongPressWidget(widgetId)
+                dispatch(LauncherCommand.LongPressWidget(widgetId))
             }
         }
+    }
+
+    val homeScrimBrush = remember(palette.homeScrimTop, palette.homeScrimCenter, palette.homeScrimBottom) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to palette.homeScrimTop,
+                0.28f to palette.homeScrimCenter,
+                0.76f to palette.homeScrimCenter,
+                1.0f to palette.homeScrimBottom
+            )
+        )
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to palette.homeScrimTop,
-                        0.28f to palette.homeScrimCenter,
-                        0.76f to palette.homeScrimCenter,
-                        1.0f to palette.homeScrimBottom
-                    )
-                )
-            )
-            .then(
-                if (isDropTargetActive) {
-                    Modifier.border(
-                        width = 3.dp,
-                        color = palette.primary.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .pointerInput(resizingWidgetId, isDragActive, isEditingSmartHubCanvas, density) {
+            .background(homeScrimBrush)
+            .clipToBounds()
+            .pointerInput(resizingWidgetId, isDragActive, density) {
                 val minPinchDeltaPx = with(density) { 46.dp.toPx() }
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -196,8 +180,7 @@ fun HomeScreen(
                         if (!triggered &&
                             pressed.size >= 2 &&
                             !isDragActive &&
-                            resizingWidgetId == null &&
-                            !isEditingSmartHubCanvas
+                            resizingWidgetId == null
                         ) {
                             val span = (pressed[0].position - pressed[1].position).getDistance()
                             if (initialSpan < 0f) {
@@ -208,7 +191,7 @@ fun HomeScreen(
                                 triggered = true
                                 pressed.forEach { it.consume() }
                                 pinchHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                latestOnOpenPagesOverview()
+                                dispatch(LauncherCommand.OpenPagesOverview)
                             }
                         } else if (pressed.size < 2) {
                             initialSpan = -1f
@@ -216,9 +199,9 @@ fun HomeScreen(
                     }
                 }
             }
-            .pointerInput(resizingWidgetId, isDragActive, isEditingSmartHubCanvas, isMovingFloatingSearch, isDoubleTapEnabled) {
+            .pointerInput(resizingWidgetId, isDragActive, isDoubleTapEnabled) {
                 detectTapGestures(
-                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive && !isEditingSmartHubCanvas && !isMovingFloatingSearch) {
+                    onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive) {
                         { latestOnDoubleTap() }
                     } else {
                         null
@@ -226,24 +209,20 @@ fun HomeScreen(
                     onTap = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
-                        if (isMovingFloatingSearch) {
-                            latestOnFinishMoveFloatingSearch()
-                        } else if (resizingWidgetId != null) {
-                            latestOnFinishResize()
+                        if (resizingWidgetId != null) {
+                            dispatch(LauncherCommand.FinishResizeWidget)
                         }
                     },
                     onLongPress = {
-                        if (isMovingFloatingSearch) {
-                            latestOnFinishMoveFloatingSearch()
-                        } else if (resizingWidgetId != null) {
-                            latestOnFinishResize()
-                        } else if (!isDragActive && !isEditingSmartHubCanvas) {
+                        if (resizingWidgetId != null) {
+                            dispatch(LauncherCommand.FinishResizeWidget)
+                        } else if (!isDragActive) {
                             latestOnLongPressEmpty()
                         }
                     }
                 )
             }
-            .pointerInput(isDragActive, resizingWidgetId, isEditingSmartHubCanvas, isSwipeUpEnabled, isSwipeDownEnabled, density) {
+            .pointerInput(isDragActive, resizingWidgetId, isSwipeUpEnabled, isSwipeDownEnabled, density) {
                 if (!isSwipeUpEnabled && !isSwipeDownEnabled) return@pointerInput
                 val swipeThresholdPx = with(density) { 48.dp.toPx() }
                 var accumulatedUp = 0f
@@ -256,7 +235,7 @@ fun HomeScreen(
                         triggeredInGesture = false
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (triggeredInGesture || isDragActive || resizingWidgetId != null || isEditingSmartHubCanvas) {
+                        if (triggeredInGesture || isDragActive || resizingWidgetId != null) {
                             return@detectVerticalDragGestures
                         }
                         if (dragAmount < 0f && isSwipeUpEnabled) {
@@ -281,22 +260,59 @@ fun HomeScreen(
             }
             .systemBarsPadding()
     ) {
-        val pagerHorizMarginPx = with(density) { state.settings.homeHorizontalMarginDp.dp.toPx() }
-        val pagerVertMarginPx = with(density) { state.settings.homeVerticalMarginDp.dp.toPx() }
+        val activePageRemovePadding = state.pages.getOrNull(pagerState.currentPage)?.removePadding == true
+        val pagerHorizMarginPx = if (activePageRemovePadding) 0f else with(density) { state.settings.homeHorizontalMarginDp.dp.toPx() }
+        val pagerVertMarginPx = if (activePageRemovePadding) 0f else with(density) { state.settings.homeVerticalMarginDp.dp.toPx() }
         val pagerHasIndicator = state.settings.showPageIndicator && state.pages.size > 1
-        Column(modifier = Modifier.fillMaxSize()) {
-            val anyVerticalScrollPage = remember(state.pages) {
-                state.pages.any { it.verticalScrollEnabled }
+        val allPagesPinnedEntries = remember(state.pages) {
+            buildList<Pair<Int, HomeItem>> {
+                state.pages.forEachIndexed { idx, p ->
+                    p.items.forEach { item ->
+                        if (item.pinMode == HomeItemPinMode.ALL_PAGES) {
+                            add(idx to item)
+                        }
+                    }
+                }
             }
-            HorizontalPager(
-                state = pagerState,
-                key = { index -> state.pages.getOrNull(index)?.id ?: index },
-                beyondViewportPageCount = when {
-                    anyVerticalScrollPage -> 0
-                    state.pages.size > 1 -> 1
-                    else -> 0
-                },
-                userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas && !isMovingFloatingSearch,
+        }
+        val homeHorizontalMargin = state.settings.homeHorizontalMarginDp.dp
+        val homeVerticalMargin = state.settings.homeVerticalMarginDp.dp
+        val tilePadding = state.settings.iconTilePaddingDp.dp
+        val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
+        val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
+
+        val workspaceScale by animateFloatAsState(
+            targetValue = if (isDropTargetActive) DRAG_WORKSPACE_SCALE else 1f,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "aosp_workspace_scale"
+        )
+        val workspaceOffsetYPx by animateFloatAsState(
+            targetValue = if (isDropTargetActive) with(density) { DRAG_WORKSPACE_OFFSET_Y_DP.toPx() } else 0f,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "aosp_workspace_offset_y"
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            fun resolveItemDragState(item: HomeItem, isCurrentPage: Boolean): HomePlacedItemDragState {
+                val mergeHit = isCurrentPage && when (val h = hoverTarget) {
+                    is HoverTarget.HomeApp -> h.itemId == item.id
+                    is HoverTarget.HomeFolder -> h.itemId == item.id
+                    else -> false
+                }
+                return HomePlacedItemDragState(
+                    effectiveRect = if (isCurrentPage) {
+                        drag.previewReflowPositions[item.id] ?: item.gridRect()
+                    } else {
+                        item.gridRect()
+                    },
+                    isResizing = resizingWidgetId == item.id,
+                    anyWidgetResizing = resizingWidgetId != null,
+                    isBeingDragged = draggedHomeItemId == item.id,
+                    isMergeHighlighted = mergeHit,
+                    showOtherWidgetGuides = resizingWidgetId != null || isDragActive || drag.highlightWidgetBorders
+                )
+            }
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -310,24 +326,79 @@ fun HomeScreen(
                         )
                         onRegisterGridBounds(-1, gridRect)
                     }
+            ) {
+            // Subtle AOSP peeking neighbor-page edge silhouettes during spring-loaded drag
+            if (isDropTargetActive) {
+                val curIdx = pagerState.currentPage
+                val peekShapeLeft = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
+                val peekShapeRight = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
+                if (curIdx > 0 || state.pages.size < HomeGridConfig.MAX_PAGES) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(16.dp)
+                            .fillMaxSize(0.76f)
+                            .graphicsLayer { translationY = workspaceOffsetYPx }
+                            .clip(peekShapeLeft)
+                            .background(palette.homeTextPrimary.copy(alpha = if (curIdx > 0) 0.14f else 0.08f))
+                            .border(1.dp, palette.homeTextPrimary.copy(alpha = 0.24f), peekShapeLeft)
+                    )
+                }
+                if (curIdx < state.pages.lastIndex || state.pages.size < HomeGridConfig.MAX_PAGES) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(16.dp)
+                            .fillMaxSize(0.76f)
+                            .graphicsLayer { translationY = workspaceOffsetYPx }
+                            .clip(peekShapeRight)
+                            .background(palette.homeTextPrimary.copy(alpha = if (curIdx < state.pages.lastIndex) 0.14f else 0.08f))
+                            .border(1.dp, palette.homeTextPrimary.copy(alpha = 0.24f), peekShapeRight)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = workspaceScale
+                        scaleY = workspaceScale
+                        translationY = workspaceOffsetYPx
+                    }
+            ) {
+            HorizontalPager(
+                state = pagerState,
+                key = { index -> state.pages.getOrNull(index)?.id ?: index },
+                beyondViewportPageCount = if (state.pages.size > 1) 1 else 0,
+                userScrollEnabled = state.pages.size > 1 && !isDragActive && resizingWidgetId == null,
+                modifier = Modifier.fillMaxSize()
             ) { pageIndex ->
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
                 CompositionLocalProvider(LocalIsCurrentHomePage provides (pagerState.currentPage == pageIndex)) {
 
-                val homeHorizontalMargin = state.settings.homeHorizontalMarginDp.dp
-                val homeVerticalMargin = state.settings.homeVerticalMarginDp.dp
-                val tilePadding = state.settings.iconTilePaddingDp.dp
-                val tileLabelGap = (tilePadding * 0.6f + 2.dp).coerceIn(2.dp, 7.dp)
-                val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
-
+                val pageCardShape = RoundedCornerShape(24.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (isDropTargetActive) {
+                                Modifier
+                                    .clip(pageCardShape)
+                                    .background(palette.homeTextPrimary.copy(alpha = if (pagerState.currentPage == pageIndex) 0.07f else 0.03f))
+                                    .border(
+                                        width = if (pagerState.currentPage == pageIndex) 1.5.dp else 1.dp,
+                                        color = if (pagerState.currentPage == pageIndex) palette.primary.copy(alpha = 0.62f) else palette.homeTextPrimary.copy(alpha = 0.2f),
+                                        shape = pageCardShape
+                                    )
+                            } else {
+                                Modifier
+                            }
+                        )
                         .padding(
-                            start = homeHorizontalMargin,
-                            end = homeHorizontalMargin,
-                            top = homeVerticalMargin,
-                            bottom = if (showIndicatorRow) 0.dp else homeVerticalMargin
+                            start = if (page.removePadding) 0.dp else homeHorizontalMargin,
+                            end = if (page.removePadding) 0.dp else homeHorizontalMargin,
+                            top = if (page.removePadding) 0.dp else homeVerticalMargin,
+                            bottom = if (showIndicatorRow || page.removePadding) 0.dp else homeVerticalMargin
                         )
                 ) {
                     val pageScrollState = key(page.id) { rememberScrollState() }
@@ -374,7 +445,7 @@ fun HomeScreen(
                         }
                     }
 
-                    val pageGesturesAllowed = !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas
+                    val pageGesturesAllowed = !isDragActive && resizingWidgetId == null
                     val pageBoundaryNestedScroll = rememberBoundaryOverscrollConnection(
                         tracker = pageBoundaryTracker,
                         enableDown = pageGesturesAllowed && isSwipeDownEnabled,
@@ -387,7 +458,6 @@ fun HomeScreen(
                         onSwipeUp = { latestOnSwipeUp() }
                     )
 
-                    // Free-placement configurable grid with 0.5-cell sub-grid precision
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
@@ -416,9 +486,6 @@ fun HomeScreen(
                         val baseCanvasHeightDp = subCellHeightDp * canvasSubRows
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
-                        val smartHubCardsOnPage = remember(page.items) {
-                            page.items.filterIsInstance<HomeItem.SmartHub>()
-                        }
                         val effectiveVerticalScroll = page.verticalScrollEnabled
                         val lastPageScrollEndMs = remember(page.id) { longArrayOf(0L) }
                         LaunchedEffect(pageScrollState) {
@@ -499,7 +566,7 @@ fun HomeScreen(
                                             .nestedScroll(pageBoundaryNestedScroll)
                                             .verticalScroll(
                                                 state = pageScrollState,
-                                                enabled = !isDragActive && resizingWidgetId == null && !isEditingSmartHubCanvas
+                                                enabled = !isDragActive && resizingWidgetId == null
                                             )
                                     } else {
                                         Modifier
@@ -511,10 +578,8 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(baseCanvasHeightDp)
                         ) {
-                        // Subtle grid cell guides while dragging over this page (hidden while targeting a Smart Hub container/card)
-                        val isTargetingSmartHub = hoverTarget is HoverTarget.SmartHubContainer ||
-                            hoverTarget is HoverTarget.HomeSmartHubCard
-                        if (isDropTargetActive && !isTargetingSmartHub && pagerState.currentPage == pageIndex) {
+                        // Subtle grid cell guides while dragging over this page
+                        if (isDropTargetActive && pagerState.currentPage == pageIndex) {
                             val showSubDots = state.settings.subGridPositioning
                             val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
                             val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
@@ -524,7 +589,7 @@ fun HomeScreen(
                                     .fillMaxSize()
                                     .drawBehind {
                                         val cellW = size.width / fullCols
-                                        val cellH = size.height / canvasFullRows
+                                        val cellH = subCellHeightPx * HomeGridConfig.SUBGRID_SCALE
                                         val padPx = 4.dp.toPx()
                                         val cornerPx = 14.dp.toPx()
                                         val cornerRadius = CornerRadius(cornerPx, cornerPx)
@@ -572,7 +637,7 @@ fun HomeScreen(
                         // Highlighted target drop ghost snapped to sub-grid / grid cells
                         if (pagerState.currentPage == pageIndex && hoverTarget is HoverTarget.HomeGridSlot) {
                             val slot = hoverTarget.rect
-                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else Color(0x44EF4444)
+                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else palette.danger.copy(alpha = 0.28f)
                             val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.85f) else palette.danger
                             Box(
                                 modifier = Modifier
@@ -587,7 +652,7 @@ fun HomeScreen(
                         }
 
                         // Empty page hint
-                        if (page.items.isEmpty() && !isDragActive) {
+                        if (page.items.isEmpty() && allPagesPinnedEntries.isEmpty() && !isDragActive) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
@@ -636,9 +701,6 @@ fun HomeScreen(
                         val hoveredKeepAliveItemId = when (hoverTarget) {
                             is HoverTarget.HomeApp -> hoverTarget.itemId
                             is HoverTarget.HomeFolder -> hoverTarget.itemId
-                            is HoverTarget.HomeSmartHubCard -> hoverTarget.cardId
-                            is HoverTarget.SmartHubContainer -> hoverTarget.cardId
-                            is HoverTarget.HomeAppDrawerCard -> hoverTarget.widgetId
                             else -> null
                         }
                         val pageRenderMetrics = remember(
@@ -668,10 +730,12 @@ fun HomeScreen(
                                 effectiveVerticalScroll = effectiveVerticalScroll
                             )
                         }
-                        // Render placed items at their exact (col, row, colSpan, rowSpan),
-                        // virtualized to a row-quantized viewport buffer on tall scrolling pages
+                        val scrollingItems = remember(page.items) {
+                            page.items.filter { it.pinMode == HomeItemPinMode.NONE }
+                        }
+                        // Render unpinned items inside the scrollable canvas
                         HomeVirtualizedItemsHost(
-                            items = page.items,
+                            items = scrollingItems,
                             effectiveVerticalScroll = effectiveVerticalScroll,
                             canvasSubRows = canvasSubRows,
                             viewportSubRows = state.subRows,
@@ -679,20 +743,16 @@ fun HomeScreen(
                             pageScrollState = pageScrollState,
                             keepAliveItemId = hoveredKeepAliveItemId,
                             resizingWidgetId = resizingWidgetId,
-                            draggedHomeItemId = draggedHomeItemId,
-                            isEditingSmartHubCanvas = isEditingSmartHubCanvas
+                            draggedHomeItemId = draggedHomeItemId
                         ) { item ->
                             HomePlacedItem(
                                 item = item,
                                 state = state,
                                 data = data,
-                                drag = drag,
+                                itemDrag = resolveItemDragState(item, pagerState.currentPage == pageIndex),
                                 interactions = interactions,
-                                feeds = feeds,
                                 metrics = pageRenderMetrics,
-                                pageScrollState = pageScrollState,
                                 appIconByPackage = appIconByPackage,
-                                pageSmartHubs = smartHubCardsOnPage,
                                 isPageWidgetLongPressSuppressed = isPageWidgetLongPressSuppressed,
                                 guardedOnLongPressWidget = guardedOnLongPressWidget
                             )
@@ -701,9 +761,151 @@ fun HomeScreen(
                         }
                         }
 
+                        // Pinned-on-this-page widgets stay fixed above vertical scrolling content
+                        val pagePinnedItems = remember(page.items) {
+                            page.items.filter { it.pinMode == HomeItemPinMode.THIS_PAGE }
+                        }
+                        if (pagePinnedItems.isNotEmpty()) {
+                            val pinnedPageMetrics = remember(
+                                pageIndex,
+                                state.subRows,
+                                gridViewportHeightDp,
+                                subCellWidthDp,
+                                subCellHeightDp,
+                                subCellWidthPx,
+                                subCellHeightPx,
+                                adaptiveIconSize,
+                                tilePadding,
+                                tileLabelGap
+                            ) {
+                                HomePageRenderMetrics(
+                                    pageIndex = pageIndex,
+                                    canvasSubRows = state.subRows,
+                                    gridViewportHeightDp = gridViewportHeightDp,
+                                    subCellWidthDp = subCellWidthDp,
+                                    subCellHeightDp = subCellHeightDp,
+                                    subCellWidthPx = subCellWidthPx,
+                                    subCellHeightPx = subCellHeightPx,
+                                    adaptiveIconSize = adaptiveIconSize,
+                                    tilePadding = tilePadding,
+                                    tileLabelGap = tileLabelGap,
+                                    effectiveVerticalScroll = false
+                                )
+                            }
+                            CompositionLocalProvider(LocalWallpaperBlurScrollContext provides pageBlurScrollContext) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    pagePinnedItems.forEach { pinnedItem ->
+                                        HomePlacedItem(
+                                            item = pinnedItem,
+                                            state = state,
+                                            data = data,
+                                            itemDrag = resolveItemDragState(pinnedItem, pagerState.currentPage == pageIndex),
+                                            interactions = interactions,
+                                            metrics = pinnedPageMetrics,
+                                            appIconByPackage = appIconByPackage,
+                                            isPageWidgetLongPressSuppressed = isPageWidgetLongPressSuppressed,
+                                            guardedOnLongPressWidget = guardedOnLongPressWidget
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 }
+            }
+
+            // Pinned-on-all-pages widgets stay fixed across horizontal page swipes & vertical scrolls
+            if (allPagesPinnedEntries.isNotEmpty()) {
+                val overlayView = LocalView.current
+                val overlayOriginLoc = remember { IntArray(2) }
+                val allPagesBlurCtx = remember(pagerState) {
+                    WallpaperBlurScrollContext(
+                        windowOrigin = { Offset(overlayOriginLoc[0].toFloat(), overlayOriginLoc[1].toFloat()) },
+                        scrollOffsetYPx = { 0f },
+                        pagerOffsetPx = { 0f },
+                        isScrolling = { pagerState.isScrollInProgress }
+                    )
+                }
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = if (activePageRemovePadding) 0.dp else homeHorizontalMargin,
+                            end = if (activePageRemovePadding) 0.dp else homeHorizontalMargin,
+                            top = if (activePageRemovePadding) 0.dp else homeVerticalMargin,
+                            bottom = if (showIndicatorRow || activePageRemovePadding) 0.dp else homeVerticalMargin
+                        )
+                        .onGloballyPositioned {
+                            overlayView.getLocationOnScreen(overlayOriginLoc)
+                        }
+                ) {
+                    val fullCols = state.settings.homeColumns
+                    val fullRows = state.settings.homeRows
+                    val cellWidthDp = maxWidth / fullCols
+                    val cellHeightDp = maxHeight / fullRows
+                    val subCellWidthDp = maxWidth / state.subColumns
+                    val subCellHeightDp = maxHeight / state.subRows
+                    val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
+                    val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
+                    val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
+                    val maxSafeIconSize = minOf(
+                        cellWidthDp - (tilePadding * 2),
+                        cellHeightDp - (tilePadding * 2 + tileLabelGap + 16.dp)
+                    ).coerceAtLeast(24.dp)
+                    val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
+                        .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
+                    val viewportH = maxHeight
+                    CompositionLocalProvider(
+                        LocalIsCurrentHomePage provides true,
+                        LocalWallpaperBlurScrollContext provides allPagesBlurCtx
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            allPagesPinnedEntries.forEach { (ownerPageIdx, pinnedItem) ->
+                                val ownerMetrics = remember(
+                                    ownerPageIdx,
+                                    state.subRows,
+                                    viewportH,
+                                    subCellWidthDp,
+                                    subCellHeightDp,
+                                    subCellWidthPx,
+                                    subCellHeightPx,
+                                    adaptiveIconSize,
+                                    tilePadding,
+                                    tileLabelGap
+                                ) {
+                                    HomePageRenderMetrics(
+                                        pageIndex = ownerPageIdx,
+                                        canvasSubRows = state.subRows,
+                                        gridViewportHeightDp = viewportH,
+                                        subCellWidthDp = subCellWidthDp,
+                                        subCellHeightDp = subCellHeightDp,
+                                        subCellWidthPx = subCellWidthPx,
+                                        subCellHeightPx = subCellHeightPx,
+                                        adaptiveIconSize = adaptiveIconSize,
+                                        tilePadding = tilePadding,
+                                        tileLabelGap = tileLabelGap,
+                                        effectiveVerticalScroll = false
+                                    )
+                                }
+                                HomePlacedItem(
+                                    item = pinnedItem,
+                                    state = state,
+                                    data = data,
+                                    itemDrag = resolveItemDragState(pinnedItem, true),
+                                    interactions = interactions,
+                                    metrics = ownerMetrics,
+                                    appIconByPackage = appIconByPackage,
+                                    isPageWidgetLongPressSuppressed = isWidgetLongPressSuppressed,
+                                    guardedOnLongPressWidget = guardedOnLongPressWidget
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            }
+
             }
 
             // Optional multi-page dot indicator (completely hidden & reclaimed when toggled off)
@@ -712,7 +914,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(26.dp)
-                        .clickable { latestOnOpenPagesOverview() },
+                        .clickable { dispatch(LauncherCommand.OpenPagesOverview) },
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -750,24 +952,8 @@ fun HomeScreen(
             }
         }
 
-        // Standalone Floating Search overlay pinned across pages & freely draggable in Move Mode
-        if (
-            state.settings.floatingSearchEnabled &&
-            !isDragActive &&
-            resizingWidgetId == null &&
-            !isEditingSmartHubCanvas &&
-            (isMovingFloatingSearch || state.isFloatingSearchVisibleOnPage(pagerState.currentPage))
-        ) {
-            HomeStandaloneFloatingSearchOverlay(
-                posXFraction = state.settings.floatingSearchPosXFraction,
-                posYFraction = state.settings.floatingSearchPosYFraction,
-                isMoveMode = isMovingFloatingSearch,
-                onEnterMoveMode = onEnterMoveFloatingSearch,
-                onCommitPositionFraction = onMoveFloatingSearchFraction,
-                onOpenSettings = onOpenFloatingSearchSettings,
-                onFinishMoveMode = onFinishMoveFloatingSearch
-            )
-        }
     }
 }
+
+
 

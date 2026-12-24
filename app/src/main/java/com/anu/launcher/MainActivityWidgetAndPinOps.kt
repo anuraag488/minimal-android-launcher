@@ -11,11 +11,9 @@ import android.os.Bundle
 import android.util.DisplayMetrics
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.LauncherLogger
-import com.anu.launcher.data.addDirectWidgetToSmartHub
 import com.anu.launcher.data.addPinnedShortcutToDrawer
 import com.anu.launcher.data.addPinnedShortcutToFolder
 import com.anu.launcher.data.addPinnedShortcutToHome
-import com.anu.launcher.data.addWidgetSlotToSmartHubContainer
 import com.anu.launcher.data.addWidgetToFolder
 import com.anu.launcher.data.addWidgetToHome
 import com.anu.launcher.data.assignPinnedShortcutToGesture
@@ -23,7 +21,6 @@ import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.updateBoundFolderWidgetId
 import com.anu.launcher.data.updateBoundHomeWidgetId
 import com.anu.launcher.data.updateBoundPopupWidgetShortcutId
-import com.anu.launcher.data.updateBoundSmartHubWidgetSlotId
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
@@ -346,46 +343,6 @@ internal fun MainActivity.commitWidget(
                 showToast("Widget restored")
             }
         }
-        is WidgetDestination.SmartHubContainerTarget -> {
-            val info = appWidgetManager.getAppWidgetInfo(widgetId)
-            val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
-                ?: "Widget"
-            val added = stateHolder.addWidgetSlotToSmartHubContainer(
-                containerId = destination.containerId,
-                label = widgetLabel,
-                appWidgetId = widgetId,
-                heightDp = heightDp,
-                providerComponent = providerComponent
-            )
-            if (!added) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
-            } else {
-                val containerTitle = stateHolder.state.smartHubWidgets
-                    .firstOrNull { it.id == destination.containerId }?.title ?: "widget container"
-                showToast("Added '$widgetLabel' to $containerTitle")
-            }
-        }
-        is WidgetDestination.SmartHubDirectWidgetTarget -> {
-            val info = appWidgetManager.getAppWidgetInfo(widgetId)
-            val widgetLabel = runCatching { info?.loadLabel(packageManager)?.trim() }.getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?: providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
-                ?: "Widget"
-            val created = stateHolder.addDirectWidgetToSmartHub(
-                label = widgetLabel,
-                appWidgetId = widgetId,
-                heightDp = heightDp,
-                providerComponent = providerComponent,
-                targetHubId = destination.targetHubId
-            )
-            if (created == null) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
-            } else {
-                showToast("Added '${created.title}' to Smart Hub")
-            }
-        }
         is WidgetDestination.RebindFolderWidget -> {
             val rebound = stateHolder.updateBoundFolderWidgetId(
                 folderId = destination.folderId,
@@ -397,19 +354,6 @@ internal fun MainActivity.commitWidget(
                 runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
             } else {
                 showToast("Folder widget restored")
-            }
-        }
-        is WidgetDestination.RebindSmartHubWidget -> {
-            val rebound = stateHolder.updateBoundSmartHubWidgetSlotId(
-                hubWidgetId = destination.hubWidgetId,
-                slotId = destination.slotId,
-                newAppWidgetId = widgetId,
-                providerComponent = providerComponent
-            )
-            if (!rebound) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
-            } else {
-                showToast("Smart Hub widget restored")
             }
         }
         is WidgetDestination.PopupWidgetShortcutTarget -> {
@@ -517,3 +461,5 @@ internal fun MainActivity.launchCreateShortcutActivity(
         showToast("Unable to open shortcut creator")
     }
 }
+
+

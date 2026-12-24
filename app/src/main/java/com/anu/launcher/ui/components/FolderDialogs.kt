@@ -25,21 +25,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,8 +55,6 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -795,12 +791,12 @@ fun FolderOptionsOverlay(
     onLinkToOther: () -> Unit,
     onUnlinkCurrent: () -> Unit,
     onDeleteEverywhere: () -> Unit,
-    onResetMostUsed: (() -> Unit)? = null,
+    onResetFrequent: (() -> Unit)? = null,
     onPreviewAllNotifications: (() -> Unit)? = null,
     onClearAllNotifications: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
-    onRemoveFromRecentlyUsed: (() -> Unit)? = null,
+    onRemoveFromFrequent: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     val isSmart = SmartFolders.isSmartFolder(folder.id)
@@ -808,35 +804,14 @@ fun FolderOptionsOverlay(
     val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
 
     val palette = LocalLauncherPalette.current
-    val popupShape = MaterialTheme.shapes.large
-    val scrollState = rememberScrollState()
-    AnchoredOverlayBox(
+    AnchoredFrostedPopupCard(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
         touchPosition = touchPosition,
         maxPopupWidth = 304.dp,
-        maxPopupHeightFraction = 0.96f,
+        contentPadding = 14.dp,
         onDismiss = onDismiss
-    ) { popupModifier ->
-        Surface(
-            modifier = popupModifier.fillMaxWidth(),
-            shape = popupShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = popupShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(14.dp)
-            ) {
+    ) {
                 val subtitleText = when {
                     isPointerStillDown -> "Lift to select • Drag to move"
                     parentFolderName != null -> "Subfolder inside $parentFolderName"
@@ -1012,14 +987,14 @@ fun FolderOptionsOverlay(
                         onDismiss()
                         onClearAllNotifications()
                     }
-                } else if (isSmart && !isNotifSmart && onResetMostUsed != null) {
+                } else if (isSmart && !isNotifSmart && onResetFrequent != null) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
-                        label = "Reset most-used history",
+                        label = "Reset frequent history",
                         tint = palette.danger
                     ) {
                         onDismiss()
-                        onResetMostUsed()
+                        onResetFrequent()
                     }
                 } else if (!isSmart && !isEditLocked) {
                     HorizontalDivider(
@@ -1037,21 +1012,21 @@ fun FolderOptionsOverlay(
                         onDeleteEverywhere()
                     }
                 }
-                if (onRemoveFromRecentlyUsed != null) {
+                if (onRemoveFromFrequent != null) {
                     HorizontalDivider(
                         color = palette.divider,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                     ActionMenuRow(
                         iconRes = R.drawable.ic_close,
-                        label = "Remove from recently used",
+                        label = "Remove from Frequent",
                         tint = palette.warning
                     ) {
                         onDismiss()
-                        onRemoveFromRecentlyUsed()
+                        onRemoveFromFrequent()
                     }
                 }
-            }
-        }
     }
 }
+
+

@@ -19,11 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,9 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import com.anu.launcher.data.ContactsRepository
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -217,13 +211,7 @@ fun ContactPickerDialog(
     onSelectContact: (ContactInfo) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val hideImeAnd: (() -> Unit) -> Unit = { action ->
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
-        action()
-    }
+    val hideImeAnd = rememberHideImeAction()
     var query by remember { mutableStateOf("") }
 
     val filtered = remember(contacts, query) {
@@ -246,27 +234,11 @@ fun ContactPickerDialog(
         onDismiss = { hideImeAnd(onDismiss) },
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { hideImeAnd(onDismiss) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.cancel),
-                            tint = palette.textPrimary
-                        )
-                    }
-                }
+                PickerSheetHeader(
+                    title = title,
+                    useLargeTitle = true,
+                    onClose = { hideImeAnd(onDismiss) }
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -306,67 +278,24 @@ fun ContactPickerDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (!hasContactsPermission) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(170.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "Grant Contacts permission to pick existing contacts.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textMuted
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            TextButton(onClick = onRequestPermission) {
-                                Text("Grant Contacts access", color = palette.primary)
-                            }
-                        }
-                    }
+                    PickerStatusPlaceholder(
+                        message = "Grant Contacts permission to pick existing contacts.",
+                        height = 170.dp,
+                        actionLabel = "Grant Contacts access",
+                        onAction = onRequestPermission
+                    )
                 } else {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        placeholder = { Text(stringResource(R.string.search_contacts_placeholder)) }
+                    PickerSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.search_contacts_placeholder)
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     when {
-                        isLoading -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                                LoadingIndicator(
-                                    color = palette.primary,
-                                    modifier = Modifier.size(38.dp)
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text("Loading contacts…", color = palette.textSecondary)
-                            }
-                        }
-                        filtered.isEmpty() -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.no_contacts_found),
-                                    color = palette.textSecondary
-                                )
-                            }
-                        }
+                        isLoading -> PickerStatusPlaceholder(message = "Loading contacts…", isLoading = true)
+                        filtered.isEmpty() -> PickerStatusPlaceholder(message = stringResource(R.string.no_contacts_found))
                         else -> {
                             LazyColumn(
                                 modifier = Modifier

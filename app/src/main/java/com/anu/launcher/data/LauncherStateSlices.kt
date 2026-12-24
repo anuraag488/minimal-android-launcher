@@ -1,11 +1,9 @@
 package com.anu.launcher.data
 
-import com.anu.launcher.model.FloatingSearchPageScope
 
 import com.anu.launcher.model.HomeScreenPlacedItems
 
 import androidx.compose.runtime.Immutable
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.NotificationRule
@@ -15,31 +13,21 @@ import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
-import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.HomeGestureAction
+import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.DrawerAzRailPosition
 import com.anu.launcher.model.DrawerKeyboardMode
-import com.anu.launcher.model.DrawerLayoutStyle
-import com.anu.launcher.model.DrawerScrollMode
-import com.anu.launcher.model.DrawerScrollTopPosition
 import com.anu.launcher.model.DrawerSearchBarPosition
-import com.anu.launcher.model.DrawerSectionOption
+import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerSortMode
-import com.anu.launcher.model.FloatingSearchExtraButton
-import com.anu.launcher.model.FloatingSearchGestureAction
+import com.anu.launcher.model.DrawerViewType
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.SmartHubItemContainer
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.BuiltinWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
-import com.anu.launcher.model.RecentlyUsedItem
-import com.anu.launcher.model.SmartHubBuiltinWidget
-import com.anu.launcher.model.SmartHubWidget
 
 @Immutable
 data class LauncherThemeSlice(
@@ -74,13 +62,11 @@ data class NotificationConfigSlice(
 @Immutable
 data class WeatherEffectsSlice(
     val anyHomeWidgetNeedsWeather: Boolean,
-    val provider: WeatherProviderOption,
     val activeApiKey: String,
     val useFahrenheit: Boolean,
     val manualLocation: String,
     val updateIntervalMinutes: Int,
-    val includeSunTimes: Boolean,
-    val includeOwmForecast: Boolean
+    val includeSunTimes: Boolean
 )
 
 @Immutable
@@ -99,8 +85,7 @@ data class IconStyleSlice(
 @Immutable
 data class SystemBarSlice(
     val transparentStatusBar: Boolean,
-    val transparentNavigationBar: Boolean,
-    val drawerHeightPercent: Int
+    val transparentNavigationBar: Boolean
 )
 
 @Immutable
@@ -143,7 +128,7 @@ data class HomeGridSettingsSlice(
 )
 
 @Immutable
-data class SmartHubBridgeSlice(
+data class BuiltinWidgetBridgeSlice(
     val folders: Map<String, LauncherFolder>,
     val pinnedShortcuts: Map<String, PinnedShortcut>,
     val cachedContacts: Map<String, CachedContact>,
@@ -153,19 +138,7 @@ data class SmartHubBridgeSlice(
     val pinnedDrawerItemOrder: List<String>,
     val hiddenDrawerItemKeys: Set<String>,
     val usageStats: Map<String, ItemUsageStats>,
-    val recentlyUsedItems: List<RecentlyUsedItem>,
-    val homeScreenAppKeys: Set<String>,
     val homeScreenPlacedItems: HomeScreenPlacedItems,
-    val smartHubContainers: List<SmartHubItemContainer>,
-    val smartHubWidgets: List<SmartHubWidget>,
-    val smartHubBuiltins: List<SmartHubBuiltinWidget>,
-    val floatingSearchEnabled: Boolean,
-    val floatingSearchPageScope: FloatingSearchPageScope,
-    val floatingSearchPageIds: Set<String>,
-    val floatingSearchPosXFraction: Float,
-    val floatingSearchPosYFraction: Float,
-    val smartHubAppDrawerHeightDp: Int,
-    val smartHubSectionOrder: List<String>,
     val widgetPaddingDp: Int,
     val lockLayoutEditing: Boolean,
     val subGridPositioning: Boolean,
@@ -174,29 +147,32 @@ data class SmartHubBridgeSlice(
     val compactChipSizePercent: Int,
     val compactChipCornerRadiusDp: Int,
     val folderSortMode: FolderSortMode,
-    val showMostUsedFolderInDrawer: Boolean,
+    val showFrequentFolderInDrawer: Boolean,
     val showNotificationsFolderInDrawer: Boolean,
     val showOtherAppsFolderInDrawer: Boolean,
     val drawerSortMode: DrawerSortMode,
-    val floatingSearchTapAction: FloatingSearchGestureAction,
-    val floatingSearchLongPressAction: FloatingSearchGestureAction,
-    val floatingSearchSwipeUpAction: FloatingSearchGestureAction,
-    val floatingSearchSlideAction: FloatingSearchGestureAction,
-    val floatingSearchButtonOrder: List<FloatingSearchExtraButton>
+    val dockTokens: List<String>,
+    val dockShowBackground: Boolean,
+    val dockIconSizePercent: Int,
+    val drawerColumns: Int,
+    val drawerSearchBarPosition: DrawerSearchBarPosition,
+    val drawerViewType: DrawerViewType,
+    val showDrawerSections: Boolean,
+    val drawerSectionOrder: List<DrawerBrowseSection>,
+    val hiddenDrawerSections: List<DrawerBrowseSection>,
+    val appLibraryFolderColumns: Int,
+    val iconTilePaddingDp: Int,
+    val hideAppDrawerWidgetMenuBar: Boolean,
+    val reshapeLegacyIcons: Boolean,
+    val normalizeIconSizes: Boolean
 )
 
 @Immutable
 data class AppDrawerSettingsSlice(
-    val layoutStyle: DrawerLayoutStyle,
     val columns: Int,
     val searchBarPosition: DrawerSearchBarPosition,
-    val azRailPosition: DrawerAzRailPosition,
     val sortMode: DrawerSortMode,
-    val scrollMode: DrawerScrollMode,
-    val scrollTopPosition: DrawerScrollTopPosition,
     val keyboardMode: DrawerKeyboardMode,
-    val sectionOrder: List<DrawerSectionOption>,
-    val hiddenSections: Set<DrawerSectionOption>,
     val azPadDimBackground: Boolean,
     val azPadWidthPercent: Int
 )
@@ -235,49 +211,23 @@ internal fun LauncherState.toNotificationConfigSlice(): NotificationConfigSlice 
 
 internal fun LauncherState.toWeatherEffectsSlice(): WeatherEffectsSlice {
     val s = settings
-    val needsWeather = pages.any { page ->
-        page.items.any { item ->
-            when (item) {
-                is HomeItem.BuiltinWidget -> item.type == BuiltinWidgetType.WEATHER_CALENDAR &&
-                    ((item.config as? BuiltinWidgetConfig.WeatherCalendar)?.showWeatherOverride
-                        ?: s.showWeatherInSmartHub)
-                is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
-                    bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
-                        ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showWeatherOverride
-                            ?: s.showWeatherInSmartHub)
-                }
-                else -> false
-            }
-        }
+    val needsWeather = s.showWeatherWidget && pages.any { page ->
+        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.WEATHER_CALENDAR }
     }
     return WeatherEffectsSlice(
         anyHomeWidgetNeedsWeather = needsWeather,
-        provider = s.weatherProvider,
         activeApiKey = s.activeWeatherApiKey,
         useFahrenheit = s.weatherUseFahrenheit,
         manualLocation = s.weatherManualLocation,
         updateIntervalMinutes = s.weatherUpdateIntervalMinutes,
-        includeSunTimes = s.weatherShowSunrise || s.weatherShowSunset,
-        includeOwmForecast = s.weatherShowHighLow || s.weatherShowPrecipitation
+        includeSunTimes = s.weatherShowSunrise || s.weatherShowSunset
     )
 }
 
 internal fun LauncherState.toCalendarEffectsSlice(): CalendarEffectsSlice {
     val s = settings
-    val needsCalendar = pages.any { page ->
-        page.items.any { item ->
-            when (item) {
-                is HomeItem.BuiltinWidget -> item.type == BuiltinWidgetType.WEATHER_CALENDAR &&
-                    ((item.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride
-                        ?: s.showCalendarInSmartHub)
-                is HomeItem.SmartHub -> activeBuiltinsForHub(item).any { bw ->
-                    bw.type == BuiltinWidgetType.WEATHER_CALENDAR &&
-                        ((bw.config as? BuiltinWidgetConfig.WeatherCalendar)?.showCalendarOverride
-                            ?: s.showCalendarInSmartHub)
-                }
-                else -> false
-            }
-        }
+    val needsCalendar = s.showCalendarWidget && pages.any { page ->
+        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.WEATHER_CALENDAR }
     }
     return CalendarEffectsSlice(
         anyHomeWidgetNeedsCalendar = needsCalendar,
@@ -295,8 +245,7 @@ internal fun LauncherState.toIconStyleSlice(): IconStyleSlice =
 internal fun LauncherState.toSystemBarSlice(): SystemBarSlice =
     SystemBarSlice(
         transparentStatusBar = settings.transparentStatusBar,
-        transparentNavigationBar = settings.transparentNavigationBar,
-        drawerHeightPercent = settings.drawerHeightPercent
+        transparentNavigationBar = settings.transparentNavigationBar
     )
 
 internal fun LauncherState.toAppLockSlice(): AppLockSlice =
@@ -342,10 +291,10 @@ internal fun LauncherState.toHomeGridSettingsSlice(): HomeGridSettingsSlice {
     )
 }
 
-internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
+internal fun LauncherState.toBuiltinWidgetBridgeSlice(): BuiltinWidgetBridgeSlice {
     val s = settings
     val homePlaced = homeScreenPlacedItems()
-    return SmartHubBridgeSlice(
+    return BuiltinWidgetBridgeSlice(
         folders = folders,
         pinnedShortcuts = pinnedShortcuts,
         cachedContacts = cachedContacts,
@@ -355,19 +304,7 @@ internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
         pinnedDrawerItemOrder = pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = hiddenDrawerItemKeys,
         usageStats = usageStats,
-        recentlyUsedItems = recentlyUsedItems,
-        homeScreenAppKeys = homePlaced.appKeys,
         homeScreenPlacedItems = homePlaced,
-        smartHubContainers = smartHubContainers,
-        smartHubWidgets = smartHubWidgets,
-        smartHubBuiltins = smartHubBuiltins,
-        floatingSearchEnabled = s.floatingSearchEnabled,
-        floatingSearchPageScope = s.floatingSearchPageScope,
-        floatingSearchPageIds = s.floatingSearchPageIds,
-        floatingSearchPosXFraction = s.floatingSearchPosXFraction,
-        floatingSearchPosYFraction = s.floatingSearchPosYFraction,
-        smartHubAppDrawerHeightDp = s.smartHubAppDrawerHeightDp,
-        smartHubSectionOrder = s.smartHubSectionOrder,
         widgetPaddingDp = s.widgetPaddingDp,
         lockLayoutEditing = s.lockLayoutEditing,
         subGridPositioning = s.subGridPositioning,
@@ -376,32 +313,37 @@ internal fun LauncherState.toSmartHubBridgeSlice(): SmartHubBridgeSlice {
         compactChipSizePercent = s.compactChipSizePercent,
         compactChipCornerRadiusDp = s.compactChipCornerRadiusDp,
         folderSortMode = s.folderSortMode,
-        showMostUsedFolderInDrawer = s.showMostUsedFolderInDrawer,
+        showFrequentFolderInDrawer = s.showFrequentFolderInDrawer,
         showNotificationsFolderInDrawer = s.showNotificationsFolderInDrawer,
         showOtherAppsFolderInDrawer = s.showOtherAppsFolderInDrawer,
         drawerSortMode = s.drawerSortMode,
-        floatingSearchTapAction = s.floatingSearchTapAction,
-        floatingSearchLongPressAction = s.floatingSearchLongPressAction,
-        floatingSearchSwipeUpAction = s.floatingSearchSwipeUpAction,
-        floatingSearchSlideAction = s.floatingSearchSlideAction,
-        floatingSearchButtonOrder = s.floatingSearchButtonOrder
+        dockTokens = s.dockTokens,
+        dockShowBackground = s.dockShowBackground,
+        dockIconSizePercent = s.dockIconSizePercent,
+        drawerColumns = s.drawerColumns,
+        drawerSearchBarPosition = s.drawerSearchBarPosition,
+        drawerViewType = s.drawerViewType,
+        showDrawerSections = s.showDrawerSections,
+        drawerSectionOrder = s.drawerSectionOrder,
+        hiddenDrawerSections = s.hiddenDrawerSections,
+        appLibraryFolderColumns = s.appLibraryFolderColumns,
+        iconTilePaddingDp = s.iconTilePaddingDp,
+        hideAppDrawerWidgetMenuBar = s.hideAppDrawerWidgetMenuBar,
+        reshapeLegacyIcons = s.reshapeLegacyIcons,
+        normalizeIconSizes = s.normalizeIconSizes
     )
 }
 
 internal fun LauncherState.toAppDrawerSettingsSlice(): AppDrawerSettingsSlice {
     val s = settings
     return AppDrawerSettingsSlice(
-        layoutStyle = s.drawerLayoutStyle,
         columns = s.drawerColumns,
         searchBarPosition = s.drawerSearchBarPosition,
-        azRailPosition = s.drawerAzRailPosition,
         sortMode = s.drawerSortMode,
-        scrollMode = s.drawerScrollMode,
-        scrollTopPosition = s.drawerScrollTopPosition,
         keyboardMode = s.drawerKeyboardMode,
-        sectionOrder = s.drawerSectionOrder,
-        hiddenSections = s.hiddenDrawerSections,
         azPadDimBackground = s.drawerAzPadDimBackground,
         azPadWidthPercent = s.drawerAzPadWidthPercent
     )
 }
+
+

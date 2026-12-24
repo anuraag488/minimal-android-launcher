@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -48,7 +46,6 @@ import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.HideFolderAppsMode
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
@@ -165,9 +162,7 @@ fun DrawerItemPickerDialog(
     var folderName by remember(editingFolderId, title) { mutableStateOf(initialName ?: "") }
     var search by remember(editingFolderId, title) { mutableStateOf("") }
     var selectedCategory by remember(editingFolderId, title) { mutableStateOf(DrawerPickerCategory.ALL) }
-    var hideFolderItems by remember(editingFolderId, title) {
-        mutableStateOf(launcherState.settings.hideFolderAppsMode != HideFolderAppsMode.OFF)
-    }
+    var hideFolderItems by remember(editingFolderId, title) { mutableStateOf(true) }
     var showHidden by remember(editingFolderId, title) { mutableStateOf(false) }
 
     var selectedApps by remember(editingFolderId, title) { mutableStateOf(initialSelectedAppKeys) }
@@ -296,18 +291,9 @@ fun DrawerItemPickerDialog(
 
             Spacer(modifier = Modifier.height(8.dp))
             if (filteredEntries.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (search.isNotBlank()) "No matching items" else "No items available",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textMuted
-                    )
-                }
+                PickerStatusPlaceholder(
+                    message = if (search.isNotBlank()) "No matching items" else "No items available"
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -482,7 +468,7 @@ private fun rememberDrawerPickerEntries(
 
         // 1. Folders (Smart folders when adding to Home, plus all eligible user folders)
         if (allowSmartFolders) {
-            launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { smart ->
+            launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { smart ->
                 val placed = smart.id in alreadyPlacedFolderIds
                 entries.add(
                     DrawerPickerEntry.FolderEntry(
@@ -710,62 +696,20 @@ private fun DrawerPickerFilterHeader(
     val palette = LocalLauncherPalette.current
 
     Spacer(modifier = Modifier.height(10.dp))
-    OutlinedTextField(
-        value = search,
-        onValueChange = onSearchChange,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        placeholder = { Text("Search apps, shortcuts, contacts, folders…") },
-        trailingIcon = if (search.isNotEmpty()) {
-            {
-                IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Clear search",
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        } else {
-            null
-        }
+    PickerSearchField(
+        query = search,
+        onQueryChange = onSearchChange,
+        placeholder = "Search apps, shortcuts, contacts, folders…"
     )
 
     Spacer(modifier = Modifier.height(8.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        DrawerPickerCategory.entries.forEach { cat ->
-            val count = categoryCounts[cat] ?: 0
-            if (cat == DrawerPickerCategory.ALL || count > 0 || selectedCategory == cat) {
-                val isSelected = selectedCategory == cat
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(999.dp)
-                        )
-                        .clickable { onSelectCategory(cat) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "${cat.label} ($count)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) palette.onPrimaryContainer else palette.textSecondary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
+    PickerFilterChipStrip(
+        options = DrawerPickerCategory.entries,
+        selected = selectedCategory,
+        labelOf = { cat -> "${cat.label} (${categoryCounts[cat] ?: 0})" },
+        isVisible = { cat -> cat == DrawerPickerCategory.ALL || (categoryCounts[cat] ?: 0) > 0 || selectedCategory == cat },
+        onSelect = onSelectCategory
+    )
 
     Spacer(modifier = Modifier.height(8.dp))
     Row(
@@ -1040,3 +984,5 @@ private fun PickerToggleChip(
         )
     }
 }
+
+

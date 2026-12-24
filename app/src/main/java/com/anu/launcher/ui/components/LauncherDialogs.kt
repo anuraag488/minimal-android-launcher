@@ -107,17 +107,17 @@ internal fun QuickIconAction(
             armed = false
         }
     }
-    val effectiveTint = if (armed) Color.White else tint
+    val effectiveTint = if (armed) palette.onDangerContainer else tint
     val shape = MaterialTheme.shapes.small
     val iconContainerBg = when {
-        armed -> Color.White.copy(alpha = 0.20f)
+        armed -> palette.onDangerContainer.copy(alpha = 0.20f)
         tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         tint == palette.warning -> palette.warningContainer
         tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
     }
     val iconTint = when {
-        armed -> Color.White
+        armed -> palette.onDangerContainer
         tint == palette.warning -> palette.onWarningContainer
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint
@@ -248,14 +248,14 @@ internal fun ConfirmableDangerIconButton(
                 Icon(
                     painter = painterResource(R.drawable.ic_delete),
                     contentDescription = "Tap again to confirm $contentDescription",
-                    tint = palette.danger,
+                    tint = palette.onDangerContainer,
                     modifier = Modifier.size((iconSize.value - 2f).coerceAtLeast(12f).dp)
                 )
                 Text(
                     text = "Confirm",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.danger,
+                    color = palette.onDangerContainer,
                     maxLines = 1
                 )
             }
@@ -276,6 +276,9 @@ fun HomeBackgroundMenuDialog(
     pageCount: Int,
     isPrimaryPage: Boolean,
     isVerticalScrollEnabled: Boolean = false,
+    isRemovePaddingEnabled: Boolean = false,
+    isOverlapEnabled: Boolean = false,
+    isHighlightWidgetBordersEnabled: Boolean = false,
     isEditLocked: Boolean = false,
     onDismiss: () -> Unit,
     onAddItem: () -> Unit,
@@ -285,6 +288,9 @@ fun HomeBackgroundMenuDialog(
     onAddPageRight: () -> Unit,
     onSetAsPrimaryPage: () -> Unit,
     onToggleVerticalScroll: (Boolean) -> Unit = {},
+    onToggleRemovePadding: (Boolean) -> Unit = {},
+    onToggleAllowOverlapping: (Boolean) -> Unit = {},
+    onToggleHighlightWidgetBorders: (Boolean) -> Unit = {},
     onToggleLockLayoutEditing: (Boolean) -> Unit = {},
     onRemoveCurrentPage: () -> Unit,
     onChangeWallpaper: () -> Unit,
@@ -380,11 +386,11 @@ fun HomeBackgroundMenuDialog(
                     onAddFolder()
                 }
                 if (pageCount < HomeGridConfig.MAX_PAGES) {
-                    ActionMenuRow(R.drawable.ic_page_add, "Add page to left") {
+                    ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to left") {
                         onDismiss()
                         onAddPageLeft()
                     }
-                    ActionMenuRow(R.drawable.ic_page_add, "Add page to right") {
+                    ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to right") {
                         onDismiss()
                         onAddPageRight()
                     }
@@ -396,57 +402,216 @@ fun HomeBackgroundMenuDialog(
                     }
                 }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable {
-                            onToggleVerticalScroll(!isVerticalScrollEnabled)
-                            onDismiss()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable {
+                                onToggleVerticalScroll(!isVerticalScrollEnabled)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(menuIconShape)
-                                .background(if (isVerticalScrollEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_down),
-                                contentDescription = null,
-                                tint = if (isVerticalScrollEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(menuIconShape)
+                                    .background(if (isVerticalScrollEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_arrow_down),
+                                    contentDescription = null,
+                                    tint = if (isVerticalScrollEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Vertical scroll on this page",
+                                    color = LocalLauncherPalette.current.textPrimary,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "Scroll down to place more icons & widgets",
+                                    color = LocalLauncherPalette.current.textMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Vertical scroll on this page",
-                                color = LocalLauncherPalette.current.textPrimary,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                text = "Scroll down to place more icons & widgets",
-                                color = LocalLauncherPalette.current.textMuted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
+                        LauncherSwitch(
+                            checked = isVerticalScrollEnabled,
+                            onCheckedChange = { enabled ->
+                                onToggleVerticalScroll(enabled)
+                                onDismiss()
+                            }
+                        )
                     }
-                    LauncherSwitch(
-                        checked = isVerticalScrollEnabled,
-                        onCheckedChange = { enabled ->
-                            onToggleVerticalScroll(enabled)
-                            onDismiss()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable {
+                                onToggleRemovePadding(!isRemovePaddingEnabled)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(menuIconShape)
+                                    .background(if (isRemovePaddingEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_resize),
+                                    contentDescription = null,
+                                    tint = if (isRemovePaddingEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Remove padding on this page",
+                                    color = LocalLauncherPalette.current.textPrimary,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "0dp page margins & widget padding on this page",
+                                    color = LocalLauncherPalette.current.textMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
-                    )
-                }
+                        LauncherSwitch(
+                            checked = isRemovePaddingEnabled,
+                            onCheckedChange = { enabled ->
+                                onToggleRemovePadding(enabled)
+                                onDismiss()
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable {
+                                onToggleAllowOverlapping(!isOverlapEnabled)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(menuIconShape)
+                                    .background(if (isOverlapEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_widgets),
+                                    contentDescription = null,
+                                    tint = if (isOverlapEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Allow overlapping",
+                                    color = LocalLauncherPalette.current.textPrimary,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "Overlap widgets & place icons over widgets",
+                                    color = LocalLauncherPalette.current.textMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        LauncherSwitch(
+                            checked = isOverlapEnabled,
+                            onCheckedChange = { enabled ->
+                                onToggleAllowOverlapping(enabled)
+                                onDismiss()
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable {
+                                onToggleHighlightWidgetBorders(!isHighlightWidgetBordersEnabled)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(menuIconShape)
+                                    .background(if (isHighlightWidgetBordersEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_resize),
+                                    contentDescription = null,
+                                    tint = if (isHighlightWidgetBordersEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Highlight widget borders",
+                                    color = LocalLauncherPalette.current.textPrimary,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = "Show dashed outlines on Empty & borderless widgets (press Back to clear)",
+                                    color = LocalLauncherPalette.current.textMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        LauncherSwitch(
+                            checked = isHighlightWidgetBordersEnabled,
+                            onCheckedChange = { enabled ->
+                                onToggleHighlightWidgetBorders(enabled)
+                                onDismiss()
+                            }
+                        )
+                    }
                 if (pageCount > 1) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_delete,
@@ -496,16 +661,16 @@ internal fun ActionMenuRow(
     val launcherIconShape = LocalLauncherIconShape.current
     val actionIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
     val shape = MaterialTheme.shapes.small
-    val effectiveTint = if (armed) Color.White else tint
+    val effectiveTint = if (armed) palette.onDangerContainer else tint
     val iconContainerBg = when {
-        armed -> Color.White.copy(alpha = 0.20f)
+        armed -> palette.onDangerContainer.copy(alpha = 0.20f)
         tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         tint == palette.warning -> palette.warningContainer
         tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
     }
     val iconTint = when {
-        armed -> Color.White
+        armed -> palette.onDangerContainer
         tint == palette.warning -> palette.onWarningContainer
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint
@@ -809,7 +974,7 @@ fun ReorderPinnedDrawerItemsDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_pin),
+                            painter = painterResource(R.drawable.ic_star),
                             contentDescription = null,
                             tint = palette.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
@@ -818,13 +983,13 @@ fun ReorderPinnedDrawerItemsDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Reorder Pinned Items",
+                            text = "Reorder Favourites",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.textPrimary
                         )
                         Text(
-                            text = "Drag the handle up or down to arrange pinned items",
+                            text = "Drag the handle up or down to arrange favourites",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -852,7 +1017,7 @@ fun ReorderPinnedDrawerItemsDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No pinned items in App Drawer",
+                        text = "No favourites yet",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textMuted
                     )
@@ -1025,7 +1190,7 @@ fun ReorderPinnedDrawerItemsDialog(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = "Unpin $label",
+                                    contentDescription = "Remove $label from favourites",
                                     tint = palette.danger,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1199,3 +1364,5 @@ fun ConfirmDeleteItemDialog(
         }
     }
 }
+
+

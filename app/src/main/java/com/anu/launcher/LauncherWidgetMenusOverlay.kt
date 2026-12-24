@@ -1,35 +1,26 @@
 package com.anu.launcher
 
-import com.anu.launcher.model.BuiltinWidgetConfig
-
-import com.anu.launcher.data.updateHomeBuiltinWidget
-
 import android.appwidget.AppWidgetManager
-import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.SmartHubSectionKeys
-import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.ui.components.NotificationUiRuntimeStore
-import com.anu.launcher.ui.components.LauncherSettingsSection
-import com.anu.launcher.ui.components.WidgetOptionsOverlay
-import com.anu.launcher.data.deleteSmartHubWidgetSlot
+import com.anu.launcher.data.bringHomeItemToFront
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.removeHomeItem
+import com.anu.launcher.data.sendHomeItemToBack
+import com.anu.launcher.data.setHomeItemPinMode
 import com.anu.launcher.data.toggleHomeWidgetPadding
-import com.anu.launcher.data.toggleSmartHubWidgetSlotPadding
+import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
-import com.anu.launcher.ui.components.SmartHubBuiltinRegistry
-import com.anu.launcher.data.removeSmartHubBuiltinForHub
-import com.anu.launcher.data.removeSmartHubContainerForHub
-import com.anu.launcher.data.removeSmartHubWidgetForHub
-import androidx.compose.runtime.LaunchedEffect
+import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.HomeItemPinMode
+import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.ui.components.LauncherSettingsSection
+import com.anu.launcher.ui.components.WidgetOptionsOverlay
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(
@@ -40,367 +31,84 @@ internal fun LauncherWidgetMenusOverlay(
     currentPageIndex: Int,
     callbacks: LauncherActivityCallbacks
 ) {
-    val activeMenu = ui.activeContextMenu
-    val homeWidgetMenu = activeMenu as? ContextMenuTarget.HomeWidget
-    val canvasWidgetMenu = (activeMenu as? ContextMenuTarget.CanvasWidget)?.target
-    if (homeWidgetMenu == null && canvasWidgetMenu == null) return
+    val homeWidgetMenu = ui.activeContextMenu as? ContextMenuTarget.HomeWidget ?: return
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    homeWidgetMenu?.let { widgetMenu ->
-        val targetId = widgetMenu.itemId
-        val page = launcherState.pages.getOrNull(currentPageIndex)
-        val item = page?.items?.firstOrNull { it.id == targetId }
-            ?: launcherState.pages.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.id == targetId }
-        if (item == null) {
-            LaunchedEffect(targetId) { ui.activeContextMenu = null }
-        } else {
-            val anchor = remember(targetId) {
-                resolveWidgetPopupAnchor(
-                    widgetBounds = ui.layout.resolveHomeItemBounds(launcherState, currentPageIndex, item),
-                    touch = ui.layout.lastTouchRootPos
-                )
-            }
-            val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells"
-            when (item) {
-                is HomeItem.Widget -> {
-                    val info = remember(item.appWidgetId) {
-                        if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
-                        else appWidgetManager.getAppWidgetInfo(item.appWidgetId)
-                    }
-                    val label = remember(info, item.providerComponent) {
-                        runCatching { info?.loadLabel(context.packageManager)?.trim() }.getOrNull()
-                            ?.takeIf { it.isNotEmpty() }
-                            ?: item.providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
-                            ?: "App Widget"
-                    }
-                    val hasConfigure = info?.configure != null
-                    val canRestore = info == null && !item.providerComponent.isNullOrBlank()
-                    val effectivePad = when (item.removePadding) {
-                        true -> 0
-                        false -> launcherState.settings.widgetPaddingDp.takeIf { it > 0 } ?: 4
-                        null -> launcherState.settings.widgetPaddingDp
-                    }
-                    val widgetPkg = info?.provider?.packageName
-                        ?: item.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
-                    val (openWidgetAppLabel, onOpenWidgetApp) = rememberWidgetParentAppAction(
-                        widgetPkg = widgetPkg,
-                        appsByKey = appsByKey,
-                        context = context,
-                        stateHolder = stateHolder,
-                        callbacks = callbacks
-                    )
-                    WidgetOptionsOverlay(
-                        title = label,
-                        spanSubtitle = spanSub,
-                        anchorRect = anchor,
-                        touchPosition = anchor?.center,
-                        isZeroPadding = effectivePad == 0,
-                        onDismiss = { ui.activeContextMenu = null },
-                        openAppLabel = openWidgetAppLabel,
-                        onOpenApp = onOpenWidgetApp,
-                        onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onWidgetSettings = if (hasConfigure) {
-                            { callbacks.onOpenWidgetSettings(item.appWidgetId) }
-                        } else {
-                            null
-                        },
-                        onTogglePadding = { stateHolder.toggleHomeWidgetPadding(item.id) },
-                        onMoveToFolder = { ui.openDialog(LauncherDialog.MoveWidgetToFolder(item.id)) },
-                        onRestoreWidget = if (canRestore) {
-                            {
-                                item.providerComponent?.let { comp ->
-                                    callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(item.id))
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
-                        onRemove = {
-                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
-                            stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("Widget removed")
-                        }
-                    )
-                }
-
-                is HomeItem.SmartHub -> {
-                    val hubCount = remember(launcherState.pages) {
-                        launcherState.pages.sumOf { p -> p.items.count { it is HomeItem.SmartHub } }
-                    }
-                    val pressedToken = widgetMenu.smartHubContainerToken
-                    val pressedBuiltin = pressedToken?.let { SmartHubSectionKeys.builtinIdFrom(it) }
-                        ?.let { bid -> launcherState.smartHubBuiltins.firstOrNull { it.id == bid } }
-                    val pressedQuickContainer = pressedToken?.let { SmartHubSectionKeys.containerIdFrom(it) }
-                        ?.let { cid -> launcherState.smartHubContainers.firstOrNull { it.id == cid } }
-                    val pressedCanvasWidget = pressedToken?.let { SmartHubSectionKeys.widgetIdFrom(it) }
-                        ?.let { wid -> launcherState.smartHubWidgets.firstOrNull { it.id == wid } }
-
-                    val editContainerLabel: String? = when {
-                        pressedBuiltin != null -> "Edit '${pressedBuiltin.title}'"
-                        pressedQuickContainer != null -> "Edit '${pressedQuickContainer.title}'"
-                        pressedCanvasWidget != null -> "Edit '${pressedCanvasWidget.title}' canvas"
-                        else -> null
-                    }
-                    val onEditContainerAction: (() -> Unit)? = when {
-                        pressedBuiltin != null -> {
-                            {
-                                val scopeId = if (item.hasCustomOverrides || hubCount > 1) item.id else null
-                                ui.openSmartHubBuiltinEditor(pressedBuiltin.id, scopeId)
-                            }
-                        }
-                        pressedQuickContainer != null -> {
-                            {
-                                val scoped = item.hasCustomOverrides || hubCount > 1
-                                ui.openDialog(
-                                    LauncherDialog.SmartHubContainerEditor(
-                                        existing = if (scoped) pressedQuickContainer.copy(enabled = true) else pressedQuickContainer,
-                                        targetHubId = if (scoped) item.id else null
-                                    )
-                                )
-                            }
-                        }
-                        pressedCanvasWidget != null -> {
-                            { ui.editingSmartHubWidgetId = "canvas:${pressedCanvasWidget.id}" }
-                        }
-                        else -> null
-                    }
-                    val removeContainerLabel: String? = when {
-                        pressedBuiltin != null -> "Remove '${pressedBuiltin.title}'"
-                        pressedQuickContainer != null -> "Remove '${pressedQuickContainer.title}'"
-                        pressedCanvasWidget != null -> "Remove '${pressedCanvasWidget.title}'"
-                        else -> null
-                    }
-                    val onRemoveContainerAction: (() -> Unit)? = when {
-                        pressedBuiltin != null -> {
-                            {
-                                val scoped = stateHolder.removeSmartHubBuiltinForHub(item.id, pressedBuiltin.id)
-                                callbacks.onShowToast(
-                                    if (scoped) "Removed '${pressedBuiltin.title}' from this Smart Hub"
-                                    else "Removed '${pressedBuiltin.title}'"
-                                )
-                            }
-                        }
-                        pressedQuickContainer != null -> {
-                            {
-                                val scoped = stateHolder.removeSmartHubContainerForHub(item.id, pressedQuickContainer.id)
-                                callbacks.onShowToast(
-                                    if (scoped) "Removed '${pressedQuickContainer.title}' from this Smart Hub"
-                                    else "Removed '${pressedQuickContainer.title}' container"
-                                )
-                            }
-                        }
-                        pressedCanvasWidget != null -> {
-                            {
-                                val wid = pressedCanvasWidget.id
-                                if (ui.editingSmartHubWidgetId?.contains(wid) == true) {
-                                    ui.editingSmartHubWidgetId = null
-                                }
-                                val scoped = stateHolder.removeSmartHubWidgetForHub(item.id, wid)
-                                callbacks.onShowToast(
-                                    if (scoped) "Removed '${pressedCanvasWidget.title}' from this Smart Hub"
-                                    else "Removed '${pressedCanvasWidget.title}' canvas"
-                                )
-                            }
-                        }
-                        else -> null
-                    }
-
-                    val showsNotificationsInThisHub = launcherState
-                        .activeBuiltinsForHub(item)
-                        .any { it.type == BuiltinWidgetType.NOTIFICATIONS }
-                    val showNotificationHistoryAction = showsNotificationsInThisHub &&
-                        (pressedToken == null || pressedBuiltin?.type == BuiltinWidgetType.NOTIFICATIONS)
-
-                    WidgetOptionsOverlay(
-                        title = pressedBuiltin?.title
-                            ?: pressedQuickContainer?.title
-                            ?: pressedCanvasWidget?.title
-                            ?: "Smart Hub",
-                        spanSubtitle = if (pressedToken != null) {
-                            "Smart Hub section • $spanSub"
-                        } else if (item.hasCustomOverrides) {
-                            "$spanSub • Custom"
-                        } else {
-                            spanSub
-                        },
-                        anchorRect = anchor,
-                        touchPosition = anchor?.center,
-                        headerIconRes = when {
-                            pressedBuiltin != null -> SmartHubBuiltinRegistry[pressedBuiltin.type].iconRes
-                            pressedCanvasWidget != null -> R.drawable.ic_widgets
-                            pressedQuickContainer != null -> R.drawable.ic_apps
-                            showsNotificationsInThisHub -> R.drawable.ic_notifications
-                            else -> R.drawable.ic_widgets
-                        },
-                        onDismiss = { ui.activeContextMenu = null },
-                        onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        editContainerLabel = editContainerLabel,
-                        onEditContainer = onEditContainerAction,
-                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringSmartHub(item.id)) },
-                        onWidgetSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
-                        widgetSettingsLabel = "Smart Hub settings",
-                        onManageQuickContainers = { ui.openSmartHubContainers(item.id) },
-                        onNotificationHistory = if (showNotificationHistoryAction) {
-                            { ui.openDialog(LauncherDialog.NotificationHistory) }
-                        } else {
-                            null
-                        },
-                        removeContainerLabel = removeContainerLabel,
-                        onRemoveContainer = onRemoveContainerAction,
-                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
-                        onRemove = {
-                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
-                            NotificationUiRuntimeStore.clearCard(context, item.id)
-                            stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("Smart Hub removed")
-                        }
-                    )
-                }
-
-                is HomeItem.BuiltinWidget -> {
-                    val spec = SmartHubBuiltinRegistry[item.type]
-                    val wcCfg = item.config as? BuiltinWidgetConfig.WeatherCalendar
-                    val showW = wcCfg?.showWeatherOverride ?: launcherState.settings.showWeatherInSmartHub
-                    val showC = wcCfg?.showCalendarOverride ?: launcherState.settings.showCalendarInSmartHub
-                    val showHeader = item.showHeaderOverride ?: launcherState.settings.showNotificationsHeader
-                    val hideBg = item.hideBackgroundOverride ?: launcherState.settings.hideSmartHubBackground
-                    WidgetOptionsOverlay(
-                        title = item.title.ifBlank { spec.displayName },
-                        spanSubtitle = if (item.hasCustomOverrides) "$spanSub • Custom" else spanSub,
-                        anchorRect = anchor,
-                        touchPosition = anchor?.center,
-                        headerIconRes = spec.iconRes,
-                        onDismiss = { ui.activeContextMenu = null },
-                        onResizeAndMove = { ui.resizingWidgetId = item.id },
-                        onCustomizeHubWidget = { ui.openDialog(LauncherDialog.ConfiguringBuiltinWidget(item.id)) },
-                        editContainerLabel = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR ->
-                                if (showW) "Hide Weather on this widget" else "Show Weather on this widget"
-                            BuiltinWidgetType.NOTIFICATIONS ->
-                                if (showHeader) "Hide header bar" else "Show header bar"
-                            else -> null
-                        },
-                        onEditContainer = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR -> {
-                                {
-                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
-                                        val curCfg = cur.config as? BuiltinWidgetConfig.WeatherCalendar
-                                            ?: BuiltinWidgetConfig.WeatherCalendar()
-                                        cur.copy(config = curCfg.copy(showWeatherOverride = !showW))
-                                    }
-                                }
-                            }
-                            BuiltinWidgetType.NOTIFICATIONS -> {
-                                {
-                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
-                                        cur.copy(showHeaderOverride = !showHeader)
-                                    }
-                                }
-                            }
-                            else -> null
-                        },
-                        isWeatherCalendarVisible = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR -> showC
-                            BuiltinWidgetType.NOTIFICATIONS -> !hideBg
-                            else -> false
-                        },
-                        toggleSecondaryLabel = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR ->
-                                if (showC) "Hide Calendar on this widget" else "Show Calendar on this widget"
-                            BuiltinWidgetType.NOTIFICATIONS ->
-                                if (hideBg) "Show card background" else "Hide card background"
-                            else -> null
-                        },
-                        toggleSecondaryIconRes = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR ->
-                                if (showC) R.drawable.ic_visibility_off else R.drawable.ic_calendar
-                            BuiltinWidgetType.NOTIFICATIONS ->
-                                if (hideBg) R.drawable.ic_visibility else R.drawable.ic_visibility_off
-                            else -> null
-                        },
-                        onToggleWeatherCalendarInSmartHub = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR -> {
-                                {
-                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
-                                        val curCfg = cur.config as? BuiltinWidgetConfig.WeatherCalendar
-                                            ?: BuiltinWidgetConfig.WeatherCalendar()
-                                        cur.copy(config = curCfg.copy(showCalendarOverride = !showC))
-                                    }
-                                }
-                            }
-                            BuiltinWidgetType.NOTIFICATIONS -> {
-                                {
-                                    stateHolder.updateHomeBuiltinWidget(item.id) { cur ->
-                                        cur.copy(hideBackgroundOverride = !hideBg)
-                                    }
-                                }
-                            }
-                            else -> null
-                        },
-                        onWidgetSettings = when (item.type) {
-                            BuiltinWidgetType.WEATHER_CALENDAR -> { { ui.openDialog(LauncherDialog.WeatherCalendarSectionSettings()) } }
-                            BuiltinWidgetType.NOTIFICATIONS,
-                            BuiltinWidgetType.MEDIA_PLAYER -> { { ui.openDialog(LauncherDialog.NotificationsSectionSettings()) } }
-                            BuiltinWidgetType.APP_DRAWER -> { { ui.openSettings(LauncherSettingsSection.APP_DRAWER) } }
-                        },
-                        widgetSettingsLabel = "${spec.displayName} settings",
-                        onNotificationHistory = if (item.type == BuiltinWidgetType.NOTIFICATIONS) {
-                            { ui.openDialog(LauncherDialog.NotificationHistory) }
-                        } else {
-                            null
-                        },
-                        onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
-                        onRemove = {
-                            if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
-                            if (item.type == BuiltinWidgetType.NOTIFICATIONS) {
-                                NotificationUiRuntimeStore.clearCard(context, item.id)
-                            }
-                            stateHolder.removeHomeItem(item.id)
-                            callbacks.onShowToast("${spec.displayName} widget removed")
-                        }
-                    )
-                }
-
-                else -> {
-                    LaunchedEffect(targetId) { ui.activeContextMenu = null }
-                }
-            }
+    val targetId = homeWidgetMenu.itemId
+    val ownerPageIndex = launcherState.pages.indexOfFirst { p -> p.items.any { it.id == targetId } }
+    val item = launcherState.pages.getOrNull(ownerPageIndex)?.items?.firstOrNull { it.id == targetId }
+    if (item == null) {
+        LaunchedEffect(targetId) { ui.activeContextMenu = null }
+        return
+    }
+    val anchor = remember(targetId, ownerPageIndex, currentPageIndex) {
+        resolveWidgetPopupAnchor(
+            widgetBounds = ui.layout.resolveHomeItemBounds(
+                launcherState,
+                if (item.pinMode == HomeItemPinMode.ALL_PAGES) currentPageIndex else ownerPageIndex,
+                item
+            ),
+            touch = ui.layout.lastTouchRootPos
+        )
+    }
+    val pinSuffix = when (item.pinMode) {
+        HomeItemPinMode.NONE -> ""
+        HomeItemPinMode.THIS_PAGE -> " • Pinned"
+        HomeItemPinMode.ALL_PAGES -> " • All pages"
+    }
+    val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells$pinSuffix"
+    val ownerItems = launcherState.pages.getOrNull(ownerPageIndex)?.items.orEmpty()
+    val sameTierItems = ownerItems.filter { it.pinMode == item.pinMode }
+    val itemRect = item.gridRect()
+    val hasOverlap = sameTierItems.any { it.id != item.id && it.gridRect().overlaps(itemRect) }
+    val onBringToFront: (() -> Unit)? = if (hasOverlap && sameTierItems.lastOrNull()?.id != item.id) {
+        {
+            stateHolder.bringHomeItemToFront(item.id)
+            callbacks.onShowToast("Brought widget to front")
         }
+    } else {
+        null
+    }
+    val onSendToBack: (() -> Unit)? = if (hasOverlap && sameTierItems.firstOrNull()?.id != item.id) {
+        {
+            stateHolder.sendHomeItemToBack(item.id)
+            callbacks.onShowToast("Sent widget to back")
+        }
+    } else {
+        null
+    }
+    val onSelectPin: (HomeItemPinMode) -> Unit = { mode ->
+        stateHolder.setHomeItemPinMode(item.id, mode)
+        val msg = when (mode) {
+            HomeItemPinMode.NONE -> "Widget unpinned"
+            HomeItemPinMode.THIS_PAGE -> "Pinned widget on this page"
+            HomeItemPinMode.ALL_PAGES -> "Pinned widget on all pages"
+        }
+        callbacks.onShowToast(msg)
     }
 
-    canvasWidgetMenu?.let { target ->
-        val canvas = launcherState.smartHubWidgets.firstOrNull { it.id == target.containerId }
-        val slot = canvas?.slots?.firstOrNull { it.id == target.slotId }
-        if (canvas == null || slot == null) {
-            LaunchedEffect(target.containerId, target.slotId) { ui.activeContextMenu = null }
-        } else {
-            val anchor = remember(target.containerId, target.slotId, target.anchorRect) {
-                resolveWidgetPopupAnchor(
-                    widgetBounds = target.anchorRect,
-                    touch = ui.layout.lastTouchRootPos
-                )
+    when (item) {
+        is HomeItem.Widget -> {
+            val info = remember(item.appWidgetId) {
+                if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
+                else appWidgetManager.getAppWidgetInfo(item.appWidgetId)
             }
-            val info = remember(slot.appWidgetId) {
-                if (slot.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
-                else appWidgetManager.getAppWidgetInfo(slot.appWidgetId)
-            }
-            val label = remember(info, slot.providerComponent, slot.label) {
+            val label = remember(info, item.providerComponent) {
                 runCatching { info?.loadLabel(context.packageManager)?.trim() }.getOrNull()
                     ?.takeIf { it.isNotEmpty() }
-                    ?: slot.label.ifBlank {
-                        slot.providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "App Widget"
-                    }
+                    ?: item.providerComponent?.substringAfterLast('/')?.substringAfterLast('.')
+                    ?: "App Widget"
             }
             val hasConfigure = info?.configure != null
-            val canRestore = info == null && !slot.providerComponent.isNullOrBlank()
-            val effectivePad = when (slot.removePadding ?: canvas.removePadding) {
+            val canRestore = info == null && !item.providerComponent.isNullOrBlank()
+            val pageRemovePadding = launcherState.pages.getOrNull(ownerPageIndex)?.removePadding == true
+            val effectivePad = when (item.removePadding) {
                 true -> 0
                 false -> launcherState.settings.widgetPaddingDp.takeIf { it > 0 } ?: 4
-                null -> launcherState.settings.widgetPaddingDp
+                null -> if (pageRemovePadding) 0 else launcherState.settings.widgetPaddingDp
             }
             val widgetPkg = info?.provider?.packageName
-                ?: slot.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
+                ?: item.providerComponent?.substringBefore('/')?.takeIf { it.isNotBlank() }
             val (openWidgetAppLabel, onOpenWidgetApp) = rememberWidgetParentAppAction(
                 widgetPkg = widgetPkg,
                 appsByKey = appsByKey,
@@ -408,31 +116,31 @@ internal fun LauncherWidgetMenusOverlay(
                 stateHolder = stateHolder,
                 callbacks = callbacks
             )
-            val spanSub = "${HomeGridConfig.formatSubSpan(slot.colSpan)}×${HomeGridConfig.formatSubSpan(slot.rowSpan)} cells • ${canvas.title}"
             WidgetOptionsOverlay(
                 title = label,
                 spanSubtitle = spanSub,
                 anchorRect = anchor,
-                touchPosition = target.touchPosition ?: anchor?.center,
+                touchPosition = anchor?.center,
                 isZeroPadding = effectivePad == 0,
+                pinMode = item.pinMode,
+                onSelectPinMode = onSelectPin,
                 onDismiss = { ui.activeContextMenu = null },
                 openAppLabel = openWidgetAppLabel,
                 onOpenApp = onOpenWidgetApp,
-                onResizeAndMove = {
-                    ui.editingSmartHubWidgetId = "${canvas.id}:slot:${slot.id}"
-                },
+                onResizeAndMove = { ui.resizingWidgetId = item.id },
+                onBringToFront = onBringToFront,
+                onSendToBack = onSendToBack,
                 onWidgetSettings = if (hasConfigure) {
-                    { callbacks.onOpenWidgetSettings(slot.appWidgetId) }
+                    { callbacks.onOpenWidgetSettings(item.appWidgetId) }
                 } else {
                     null
                 },
-                onTogglePadding = {
-                    stateHolder.toggleSmartHubWidgetSlotPadding(canvas.id, slot.id)
-                },
+                onTogglePadding = { stateHolder.toggleHomeWidgetPadding(item.id) },
+                onMoveToFolder = { ui.openDialog(LauncherDialog.MoveWidgetToFolder(item.id)) },
                 onRestoreWidget = if (canRestore) {
                     {
-                        slot.providerComponent?.let { comp ->
-                            callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindSmartHubWidget(canvas.id, slot.id))
+                        item.providerComponent?.let { comp ->
+                            callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(item.id))
                         }
                     }
                 } else {
@@ -440,13 +148,114 @@ internal fun LauncherWidgetMenusOverlay(
                 },
                 onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                 onRemove = {
-                    if (ui.editingSmartHubWidgetId == "${canvas.id}:slot:${slot.id}") {
-                        ui.editingSmartHubWidgetId = null
-                    }
-                    stateHolder.deleteSmartHubWidgetSlot(canvas.id, slot.id)
-                    callbacks.onShowToast("Removed widget from ${canvas.title}")
+                    if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                    stateHolder.removeHomeItem(item.id)
+                    callbacks.onShowToast("Widget removed")
                 }
             )
+        }
+
+        is HomeItem.BuiltinWidget -> {
+            val pageRemovePadding = launcherState.pages.getOrNull(ownerPageIndex)?.removePadding == true
+            val effectivePad = when (item.removePadding) {
+                true -> 0
+                false -> launcherState.settings.widgetPaddingDp.takeIf { it > 0 } ?: 4
+                null -> if (pageRemovePadding) 0 else launcherState.settings.widgetPaddingDp
+            }
+            val title = when (item.type) {
+                BuiltinWidgetType.ITEMS -> item.itemsConfig?.title?.takeIf { it.isNotBlank() } ?: BuiltinWidgetType.ITEMS.defaultTitle
+                else -> item.type.defaultTitle
+            }
+            val iconRes = when (item.type) {
+                BuiltinWidgetType.WEATHER_CALENDAR -> R.drawable.ic_weather
+                BuiltinWidgetType.NOTIFICATIONS -> R.drawable.ic_notifications
+                BuiltinWidgetType.ITEMS -> R.drawable.ic_apps
+                BuiltinWidgetType.APP_DRAWER -> R.drawable.ic_apps
+                BuiltinWidgetType.DOCK -> R.drawable.ic_apps
+                BuiltinWidgetType.EMPTY -> R.drawable.ic_resize
+            }
+            val settingsLabel = when (item.type) {
+                BuiltinWidgetType.WEATHER_CALENDAR -> "Weather & Calendar settings"
+                BuiltinWidgetType.NOTIFICATIONS -> "Notification settings"
+                BuiltinWidgetType.ITEMS -> "Configure items"
+                BuiltinWidgetType.APP_DRAWER -> "App Drawer settings"
+                BuiltinWidgetType.DOCK -> "Customize dock"
+                BuiltinWidgetType.EMPTY -> ""
+            }
+            val onSettingsAction: (() -> Unit)? = when (item.type) {
+                BuiltinWidgetType.WEATHER_CALENDAR -> ({ ui.openWeatherCalendarSectionSettings() })
+                BuiltinWidgetType.NOTIFICATIONS -> ({ ui.openNotificationsSectionSettings() })
+                BuiltinWidgetType.ITEMS -> ({
+                    ui.openDialog(
+                        LauncherDialog.ItemsWidgetEditor(
+                            pageIndex = ownerPageIndex.coerceAtLeast(0),
+                            editingItemId = item.id,
+                            existing = item.itemsConfig
+                        )
+                    )
+                })
+                BuiltinWidgetType.APP_DRAWER -> ({ ui.openSettings(LauncherSettingsSection.FLOATING_SEARCH) })
+                BuiltinWidgetType.DOCK -> ({ ui.openDialog(LauncherDialog.DockEditor) })
+                BuiltinWidgetType.EMPTY -> null
+            }
+            val secondaryToggle: Triple<String, Int, () -> Unit>? = when (item.type) {
+                BuiltinWidgetType.APP_DRAWER -> {
+                    val hidden = launcherState.settings.hideAppDrawerWidgetMenuBar
+                    Triple(
+                        if (hidden) "Show menu bar" else "Hide menu bar",
+                        if (hidden) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+                    ) {
+                        stateHolder.updateSettings { copy(hideAppDrawerWidgetMenuBar = !hidden) }
+                        callbacks.onShowToast(if (hidden) "Menu bar shown" else "Menu bar hidden")
+                    }
+                }
+                BuiltinWidgetType.DOCK -> {
+                    val shown = launcherState.settings.dockShowBackground
+                    Triple(
+                        if (shown) "Hide dock background" else "Show dock background",
+                        if (shown) R.drawable.ic_visibility_off else R.drawable.ic_visibility
+                    ) {
+                        stateHolder.updateSettings { copy(dockShowBackground = !shown) }
+                        callbacks.onShowToast(if (shown) "Dock background hidden" else "Dock background shown")
+                    }
+                }
+                else -> null
+            }
+            WidgetOptionsOverlay(
+                title = title,
+                spanSubtitle = spanSub,
+                anchorRect = anchor,
+                touchPosition = anchor?.center,
+                headerIconRes = iconRes,
+                isZeroPadding = effectivePad == 0,
+                pinMode = item.pinMode,
+                onSelectPinMode = onSelectPin,
+                onDismiss = { ui.activeContextMenu = null },
+                onResizeAndMove = { ui.resizingWidgetId = item.id },
+                onBringToFront = onBringToFront,
+                onSendToBack = onSendToBack,
+                onWidgetSettings = onSettingsAction,
+                widgetSettingsLabel = settingsLabel,
+                toggleSecondaryLabel = secondaryToggle?.first,
+                toggleSecondaryIconRes = secondaryToggle?.second,
+                onToggleSecondaryAction = secondaryToggle?.third,
+                onTogglePadding = { stateHolder.toggleHomeWidgetPadding(item.id) },
+                onNotificationHistory = if (item.type == BuiltinWidgetType.NOTIFICATIONS) {
+                    { ui.openDialog(LauncherDialog.NotificationHistory) }
+                } else {
+                    null
+                },
+                onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
+                onRemove = {
+                    if (ui.resizingWidgetId == item.id) ui.resizingWidgetId = null
+                    stateHolder.removeHomeItem(item.id)
+                    callbacks.onShowToast("$title removed")
+                }
+            )
+        }
+
+        else -> {
+            LaunchedEffect(targetId) { ui.activeContextMenu = null }
         }
     }
 }

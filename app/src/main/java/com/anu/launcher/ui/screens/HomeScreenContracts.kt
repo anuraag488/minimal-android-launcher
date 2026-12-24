@@ -9,15 +9,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherFolder
-import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 @Stable
@@ -34,18 +29,20 @@ data class HomeScreenData(
     val hasNotificationAccess: Boolean,
     val weatherState: WeatherUiState,
     val hasCalendarPermission: Boolean,
-    val upcomingCalendarEvents: List<UpcomingCalendarEvent>
+    val upcomingCalendarEvents: List<UpcomingCalendarEvent>,
+    val hasContactsPermission: Boolean = false,
+    val floatingSearchAzPadRows: List<List<DrawerAzPadCell>> = emptyList()
 )
 
 @Immutable
 data class HomeScreenDragState(
     val resizingWidgetId: String?,
-    val isEditingSmartHubCanvas: Boolean = false,
-    val isMovingFloatingSearch: Boolean = false,
     val draggedHomeItemId: String?,
     val hoverTarget: HoverTarget?,
+    val previewReflowPositions: Map<String, GridRect> = emptyMap(),
     val isDropTargetActive: Boolean,
     val isDragActive: Boolean,
+    val highlightWidgetBorders: Boolean = false,
     val getDragPositionY: () -> Float? = { null }
 )
 
@@ -57,46 +54,17 @@ data class HomeScreenBoundsCallbacks(
     val onUnregisterPageScrollController: (pageId: String) -> Unit = {}
 )
 
+/**
+ * Gesture, drag-session, and synchronous resize-rect callbacks for [HomeScreen].
+ * All other UI actions dispatch through [com.anu.launcher.ui.components.LocalLauncherDispatch].
+ */
 @Immutable
 data class HomeScreenInteractionCallbacks(
     val onDoubleTapEmptySpace: () -> Unit,
     val onLongPressEmptySpace: () -> Unit,
     val onSwipeUpHome: () -> Unit,
     val onSwipeDownHome: () -> Unit,
-    val onLaunchApp: (AppInfo) -> Unit,
-    val onLaunchPinnedShortcut: (PinnedShortcut) -> Unit,
-    val onOpenContact: (CachedContact) -> Unit,
-    val onFolderClick: (LauncherFolder) -> Unit,
     val onStartHomeDrag: (DragPayload, Offset) -> Unit,
-    val onHomeDragDelta: (Offset) -> Unit,
     val onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
-    val onCancelHomeDrag: () -> Unit,
-    val onLongPressWidget: (String) -> Unit,
-    val onFinishResizeWidget: () -> Unit,
-    val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
-    val onRebindHomeWidgetClick: (HomeItem.Widget) -> Unit,
-    val onClickFolderInWidget: (LauncherFolder, Rect?) -> Unit = { _, _ -> },
-    val onOpenPagesOverview: () -> Unit = {},
-    val onOpenFloatingSearchSettings: () -> Unit = {},
-    val onEnterMoveFloatingSearch: () -> Unit = {},
-    val onMoveFloatingSearchFraction: (xFraction: Float, yFraction: Float) -> Unit = { _, _ -> },
-    val onFinishMoveFloatingSearch: () -> Unit = {}
-)
-
-@Immutable
-data class HomeScreenFeedCallbacks(
-    val onRefreshWeather: () -> Unit,
-    val onConfigureWeather: () -> Unit,
-    val onRequestLocationPermission: () -> Unit,
-    val onOpenWeatherDetails: () -> Unit,
-    val onRequestCalendarPermission: () -> Unit,
-    val onOpenCalendarEvent: (UpcomingCalendarEvent) -> Unit,
-    val onOpenCalendarApp: () -> Unit,
-    val onRequestNotificationAccess: () -> Unit,
-    val onOpenNotification: (ActiveNotificationItem) -> Unit,
-    val onTriggerNotificationAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    val onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    val onDismissNotification: (String) -> Unit,
-    val onCreateRuleFromNotification: (ActiveNotificationItem) -> Unit = {},
-    val onClearAllClearableNotifications: () -> Unit
+    val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean
 )

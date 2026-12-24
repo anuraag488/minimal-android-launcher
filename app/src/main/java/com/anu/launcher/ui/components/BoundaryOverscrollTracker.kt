@@ -10,7 +10,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
 
 /**
- * Shared overscroll-at-boundary gesture tracker for scrollable Home pages, Smart Hub cards,
+ * Shared overscroll-at-boundary gesture tracker for scrollable Home pages, built-in widgets cards,
  * standalone Notification cards, and the App Drawer / App Drawer widgets.
  */
 internal class BoundaryOverscrollTracker {

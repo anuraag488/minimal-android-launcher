@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 import com.anu.launcher.model.NewlyInstalledConfig
 
-import com.anu.launcher.model.SmartHubPinPosition
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,18 +41,18 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.SmartHubContainerConfig
-import com.anu.launcher.model.SmartHubContainerSource
-import com.anu.launcher.model.SmartHubContainerSortMode
-import com.anu.launcher.model.SmartHubContainerStyle
-import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetSource
+import com.anu.launcher.model.ItemsWidgetSortMode
+import com.anu.launcher.model.ItemsWidgetStyle
+import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.util.UUID
 import com.anu.launcher.model.SmartFolders
 
 @Composable
-fun SmartHubContainerEditorDialog(
-    existing: SmartHubItemContainer?,
+fun ItemsWidgetEditorDialog(
+    existing: ItemsWidgetConfig?,
     launcherState: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
@@ -61,24 +60,31 @@ fun SmartHubContainerEditorDialog(
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
-    onSave: (SmartHubItemContainer) -> Unit
+    onSave: (ItemsWidgetConfig) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val draft = remember(existing) { ContainerEditorDraft(existing) }
     with(draft) {
         val notifiedAppKeys = LocalNotifiedAppKeys.current
-        val otherContainers = remember(launcherState.smartHubContainers, existing?.id) {
-            launcherState.smartHubContainers.filter { it.id != existing?.id }
+        val otherContainers = remember(launcherState.pages, existing?.id) {
+            launcherState.pages
+                .asSequence()
+                .flatMap { it.items.asSequence() }
+                .filterIsInstance<com.anu.launcher.model.HomeItem.BuiltinWidget>()
+                .filter { it.type == com.anu.launcher.model.BuiltinWidgetType.ITEMS }
+                .mapNotNull { it.itemsConfig }
+                .filter { it.id != existing?.id }
+                .toList()
         }
 
         val resolvedTitle = title.trim().ifEmpty {
-            if (selectedSources == listOf(SmartHubContainerSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
+            if (selectedSources == listOf(ItemsWidgetSource.FOLDER_CONTENTS) && selectedSourceFolderIds.isNotEmpty()) {
                 val names = selectedSourceFolderIds.mapNotNull { fid ->
                     launcherState.resolveFolder(fid, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.name
                 }
                 names.take(2).joinToString(" & ").ifEmpty { "Folder contents" }
             } else {
-                selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Quick Items" }
+                selectedSources.joinToString(" & ") { it.label }.ifEmpty { "Items" }
             }
         }
 
@@ -92,7 +98,7 @@ fun SmartHubContainerEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (existing != null) "Edit Quick Container" else "New Quick Container",
+                        text = if (existing != null) "Edit Items Widget" else "New Items Widget",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary
@@ -121,7 +127,7 @@ fun SmartHubContainerEditorDialog(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Container title") },
+                        label = { Text("Widget title") },
                         placeholder = { Text(resolvedTitle) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -137,7 +143,7 @@ fun SmartHubContainerEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        SmartHubContainerSource.entries.forEach { src ->
+                        ItemsWidgetSource.entries.forEach { src ->
                             val isSel = src in selectedSources
                             Box(
                                 modifier = Modifier
@@ -155,13 +161,13 @@ fun SmartHubContainerEditorDialog(
                                             selectedSources + src
                                         }
                                         selectedSources = nextSources
-                                        if (!isSel && src == SmartHubContainerSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
+                                        if (!isSel && src == ItemsWidgetSource.FOLDER_CONTENTS && selectedSourceFolderIds.isEmpty()) {
                                             launcherState.folders.values
                                                 .minByOrNull { it.name.lowercase() }
                                                 ?.let { firstFolder -> selectedSourceFolderIds = listOf(firstFolder.id) }
                                         }
                                         if (sourceMaxItems.isNotEmpty()) {
-                                            sourceMaxItems = SmartHubContainerConfig.syncSourceSplitForSources(
+                                            sourceMaxItems = ItemsWidgetDefaults.syncSourceSplitForSources(
                                                 nextSources = nextSources,
                                                 current = sourceMaxItems,
                                                 totalMax = maxItems
@@ -180,7 +186,7 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
-                    if (selectedSources.size >= 2 && sortMode == SmartHubContainerSortMode.SOURCE_ORDER) {
+                    if (selectedSources.size >= 2 && sortMode == ItemsWidgetSortMode.SOURCE_ORDER) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -248,7 +254,7 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
-                    if (SmartHubContainerSource.FOLDERS in selectedSources) {
+                    if (ItemsWidgetSource.FOLDERS in selectedSources) {
                         SettingToggleRow(
                             title = "Include smart folders",
                             subtitle = "Show enabled smart folders (Most Used, Notifications, Other) alongside your folders",
@@ -257,7 +263,7 @@ fun SmartHubContainerEditorDialog(
                         )
                         if (includeSmartFolders) {
                             val smartFolderChoices = listOf(
-                                Triple(SmartFolders.MOST_USED_ID, SmartFolders.MOST_USED_NAME, launcherState.settings.showMostUsedFolderInDrawer),
+                                Triple(SmartFolders.FREQUENT_ID, SmartFolders.FREQUENT_NAME, launcherState.settings.showFrequentFolderInDrawer),
                                 Triple(SmartFolders.NOTIFICATIONS_ID, SmartFolders.NOTIFICATIONS_NAME, launcherState.settings.showNotificationsFolderInDrawer),
                                 Triple(SmartFolders.OTHER_APPS_ID, SmartFolders.OTHER_APPS_NAME, launcherState.settings.showOtherAppsFolderInDrawer)
                             )
@@ -271,7 +277,7 @@ fun SmartHubContainerEditorDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Smart folders in this container (tap to exclude)",
+                                    text = "Smart folders in this widget (tap to exclude)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.textMuted
                                 )
@@ -332,7 +338,7 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
-                    if (SmartHubContainerSource.NEWLY_INSTALLED in selectedSources) {
+                    if (ItemsWidgetSource.NEWLY_INSTALLED in selectedSources) {
                         GridStepperRow(
                             title = "Newly installed window (days)",
                             value = newlyInstalledDays,
@@ -342,7 +348,7 @@ fun SmartHubContainerEditorDialog(
                         )
                     }
 
-                    if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {
+                    if (ItemsWidgetSource.FOLDER_CONTENTS in selectedSources) {
                         FolderContentsSourceSection(
                             launcherState = launcherState,
                             appsByKey = appsByKey,
@@ -350,7 +356,7 @@ fun SmartHubContainerEditorDialog(
                         )
                     }
 
-                    if (SmartHubContainerSource.MANUAL in selectedSources) {
+                    if (ItemsWidgetSource.MANUAL in selectedSources) {
                         ManualItemsSourceSection(
                             launcherState = launcherState,
                             allApps = allApps,
@@ -368,7 +374,7 @@ fun SmartHubContainerEditorDialog(
                         color = palette.primary
                     )
                     Text(
-                        text = "Choose which item types can appear in this container (applies to Recently Used, Most Used, Folder contents, etc.)",
+                        text = "Choose which item types can appear in this widget (applies to Frequent, Folder contents, etc.)",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted
                     )
@@ -412,7 +418,7 @@ fun SmartHubContainerEditorDialog(
                     }
                     if (!includeApps && !includeShortcuts && !includeContacts && !includeFolders) {
                         Text(
-                            text = "Select at least one item type to show items in this container.",
+                            text = "Select at least one item type to show items in this widget.",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.danger
                         )
@@ -428,7 +434,7 @@ fun SmartHubContainerEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        SmartHubContainerSortMode.entries.forEach { mode ->
+                        ItemsWidgetSortMode.entries.forEach { mode ->
                             val isSel = mode == sortMode
                             Box(
                                 modifier = Modifier
@@ -452,7 +458,15 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
-                    if (sortMode == SmartHubContainerSortMode.CUSTOM) {
+                    if (sortMode == ItemsWidgetSortMode.FRECENCY) {
+                        Text(
+                            text = "Blends recent launches, launch frequency, favourites, newly installed apps & active alerts into one smart ranking.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+
+                    if (sortMode == ItemsWidgetSortMode.CUSTOM) {
                         CustomSortOrderSection(
                             existing = existing,
                             launcherState = launcherState,
@@ -486,7 +500,7 @@ fun SmartHubContainerEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SmartHubContainerStyle.entries.forEach { option ->
+                        ItemsWidgetStyle.entries.forEach { option ->
                             val isSel = option == style
                             Box(
                                 modifier = Modifier
@@ -512,27 +526,33 @@ fun SmartHubContainerEditorDialog(
                         }
                     }
 
-                    if (style == SmartHubContainerStyle.GRID) {
+                    if (style == ItemsWidgetStyle.GRID) {
                         GridStepperRow(
                             title = "Grid columns",
                             value = columns,
-                            min = SmartHubContainerConfig.MIN_COLUMNS,
-                            max = SmartHubContainerConfig.MAX_COLUMNS,
+                            min = ItemsWidgetDefaults.MIN_COLUMNS,
+                            max = ItemsWidgetDefaults.MAX_COLUMNS,
                             onChange = { columns = it }
+                        )
+                        SettingToggleRow(
+                            title = "Fit to widget height (no scroll)",
+                            subtitle = "Evenly fill the widget height without vertical scrolling (auto-scales icons to fit)",
+                            checked = fitToHeight,
+                            onCheckedChange = { fitToHeight = it }
                         )
                     }
 
-                    if (style == SmartHubContainerStyle.HORIZONTAL_ROW) {
+                    if (style == ItemsWidgetStyle.HORIZONTAL_ROW) {
                         GridStepperRow(
                             title = "Horizontal rows",
                             value = stripRows,
-                            min = SmartHubContainerConfig.MIN_STRIP_ROWS,
-                            max = SmartHubContainerConfig.MAX_STRIP_ROWS,
+                            min = ItemsWidgetDefaults.MIN_STRIP_ROWS,
+                            max = ItemsWidgetDefaults.MAX_STRIP_ROWS,
                             onChange = { stripRows = it }
                         )
                     }
 
-                    if (style == SmartHubContainerStyle.CHIPS) {
+                    if (style == ItemsWidgetStyle.CHIPS) {
                         GridStepperRow(
                             title = if (chipColumns == CompactChipConfig.AUTO_COLUMNS) "Chip columns (Auto)" else "Chip columns",
                             value = chipColumns,
@@ -548,7 +568,7 @@ fun SmartHubContainerEditorDialog(
                             subtitle = if (chipSizePercent == null) {
                                 "Using global chip size ($globalChipSize%)"
                             } else {
-                                "Custom override for this container (global is $globalChipSize%)"
+                                "Custom override for this widget (global is $globalChipSize%)"
                             },
                             value = effectiveChipSize,
                             min = CompactChipConfig.MIN_SIZE_PERCENT,
@@ -576,14 +596,14 @@ fun SmartHubContainerEditorDialog(
                     GridStepperRow(
                         title = if (maxItems == 0) "Max items (All)" else "Max items",
                         value = maxItems,
-                        min = SmartHubContainerConfig.MIN_MAX_ITEMS,
-                        max = SmartHubContainerConfig.MAX_MAX_ITEMS,
+                        min = ItemsWidgetDefaults.MIN_MAX_ITEMS,
+                        max = ItemsWidgetDefaults.MAX_MAX_ITEMS,
                         step = 1,
                         onChange = { newMax ->
                             maxItems = newMax
                             if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
                                 if (newMax > 0) {
-                                    sourceMaxItems = SmartHubContainerConfig.rescaleSourceSplitToTotal(
+                                    sourceMaxItems = ItemsWidgetDefaults.rescaleSourceSplitToTotal(
                                         sources = selectedSources,
                                         current = sourceMaxItems,
                                         newTotal = newMax
@@ -598,8 +618,8 @@ fun SmartHubContainerEditorDialog(
                     }
 
                     SettingToggleRow(
-                        title = "Show container header",
-                        subtitle = "Show collapsible title bar with item count above this container",
+                        title = "Show widget header",
+                        subtitle = "Show collapsible title bar with item count above this widget",
                         checked = showHeader,
                         onCheckedChange = {
                             showHeader = it
@@ -607,67 +627,14 @@ fun SmartHubContainerEditorDialog(
                         }
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Pin position",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = when (pinPosition) {
-                                SmartHubPinPosition.NONE -> "Scrolls normally with other Smart Hub sections"
-                                SmartHubPinPosition.TOP -> "Fixed at the top of Smart Hub while other sections scroll"
-                                SmartHubPinPosition.BOTTOM -> "Fixed at the bottom of Smart Hub for easy thumb reach"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textMuted
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SmartHubPinPosition.entries.forEach { option ->
-                                val isSel = option == pinPosition
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
-                                        .border(
-                                            width = if (isSel) 1.5.dp else 1.dp,
-                                            color = if (isSel) palette.primary else palette.borderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { pinPosition = option }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = option.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSel) palette.onPrimaryContainer else palette.textPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     SettingToggleRow(
-                        title = "Auto-collapse container",
+                        title = "Auto-collapse widget",
                         subtitle = "Start collapsed and automatically collapse after launching an item or returning Home",
                         checked = autoCollapse,
                         onCheckedChange = {
                             autoCollapse = it
                             if (it) showHeader = true
                         }
-                    )
-
-                    SettingToggleRow(
-                        title = "Enabled",
-                        subtitle = "Display this container inside Smart Hub",
-                        checked = enabled,
-                        onCheckedChange = { enabled = it }
                     )
                 }
 
@@ -685,7 +652,7 @@ fun SmartHubContainerEditorDialog(
                     TextButton(
                         onClick = {
                             onSave(
-                                SmartHubItemContainer(
+                                ItemsWidgetConfig(
                                     id = existing?.id ?: UUID.randomUUID().toString(),
                                     title = resolvedTitle,
                                     enabled = enabled,
@@ -694,36 +661,35 @@ fun SmartHubContainerEditorDialog(
                                     columns = columns,
                                     maxItems = maxItems,
                                     showHeader = showHeader,
-                                    manualItemTokens = if (SmartHubContainerSource.MANUAL in selectedSources) manualTokens else emptyList(),
+                                    manualItemTokens = if (ItemsWidgetSource.MANUAL in selectedSources) manualTokens else emptyList(),
                                     sortMode = sortMode,
                                     customItemOrder = customItemOrder,
-                                    excludeShownAbove = excludeShownAbove,
                                     excludedContainerIds = excludedContainerIds.filter { it != existing?.id },
                                     excludedSources = excludedSources.filter { it !in selectedSources },
                                     excludeHomeApps = excludeHomeApps,
                                     excludeFolderItems = excludeFolderItems,
                                     excludedItemTokens = excludedItemTokens,
-                                    chipSizePercent = if (style == SmartHubContainerStyle.CHIPS) chipSizePercent else null,
-                                    chipColumns = if (style == SmartHubContainerStyle.CHIPS) {
+                                    chipSizePercent = if (style == ItemsWidgetStyle.CHIPS) chipSizePercent else null,
+                                    chipColumns = if (style == ItemsWidgetStyle.CHIPS) {
                                         CompactChipConfig.sanitizeColumns(chipColumns)
                                     } else {
                                         CompactChipConfig.DEFAULT_COLUMNS
                                     },
                                     sourceMaxItems = if (selectedSources.size >= 2 && sourceMaxItems.isNotEmpty()) {
                                         if (maxItems > 0) {
-                                            SmartHubContainerConfig.rescaleSourceSplitToTotal(
+                                            ItemsWidgetDefaults.rescaleSourceSplitToTotal(
                                                 sources = selectedSources,
                                                 current = sourceMaxItems,
                                                 newTotal = maxItems
                                             )
                                         } else {
-                                            LinkedHashMap<SmartHubContainerSource, Int>().apply {
+                                            LinkedHashMap<ItemsWidgetSource, Int>().apply {
                                                 selectedSources.forEach { src ->
                                                     put(
                                                         src,
                                                         (sourceMaxItems[src] ?: 0).coerceIn(
                                                             0,
-                                                            SmartHubContainerConfig.MAX_MAX_ITEMS
+                                                            ItemsWidgetDefaults.MAX_MAX_ITEMS
                                                         )
                                                     )
                                                 }
@@ -732,18 +698,16 @@ fun SmartHubContainerEditorDialog(
                                     } else {
                                         emptyMap()
                                     },
-                                    sourceFolderIds = if (SmartHubContainerSource.FOLDER_CONTENTS in selectedSources) {
+                                    sourceFolderIds = if (ItemsWidgetSource.FOLDER_CONTENTS in selectedSources) {
                                         selectedSourceFolderIds.distinct()
                                     } else {
                                         emptyList()
                                     },
                                     autoCollapse = autoCollapse && showHeader,
-                                    pinnedAtTop = pinPosition == SmartHubPinPosition.TOP,
-                                    pinPosition = pinPosition,
-                                    stripRows = if (style == SmartHubContainerStyle.HORIZONTAL_ROW) {
-                                        stripRows.coerceIn(SmartHubContainerConfig.MIN_STRIP_ROWS, SmartHubContainerConfig.MAX_STRIP_ROWS)
+                                    stripRows = if (style == ItemsWidgetStyle.HORIZONTAL_ROW) {
+                                        stripRows.coerceIn(ItemsWidgetDefaults.MIN_STRIP_ROWS, ItemsWidgetDefaults.MAX_STRIP_ROWS)
                                     } else {
-                                        SmartHubContainerConfig.DEFAULT_STRIP_ROWS
+                                        ItemsWidgetDefaults.DEFAULT_STRIP_ROWS
                                     },
                                     newlyInstalledDays = newlyInstalledDays.coerceIn(
                                         NewlyInstalledConfig.MIN_WINDOW_DAYS,
@@ -753,7 +717,8 @@ fun SmartHubContainerEditorDialog(
                                     includeShortcuts = includeShortcuts,
                                     includeContacts = includeContacts,
                                     includeFolders = includeFolders,
-                                    includeSmartFolders = includeSmartFolders
+                                    includeSmartFolders = includeSmartFolders,
+                                    fitToHeight = style == ItemsWidgetStyle.GRID && fitToHeight
                                 )
                             )
                         }
@@ -769,3 +734,5 @@ fun SmartHubContainerEditorDialog(
         }
     }
 }
+
+

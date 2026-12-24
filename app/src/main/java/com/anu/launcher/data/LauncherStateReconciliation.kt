@@ -13,11 +13,11 @@ import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.model.SmartHubWidget
+import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.DockTokens
 
 internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
     if (current.pages.size <= 1) return current
@@ -33,18 +33,9 @@ internal fun pruneEmptyPagesFromState(current: LauncherState): LauncherState {
     val nextPrimary = primaryId
         ?.let { pid -> keptPages.indexOfFirst { it.id == pid }.takeIf { it >= 0 } }
         ?: current.safePrimaryPageIndex.coerceIn(0, (keptPages.size - 1).coerceAtLeast(0))
-    val keptIds = keptPages.mapTo(HashSet(keptPages.size)) { it.id }
-    val nextSettings = if (current.settings.floatingSearchPageIds.any { it !in keptIds }) {
-        current.settings.copy(
-            floatingSearchPageIds = current.settings.floatingSearchPageIds.filterTo(LinkedHashSet()) { it in keptIds }
-        )
-    } else {
-        current.settings
-    }
     return current.copy(
         pages = keptPages,
-        primaryPageIndex = nextPrimary,
-        settings = nextSettings
+        primaryPageIndex = nextPrimary
     )
 }
 
@@ -110,25 +101,22 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         current.drawerShortcutIds.forEach { add(it) }
         current.pinnedDrawerShortcutIds.forEach { add(it) }
         current.usageStats.keys.forEach { key ->
-            MostUsedKeys.shortcutIdFromKey(key)?.let { add(it) }
+            UsageKeys.shortcutIdFromKey(key)?.let { add(it) }
         }
-        current.recentlyUsedItems.filterIsInstance<RecentlyUsedItem.Shortcut>()
-            .forEach { add(it.shortcutId) }
-        current.smartHubContainers.forEach { container ->
-            container.manualItemTokens.forEach { tok ->
-                if (tok.startsWith("shortcut:")) {
-                    val sid = tok.removePrefix("shortcut:")
-                    if (sid.isNotBlank()) add(sid)
+        current.pages.forEach { page ->
+            page.items.forEach { item ->
+                if (item is HomeItem.BuiltinWidget && item.type == BuiltinWidgetType.ITEMS) {
+                    item.itemsConfig?.manualItemTokens?.forEach { tok ->
+                        if (tok.startsWith("shortcut:")) {
+                            val sid = tok.removePrefix("shortcut:")
+                            if (sid.isNotBlank()) add(sid)
+                        }
+                    }
                 }
             }
         }
-        current.smartHubWidgets.forEach { hw ->
-            hw.canvasIcons.forEach { icon ->
-                if (icon.token.startsWith("shortcut:")) {
-                    val sid = icon.token.removePrefix("shortcut:")
-                    if (sid.isNotBlank()) add(sid)
-                }
-            }
+        current.settings.dockTokens.forEach { tok ->
+            DockTokens.shortcutIdFrom(tok)?.let { add(it) }
         }
         val gs = current.settings
         if (gs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.doubleTapHomeTarget.isNotBlank()) {
@@ -161,25 +149,22 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         current.drawerContactLookupKeys.forEach { add(it) }
         current.pinnedDrawerContactLookupKeys.forEach { add(it) }
         current.usageStats.keys.forEach { key ->
-            MostUsedKeys.contactLookupKeyFromKey(key)?.let { add(it) }
+            UsageKeys.contactLookupKeyFromKey(key)?.let { add(it) }
         }
-        current.recentlyUsedItems.filterIsInstance<RecentlyUsedItem.Contact>()
-            .forEach { add(it.lookupKey) }
-        current.smartHubContainers.forEach { container ->
-            container.manualItemTokens.forEach { tok ->
-                if (tok.startsWith("contact:")) {
-                    val lk = tok.removePrefix("contact:")
-                    if (lk.isNotBlank()) add(lk)
+        current.pages.forEach { page ->
+            page.items.forEach { item ->
+                if (item is HomeItem.BuiltinWidget && item.type == BuiltinWidgetType.ITEMS) {
+                    item.itemsConfig?.manualItemTokens?.forEach { tok ->
+                        if (tok.startsWith("contact:")) {
+                            val lk = tok.removePrefix("contact:")
+                            if (lk.isNotBlank()) add(lk)
+                        }
+                    }
                 }
             }
         }
-        current.smartHubWidgets.forEach { hw ->
-            hw.canvasIcons.forEach { icon ->
-                if (icon.token.startsWith("contact:")) {
-                    val lk = icon.token.removePrefix("contact:")
-                    if (lk.isNotBlank()) add(lk)
-                }
-            }
+        current.settings.dockTokens.forEach { tok ->
+            DockTokens.contactLookupKeyFrom(tok)?.let { add(it) }
         }
     }
     val nextContacts = if (
@@ -201,79 +186,72 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         else -> true
     }
 
-    var hubWidgetsChanged = false
-    val nextSmartHubWidgets = if (current.smartHubWidgets.any { hw -> hw.canvasIcons.any { !isValidItemToken(it.token) } }) {
-        hubWidgetsChanged = true
-        current.smartHubWidgets.map { hw ->
-            if (hw.canvasIcons.all { isValidItemToken(it.token) }) {
-                hw
+    var itemWidgetsChanged = false
+    val nextPages = current.pages.map { page ->
+        var pageChanged = false
+        val nextItems = page.items.map { item ->
+            val cfg = (item as? HomeItem.BuiltinWidget)?.takeIf { it.type == BuiltinWidgetType.ITEMS }?.itemsConfig
+            if (cfg == null) {
+                item
             } else {
-                hw.copy(canvasIcons = hw.canvasIcons.filter { isValidItemToken(it.token) })
+                val nextManual = cfg.manualItemTokens.filter(::isValidItemToken)
+                val nextOrder = cfg.customItemOrder.filter(::isValidItemToken)
+                val nextExcluded = cfg.excludedItemTokens.filter(::isValidItemToken)
+                val nextSourceFolders = cfg.sourceFolderIds.filter { fid ->
+                    SmartFolders.isSmartFolder(fid) || fid in current.folders
+                }
+                if (
+                    nextManual.size == cfg.manualItemTokens.size &&
+                    nextOrder.size == cfg.customItemOrder.size &&
+                    nextExcluded.size == cfg.excludedItemTokens.size &&
+                    nextSourceFolders.size == cfg.sourceFolderIds.size
+                ) {
+                    item
+                } else {
+                    pageChanged = true
+                    itemWidgetsChanged = true
+                    item.copy(
+                        itemsConfig = cfg.copy(
+                            manualItemTokens = nextManual,
+                            customItemOrder = nextOrder,
+                            excludedItemTokens = nextExcluded,
+                            sourceFolderIds = nextSourceFolders
+                        )
+                    )
+                }
             }
         }
-    } else {
-        current.smartHubWidgets
+        if (pageChanged) page.copy(items = nextItems) else page
     }
 
-    var containersChanged = false
-    val nextContainers = if (
-        current.smartHubContainers.any { c ->
-            c.manualItemTokens.any { !isValidItemToken(it) } ||
-                c.customItemOrder.any { !isValidItemToken(it) } ||
-                c.excludedItemTokens.any { !isValidItemToken(it) } ||
-                c.sourceFolderIds.any { fid -> !SmartFolders.isSmartFolder(fid) && fid !in current.folders }
-        }
-    ) {
-        containersChanged = true
-        current.smartHubContainers.map { c ->
-            val nextManual = c.manualItemTokens.filter(::isValidItemToken)
-            val nextOrder = c.customItemOrder.filter(::isValidItemToken)
-            val nextExcluded = c.excludedItemTokens.filter(::isValidItemToken)
-            val nextSourceFolders = c.sourceFolderIds.filter { fid ->
-                SmartFolders.isSmartFolder(fid) || fid in current.folders
-            }
-            if (
-                nextManual.size == c.manualItemTokens.size &&
-                nextOrder.size == c.customItemOrder.size &&
-                nextExcluded.size == c.excludedItemTokens.size &&
-                nextSourceFolders.size == c.sourceFolderIds.size
-            ) {
-                c
-            } else {
-                c.copy(
-                    manualItemTokens = nextManual,
-                    customItemOrder = nextOrder,
-                    excludedItemTokens = nextExcluded,
-                    sourceFolderIds = nextSourceFolders
-                )
-            }
-        }
-    } else {
-        current.smartHubContainers
-    }
+    val cleanedDockTokens = current.settings.dockTokens.filter(::isValidItemToken)
+    val dockChanged = cleanedDockTokens.size != current.settings.dockTokens.size
 
-    var recentsChanged = false
-    val nextRecents = if (
-        current.recentlyUsedItems.any { item ->
-            when (item) {
-                is RecentlyUsedItem.Folder -> !SmartFolders.isSmartFolder(item.folderId) && item.folderId !in current.folders
-                is RecentlyUsedItem.Shortcut -> item.shortcutId !in nextPinned
-                is RecentlyUsedItem.Contact -> item.lookupKey !in nextContacts
-                else -> false
-            }
+    var usagePruned = false
+    val nextUsageStats = if (
+        current.usageStats.keys.any { key ->
+            val fid = UsageKeys.folderIdFromKey(key)
+            val sid = UsageKeys.shortcutIdFromKey(key)
+            val lk = UsageKeys.contactLookupKeyFromKey(key)
+            (fid != null && fid !in current.folders) ||
+                (sid != null && sid !in nextPinned) ||
+                (lk != null && lk !in nextContacts)
         }
     ) {
-        recentsChanged = true
-        current.recentlyUsedItems.filter { item ->
-            when (item) {
-                is RecentlyUsedItem.Folder -> SmartFolders.isSmartFolder(item.folderId) || item.folderId in current.folders
-                is RecentlyUsedItem.Shortcut -> item.shortcutId in nextPinned
-                is RecentlyUsedItem.Contact -> item.lookupKey in nextContacts
+        usagePruned = true
+        current.usageStats.filterKeys { key ->
+            val fid = UsageKeys.folderIdFromKey(key)
+            val sid = UsageKeys.shortcutIdFromKey(key)
+            val lk = UsageKeys.contactLookupKeyFromKey(key)
+            when {
+                fid != null -> fid in current.folders
+                sid != null -> sid in nextPinned
+                lk != null -> lk in nextContacts
                 else -> true
             }
         }
     } else {
-        current.recentlyUsedItems
+        current.usageStats
     }
 
     val drawerFolderSet = current.drawerFolderIds.toSet()
@@ -298,19 +276,19 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
     if (
         nextPinned === current.pinnedShortcuts &&
         nextContacts === current.cachedContacts &&
-        !hubWidgetsChanged &&
-        !containersChanged &&
-        !recentsChanged &&
+        !itemWidgetsChanged &&
+        !dockChanged &&
+        !usagePruned &&
         nextHidden.size == current.hiddenDrawerItemKeys.size
     ) {
         return current
     }
     return current.copy(
+        pages = if (itemWidgetsChanged) nextPages else current.pages,
+        settings = if (dockChanged) current.settings.copy(dockTokens = DockTokens.sanitize(cleanedDockTokens)) else current.settings,
         pinnedShortcuts = nextPinned,
         cachedContacts = nextContacts,
-        smartHubWidgets = nextSmartHubWidgets,
-        smartHubContainers = nextContainers,
-        recentlyUsedItems = nextRecents,
+        usageStats = nextUsageStats,
         hiddenDrawerItemKeys = nextHidden
     )
 }
@@ -320,8 +298,15 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     if (shortcutId in current.pinnedDrawerShortcutIds) return true
     if (current.folders.values.any { shortcutId in it.shortcutIds }) return true
     val manualToken = "shortcut:$shortcutId"
-    if (current.smartHubContainers.any { manualToken in it.manualItemTokens }) return true
-    if (current.smartHubWidgets.any { hw -> hw.canvasIcons.any { it.token == manualToken } }) return true
+    if (manualToken in current.settings.dockTokens) return true
+    if (current.pages.any { page ->
+            page.items.any { item ->
+                item is HomeItem.BuiltinWidget &&
+                    item.type == BuiltinWidgetType.ITEMS &&
+                    item.itemsConfig?.manualItemTokens?.contains(manualToken) == true
+            }
+        }
+    ) return true
     val gs = current.settings
     if (
         (gs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT && gs.doubleTapHomeTarget == shortcutId) ||
@@ -335,7 +320,7 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     }
 }
 
-internal fun pruneDeletedTokensFromHubs(
+internal fun pruneDeletedTokensFromWidgets(
     current: LauncherState,
     deletedFolderIds: Set<String> = emptySet(),
     deletedShortcutIds: Set<String> = emptySet(),
@@ -349,46 +334,51 @@ internal fun pruneDeletedTokensFromHubs(
         deletedShortcutIds.forEach { add("shortcut:$it") }
         deletedContactKeys.forEach { add("contact:$it") }
     }
-    var containersChanged = false
-    val nextContainers = current.smartHubContainers.map { container ->
-        val nextManual = container.manualItemTokens.filterNot { it in removedTokens }
-        val nextOrder = container.customItemOrder.filterNot { it in removedTokens }
-        val nextExcluded = container.excludedItemTokens.filterNot { it in removedTokens }
-        val nextSourceFolders = if (deletedFolderIds.isNotEmpty()) {
-            container.sourceFolderIds.filterNot { it in deletedFolderIds }
-        } else {
-            container.sourceFolderIds
+    var itemsWidgetsChanged = false
+    val nextPages = current.pages.map { page ->
+        var pageChanged = false
+        val nextItems = page.items.map { item ->
+            val cfg = (item as? HomeItem.BuiltinWidget)?.takeIf { it.type == BuiltinWidgetType.ITEMS }?.itemsConfig
+            if (cfg == null) {
+                item
+            } else {
+                val nextManual = cfg.manualItemTokens.filterNot { it in removedTokens }
+                val nextOrder = cfg.customItemOrder.filterNot { it in removedTokens }
+                val nextExcluded = cfg.excludedItemTokens.filterNot { it in removedTokens }
+                val nextSourceFolders = if (deletedFolderIds.isNotEmpty()) {
+                    cfg.sourceFolderIds.filterNot { it in deletedFolderIds }
+                } else {
+                    cfg.sourceFolderIds
+                }
+                if (
+                    nextManual.size != cfg.manualItemTokens.size ||
+                    nextOrder.size != cfg.customItemOrder.size ||
+                    nextExcluded.size != cfg.excludedItemTokens.size ||
+                    nextSourceFolders.size != cfg.sourceFolderIds.size
+                ) {
+                    pageChanged = true
+                    itemsWidgetsChanged = true
+                    item.copy(
+                        itemsConfig = cfg.copy(
+                            manualItemTokens = nextManual,
+                            customItemOrder = nextOrder,
+                            excludedItemTokens = nextExcluded,
+                            sourceFolderIds = nextSourceFolders
+                        )
+                    )
+                } else {
+                    item
+                }
+            }
         }
-        if (
-            nextManual.size != container.manualItemTokens.size ||
-            nextOrder.size != container.customItemOrder.size ||
-            nextExcluded.size != container.excludedItemTokens.size ||
-            nextSourceFolders.size != container.sourceFolderIds.size
-        ) {
-            containersChanged = true
-            container.copy(
-                manualItemTokens = nextManual,
-                customItemOrder = nextOrder,
-                excludedItemTokens = nextExcluded,
-                sourceFolderIds = nextSourceFolders
-            )
-        } else {
-            container
-        }
+        if (pageChanged) page.copy(items = nextItems) else page
     }
-    var widgetsChanged = false
-    val nextHubWidgets = current.smartHubWidgets.map { hw ->
-        if (hw.canvasIcons.any { it.token in removedTokens }) {
-            widgetsChanged = true
-            hw.copy(canvasIcons = hw.canvasIcons.filterNot { it.token in removedTokens })
-        } else {
-            hw
-        }
-    }
-    if (!containersChanged && !widgetsChanged) return current
+    val nextDockTokens = current.settings.dockTokens.filterNot { it in removedTokens }
+    val dockChanged = nextDockTokens.size != current.settings.dockTokens.size
+    if (!itemsWidgetsChanged && !dockChanged) return current
     return current.copy(
-        smartHubContainers = if (containersChanged) nextContainers else current.smartHubContainers,
-        smartHubWidgets = if (widgetsChanged) nextHubWidgets else current.smartHubWidgets
+        pages = if (itemsWidgetsChanged) nextPages else current.pages,
+        settings = if (dockChanged) current.settings.copy(dockTokens = DockTokens.sanitize(nextDockTokens)) else current.settings
     )
 }
 
@@ -450,43 +440,33 @@ internal fun prepareRestoredState(
     fun collectAllBoundWidgetIds(
         pages: List<HomePage>,
         folders: Map<String, LauncherFolder>,
-        hubWidgets: List<SmartHubWidget>,
         shortcuts: Map<String, PinnedShortcut>
     ): Set<Int> = buildSet {
         pages.forEach { p -> p.items.filterIsInstance<HomeItem.Widget>().forEach { add(it.appWidgetId) } }
         folders.values.forEach { f -> f.widgets.forEach { add(it.appWidgetId) } }
-        hubWidgets.forEach { hw -> hw.slots.forEach { add(it.appWidgetId) } }
         shortcuts.values.forEach { add(it.popupWidgetId) }
         remove(AppWidgetManager.INVALID_APPWIDGET_ID)
     }
 
-    val cleanedPages = restoredRaw.pages.map { page ->
-        val keptItems = page.items.mapNotNull { item ->
-            if (item is HomeItem.Widget) {
-                reconcileWidget(item, item.appWidgetId, item.providerComponent) {
-                    it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+    val cleanedPages = normalizeHomePages(
+        restoredRaw.pages.map { page ->
+            val keptItems = page.items.mapNotNull { item ->
+                if (item is HomeItem.Widget) {
+                    reconcileWidget(item, item.appWidgetId, item.providerComponent) {
+                        it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
+                    }
+                } else {
+                    item
                 }
-            } else {
-                item
             }
+            page.copy(items = keptItems)
         }
-        page.copy(items = keptItems)
-    }.ifEmpty { listOf(HomePage(id = "page_default")) }
+    )
 
     val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->
         folder.copy(
             widgets = folder.widgets.mapNotNull { fw ->
                 reconcileWidget(fw, fw.appWidgetId, fw.providerComponent) {
-                    it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
-                }
-            }
-        )
-    }
-
-    val cleanedSmartHubWidgets = restoredRaw.smartHubWidgets.map { hw ->
-        hw.copy(
-            slots = hw.slots.mapNotNull { slot ->
-                reconcileWidget(slot, slot.appWidgetId, slot.providerComponent) {
                     it.copy(appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID)
                 }
             }
@@ -506,10 +486,10 @@ internal fun prepareRestoredState(
     }
 
     val allRestoredWidgetIds = collectAllBoundWidgetIds(
-        cleanedPages, cleanedFolders, cleanedSmartHubWidgets, cleanedPinnedShortcuts
+        cleanedPages, cleanedFolders, cleanedPinnedShortcuts
     )
     val existingWidgetIds = collectAllBoundWidgetIds(
-        currentState.pages, currentState.folders, currentState.smartHubWidgets, currentState.pinnedShortcuts
+        currentState.pages, currentState.folders, currentState.pinnedShortcuts
     )
     val widgetIdsToDelete = existingWidgetIds.filterNot { it in allRestoredWidgetIds }
 
@@ -530,17 +510,13 @@ internal fun prepareRestoredState(
         }
     }
     val droppedPinTokens = droppedShortcutIds.mapTo(HashSet()) { DrawerPinnedItemKeys.forShortcut(it) }
-    val droppedUsageKeys = droppedShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
+    val droppedUsageKeys = droppedShortcutIds.mapTo(HashSet()) { UsageKeys.forShortcut(it) }
     val restoredDraft = restoredRaw.copy(
         folders = finalFolders,
         pages = finalPages,
         drawerShortcutIds = restoredRaw.drawerShortcutIds.filterNot { it in droppedShortcutIds },
         pinnedDrawerItemOrder = restoredRaw.pinnedDrawerItemOrder.filterNot { it in droppedPinTokens },
-        recentlyUsedItems = restoredRaw.recentlyUsedItems.filterNot {
-            it is RecentlyUsedItem.Shortcut && it.shortcutId in droppedShortcutIds
-        },
         usageStats = if (droppedUsageKeys.isEmpty()) restoredRaw.usageStats else restoredRaw.usageStats - droppedUsageKeys,
-        smartHubWidgets = cleanedSmartHubWidgets,
         pinnedShortcuts = cleanedPinnedShortcuts,
         settings = restoredRaw.settings.let { rs ->
             val dtDropped = rs.doubleTapHomeAction == HomeGestureAction.LAUNCH_SHORTCUT &&
@@ -551,7 +527,6 @@ internal fun prepareRestoredState(
                 (rs.swipeDownHomeTarget.isBlank() || rs.swipeDownHomeTarget !in cleanedPinnedShortcuts)
             rs.copy(
                 weatherApiKey = rs.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
-                openWeatherApiKey = rs.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey },
                 doubleTapHomeAction = if (dtDropped) HomeGestureAction.NONE else rs.doubleTapHomeAction,
                 doubleTapHomeTarget = if (dtDropped) "" else rs.doubleTapHomeTarget,
                 swipeUpHomeAction = if (suDropped) HomeGestureAction.NONE else rs.swipeUpHomeAction,
@@ -563,7 +538,7 @@ internal fun prepareRestoredState(
         primaryPageIndex = restoredRaw.primaryPageIndex.coerceIn(0, (finalPages.size - 1).coerceAtLeast(0))
     )
     val cleanedState = pruneOrphanPinnedShortcuts(
-        pruneDeletedTokensFromHubs(restoredDraft, deletedShortcutIds = droppedShortcutIds)
+        pruneDeletedTokensFromWidgets(restoredDraft, deletedShortcutIds = droppedShortcutIds)
     )
 
     return PreparedRestoreResult(
@@ -707,81 +682,61 @@ internal fun reconcileInstalledAppsState(
         mapped
     }
 
-    var containersChanged = false
-    val updatedContainers = current.smartHubContainers.map { container ->
-        var containerModified = false
-        fun remapAppToken(tok: String): String {
-            if (!tok.startsWith("app:")) return tok
-            val oldKey = tok.removePrefix("app:")
-            val newKey = remapAppKey(oldKey)
-            if (newKey != oldKey) {
-                containerModified = true
-                return "app:$newKey"
-            }
-            return tok
-        }
-        val nextManual = container.manualItemTokens.map(::remapAppToken).distinct()
-        val nextOrder = container.customItemOrder.map(::remapAppToken).distinct()
-        val nextExcluded = container.excludedItemTokens.map(::remapAppToken).distinct()
-        if (containerModified) {
-            containersChanged = true
-            container.copy(
-                manualItemTokens = nextManual,
-                customItemOrder = nextOrder,
-                excludedItemTokens = nextExcluded
-            )
+    var dockTokensChanged = false
+    val updatedDockTokens = current.settings.dockTokens.map { tok ->
+        val oldKey = DockTokens.appKeyFrom(tok) ?: return@map tok
+        val newKey = remapAppKey(oldKey)
+        if (newKey != oldKey) {
+            dockTokensChanged = true
+            DockTokens.forApp(newKey)
         } else {
-            container
+            tok
         }
-    }
+    }.distinct()
 
-    var hubWidgetsChanged = false
-    val updatedHubWidgets = current.smartHubWidgets.map { hw ->
-        if (hw.canvasIcons.isEmpty()) {
-            hw
-        } else {
-            var iconsModified = false
-            val nextIcons = hw.canvasIcons.map { icon ->
-                if (icon.token.startsWith("app:")) {
-                    val mapped = "app:${remapAppKey(icon.token.removePrefix("app:"))}"
-                    if (mapped != icon.token) {
-                        iconsModified = true
-                        icon.copy(token = mapped)
-                    } else {
-                        icon
+    val pagesWithRemappedItems = updatedPages.map { page ->
+        var pageItemsChanged = false
+        val nextItems = page.items.map { item ->
+            val cfg = (item as? HomeItem.BuiltinWidget)?.takeIf { it.type == BuiltinWidgetType.ITEMS }?.itemsConfig
+            if (cfg == null) {
+                item
+            } else {
+                var cfgModified = false
+                fun remapAppToken(tok: String): String {
+                    if (!tok.startsWith("app:")) return tok
+                    val oldKey = tok.removePrefix("app:")
+                    val newKey = remapAppKey(oldKey)
+                    if (newKey != oldKey) {
+                        cfgModified = true
+                        return "app:$newKey"
                     }
+                    return tok
+                }
+                val nextManual = cfg.manualItemTokens.map(::remapAppToken).distinct()
+                val nextOrder = cfg.customItemOrder.map(::remapAppToken).distinct()
+                val nextExcluded = cfg.excludedItemTokens.map(::remapAppToken).distinct()
+                if (cfgModified) {
+                    pageItemsChanged = true
+                    pagesChanged = true
+                    item.copy(
+                        itemsConfig = cfg.copy(
+                            manualItemTokens = nextManual,
+                            customItemOrder = nextOrder,
+                            excludedItemTokens = nextExcluded
+                        )
+                    )
                 } else {
-                    icon
+                    item
                 }
             }
-            if (iconsModified) {
-                hubWidgetsChanged = true
-                hw.copy(canvasIcons = nextIcons)
-            } else {
-                hw
-            }
         }
+        if (pageItemsChanged) page.copy(items = nextItems) else page
     }
-
-    var recentChanged = false
-    val updatedRecent = current.recentlyUsedItems.map { item ->
-        if (item is RecentlyUsedItem.App) {
-            val mapped = remapAppKey(item.appKey)
-            if (mapped != item.appKey) {
-                recentChanged = true
-                RecentlyUsedItem.App(mapped)
-            } else {
-                item
-            }
-        } else {
-            item
-        }
-    }.distinctBy { it.id }
 
     var usageChanged = false
     val updatedUsage = LinkedHashMap<String, ItemUsageStats>(current.usageStats.size)
     current.usageStats.forEach { (key, stats) ->
-        val mappedKey = if (MostUsedKeys.isShortcutKey(key) || MostUsedKeys.isContactKey(key)) {
+        val mappedKey = if (UsageKeys.isShortcutKey(key) || UsageKeys.isContactKey(key) || UsageKeys.isFolderKey(key)) {
             key
         } else {
             val remapped = remapAppKey(key)
@@ -837,9 +792,7 @@ internal fun reconcileInstalledAppsState(
         !pinnedChanged &&
         !hiddenChanged &&
         !lockedChanged &&
-        !containersChanged &&
-        !hubWidgetsChanged &&
-        !recentChanged &&
+        !dockTokensChanged &&
         !usageChanged &&
         !gesturesChanged
     ) {
@@ -847,24 +800,24 @@ internal fun reconcileInstalledAppsState(
     }
 
     return current.copy(
-        settings = if (gesturesChanged) {
+        settings = if (gesturesChanged || dockTokensChanged) {
             curSettings.copy(
                 doubleTapHomeTarget = nextDoubleTapTarget,
                 swipeUpHomeTarget = nextSwipeUpTarget,
-                swipeDownHomeTarget = nextSwipeDownTarget
+                swipeDownHomeTarget = nextSwipeDownTarget,
+                dockTokens = if (dockTokensChanged) updatedDockTokens else curSettings.dockTokens
             )
         } else {
             curSettings
         },
-        pages = if (pagesChanged) updatedPages else current.pages,
+        pages = if (pagesChanged) pagesWithRemappedItems else current.pages,
         folders = if (foldersChanged) updatedFolders else current.folders,
         rememberedAppLabels = nextRemembered,
         pinnedDrawerItemOrder = if (pinnedChanged) updatedPinnedOrder else current.pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = if (hiddenChanged) updatedHiddenKeys else current.hiddenDrawerItemKeys,
         lockedAppKeys = if (lockedChanged) updatedLockedKeys else current.lockedAppKeys,
-        smartHubContainers = if (containersChanged) updatedContainers else current.smartHubContainers,
-        smartHubWidgets = if (hubWidgetsChanged) updatedHubWidgets else current.smartHubWidgets,
-        recentlyUsedItems = if (recentChanged) updatedRecent else current.recentlyUsedItems,
         usageStats = if (usageChanged) updatedUsage else current.usageStats
     )
 }
+
+

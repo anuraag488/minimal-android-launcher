@@ -1,72 +1,44 @@
 package com.anu.launcher
 
-import com.anu.launcher.model.SmartHubDedupScope
 
-import com.anu.launcher.model.ThemeAppearanceConfig
-
-import com.anu.launcher.model.SmartHubBuiltinWidget
-
-import com.anu.launcher.data.updateHomeBuiltinWidget
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import com.anu.launcher.ui.components.SmartHubContainersSheetDialog
 import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
-import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.NotificationSnoozeStore
-import com.anu.launcher.ui.components.SmartHubConfigDialog
-import com.anu.launcher.ui.components.SmartHubBuiltinEditorDialog
-import com.anu.launcher.ui.components.SmartHubContainerEditorDialog
-import com.anu.launcher.data.attachSmartHubBuiltinToHub
-import com.anu.launcher.data.createSmartHubBuiltin
-import com.anu.launcher.data.removeSmartHubBuiltinForHub
-import com.anu.launcher.data.toggleSmartHubBuiltinEnabled
-import com.anu.launcher.data.updateSmartHubBuiltin
+import com.anu.launcher.ui.components.ItemsWidgetEditorDialog
+import com.anu.launcher.ui.components.DockEditorDialog
+import com.anu.launcher.data.addBuiltinWidgetToHome
+import com.anu.launcher.data.updateBuiltinItemsWidgetConfig
+import com.anu.launcher.model.BuiltinWidgetType
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.PinDestination
-import com.anu.launcher.model.SmartHubSectionKeys
-import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.AllNotificationsSheetDialog
 import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
-import com.anu.launcher.ui.components.DrawerItemPickerDialog
+
 import com.anu.launcher.ui.components.LauncherLogViewerDialog
-import com.anu.launcher.ui.components.LauncherSettingsSection
+import com.anu.launcher.ui.components.NotificationRowDisplayConfig
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
 import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.components.NotificationHistoryDialog
 import com.anu.launcher.ui.components.NotificationRulesSheetDialog
-import com.anu.launcher.ui.components.SmartHubNotificationsSettingsDialog
-import com.anu.launcher.ui.components.SmartHubWeatherCalendarSettingsDialog
-import com.anu.launcher.data.addIconsToSmartHubCanvas
-import com.anu.launcher.data.addOrUpdateSmartHubContainer
+import com.anu.launcher.ui.components.NotificationsWidgetSettingsDialog
+import com.anu.launcher.ui.components.WeatherCalendarWidgetSettingsDialog
 import com.anu.launcher.data.addOrUpdateNotificationRule
-import com.anu.launcher.data.createSmartHubCanvas
 import com.anu.launcher.data.deleteNotificationRule
-import com.anu.launcher.data.deleteSmartHubWidgetSlot
-import com.anu.launcher.data.moveSmartHubSection
 import com.anu.launcher.data.recordAppLaunch
-import com.anu.launcher.data.resetSmartHubSectionOrder
-import com.anu.launcher.data.toggleSmartHubContainerEnabled
 import com.anu.launcher.data.toggleNotificationRuleEnabled
-import com.anu.launcher.data.toggleSmartHubWidgetEnabled
-import com.anu.launcher.data.updateSmartHub
-import com.anu.launcher.data.updateSmartHubWidget
-import com.anu.launcher.data.removeSmartHubContainerForHub
-import com.anu.launcher.data.removeSmartHubWidgetForHub
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.service.AppLockSessionStore
-import com.anu.launcher.ui.theme.WallpaperBlurRepository
 
 @Composable
 internal fun LauncherNotificationsAndRulesDialogsHost(
@@ -138,6 +110,10 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
         }
     }
 
+    val notifRowConfig = remember(launcherState.settings) {
+        NotificationRowDisplayConfig.fromSettings(launcherState.settings)
+    }
+
     appNotifDialog?.app?.let { targetApp ->
         val appNotifications = remember(visibleNotifications, targetApp.notificationBadgeKey) {
             visibleNotifications.filter { it.notificationBadgeKey == targetApp.notificationBadgeKey }
@@ -146,12 +122,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             app = targetApp,
             notifications = appNotifications,
             iconShape = launcherState.settings.iconShape,
-            swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
-            swipeRightAction = launcherState.settings.notificationSwipeRightAction,
-            defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
-            showCloseButton = launcherState.settings.showNotificationCloseButton,
-            closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
-            cornerRadiusDp = launcherState.settings.cardCornerRadiusDp,
+            rowConfig = notifRowConfig,
             onDismiss = {
                 NotificationUiRuntimeStore.markNotificationsSeen(appNotifications)
                 ui.closeDialog<LauncherDialog.AppNotifications>()
@@ -172,18 +143,11 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
                 ui.drawerAutoFocusSearch = false
                 callbacks.onOpenNotification(notif)
             },
-            onTriggerAction = callbacks.onTriggerNotificationAction,
-            onSendDirectReply = callbacks.onSendDirectReply,
-            onDismissNotification = { key -> NotificationHub.dismiss(key) },
             onSnoozeNotification = handleSnoozeNotification,
             onClearAllForApp = {
                 appNotifications
                     .filter { it.isClearable && !it.isMedia && !it.isOngoing }
                     .forEach { NotificationHub.dismiss(it.key) }
-            },
-            onCreateRuleFromNotification = { notif ->
-                ui.closeDialog<LauncherDialog.AppNotifications>()
-                ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromNotification = notif)))
             }
         )
     }
@@ -192,19 +156,10 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
         AllNotificationsSheetDialog(
             notifications = visibleNotifications,
             hasNotificationAccess = hasNotificationAccess,
-            swipeLeftAction = launcherState.settings.notificationSwipeLeftAction,
-            swipeRightAction = launcherState.settings.notificationSwipeRightAction,
-            defaultSnoozeMinutes = launcherState.settings.notificationSnoozeMinutes,
-            showCloseButton = launcherState.settings.showNotificationCloseButton,
-            closeButtonOnLeft = launcherState.settings.notificationCloseButtonOnLeft,
-            cornerRadiusDp = launcherState.settings.cardCornerRadiusDp,
+            rowConfig = notifRowConfig,
             onDismiss = {
                 NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
                 ui.closeDialog<LauncherDialog.AllNotifications>()
-            },
-            onRequestNotificationAccess = {
-                ui.closeDialog<LauncherDialog.AllNotifications>()
-                callbacks.onOpenNotificationAccessSettings()
             },
             onOpenNotification = { notif ->
                 NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
@@ -214,30 +169,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
                 ui.drawerAutoFocusSearch = false
                 callbacks.onOpenNotification(notif)
             },
-            onTriggerAction = callbacks.onTriggerNotificationAction,
-            onSendDirectReply = callbacks.onSendDirectReply,
-            onDismissNotification = { key -> NotificationHub.dismiss(key) },
-            onSnoozeNotification = handleSnoozeNotification,
-            onClearAllClearable = { NotificationHub.clearAllClearable() },
-            onCreateRuleFromNotification = { notif ->
-                ui.closeDialog<LauncherDialog.AllNotifications>()
-                ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromNotification = notif)))
-            },
-            onOpenNotificationHistory = {
-                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
-                ui.closeDialog<LauncherDialog.AllNotifications>()
-                ui.openDialog(LauncherDialog.NotificationHistory)
-            },
-            onOpenNotificationRules = {
-                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
-                ui.closeDialog<LauncherDialog.AllNotifications>()
-                ui.openDialog(LauncherDialog.NotificationRules)
-            },
-            onOpenNotificationSettings = {
-                NotificationUiRuntimeStore.markNotificationsSeen(visibleNotifications)
-                ui.closeDialog<LauncherDialog.AllNotifications>()
-                ui.openSettings(LauncherSettingsSection.NOTIFICATIONS)
-            }
+            onSnoozeNotification = handleSnoozeNotification
         )
     }
 
@@ -384,372 +316,12 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
 }
 
 @Composable
-internal fun LauncherSmartHubContainersManagerHost(
-    ui: LauncherUiState,
-    stateHolder: LauncherStateHolder,
-    callbacks: LauncherActivityCallbacks
-) {
-    val containersDialogState by remember(ui) {
-        derivedStateOf { ui.findDialog<LauncherDialog.SmartHubContainers>() }
-    }
-    val containersDialog = containersDialogState ?: return
-    val launcherState = stateHolder.state
-    val allHubCards = remember(launcherState.pages) {
-        launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.SmartHub>() }
-    }
-    val scopedHubCard = containersDialog.targetHubId
-        ?.let { targetId -> allHubCards.firstOrNull { it.id == targetId } }
-        ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
-    // Built-in widget visibility, pinning, and filters are managed directly by SmartHubBuiltinWidget entities.
-    val effSectionOrder = if (scopedHubCard != null) {
-        scopedHubCard.sectionOrderOverride ?: launcherState.settings.smartHubSectionOrder
-    } else {
-        launcherState.settings.smartHubSectionOrder
-    }
-    val effEnabledContainerIds = remember(scopedHubCard, launcherState.smartHubContainers) {
-        if (scopedHubCard != null) {
-            (scopedHubCard.enabledContainerIdsOverride
-                ?: launcherState.smartHubContainers.filter { it.enabled }.map { it.id }).toSet()
-        } else {
-            emptySet()
-        }
-    }
-    val effEnabledHubWidgetIds = remember(scopedHubCard, launcherState.smartHubWidgets) {
-        if (scopedHubCard != null) {
-            (scopedHubCard.enabledHubWidgetIdsOverride
-                ?: launcherState.smartHubWidgets.filter { it.enabled }.map { it.id }).toSet()
-        } else {
-            emptySet()
-        }
-    }
-    val displayedContainers = remember(scopedHubCard, launcherState.smartHubContainers, effEnabledContainerIds) {
-        if (scopedHubCard != null) {
-            launcherState.smartHubContainers
-                .filter { it.id in effEnabledContainerIds }
-                .map { it.copy(enabled = SmartHubSectionKeys.forContainer(it.id) !in scopedHubCard.disabledSectionTokens) }
-        } else {
-            launcherState.smartHubContainers
-        }
-    }
-    val reusableContainers = remember(scopedHubCard, launcherState.smartHubContainers, effEnabledContainerIds) {
-        if (scopedHubCard != null) {
-            launcherState.smartHubContainers.filter { c -> c.id !in effEnabledContainerIds }
-        } else {
-            emptyList()
-        }
-    }
-    val displayedHubWidgets = remember(scopedHubCard, launcherState.smartHubWidgets, effEnabledHubWidgetIds) {
-        if (scopedHubCard != null) {
-            launcherState.smartHubWidgets
-                .filter { it.id in effEnabledHubWidgetIds }
-                .map { it.copy(enabled = SmartHubSectionKeys.forWidget(it.id) !in scopedHubCard.disabledSectionTokens) }
-        } else {
-            launcherState.smartHubWidgets
-        }
-    }
-    val reusableHubWidgets = remember(scopedHubCard, launcherState.smartHubWidgets, effEnabledHubWidgetIds) {
-        if (scopedHubCard != null) {
-            launcherState.smartHubWidgets.filter { hw -> hw.id !in effEnabledHubWidgetIds }
-        } else {
-            emptyList()
-        }
-    }
-    val effEnabledBuiltinIds = remember(scopedHubCard, launcherState.smartHubBuiltins) {
-        if (scopedHubCard != null) {
-            (scopedHubCard.enabledBuiltinIdsOverride
-                ?: launcherState.smartHubBuiltins.filter { it.enabled }.map { it.id }).toSet()
-        } else {
-            emptySet()
-        }
-    }
-    val displayedBuiltins = remember(scopedHubCard, launcherState.smartHubBuiltins, effEnabledBuiltinIds) {
-        if (scopedHubCard != null) {
-            launcherState.smartHubBuiltins
-                .filter { it.id in effEnabledBuiltinIds }
-                .map { it.copy(enabled = SmartHubSectionKeys.forBuiltin(it.id) !in scopedHubCard.disabledSectionTokens) }
-        } else {
-            launcherState.smartHubBuiltins
-        }
-    }
-    val reusableBuiltins = remember(scopedHubCard, launcherState.smartHubBuiltins, effEnabledBuiltinIds) {
-        if (scopedHubCard != null) {
-            launcherState.smartHubBuiltins.filter { bw -> bw.id !in effEnabledBuiltinIds }
-        } else {
-            emptyList()
-        }
-    }
-
-    SmartHubContainersSheetDialog(
-        containers = displayedContainers,
-        hubWidgets = displayedHubWidgets,
-        hubBuiltins = displayedBuiltins,
-        sectionOrder = effSectionOrder,
-        sheetTitle = if (scopedHubCard != null) "This Smart Hub's Sections" else "Smart Hub Sections & Widgets",
-        sheetSubtitle = if (scopedHubCard != null) {
-            "Add, reorder & remove sections for this Smart Hub only"
-        } else {
-            "Add & reorder built-in widgets, containers & 3rd-party canvases"
-        },
-        perHubMode = scopedHubCard != null,
-        reusableContainers = reusableContainers,
-        reusableHubWidgets = reusableHubWidgets,
-        reusableHubBuiltins = reusableBuiltins,
-        onAttachExistingContainer = { cid ->
-            if (scopedHubCard != null) {
-                val nextIds = (effEnabledContainerIds + cid).toList()
-                val tok = SmartHubSectionKeys.forContainer(cid)
-                val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
-                    (ord + tok).distinct()
-                }
-                stateHolder.applyPerHubOverrides(
-                    scopedHubCard,
-                    containerIds = nextIds,
-                    sectionOrder = nextOrder,
-                    disabledSectionTokens = scopedHubCard.disabledSectionTokens - tok
-                )
-            }
-        },
-        onAttachExistingHubWidget = { wid ->
-            if (scopedHubCard != null) {
-                val nextIds = (effEnabledHubWidgetIds + wid).toList()
-                val tok = SmartHubSectionKeys.forWidget(wid)
-                val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
-                    (ord + tok).distinct()
-                }
-                stateHolder.applyPerHubOverrides(
-                    scopedHubCard,
-                    hubWidgetIds = nextIds,
-                    sectionOrder = nextOrder,
-                    disabledSectionTokens = scopedHubCard.disabledSectionTokens - tok
-                )
-            }
-        },
-        onAttachExistingBuiltin = { bid ->
-            if (scopedHubCard != null) {
-                stateHolder.attachSmartHubBuiltinToHub(scopedHubCard.id, bid)
-                val tok = SmartHubSectionKeys.forBuiltin(bid)
-                if (tok in scopedHubCard.disabledSectionTokens) {
-                    stateHolder.applyPerHubOverrides(
-                        scopedHubCard,
-                        disabledSectionTokens = scopedHubCard.disabledSectionTokens - tok
-                    )
-                }
-            }
-        },
-        onCreateBuiltin = { type ->
-            val created = stateHolder.createSmartHubBuiltin(
-                type = type,
-                targetHubId = scopedHubCard?.id
-            )
-            callbacks.onShowToast("Added '${created.title}' to Smart Hub")
-        },
-        onEditBuiltin = { bw ->
-            ui.openSmartHubBuiltinEditor(bw.id, scopedHubCard?.id)
-        },
-        onToggleBuiltin = { id, enabled ->
-            if (scopedHubCard != null) {
-                val tok = SmartHubSectionKeys.forBuiltin(id)
-                val nextDisabled = if (enabled) {
-                    scopedHubCard.disabledSectionTokens - tok
-                } else {
-                    scopedHubCard.disabledSectionTokens + tok
-                }
-                stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
-            } else {
-                stateHolder.toggleSmartHubBuiltinEnabled(id, enabled)
-            }
-        },
-        onDeleteBuiltin = { id ->
-            val scoped = stateHolder.removeSmartHubBuiltinForHub(scopedHubCard?.id, id)
-            callbacks.onShowToast(
-                if (scoped) "Removed built-in widget from this Smart Hub"
-                else "Built-in widget deleted"
-            )
-        },
-        // Legacy singleton callbacks omitted after built-in entity cutover
-        onMoveSection = { token, delta ->
-            if (scopedHubCard != null) {
-                val sanitized = SmartHubSectionKeys.sanitizeOrder(
-                    rawOrder = effSectionOrder,
-                    containerIds = launcherState.smartHubContainers.map { it.id },
-                    widgetIds = launcherState.smartHubWidgets.map { it.id },
-                    builtinIds = launcherState.smartHubBuiltins.map { it.id }
-                ).toMutableList()
-                fun isVisibleHere(tok: String): Boolean = when {
-                    SmartHubSectionKeys.builtinIdFrom(tok) != null ->
-                        SmartHubSectionKeys.builtinIdFrom(tok) in effEnabledBuiltinIds
-                    SmartHubSectionKeys.containerIdFrom(tok) != null ->
-                        SmartHubSectionKeys.containerIdFrom(tok) in effEnabledContainerIds
-                    SmartHubSectionKeys.widgetIdFrom(tok) != null ->
-                        SmartHubSectionKeys.widgetIdFrom(tok) in effEnabledHubWidgetIds
-                    else -> false
-                }
-                val idx = sanitized.indexOf(token)
-                if (idx >= 0 && delta != 0) {
-                    val step = if (delta < 0) -1 else 1
-                    var targetIdx = idx + step
-                    while (targetIdx in sanitized.indices && !isVisibleHere(sanitized[targetIdx])) {
-                        targetIdx += step
-                    }
-                    if (targetIdx in sanitized.indices && targetIdx != idx) {
-                        val moved = sanitized.removeAt(idx)
-                        sanitized.add(targetIdx, moved)
-                        stateHolder.applyPerHubOverrides(scopedHubCard, sectionOrder = sanitized)
-                    }
-                }
-            } else {
-                stateHolder.moveSmartHubSection(token, delta)
-            }
-        },
-        onResetSectionOrder = {
-            if (scopedHubCard != null) {
-                stateHolder.applyPerHubOverrides(scopedHubCard, sectionOrder = null)
-                callbacks.onShowToast("Reset section order for this Smart Hub")
-            } else {
-                stateHolder.resetSmartHubSectionOrder()
-                callbacks.onShowToast("Smart Hub section order reset")
-            }
-        },
-        onAddDirectWidgetToSmartHub = {
-            ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.SmartHubDirectWidgetTarget(
-                targetHubId = scopedHubCard?.id
-            )))
-        },
-        onCreateSmartHubCanvas = {
-            val created = stateHolder.createSmartHubCanvas(enabled = scopedHubCard == null)
-            if (scopedHubCard != null) {
-                val nextIds = (effEnabledHubWidgetIds + created.id).toList()
-                val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
-                    (ord + SmartHubSectionKeys.forWidget(created.id)).distinct()
-                }
-                stateHolder.applyPerHubOverrides(scopedHubCard, hubWidgetIds = nextIds, sectionOrder = nextOrder)
-            }
-            ui.editingSmartHubWidgetId = "canvas:${created.id}"
-            callbacks.onShowToast("Added '${created.title}' Free-Grid Canvas")
-        },
-        onAddWidgetToHubContainer = { containerId ->
-            ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.SmartHubContainerTarget(containerId)))
-        },
-        onAddIconsToHubCanvas = { containerId ->
-            ui.openDialog(LauncherDialog.PickingCanvasIcons(containerId))
-        },
-        onUpdateHubWidget = { updated ->
-            if (scopedHubCard != null) {
-                val liveGlobal = launcherState.smartHubWidgets.firstOrNull { it.id == updated.id }
-                stateHolder.updateSmartHubWidget(
-                    updated.copy(enabled = liveGlobal?.enabled ?: updated.enabled)
-                )
-                val tok = SmartHubSectionKeys.forWidget(updated.id)
-                val nextDisabled = if (updated.enabled) {
-                    scopedHubCard.disabledSectionTokens - tok
-                } else {
-                    scopedHubCard.disabledSectionTokens + tok
-                }
-                if (nextDisabled != scopedHubCard.disabledSectionTokens) {
-                    stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
-                }
-            } else {
-                stateHolder.updateSmartHubWidget(updated)
-            }
-            callbacks.onShowToast("Updated '${updated.title}'")
-        },
-        onToggleHubWidget = { id, enabled ->
-            if (scopedHubCard != null) {
-                val tok = SmartHubSectionKeys.forWidget(id)
-                val nextDisabled = if (enabled) {
-                    scopedHubCard.disabledSectionTokens - tok
-                } else {
-                    scopedHubCard.disabledSectionTokens + tok
-                }
-                stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
-            } else {
-                stateHolder.toggleSmartHubWidgetEnabled(id, enabled)
-            }
-        },
-        onDeleteHubWidget = { id ->
-            if (ui.editingSmartHubWidgetId?.contains(id) == true) {
-                ui.editingSmartHubWidgetId = null
-            }
-            val scoped = stateHolder.removeSmartHubWidgetForHub(scopedHubCard?.id, id)
-            callbacks.onShowToast(
-                if (scoped) "Removed canvas from this Smart Hub"
-                else "Removed widget container from Smart Hub"
-            )
-        },
-        onDeleteHubWidgetSlot = { containerId, slotId ->
-            stateHolder.deleteSmartHubWidgetSlot(containerId, slotId)
-            callbacks.onShowToast("Removed widget from container")
-        },
-        onOpenHubWidgetSettings = { appWidgetId ->
-            callbacks.onOpenWidgetSettings(appWidgetId)
-        },
-        onDismiss = { ui.closeDialog<LauncherDialog.SmartHubContainers>() },
-        onCreatePreset = { preset ->
-            if (scopedHubCard != null) {
-                stateHolder.addOrUpdateSmartHubContainer(preset.copy(enabled = false))
-                val nextIds = (effEnabledContainerIds + preset.id).toList()
-                val nextOrder = scopedHubCard.sectionOrderOverride?.let { ord ->
-                    (ord + SmartHubSectionKeys.forContainer(preset.id)).distinct()
-                }
-                stateHolder.applyPerHubOverrides(scopedHubCard, containerIds = nextIds, sectionOrder = nextOrder)
-                callbacks.onShowToast("Added '${preset.title}' to this Smart Hub")
-            } else {
-                stateHolder.addOrUpdateSmartHubContainer(preset)
-                callbacks.onShowToast("Added '${preset.title}' container")
-            }
-        },
-        onCreateCustom = {
-            ui.openDialog(
-                LauncherDialog.SmartHubContainerEditor(
-                    existing = null,
-                    targetHubId = containersDialog.targetHubId
-                )
-            )
-        },
-        onEditContainer = { container ->
-            val liveGlobal = launcherState.smartHubContainers.firstOrNull { it.id == container.id } ?: container
-            val editorSeed = if (scopedHubCard != null) {
-                val tok = SmartHubSectionKeys.forContainer(container.id)
-                liveGlobal.copy(enabled = container.id in effEnabledContainerIds && tok !in scopedHubCard.disabledSectionTokens)
-            } else {
-                liveGlobal
-            }
-            ui.openDialog(
-                LauncherDialog.SmartHubContainerEditor(
-                    existing = editorSeed,
-                    targetHubId = containersDialog.targetHubId
-                )
-            )
-        },
-        onToggleContainer = { id, enabled ->
-            if (scopedHubCard != null) {
-                val tok = SmartHubSectionKeys.forContainer(id)
-                val nextDisabled = if (enabled) {
-                    scopedHubCard.disabledSectionTokens - tok
-                } else {
-                    scopedHubCard.disabledSectionTokens + tok
-                }
-                stateHolder.applyPerHubOverrides(scopedHubCard, disabledSectionTokens = nextDisabled)
-            } else {
-                stateHolder.toggleSmartHubContainerEnabled(id, enabled)
-            }
-        },
-        onDeleteContainer = { id ->
-            val scoped = stateHolder.removeSmartHubContainerForHub(scopedHubCard?.id, id)
-            callbacks.onShowToast(
-                if (scoped) "Removed container from this Smart Hub"
-                else "Container deleted"
-            )
-        }
-    )
-}
-
-@Composable
-internal fun LauncherSmartHubEditorsDialogsHost(
+internal fun LauncherWidgetEditorsDialogsHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
+    hasLockAccessibility: Boolean = false,
     callbacks: LauncherActivityCallbacks
 ) {
     val hasOwnDialog by remember(ui) {
@@ -757,42 +329,28 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             ui.activeDialogs.any {
                 it is LauncherDialog.WeatherCalendarSectionSettings ||
                     it is LauncherDialog.NotificationsSectionSettings ||
-                    it is LauncherDialog.SmartHubContainerEditor ||
-                    it is LauncherDialog.SmartHubBuiltinEditor ||
-                    it is LauncherDialog.ConfiguringSmartHub ||
-                    it is LauncherDialog.ConfiguringBuiltinWidget ||
-                    it is LauncherDialog.PickingCanvasIcons
+                    it is LauncherDialog.ItemsWidgetEditor ||
+                    it is LauncherDialog.DockEditor
             }
         }
     }
     if (!hasOwnDialog) return
-    val wcSectionDialog = ui.findDialog<LauncherDialog.WeatherCalendarSectionSettings>()
-    val notifSectionDialog = ui.findDialog<LauncherDialog.NotificationsSectionSettings>()
-    val containerEditorDialog = ui.findDialog<LauncherDialog.SmartHubContainerEditor>()
-    val builtinEditorDialog = ui.findDialog<LauncherDialog.SmartHubBuiltinEditor>()
-    val configHubDialog = ui.findDialog<LauncherDialog.ConfiguringSmartHub>()
-    val configBuiltinWidgetDialog = ui.findDialog<LauncherDialog.ConfiguringBuiltinWidget>()
-    val canvasIconsDialog = ui.findDialog<LauncherDialog.PickingCanvasIcons>()
-    val context = LocalContext.current
+    val wcSectionOpen = ui.hasDialog<LauncherDialog.WeatherCalendarSectionSettings>()
+    val notifSectionOpen = ui.hasDialog<LauncherDialog.NotificationsSectionSettings>()
+    val itemsEditorDialog = ui.findDialog<LauncherDialog.ItemsWidgetEditor>()
+    val dockEditorOpen = ui.hasDialog<LauncherDialog.DockEditor>()
     val launcherState = stateHolder.state
-    fun findHubCard(cardId: String?): HomeItem.SmartHub? = cardId?.let { targetId ->
-        launcherState.pages
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.SmartHub>()
-            .firstOrNull { it.id == targetId }
-    }
 
-    if (wcSectionDialog != null) {
-        SmartHubWeatherCalendarSettingsDialog(
+    if (wcSectionOpen) {
+        WeatherCalendarWidgetSettingsDialog(
             stateHolder = stateHolder,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherCalendarSectionSettings>() },
             onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) }
         )
     }
 
-    if (notifSectionDialog != null) {
-        SmartHubNotificationsSettingsDialog(
+    if (notifSectionOpen) {
+        NotificationsWidgetSettingsDialog(
             stateHolder = stateHolder,
             allApps = ui.allApps,
             onDismiss = { ui.closeDialog<LauncherDialog.NotificationsSectionSettings>() },
@@ -801,9 +359,8 @@ internal fun LauncherSmartHubEditorsDialogsHost(
         )
     }
 
-
-    containerEditorDialog?.let { editorDlg ->
-        SmartHubContainerEditorDialog(
+    itemsEditorDialog?.let { editorDlg ->
+        ItemsWidgetEditorDialog(
             existing = editorDlg.existing,
             launcherState = launcherState,
             allApps = ui.allApps,
@@ -811,289 +368,36 @@ internal fun LauncherSmartHubEditorsDialogsHost(
             appIconByPackage = appIconByPackage,
             shortcutIcons = ui.shortcutIcons,
             cachedContactPhotos = ui.cachedContactPhotos,
-            onDismiss = { ui.closeDialog<LauncherDialog.SmartHubContainerEditor>() },
+            onDismiss = { ui.closeDialog<LauncherDialog.ItemsWidgetEditor>() },
             onSave = { saved ->
-                val isNew = editorDlg.existing == null
-                val allHubCards = launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.SmartHub>() }
-                val scopedTargetHub = editorDlg.targetHubId
-                    ?.let { tid -> allHubCards.firstOrNull { it.id == tid } }
-                    ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
-                if (scopedTargetHub != null) {
-                    val baseIds = scopedTargetHub.enabledContainerIdsOverride
-                        ?: launcherState.smartHubContainers.filter { it.enabled }.map { it.id }
-                    if (isNew) {
-                        stateHolder.addOrUpdateSmartHubContainer(saved.copy(enabled = false))
-                        val nextOrder = scopedTargetHub.sectionOrderOverride?.let { ord ->
-                            (ord + SmartHubSectionKeys.forContainer(saved.id)).distinct()
-                        }
-                        stateHolder.applyPerHubOverrides(
-                            scopedTargetHub,
-                            containerIds = (baseIds + saved.id).distinct(),
-                            sectionOrder = nextOrder
-                        )
-                    } else {
-                        val liveGlobal = launcherState.smartHubContainers.firstOrNull { it.id == saved.id }
-                        stateHolder.addOrUpdateSmartHubContainer(
-                            saved.copy(enabled = liveGlobal?.enabled ?: saved.enabled)
-                        )
-                        val tok = SmartHubSectionKeys.forContainer(saved.id)
-                        val nextDisabled = if (saved.enabled) {
-                            scopedTargetHub.disabledSectionTokens - tok
-                        } else {
-                            scopedTargetHub.disabledSectionTokens + tok
-                        }
-                        if (nextDisabled != scopedTargetHub.disabledSectionTokens) {
-                            stateHolder.applyPerHubOverrides(scopedTargetHub, disabledSectionTokens = nextDisabled)
-                        }
-                    }
+                if (editorDlg.editingItemId != null) {
+                    stateHolder.updateBuiltinItemsWidgetConfig(editorDlg.editingItemId, saved)
+                    callbacks.onShowToast("Updated '${saved.title}'")
                 } else {
-                    stateHolder.addOrUpdateSmartHubContainer(saved)
+                    stateHolder.addBuiltinWidgetToHome(
+                        type = BuiltinWidgetType.ITEMS,
+                        pageIndex = editorDlg.pageIndex,
+                        itemsConfig = saved
+                    )
+                    callbacks.onShowToast("Added '${saved.title}' to Page ${editorDlg.pageIndex + 1}")
                 }
-                ui.closeDialog<LauncherDialog.SmartHubContainerEditor>()
-                callbacks.onShowToast("Saved '${saved.title}'")
+                ui.closeDialog<LauncherDialog.ItemsWidgetEditor>()
             }
         )
     }
 
-    builtinEditorDialog?.let { dlg ->
-        val liveGlobal = launcherState.smartHubBuiltins.firstOrNull { it.id == dlg.widgetId }
-        if (liveGlobal == null) {
-            LaunchedEffect(dlg.widgetId) { ui.closeDialog<LauncherDialog.SmartHubBuiltinEditor>() }
-        } else {
-            val allHubCards = launcherState.pages.flatMap { p -> p.items.filterIsInstance<HomeItem.SmartHub>() }
-            val scopedTargetHub = dlg.targetHubId
-                ?.let { tid -> allHubCards.firstOrNull { it.id == tid } }
-                ?.takeIf { it.hasCustomOverrides || allHubCards.size > 1 }
-            val baseIds = if (scopedTargetHub != null) {
-                scopedTargetHub.enabledBuiltinIdsOverride
-                    ?: launcherState.smartHubBuiltins.filter { it.enabled }.map { it.id }
-            } else {
-                emptyList()
-            }
-            val editorSeed = if (scopedTargetHub != null) {
-                val tok = SmartHubSectionKeys.forBuiltin(liveGlobal.id)
-                liveGlobal.copy(enabled = liveGlobal.id in baseIds && tok !in scopedTargetHub.disabledSectionTokens)
-            } else {
-                liveGlobal
-            }
-            SmartHubBuiltinEditorDialog(
-                widget = editorSeed,
-                stateHolder = stateHolder,
-                allApps = ui.allApps,
-                onDismiss = { ui.closeDialog<LauncherDialog.SmartHubBuiltinEditor>() },
-                onSave = { saved ->
-                    if (scopedTargetHub != null) {
-                        stateHolder.updateSmartHubBuiltin(saved.copy(enabled = liveGlobal.enabled))
-                        val tok = SmartHubSectionKeys.forBuiltin(saved.id)
-                        val nextDisabled = if (saved.enabled) {
-                            scopedTargetHub.disabledSectionTokens - tok
-                        } else {
-                            scopedTargetHub.disabledSectionTokens + tok
-                        }
-                        if (nextDisabled != scopedTargetHub.disabledSectionTokens) {
-                            stateHolder.applyPerHubOverrides(scopedTargetHub, disabledSectionTokens = nextDisabled)
-                        }
-                    } else {
-                        stateHolder.updateSmartHubBuiltin(saved)
-                    }
-                    ui.closeDialog<LauncherDialog.SmartHubBuiltinEditor>()
-                    callbacks.onShowToast("Saved '${saved.title}'")
-                },
-                onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) },
-                onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
-                onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
-                onOpenAllDrawerSettings = {
-                    ui.closeDialog<LauncherDialog.SmartHubContainers>()
-                    ui.openSettings(LauncherSettingsSection.APP_DRAWER)
-                }
-            )
-        }
-    }
-
-    configHubDialog?.cardId?.let { cardId ->
-        val card = findHubCard(cardId)
-        if (card == null) {
-            LaunchedEffect(cardId) { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() }
-        } else {
-            SmartHubConfigDialog(
-                card = card,
-                stateHolder = stateHolder,
-                allContainers = launcherState.smartHubContainers,
-                allHubWidgets = launcherState.smartHubWidgets,
-                allHubBuiltins = launcherState.smartHubBuiltins,
-                globalHideBackground = launcherState.settings.hideSmartHubBackground,
-                globalBlurBackground = launcherState.settings.blurSmartHubBackground,
-                globalSectionOrder = launcherState.settings.smartHubSectionOrder,
-                onOpenAllSmartHubSettings = { ui.openSettings(LauncherSettingsSection.SMART_HUB) },
-                onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
-                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringSmartHub>() },
-                onManageGlobalContainers = { ui.openSmartHubContainers(card.id) },
-                onSave = { hideBgOv, blurBgOv, containerIdsOv, hubWidgetIdsOv, builtinIdsOv, sectionOrderOv, hideHomeItems, dedupScope, dedupPriority ->
-                    if (blurBgOv == true) {
-                        stateHolder.updateSettings {
-                            val nextOpacity = if (!transparentSurfaces && surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                                ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
-                            } else {
-                                surfaceOpacityPercent
-                            }
-                            if (!widgetBlurEnabled || nextOpacity != surfaceOpacityPercent) {
-                                copy(widgetBlurEnabled = true, surfaceOpacityPercent = nextOpacity)
-                            } else {
-                                this
-                            }
-                        }
-                    }
-                    stateHolder.updateSmartHub(card.id) { currentCard ->
-                        currentCard.copy(
-                            hideBackgroundOverride = hideBgOv,
-                            blurBackgroundOverride = blurBgOv,
-                            enabledContainerIdsOverride = containerIdsOv,
-                            enabledHubWidgetIdsOverride = hubWidgetIdsOv,
-                            enabledBuiltinIdsOverride = builtinIdsOv,
-                            sectionOrderOverride = sectionOrderOv,
-                            hideHomeItems = hideHomeItems,
-                            excludeItemsFromEarlierHubs = dedupScope != SmartHubDedupScope.OFF,
-                            dedupScope = dedupScope,
-                            dedupPriority = dedupPriority
-                        )
-                    }
-                    if (blurBgOv == true && !WallpaperBlurRepository.hasWallpaperReadAccess(context)) {
-                        callbacks.onRequestWallpaperBlurPermission()
-                    }
-                    ui.closeDialog<LauncherDialog.ConfiguringSmartHub>()
-                    callbacks.onShowToast("Updated Smart Hub configuration")
-                }
-            )
-        }
-    }
-
-    configBuiltinWidgetDialog?.widgetId?.let { widgetId ->
-        val builtinItem = launcherState.pages
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .filterIsInstance<HomeItem.BuiltinWidget>()
-            .firstOrNull { it.id == widgetId }
-        if (builtinItem == null) {
-            LaunchedEffect(widgetId) { ui.closeDialog<LauncherDialog.ConfiguringBuiltinWidget>() }
-        } else {
-            SmartHubBuiltinEditorDialog(
-                widget = SmartHubBuiltinWidget(
-                    id = builtinItem.id,
-                    type = builtinItem.type,
-                    title = builtinItem.title,
-                    enabled = true,
-                    showHeader = builtinItem.showHeaderOverride ?: launcherState.settings.showNotificationsHeader,
-                    pinnedAtTop = false,
-                    autoCollapse = false,
-                    config = builtinItem.config
-                ),
-                stateHolder = stateHolder,
-                allApps = ui.allApps,
-                standaloneMode = true,
-                standaloneShowHeaderOverride = builtinItem.showHeaderOverride,
-                standaloneHideBackgroundOverride = builtinItem.hideBackgroundOverride,
-                onDismiss = { ui.closeDialog<LauncherDialog.ConfiguringBuiltinWidget>() },
-                onSave = {},
-                onSaveStandalone = { newTitle, showHeaderOv, hideBgOv, newConfig ->
-                    stateHolder.updateHomeBuiltinWidget(builtinItem.id) { current ->
-                        current.copy(
-                            title = newTitle,
-                            showHeaderOverride = showHeaderOv,
-                            hideBackgroundOverride = hideBgOv,
-                            config = newConfig
-                        )
-                    }
-                    ui.closeDialog<LauncherDialog.ConfiguringBuiltinWidget>()
-                    callbacks.onShowToast("Updated ${newTitle}")
-                },
-                onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) },
-                onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
-                onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
-                onOpenAllNotificationSettings = { ui.openSettings(LauncherSettingsSection.NOTIFICATIONS) },
-                onOpenAllDrawerSettings = { ui.openSettings(LauncherSettingsSection.APP_DRAWER) }
-            )
-        }
-    }
-
-    canvasIconsDialog?.containerId?.let { canvasId ->
-        val canvasWidget = launcherState.smartHubWidgets.firstOrNull { it.id == canvasId }
-        if (canvasWidget == null) {
-            LaunchedEffect(canvasId) { ui.closeDialog<LauncherDialog.PickingCanvasIcons>() }
-        } else {
-            val placedApps = remember(canvasWidget.canvasIcons) {
-                canvasWidget.canvasIcons.filter { it.token.startsWith("app:") }
-                    .mapTo(HashSet()) { it.token.removePrefix("app:") }
-            }
-            val placedShortcuts = remember(canvasWidget.canvasIcons) {
-                canvasWidget.canvasIcons.filter { it.token.startsWith("shortcut:") }
-                    .mapTo(HashSet()) { it.token.removePrefix("shortcut:") }
-            }
-            val placedContacts = remember(canvasWidget.canvasIcons) {
-                canvasWidget.canvasIcons.filter { it.token.startsWith("contact:") }
-                    .mapTo(HashSet()) { it.token.removePrefix("contact:") }
-            }
-            val placedFolders = remember(canvasWidget.canvasIcons) {
-                canvasWidget.canvasIcons.filter { it.token.startsWith("folder:") }
-                    .mapTo(HashSet()) { it.token.removePrefix("folder:") }
-            }
-            DrawerItemPickerDialog(
-                title = "Add icons to '${canvasWidget.title}'",
-                launcherState = launcherState,
-                allApps = ui.allApps,
-                appsByKey = appsByKey,
-                appIconByPackage = appIconByPackage,
-                shortcutIcons = ui.shortcutIcons,
-                cachedContactPhotos = ui.cachedContactPhotos,
-                notifiedAppKeys = LocalNotifiedAppKeys.current,
-                initialName = null,
-                editingFolderId = null,
-                allowSmartFolders = true,
-                alreadyPlacedAppKeys = placedApps,
-                alreadyPlacedShortcutIds = placedShortcuts,
-                alreadyPlacedContactKeys = placedContacts,
-                alreadyPlacedFolderIds = placedFolders,
-                alreadyPlacedBadgeText = "In canvas",
-                requireNonEmptySelection = true,
-                confirmLabel = "Add",
-                autoSelectTokenEvent = ui.pickerAutoSelectToken,
-                onCreateShortcutClick = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
-                onCreateContactClick = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
-                onDismiss = { ui.closeDialog<LauncherDialog.PickingCanvasIcons>() },
-                onConfirm = { _, selection ->
-                    ui.closeDialog<LauncherDialog.PickingCanvasIcons>()
-                    val added = stateHolder.addIconsToSmartHubCanvas(
-                        containerId = canvasId,
-                        appKeys = selection.appKeys,
-                        shortcutIds = selection.shortcutIds,
-                        contactLookupKeys = selection.contactLookupKeys,
-                        folderIds = selection.folderIds
-                    )
-                    if (added > 0) {
-                        callbacks.onShowToast("Added $added icon${if (added == 1) "" else "s"} to '${canvasWidget.title}'")
-                    } else {
-                        callbacks.onShowToast("No free space left in '${canvasWidget.title}'")
-                    }
-                }
-            )
-        }
-    }
-}
-
-private fun LauncherStateHolder.applyPerHubOverrides(
-    hub: HomeItem.SmartHub,
-    containerIds: List<String>? = hub.enabledContainerIdsOverride,
-    hubWidgetIds: List<String>? = hub.enabledHubWidgetIdsOverride,
-    builtinIds: List<String>? = hub.enabledBuiltinIdsOverride,
-    sectionOrder: List<String>? = hub.sectionOrderOverride,
-    disabledSectionTokens: Set<String> = hub.disabledSectionTokens
-) {
-    updateSmartHub(hub.id) { card ->
-        card.copy(
-            enabledContainerIdsOverride = containerIds,
-            enabledHubWidgetIdsOverride = hubWidgetIds,
-            enabledBuiltinIdsOverride = builtinIds,
-            sectionOrderOverride = sectionOrder,
-            disabledSectionTokens = disabledSectionTokens
+    if (dockEditorOpen) {
+        DockEditorDialog(
+            stateHolder = stateHolder,
+            allApps = ui.allApps,
+            appsByKey = appsByKey,
+            appIconByPackage = appIconByPackage,
+            shortcutIcons = ui.shortcutIcons,
+            cachedContactPhotos = ui.cachedContactPhotos,
+            hasLockAccessibility = hasLockAccessibility,
+            onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
+            onShowToast = callbacks.onShowToast,
+            onDismiss = { ui.closeDialog<LauncherDialog.DockEditor>() }
         )
     }
 }

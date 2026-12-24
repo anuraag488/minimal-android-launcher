@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -414,14 +413,14 @@ fun AppLibraryFolderCard(
                             .padding(3.dp)
                             .size(smartBadgeSize)
                             .clip(CircleShape)
-                            .background(Color(0xFFD97706))
-                            .border(1.dp, Color.White, CircleShape),
+                            .background(palette.tertiary)
+                            .border(1.dp, palette.onTertiary, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_star),
                             contentDescription = "Most used folder",
-                            tint = Color.White,
+                            tint = palette.onTertiary,
                             modifier = Modifier.size(badgeIconSize)
                         )
                     }
@@ -432,14 +431,14 @@ fun AppLibraryFolderCard(
                             .padding(3.dp)
                             .size(smartBadgeSize)
                             .clip(CircleShape)
-                            .background(Color(0xFF059669))
-                            .border(1.dp, Color.White, CircleShape),
+                            .background(palette.success)
+                            .border(1.dp, palette.onSuccess, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_widgets),
                             contentDescription = "Contains widgets",
-                            tint = Color.White,
+                            tint = palette.onSuccess,
                             modifier = Modifier.size(badgeIconSize)
                         )
                     }

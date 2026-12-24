@@ -94,7 +94,7 @@ internal fun SwipeableNotificationRow(
     onLongPress: () -> Unit
 ) {
     val alreadyScaled = LocalNotificationTextDensityApplied.current
-    val behavior = LocalSmartHubBehavior.current
+    val behavior = LocalNotificationWidgetBehavior.current
     val baseDensity = LocalDensity.current
     val rowDensity = remember(baseDensity, alreadyScaled, behavior.textScalePercent) {
         if (alreadyScaled) {
@@ -152,7 +152,7 @@ internal data class NotificationRowScaleMetrics(
 
 @Composable
 private fun rememberNotificationRowScaleMetrics(
-    behavior: SmartHubBehaviorConfig
+    behavior: NotificationWidgetBehavior
 ): NotificationRowScaleMetrics {
     val headerTextScale = behavior.headerTextScalePercent.coerceIn(
         NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
@@ -243,7 +243,7 @@ private fun SwipeableNotificationRowContent(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val metrics = rememberNotificationRowScaleMetrics(LocalSmartHubBehavior.current)
+    val metrics = rememberNotificationRowScaleMetrics(LocalNotificationWidgetBehavior.current)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val swipeDismissSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -321,8 +321,8 @@ private fun SwipeableNotificationRowContent(
     }
 
     val swipeBgBaseColor = when (activeSwipeAction) {
-        NotificationSwipeAction.SNOOZE -> Color(0xCCB45309)
-        NotificationSwipeAction.DISMISS -> Color(0xCCDC2626)
+        NotificationSwipeAction.SNOOZE -> palette.warningContainer
+        NotificationSwipeAction.DISMISS -> palette.dangerContainer
         NotificationSwipeAction.OFF -> Color.Transparent
     }
 
@@ -553,6 +553,12 @@ private fun NotificationSwipeBackground(
     defaultSnoozeMinutes: Int,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
+    val fgColor = if (activeSwipeAction == NotificationSwipeAction.SNOOZE) {
+        palette.onWarningContainer
+    } else {
+        palette.onDangerContainer
+    }
     Row(
         modifier = modifier.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -563,7 +569,7 @@ private fun NotificationSwipeBackground(
                 if (activeSwipeAction == NotificationSwipeAction.SNOOZE) R.drawable.ic_snooze else R.drawable.ic_delete
             ),
             contentDescription = activeSwipeAction.label,
-            tint = Color.White,
+            tint = fgColor,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -574,7 +580,7 @@ private fun NotificationSwipeBackground(
                 "Dismiss"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = fgColor,
             fontWeight = FontWeight.SemiBold
         )
     }

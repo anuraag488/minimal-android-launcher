@@ -21,9 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,7 +43,7 @@ import androidx.compose.runtime.Immutable
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.ItemUsageStats
-import com.anu.launcher.model.MostUsedKeys
+import com.anu.launcher.model.UsageKeys
 
 @Immutable
 data class FolderPreviewSortContext(
@@ -83,11 +81,11 @@ private fun folderUsageScoreForPreview(
             if (s > best) best = s
         }
         f.shortcutIds.forEach { sid ->
-            val s = usageStats[MostUsedKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
+            val s = usageStats[UsageKeys.forShortcut(sid)]?.effectiveScore(nowMillis) ?: 0.0
             if (s > best) best = s
         }
         f.contactLookupKeys.forEach { lk ->
-            val s = usageStats[MostUsedKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
+            val s = usageStats[UsageKeys.forContact(lk)]?.effectiveScore(nowMillis) ?: 0.0
             if (s > best) best = s
         }
         for (childId in f.childFolderIds) {
@@ -143,9 +141,9 @@ internal fun resolveOrderedFolderPreviewSlots(
         is AppLibraryFolderSlotItem.AppSlot ->
             sortContext.usageStats[slot.app.key]?.effectiveScore(nowMillis) ?: 0.0
         is AppLibraryFolderSlotItem.ShortcutSlot ->
-            sortContext.usageStats[MostUsedKeys.forShortcut(slot.shortcut.id)]?.effectiveScore(nowMillis) ?: 0.0
+            sortContext.usageStats[UsageKeys.forShortcut(slot.shortcut.id)]?.effectiveScore(nowMillis) ?: 0.0
         is AppLibraryFolderSlotItem.ContactSlot ->
-            sortContext.usageStats[MostUsedKeys.forContact(slot.contact.lookupKey)]?.effectiveScore(nowMillis) ?: 0.0
+            sortContext.usageStats[UsageKeys.forContact(slot.contact.lookupKey)]?.effectiveScore(nowMillis) ?: 0.0
     }
 
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
@@ -495,14 +493,14 @@ fun FolderPreviewIcon(
                         .align(Alignment.BottomEnd)
                         .size(17.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFD97706))
-                        .border(1.dp, Color.White, CircleShape),
+                        .background(palette.tertiary)
+                        .border(1.dp, palette.onTertiary, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_star),
                         contentDescription = "Most used folder",
-                        tint = Color.White,
+                        tint = palette.onTertiary,
                         modifier = Modifier.size(10.dp)
                     )
                 }
@@ -512,14 +510,14 @@ fun FolderPreviewIcon(
                         .align(Alignment.BottomEnd)
                         .size(17.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF059669))
-                        .border(1.dp, Color.White, CircleShape),
+                        .background(palette.success)
+                        .border(1.dp, palette.onSuccess, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_widgets),
                         contentDescription = "Contains widgets",
-                        tint = Color.White,
+                        tint = palette.onSuccess,
                         modifier = Modifier.size(10.dp)
                     )
                 }
@@ -592,11 +590,7 @@ internal fun MiniFolderCell(
             }
         }
         is MiniFolderPreviewItem.BuiltinIconBadge -> {
-            val plateBg = if (palette.isDark) {
-                lerp(Color(0xFF151C28), palette.primaryContainer, 0.25f)
-            } else {
-                lerp(Color(0xFFF8FAFC), palette.primaryContainer, 0.35f)
-            }
+            val plateBg = builtinIconPlateBackground(palette)
             Box(
                 modifier = Modifier
                     .size(cellSize)

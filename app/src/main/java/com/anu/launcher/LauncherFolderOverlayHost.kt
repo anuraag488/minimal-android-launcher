@@ -15,8 +15,11 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.FolderOpenOverlay
+import com.anu.launcher.ui.components.FolderOverlayDragCallbacks
+import com.anu.launcher.ui.components.FolderOverlayMenuCallbacks
+import com.anu.launcher.ui.components.FolderOverlayWidgetCallbacks
 import com.anu.launcher.widget.LauncherAppWidgetHost
-import com.anu.launcher.data.clearMostUsedHistory
+import com.anu.launcher.data.clearUsageHistory
 import com.anu.launcher.data.linkFolderToDrawer
 import com.anu.launcher.data.linkFolderToHome
 import com.anu.launcher.data.moveFolderWidgetToHome
@@ -39,7 +42,6 @@ internal fun LauncherFolderOverlayHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     resolveDragThresholdPx: (DragPayload) -> Float,
     currentPageIndex: Int,
-    getTopZoneHeightPx: () -> Float,
     notifiedAppKeys: List<String>,
     hasNotificationAccess: Boolean,
     resumeTick: Int,
@@ -62,23 +64,25 @@ internal fun LauncherFolderOverlayHost(
         } else {
             val isLinked = launcherState.isFolderLinked(folder.id)
             val isSmart = SmartFolders.isSmartFolder(folder.id)
-            val isMostUsedSmart = SmartFolders.isMostUsedFolder(folder.id)
+            val isFrequentSmart = SmartFolders.isFrequentFolder(folder.id)
             val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
             val smartEntries = remember(
                 isSmart,
                 launcherState.usageStats,
                 launcherState.pinnedShortcuts,
                 launcherState.cachedContacts,
-                launcherState.settings.mostUsedIncludeApps,
-                launcherState.settings.mostUsedIncludeShortcuts,
-                launcherState.settings.mostUsedIncludeContacts,
-                launcherState.settings.mostUsedFolderLimit,
+                launcherState.folders,
+                launcherState.settings.frequentIncludeApps,
+                launcherState.settings.frequentIncludeShortcuts,
+                launcherState.settings.frequentIncludeContacts,
+                launcherState.settings.frequentIncludeFolders,
+                launcherState.settings.frequentFolderLimit,
                 appsByKey,
                 resumeTick
             ) {
-                if (isMostUsedSmart) {
-                    launcherState.topMostUsedEntries(
-                        limit = launcherState.settings.mostUsedFolderLimit,
+                if (isFrequentSmart) {
+                    launcherState.topFrequentEntries(
+                        limit = launcherState.settings.frequentFolderLimit,
                         availableAppKeys = appsByKey.keys
                     )
                 } else {
@@ -99,28 +103,15 @@ internal fun LauncherFolderOverlayHost(
                 isLinked = isLinked,
                 location = target.location,
                 parentFolderName = parentFolderName,
-                onNavigateBackToParent = if (ui.openFolderStack.size > 1) {
-                    { ui.popFolder() }
-                } else {
-                    null
-                },
+                onNavigateBackToParent = if (ui.openFolderStack.size > 1) ({ ui.popFolder() }) else null,
                 isDraggingOutOfFolder = ui.activeDrag?.isDraggingOutOfFolder == true,
                 heldFolderTileKey = heldFolderTileKey,
                 anchorRect = target.anchorRect,
                 touchPosition = target.touchPosition,
-                smartMostUsedEntries = smartEntries,
-                showFolderSections = launcherState.settings.showFolderSections,
-                showSmartFolderSections = launcherState.settings.showMostUsedFolderSections,
-                defaultFolderColumns = launcherState.settings.folderColumns,
-                defaultFolderRows = launcherState.settings.folderRows,
-                defaultFolderSortMode = launcherState.settings.folderSortMode,
-                iconSizePercent = launcherState.settings.iconSizePercent,
-                iconShape = launcherState.settings.iconShape,
+                smartFrequentEntries = smartEntries,
                 appsByKey = appsByKey,
                 appIconByPackage = appIconByPackage,
-                pinnedShortcuts = launcherState.pinnedShortcuts,
                 shortcutIcons = ui.shortcutIcons,
-                cachedContacts = launcherState.cachedContacts,
                 cachedContactPhotos = ui.cachedContactPhotos,
                 appWidgetHost = appWidgetHost,
                 appWidgetManager = appWidgetManager,
@@ -128,142 +119,110 @@ internal fun LauncherFolderOverlayHost(
                 onReorderModeConsumed = {
                     if (ui.pendingReorderFolderId == folder.id) ui.pendingReorderFolderId = null
                 },
+                hasNotificationAccess = hasNotificationAccess,
                 onDismiss = { ui.openFolderTarget = null },
-                onLaunchApp = { app ->
-                    onLaunchOrPreviewApp(app)
-                },
+                onLaunchApp = onLaunchOrPreviewApp,
                 onLaunchPinnedShortcut = { sc ->
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     onLaunchPinnedShortcut(sc)
                 },
                 onOpenContact = onOpenContact,
-                onOpenSubfolder = { sub ->
-                    ui.pushNestedFolder(sub.id)
-                },
-                onStartFolderDrag = { payload, startPos ->
-                    ui.dismissImmediateOverlays()
-                    if (launcherState.settings.lockLayoutEditing) {
-                        ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, startPos)
-                    } else {
-                        ui.activeDrag = ActiveDrag(payload = payload, currentPosition = startPos, dragThresholdPx = resolveDragThresholdPx(payload))
-                    }
-                },
-                onFolderDragDelta = { delta ->
-                    ui.activeDrag = ui.activeDrag?.let { current ->
-                        val nextPos = current.currentPosition + delta
-                        val nextDist = current.totalDistancePx + delta.getDistance()
-                        val p = current.payload
-                        val isDrawerFolderItem =
-                            (p is DragPayload.FolderApp && p.fromLocation == FolderLocation.DRAWER) ||
-                                (p is DragPayload.FolderShortcut && p.fromLocation == FolderLocation.DRAWER) ||
-                                (p is DragPayload.FolderContact && p.fromLocation == FolderLocation.DRAWER) ||
-                                (p is DragPayload.FolderSubfolder && p.fromLocation == FolderLocation.DRAWER)
-                        val shouldPromote = current.promotedToHome ||
-                            (isDrawerFolderItem && nextDist >= current.dragThresholdPx && (!ui.isDrawerOpen || nextPos.y < getTopZoneHeightPx()))
-                        current.copy(
-                            currentPosition = nextPos,
-                            totalDistancePx = nextDist,
-                            promotedToHome = shouldPromote
-                        )
-                    }
-                },
-                onEndFolderDrag = onEndDrag,
-                onCancelFolderDrag = { ui.activeDrag = null },
-                onRenameClick = { ui.openDialog(LauncherDialog.RenameFolder(folder.id)) },
-                onManageAppsClick = { ui.openDialog(LauncherDialog.ManageFolderApps(folder.id)) },
-                onCreateSubfolderClick = if (!isSmart) {
-                    { ui.openDialog(LauncherDialog.CreateSubfolder(folder.id)) }
-                } else {
-                    null
-                },
-                onFolderSettingsClick = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
-                onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
-                onAddWidgetClick = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.FolderTarget(folder.id))) },
-                defaultWidgetPaddingDp = launcherState.settings.widgetPaddingDp,
-                onResizeFolderWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
-                onOpenFolderWidgetSettings = { appWidgetId -> callbacks.onOpenWidgetSettings(appWidgetId) },
-                onToggleFolderWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
-                onMoveFolderWidgetToHome = { fwId ->
-                    if (stateHolder.moveFolderWidgetToHome(folder.id, fwId, currentPageIndex)) {
-                        ui.openFolderTarget = null
-                        ui.isDrawerOpen = false
-                        callbacks.onShowToast("Moved widget to Page ${currentPageIndex + 1}")
-                    }
-                },
-                onRebindFolderWidget = { fw ->
-                    fw.providerComponent?.let { comp ->
-                        callbacks.onRequestRebindWidget(
-                            comp,
-                            WidgetDestination.RebindFolderWidget(folder.id, fw.id)
-                        )
-                    }
-                },
-                onRemoveFolderWidget = { fwId -> stateHolder.removeWidgetFromFolder(folder.id, fwId) },
-                onLinkToggle = {
-                    if (target.location == FolderLocation.DRAWER) {
-                        if (stateHolder.linkFolderToHome(folder.id, currentPageIndex)) {
-                            callbacks.onShowToast("Pinned '${folder.name}' to Home Screen")
-                        }
-                    } else {
-                        if (stateHolder.linkFolderToDrawer(folder.id)) {
-                            callbacks.onShowToast("Shown '${folder.name}' in App Drawer")
-                        }
-                    }
-                },
-                onDeleteOrUnlinkClick = {
-                    if (isLinked || isSmart) {
-                        ui.openFolderTarget = null
-                        if (target.location == FolderLocation.HOME) {
-                            stateHolder.unlinkFolderFromHome(folder.id)
-                            callbacks.onShowToast("Removed '${folder.name}' from Home")
+                onOpenSubfolder = { sub -> ui.pushNestedFolder(sub.id) },
+                dragCallbacks = FolderOverlayDragCallbacks(
+                    onStartDrag = { payload, startPos ->
+                        ui.dismissImmediateOverlays()
+                        val rootStart = ui.layout.lastTouchRootPos ?: startPos
+                        if (launcherState.settings.lockLayoutEditing) {
+                            ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, rootStart)
                         } else {
-                            stateHolder.unlinkFolderFromDrawer(folder.id)
-                            callbacks.onShowToast("Hidden '${folder.name}' from Drawer")
+                            val threshold = resolveDragThresholdPx(payload)
+                            val handoffDist = (rootStart - startPos).getDistance()
+                            ui.activeDrag = ActiveDrag(
+                                payload = payload,
+                                currentPosition = rootStart,
+                                startPosition = startPos,
+                                totalDistancePx = handoffDist,
+                                promotedToHome = handoffDist >= threshold,
+                                dragThresholdPx = threshold
+                            )
                         }
-                    } else {
-                        ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
-                    }
-                },
-                onDeleteEverywhereClick = if (!isSmart) {
-                    {
-                        ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
-                    }
-                } else {
-                    null
-                },
-                onResetMostUsedClick = if (isMostUsedSmart) {
-                    {
-                        stateHolder.clearMostUsedHistory()
-                        callbacks.onShowToast("Most-used history cleared")
-                    }
-                } else {
-                    null
-                },
-                hasNotificationAccess = hasNotificationAccess,
-                onPreviewAllNotificationsClick = if (isNotifSmart) {
-                    {
-                        ui.openFolderTarget = null
-                        ui.isDrawerOpen = false
-                        ui.drawerAutoFocusSearch = false
-                        ui.openDialog(LauncherDialog.AllNotifications)
-                    }
-                } else {
-                    null
-                },
-                onClearAllNotificationsClick = if (isNotifSmart) {
-                    {
-                        NotificationHub.clearAllClearable()
-                        callbacks.onShowToast("Cleared notifications")
-                    }
-                } else {
-                    null
-                },
-                onRequestNotificationAccessClick = if (isNotifSmart) {
-                    callbacks.onOpenNotificationAccessSettings
-                } else {
-                    null
-                }
+                    },
+                    onEndDrag = onEndDrag
+                ),
+                widgetCallbacks = FolderOverlayWidgetCallbacks(
+                    onAddWidget = { ui.openDialog(LauncherDialog.WidgetPicker(WidgetDestination.FolderTarget(folder.id))) },
+                    onResizeWidget = { fwId, deltaDp -> stateHolder.resizeFolderWidget(folder.id, fwId, deltaDp) },
+                    onOpenWidgetSettings = callbacks.onOpenWidgetSettings,
+                    onToggleWidgetPadding = { fwId -> stateHolder.toggleFolderWidgetPadding(folder.id, fwId) },
+                    onMoveWidgetToHome = { fwId ->
+                        if (stateHolder.moveFolderWidgetToHome(folder.id, fwId, currentPageIndex)) {
+                            ui.openFolderTarget = null
+                            ui.isDrawerOpen = false
+                            callbacks.onShowToast("Moved widget to Page ${currentPageIndex + 1}")
+                        }
+                    },
+                    onRebindWidget = { fw ->
+                        fw.providerComponent?.let { comp ->
+                            callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindFolderWidget(folder.id, fw.id))
+                        }
+                    },
+                    onRemoveWidget = { fwId -> stateHolder.removeWidgetFromFolder(folder.id, fwId) }
+                ),
+                menuCallbacks = FolderOverlayMenuCallbacks(
+                    onRename = { ui.openDialog(LauncherDialog.RenameFolder(folder.id)) },
+                    onManageItems = { ui.openDialog(LauncherDialog.ManageFolderApps(folder.id)) },
+                    onCreateSubfolder = if (!isSmart) ({ ui.openDialog(LauncherDialog.CreateSubfolder(folder.id)) }) else null,
+                    onFolderSettings = { ui.openDialog(LauncherDialog.FolderSettings(folder.id)) },
+                    onUpdateCustomOrder = { tokens -> stateHolder.updateFolderCustomOrder(folder.id, tokens) },
+                    onLinkToggle = {
+                        if (target.location == FolderLocation.DRAWER) {
+                            if (stateHolder.linkFolderToHome(folder.id, currentPageIndex)) {
+                                callbacks.onShowToast("Pinned '${folder.name}' to Home Screen")
+                            }
+                        } else {
+                            if (stateHolder.linkFolderToDrawer(folder.id)) {
+                                callbacks.onShowToast("Shown '${folder.name}' in App Drawer")
+                            }
+                        }
+                    },
+                    onDeleteOrUnlink = {
+                        if (isLinked || isSmart) {
+                            ui.openFolderTarget = null
+                            if (target.location == FolderLocation.HOME) {
+                                stateHolder.unlinkFolderFromHome(folder.id)
+                                callbacks.onShowToast("Removed '${folder.name}' from Home")
+                            } else {
+                                stateHolder.unlinkFolderFromDrawer(folder.id)
+                                callbacks.onShowToast("Hidden '${folder.name}' from Drawer")
+                            }
+                        } else {
+                            ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id))
+                        }
+                    },
+                    onDeleteEverywhere = if (!isSmart) ({ ui.openDialog(LauncherDialog.DeleteFolderConfirm(folder.id)) }) else null,
+                    onResetFrequent = if (isFrequentSmart) {
+                        {
+                            stateHolder.clearUsageHistory()
+                            callbacks.onShowToast("Frequent history cleared")
+                        }
+                    } else null,
+                    onPreviewAllNotifications = if (isNotifSmart) {
+                        {
+                            ui.openFolderTarget = null
+                            ui.isDrawerOpen = false
+                            ui.drawerAutoFocusSearch = false
+                            ui.openDialog(LauncherDialog.AllNotifications)
+                        }
+                    } else null,
+                    onClearAllNotifications = if (isNotifSmart) {
+                        {
+                            NotificationHub.clearAllClearable()
+                            callbacks.onShowToast("Cleared notifications")
+                        }
+                    } else null,
+                    onRequestNotificationAccess = if (isNotifSmart) callbacks.onOpenNotificationAccessSettings else null
+                )
             )
         }
     }

@@ -13,25 +13,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.model.CompactChipConfig
-import com.anu.launcher.model.DrawerLayoutConfig
-import com.anu.launcher.model.DrawerControlBarButton
-import com.anu.launcher.model.DrawerSectionOption
-import com.anu.launcher.model.FolderGridConfig
-import com.anu.launcher.model.GridRect
-import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentlyUsedConfig
-import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.model.ThemeAppearanceConfig
-import com.anu.launcher.model.MostUsedConfig
-import com.anu.launcher.model.IconBadgeConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 
@@ -78,7 +63,7 @@ class LauncherStateHolder(
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
     val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
     val homeGridSettingsSlice: HomeGridSettingsSlice by derivedStateOf { state.toHomeGridSettingsSlice() }
-    val smartHubBridgeSlice: SmartHubBridgeSlice by derivedStateOf { state.toSmartHubBridgeSlice() }
+    val builtinWidgetBridgeSlice: BuiltinWidgetBridgeSlice by derivedStateOf { state.toBuiltinWidgetBridgeSlice() }
     val appDrawerSettingsSlice: AppDrawerSettingsSlice by derivedStateOf { state.toAppDrawerSettingsSlice() }
 
     @Volatile
@@ -222,10 +207,7 @@ class LauncherStateHolder(
                 transformed.hiddenDrawerItemKeys === previousState.hiddenDrawerItemKeys &&
                 transformed.pinnedShortcuts === previousState.pinnedShortcuts &&
                 transformed.cachedContacts === previousState.cachedContacts &&
-                transformed.smartHubContainers === previousState.smartHubContainers &&
-                transformed.smartHubWidgets === previousState.smartHubWidgets &&
-                transformed.smartHubBuiltins === previousState.smartHubBuiltins &&
-                transformed.recentlyUsedItems === previousState.recentlyUsedItems &&
+                transformed.settings.dockTokens === previousState.settings.dockTokens &&
                 transformed.usageStats === previousState.usageStats &&
                 transformed.settings.doubleTapHomeAction == previousState.settings.doubleTapHomeAction &&
                 transformed.settings.doubleTapHomeTarget == previousState.settings.doubleTapHomeTarget &&
@@ -259,8 +241,7 @@ class LauncherStateHolder(
             return
         }
         val telemetryChanged =
-            (next.usageStats !== previousState.usageStats && next.usageStats != previousState.usageStats) ||
-                (next.recentlyUsedItems !== previousState.recentlyUsedItems && next.recentlyUsedItems != previousState.recentlyUsedItems)
+            next.usageStats !== previousState.usageStats && next.usageStats != previousState.usageStats
         val layoutChanged = !telemetryChanged ||
             next.folders !== previousState.folders ||
             next.drawerFolderIds !== previousState.drawerFolderIds ||
@@ -276,10 +257,7 @@ class LauncherStateHolder(
             next.cachedContacts !== previousState.cachedContacts ||
             next.contactDefaultActions !== previousState.contactDefaultActions ||
             next.rememberedAppLabels !== previousState.rememberedAppLabels ||
-            next.notificationRules !== previousState.notificationRules ||
-            next.smartHubContainers !== previousState.smartHubContainers ||
-            next.smartHubWidgets !== previousState.smartHubWidgets ||
-            next.smartHubBuiltins !== previousState.smartHubBuiltins
+            next.notificationRules !== previousState.notificationRules
         state = next
         enqueueSave(
             nextState = next,
@@ -309,10 +287,7 @@ class LauncherStateHolder(
             if (loadedMod <= 0L || loadedMod == lastKnownDiskTimestamp) return@withContext
             state = if (telemetryWriter.hasPendingWork()) {
                 val current = state
-                reloaded.copy(
-                    usageStats = current.usageStats,
-                    recentlyUsedItems = current.recentlyUsedItems
-                )
+                reloaded.copy(usageStats = current.usageStats)
             } else {
                 reloaded
             }
@@ -345,20 +320,6 @@ class LauncherStateHolder(
         if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && appWidgetId > 0) {
             onDeleteWidgetId(appWidgetId)
         }
-    }
-
-    // -----------------------------------------------------------------------
-    // Dynamic Sub-Grid Collision & Free Slot Helpers
-    // -----------------------------------------------------------------------
-
-    fun canPlaceOnPage(
-        pageIndex: Int,
-        rect: GridRect,
-        ignoreItemId: String? = null
-    ): Boolean {
-        val page = state.pages.getOrNull(pageIndex) ?: return false
-        if (!rect.isWithinGrid(state.subColumns, state.pageMaxSubRows(page))) return false
-        return page.items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
     }
 
     // -----------------------------------------------------------------------
@@ -408,373 +369,50 @@ class LauncherStateHolder(
     // Settings & Configurable Grid Size
     // -----------------------------------------------------------------------
 
-    fun setAutoRemoveEmptyPages(enabled: Boolean) {
-        updateSettings(pruneEmptyPages = enabled) { copy(autoRemoveEmptyPages = enabled) }
+    fun updateClampedInt(
+        value: Int,
+        min: Int,
+        max: Int,
+        debounceSaveMs: Long = 0L,
+        apply: LauncherSettings.(Int) -> LauncherSettings
+    ) {
+        val clamped = value.coerceIn(min, max)
+        updateSettings(debounceSaveMs = debounceSaveMs) { apply(clamped) }
     }
 
-    fun setHomeHorizontalMarginDp(marginDp: Int) {
-        val clamped = marginDp.coerceIn(
-            LayoutSpacingConfig.MIN_HOME_HORIZONTAL_MARGIN_DP,
-            LayoutSpacingConfig.MAX_HOME_HORIZONTAL_MARGIN_DP
+    fun updateSanitizedInt(
+        value: Int,
+        sanitize: (Int) -> Int,
+        debounceSaveMs: Long = 0L,
+        apply: LauncherSettings.(Int) -> LauncherSettings
+    ) {
+        val sanitized = sanitize(value)
+        updateSettings(debounceSaveMs = debounceSaveMs) { apply(sanitized) }
+    }
+
+    fun setAutoRemoveEmptyPages(enabled: Boolean) = updateSettings(pruneEmptyPages = enabled) { copy(autoRemoveEmptyPages = enabled) }
+
+    fun resetLayoutSpacing() = updateSettings {
+        copy(
+            homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
+            homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
+            iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
+            widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
         )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(homeHorizontalMarginDp = clamped) }
     }
 
-    fun setHomeVerticalMarginDp(marginDp: Int) {
-        val clamped = marginDp.coerceIn(
-            LayoutSpacingConfig.MIN_HOME_VERTICAL_MARGIN_DP,
-            LayoutSpacingConfig.MAX_HOME_VERTICAL_MARGIN_DP
+    fun setShowNotificationsHeader(show: Boolean) = updateSettings {
+        copy(
+            showNotificationsHeader = show,
+            autoCollapseEmptyNotifications = if (!show) false else autoCollapseEmptyNotifications
         )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(homeVerticalMarginDp = clamped) }
     }
 
-    fun setIconTilePaddingDp(paddingDp: Int) {
-        val clamped = paddingDp.coerceIn(
-            LayoutSpacingConfig.MIN_ICON_TILE_PADDING_DP,
-            LayoutSpacingConfig.MAX_ICON_TILE_PADDING_DP
+    fun setAutoCollapseEmptyNotifications(enabled: Boolean) = updateSettings {
+        copy(
+            autoCollapseEmptyNotifications = enabled,
+            showNotificationsHeader = if (enabled) true else showNotificationsHeader
         )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(iconTilePaddingDp = clamped) }
-    }
-
-    fun setWidgetPaddingDp(paddingDp: Int) {
-        val clamped = paddingDp.coerceIn(
-            LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
-            LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) {
-            copy(
-                widgetPaddingDp = clamped
-            )
-        }
-    }
-
-    fun resetLayoutSpacing() {
-        updateSettings {
-            copy(
-                homeHorizontalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
-                homeVerticalMarginDp = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
-                iconTilePaddingDp = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,
-                widgetPaddingDp = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP
-            )
-        }
-    }
-
-    fun setFolderColumns(columns: Int) {
-        val sanitized = FolderGridConfig.sanitizeColumns(columns)
-        updateSettings { copy(folderColumns = sanitized) }
-    }
-
-    fun setFolderRows(rows: Int) {
-        val sanitized = FolderGridConfig.sanitizeRows(rows)
-        updateSettings { copy(folderRows = sanitized) }
-    }
-
-    fun setSmartHubAppDrawerHeightDp(heightDp: Int) {
-        val clamped = heightDp.coerceIn(
-            NotificationWidgetConfig.MIN_SMART_HUB_DRAWER_HEIGHT_DP,
-            NotificationWidgetConfig.MAX_SMART_HUB_DRAWER_HEIGHT_DP
-        )
-        updateSettings { copy(smartHubAppDrawerHeightDp = clamped) }
-    }
-
-    fun setNotificationSnoozeMinutes(minutes: Int) {
-        val clamped = minutes.coerceIn(
-            NotificationWidgetConfig.MIN_SNOOZE_MINUTES,
-            NotificationWidgetConfig.MAX_SNOOZE_MINUTES
-        )
-        updateSettings { copy(notificationSnoozeMinutes = clamped) }
-    }
-
-    fun setNotificationCloseButtonMode(show: Boolean, onLeft: Boolean) {
-        updateSettings {
-            copy(
-                showNotificationCloseButton = show,
-                notificationCloseButtonOnLeft = onLeft
-            )
-        }
-    }
-
-    fun setNotificationControlButtonScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationControlButtonScalePercent = clamped) }
-    }
-
-    fun setNotificationActionButtonScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationActionButtonScalePercent = clamped) }
-    }
-
-    fun setCardCornerRadiusDp(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(
-            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(cardCornerRadiusDp = clamped) }
-    }
-
-    fun setNotificationTextScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationTextScalePercent = clamped) }
-    }
-
-    fun setNotificationHeaderTextScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationHeaderTextScalePercent = clamped) }
-    }
-
-    fun setNotificationTitleTextScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationTitleTextScalePercent = clamped) }
-    }
-
-    fun setNotificationBodyTextScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBodyTextScalePercent = clamped) }
-    }
-
-    fun setNotificationImageScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationImageScalePercent = clamped) }
-    }
-
-    fun setNotificationAppIconScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationAppIconScalePercent = clamped) }
-    }
-
-    fun setNotificationThumbScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationThumbScalePercent = clamped) }
-    }
-
-    fun setNotificationBigPictureScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationBigPictureScalePercent = clamped) }
-    }
-
-    fun setNotificationChatPhotoScalePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationChatPhotoScalePercent = clamped) }
-    }
-
-    fun setNotificationItemSpacingDp(spacingDp: Int) {
-        val clamped = spacingDp.coerceIn(
-            NotificationWidgetConfig.MIN_ITEM_SPACING_DP,
-            NotificationWidgetConfig.MAX_ITEM_SPACING_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(notificationItemSpacingDp = clamped) }
-    }
-
-    fun setSmartHubContainerSpacingDp(spacingDp: Int) {
-        val clamped = spacingDp.coerceIn(
-            NotificationWidgetConfig.MIN_CONTAINER_SPACING_DP,
-            NotificationWidgetConfig.MAX_CONTAINER_SPACING_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(smartHubContainerSpacingDp = clamped) }
-    }
-
-    fun setSmartHubPaddingDp(paddingDp: Int) {
-        val clamped = paddingDp.coerceIn(
-            NotificationWidgetConfig.MIN_CARD_PADDING_DP,
-            NotificationWidgetConfig.MAX_CARD_PADDING_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(smartHubPaddingDp = clamped) }
-    }
-
-    fun setShowNotificationsHeader(show: Boolean) {
-        updateSettings {
-            copy(
-                showNotificationsHeader = show,
-                autoCollapseEmptyNotifications = if (!show) false else autoCollapseEmptyNotifications
-            )
-        }
-    }
-
-    fun setNotificationMaxVisibleCount(count: Int) {
-        val clamped = count.coerceIn(
-            NotificationWidgetConfig.MIN_MAX_VISIBLE_COUNT,
-            NotificationWidgetConfig.MAX_MAX_VISIBLE_COUNT
-        )
-        updateSettings { copy(notificationMaxVisibleCount = clamped) }
-    }
-
-    fun setAutoCollapseEmptyNotifications(enabled: Boolean) {
-        updateSettings {
-            copy(
-                autoCollapseEmptyNotifications = enabled,
-                showNotificationsHeader = if (enabled) true else showNotificationsHeader
-            )
-        }
-    }
-
-    fun setNotificationHistoryLimit(limit: Int) {
-        val clamped = limit.coerceIn(
-            NotificationWidgetConfig.MIN_HISTORY_LIMIT,
-            NotificationWidgetConfig.MAX_HISTORY_LIMIT
-        )
-        updateSettings { copy(notificationHistoryLimit = clamped) }
-    }
-
-    fun setDrawerSectionOrder(order: List<DrawerSectionOption>) {
-        val sanitized = DrawerSectionOption.sanitizeOrder(order)
-        updateSettings { copy(drawerSectionOrder = sanitized) }
-    }
-
-    fun setMostUsedDrawerLimit(limit: Int) {
-        val sanitized = MostUsedConfig.sanitizeDrawerLimit(limit)
-        updateSettings { copy(mostUsedDrawerLimit = sanitized) }
-    }
-
-    fun setMostUsedFolderLimit(limit: Int) {
-        val clamped = limit.coerceIn(SmartFolders.MIN_FOLDER_LIMIT, SmartFolders.MAX_FOLDER_LIMIT)
-        updateSettings { copy(mostUsedFolderLimit = clamped) }
-    }
-
-    fun setRecentlyUsedLimit(limit: Int) {
-        val clamped = limit.coerceIn(
-            RecentlyUsedConfig.MIN_LIMIT,
-            RecentlyUsedConfig.MAX_LIMIT
-        )
-        updateSettings { copy(recentlyUsedLimit = clamped) }
-    }
-
-    fun setCompactChipCornerRadiusDp(radiusDp: Int) {
-        val clamped = CompactChipConfig.sanitizeCornerRadiusDp(radiusDp)
-        updateSettings { copy(compactChipCornerRadiusDp = clamped) }
-    }
-
-    fun setIconSizePercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            IconAppearanceConfig.MIN_SIZE_PERCENT,
-            IconAppearanceConfig.MAX_SIZE_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(iconSizePercent = clamped) }
-    }
-
-    fun setIconLabelSizeSp(sizeSp: Int) {
-        val clamped = sizeSp.coerceIn(
-            IconAppearanceConfig.MIN_LABEL_SIZE_SP,
-            IconAppearanceConfig.MAX_LABEL_SIZE_SP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(iconLabelSizeSp = clamped) }
-    }
-
-    fun setIconBadgeSizePercent(percent: Int) {
-        val clamped = IconBadgeConfig.sanitizeSizePercent(percent)
-        updateSettings { copy(iconBadgeSizePercent = clamped) }
-    }
-
-    fun setSurfaceOpacityPercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(surfaceOpacityPercent = clamped) }
-    }
-
-    fun setGlassBlurRadiusDp(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
-            ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(glassBlurRadiusDp = clamped) }
-    }
-
-    fun setWidgetBlurRadiusDp(radiusDp: Int) {
-        val clamped = radiusDp.coerceIn(
-            ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
-            ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurRadiusDp = clamped) }
-    }
-
-    fun setWidgetBlurVibrancyPercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
-            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
-        )
-        updateSettings(debounceSaveMs = SLIDER_SAVE_DEBOUNCE_MS) { copy(widgetBlurVibrancyPercent = clamped) }
-    }
-
-    fun setCalendarEventCount(count: Int) {
-        val clamped = count.coerceIn(
-            CalendarWidgetConfig.MIN_EVENT_COUNT,
-            CalendarWidgetConfig.MAX_EVENT_COUNT
-        )
-        updateSettings { copy(calendarEventCount = clamped) }
-    }
-
-    /**
-     * Caches and records usage for a dynamic/manifest app shortcut launched from an app's menu
-     * (reusing an existing matching PinnedShortcut if already present).
-     */
-    fun setDrawerColumns(columns: Int) {
-        val clamped = columns.coerceIn(HomeGridConfig.MIN_DRAWER_COLUMNS, HomeGridConfig.MAX_DRAWER_COLUMNS)
-        updateSettings { copy(drawerColumns = clamped) }
-    }
-
-    fun setCompactChipSizePercent(percent: Int) {
-        val clamped = CompactChipConfig.sanitizeSizePercent(percent)
-        updateSettings { copy(compactChipSizePercent = clamped) }
-    }
-
-    fun setDrawerCompactChipColumns(columns: Int) {
-        val sanitized = CompactChipConfig.sanitizeColumns(columns)
-        updateSettings { copy(drawerCompactChipColumns = sanitized) }
-    }
-
-    fun setDrawerHeightPercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            DrawerLayoutConfig.MIN_HEIGHT_PERCENT,
-            DrawerLayoutConfig.MAX_HEIGHT_PERCENT
-        )
-        updateSettings { copy(drawerHeightPercent = clamped) }
-    }
-
-    fun setDrawerBottomBarOrder(order: List<DrawerControlBarButton>) {
-        val sanitized = DrawerControlBarButton.sanitizeOrder(order)
-        updateSettings { copy(drawerBottomBarOrder = sanitized) }
-    }
-
-    fun setDrawerAzPadWidthPercent(percent: Int) {
-        val clamped = percent.coerceIn(
-            DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT,
-            DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT
-        )
-        updateSettings { copy(drawerAzPadWidthPercent = clamped) }
     }
 
     fun setEnableDebugLogging(enabled: Boolean) {
@@ -791,3 +429,5 @@ class LauncherStateHolder(
     }
 
 }
+
+

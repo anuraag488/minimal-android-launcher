@@ -29,11 +29,10 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.LauncherBuiltinShortcuts
-import com.anu.launcher.model.MostUsedKeys
-import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.UsageKeys
+import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.RecentlyUsedItem
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
@@ -50,11 +49,8 @@ internal data class FolderContextTarget(
     val folderId: String,
     val location: FolderLocation,
     val anchorRect: Rect? = null,
-    val recentlyUsedItemId: String? = null,
     val parentFolderId: String? = null,
     val touchPosition: Offset? = null,
-    val canvasContainerId: String? = null,
-    val canvasIconId: String? = null,
     val homeItemId: String? = null
 )
 
@@ -64,9 +60,6 @@ internal data class AppMenuTarget(
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
     val anchorRect: Rect? = null,
-    val recentlyUsedItemId: String? = null,
-    val canvasContainerId: String? = null,
-    val canvasIconId: String? = null,
     val touchPosition: Offset? = null
 )
 
@@ -75,11 +68,8 @@ internal data class PinnedShortcutMenuTarget(
     val homeItemId: String?,
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
-    val isMostUsedOnly: Boolean = false,
+    val isFrequentOnly: Boolean = false,
     val anchorRect: Rect? = null,
-    val recentlyUsedItemId: String? = null,
-    val canvasContainerId: String? = null,
-    val canvasIconId: String? = null,
     val touchPosition: Offset? = null
 )
 
@@ -88,17 +78,7 @@ internal data class ContactMenuTarget(
     val homeItemId: String? = null,
     val folderId: String? = null,
     val isInDrawer: Boolean = false,
-    val isMostUsedOnly: Boolean = false,
-    val anchorRect: Rect? = null,
-    val recentlyUsedItemId: String? = null,
-    val canvasContainerId: String? = null,
-    val canvasIconId: String? = null,
-    val touchPosition: Offset? = null
-)
-
-internal data class CanvasWidgetMenuTarget(
-    val containerId: String,
-    val slotId: String,
+    val isFrequentOnly: Boolean = false,
     val anchorRect: Rect? = null,
     val touchPosition: Offset? = null
 )
@@ -108,11 +88,7 @@ internal sealed interface ContextMenuTarget {
     data class Folder(val target: FolderContextTarget) : ContextMenuTarget
     data class Shortcut(val target: PinnedShortcutMenuTarget) : ContextMenuTarget
     data class Contact(val target: ContactMenuTarget) : ContextMenuTarget
-    data class HomeWidget(
-        val itemId: String,
-        val smartHubContainerToken: String? = null
-    ) : ContextMenuTarget
-    data class CanvasWidget(val target: CanvasWidgetMenuTarget) : ContextMenuTarget
+    data class HomeWidget(val itemId: String) : ContextMenuTarget
 }
 
 internal sealed interface LauncherDialog {
@@ -123,20 +99,14 @@ internal sealed interface LauncherDialog {
     data object WeatherConfig : LauncherDialog
     data object NotificationRules : LauncherDialog
     data class NotificationRuleEditor(val seed: RuleEditorSheetSeed) : LauncherDialog
-    data class SmartHubContainers(val targetHubId: String? = null) : LauncherDialog
-    data class WeatherCalendarSectionSettings(val targetHubId: String? = null) : LauncherDialog
-    data class NotificationsSectionSettings(val targetHubId: String? = null) : LauncherDialog
-    data class SmartHubContainerEditor(
-        val existing: SmartHubItemContainer? = null,
-        val targetHubId: String? = null
+    data object WeatherCalendarSectionSettings : LauncherDialog
+    data object NotificationsSectionSettings : LauncherDialog
+    data class ItemsWidgetEditor(
+        val pageIndex: Int,
+        val editingItemId: String? = null,
+        val existing: ItemsWidgetConfig? = null
     ) : LauncherDialog
-    data class SmartHubBuiltinEditor(
-        val widgetId: String,
-        val targetHubId: String? = null
-    ) : LauncherDialog
-    data class ConfiguringSmartHub(val cardId: String) : LauncherDialog
-    data class ConfiguringBuiltinWidget(val widgetId: String) : LauncherDialog
-    data class PickingCanvasIcons(val containerId: String) : LauncherDialog
+    data object DockEditor : LauncherDialog
     data object SnoozedQueue : LauncherDialog
     data class AppNotifications(val app: AppInfo) : LauncherDialog
     data object AllNotifications : LauncherDialog
@@ -315,14 +285,9 @@ internal class LauncherUiState {
     var drawerSearchQuery by mutableStateOf("")
     var drawerAzFilterLetter by mutableStateOf<String?>(null)
     var drawerFilterMode by mutableStateOf(DrawerFilterMode.ALL)
-    val widgetSearchQueries = mutableStateMapOf<String, String>()
-    val widgetAzFilterLetters = mutableStateMapOf<String, String>()
-    val widgetFilterModes = mutableStateMapOf<String, DrawerFilterMode>()
-    var focusedDrawerWidgetId by mutableStateOf<String?>(null)
     var activeWidgetAzPadOverlay by mutableStateOf<ActiveAzPadOverlayState?>(null)
     var resizingWidgetId by mutableStateOf<String?>(null)
-    var editingSmartHubWidgetId by mutableStateOf<String?>(null)
-    var isMovingFloatingSearch by mutableStateOf(false)
+    var highlightWidgetBorders by mutableStateOf(false)
 
     var activeContextMenu by mutableStateOf<ContextMenuTarget?>(null)
     val activeAppMenuTarget: AppMenuTarget?
@@ -363,21 +328,12 @@ internal class LauncherUiState {
         openDialog(LauncherDialog.Settings(section))
     }
 
-    fun openSmartHubContainers(cardId: String? = null) {
-        openDialog(LauncherDialog.SmartHubContainers(cardId))
+    fun openWeatherCalendarSectionSettings() {
+        openDialog(LauncherDialog.WeatherCalendarSectionSettings)
     }
 
-    fun openWeatherCalendarSectionSettings(cardId: String? = null) {
-        openDialog(LauncherDialog.WeatherCalendarSectionSettings(cardId))
-    }
-
-    fun openNotificationsSectionSettings(cardId: String? = null) {
-        openDialog(LauncherDialog.NotificationsSectionSettings(cardId))
-    }
-
-
-    fun openSmartHubBuiltinEditor(widgetId: String, cardId: String? = null) {
-        openDialog(LauncherDialog.SmartHubBuiltinEditor(widgetId, cardId))
+    fun openNotificationsSectionSettings() {
+        openDialog(LauncherDialog.NotificationsSectionSettings)
     }
 
     var openFolderStack by mutableStateOf<List<FolderContextTarget>>(emptyList())
@@ -461,8 +417,6 @@ internal class LauncherUiState {
         hasGlassBackdropOverlay ||
             activeDrag != null ||
             resizingWidgetId != null ||
-            editingSmartHubWidgetId != null ||
-            isMovingFloatingSearch ||
             activeContextMenu != null ||
             pendingReorderFolderId != null
 
@@ -473,8 +427,6 @@ internal class LauncherUiState {
         isPagesOverviewOpen = false
         activePopupWidgetShortcutId = null
         resizingWidgetId = null
-        editingSmartHubWidgetId = null
-        isMovingFloatingSearch = false
         activeWidgetAzPadOverlay = null
         pendingReorderFolderId = null
         activeDialogs = emptyList()
@@ -495,16 +447,13 @@ internal class LauncherUiState {
     ) {
         val anchor = layout.resolveAnchorRect(payload, touchPos, stateHolder.state)
         val resolvedTouch = touchPos ?: layout.lastTouchRootPos
-        val recentIds = stateHolder.state.recentlyUsedItems
         when (payload) {
             is DragPayload.DrawerFolder -> {
-                val recentId = recentIds.firstOrNull { it is RecentlyUsedItem.Folder && it.folderId == payload.folderId }?.id
                 activeContextMenu = ContextMenuTarget.Folder(
                     FolderContextTarget(
                         folderId = payload.folderId,
                         location = FolderLocation.DRAWER,
                         anchorRect = anchor,
-                        recentlyUsedItemId = recentId,
                         touchPosition = resolvedTouch
                     )
                 )
@@ -537,7 +486,6 @@ internal class LauncherUiState {
                 )
             }
             is DragPayload.DrawerApp -> {
-                val recentId = recentIds.firstOrNull { it is RecentlyUsedItem.App && it.appKey == payload.appKey }?.id
                 appsByKey[payload.appKey]?.let { app ->
                     activeContextMenu = ContextMenuTarget.App(
                         AppMenuTarget(
@@ -545,7 +493,6 @@ internal class LauncherUiState {
                             homeItemId = null,
                             isInDrawer = true,
                             anchorRect = anchor,
-                            recentlyUsedItemId = recentId,
                             touchPosition = resolvedTouch
                         )
                     )
@@ -553,16 +500,14 @@ internal class LauncherUiState {
             }
             is DragPayload.DrawerShortcut -> {
                 val inDrawer = stateHolder.state.isShortcutInDrawer(payload.shortcutId)
-                val recentId = recentIds.firstOrNull { it is RecentlyUsedItem.Shortcut && it.shortcutId == payload.shortcutId }?.id
                 activeContextMenu = ContextMenuTarget.Shortcut(
                     PinnedShortcutMenuTarget(
                         shortcutId = payload.shortcutId,
                         homeItemId = null,
                         folderId = null,
                         isInDrawer = inDrawer,
-                        isMostUsedOnly = !inDrawer,
+                        isFrequentOnly = !inDrawer,
                         anchorRect = anchor,
-                        recentlyUsedItemId = recentId,
                         touchPosition = resolvedTouch
                     )
                 )
@@ -592,16 +537,14 @@ internal class LauncherUiState {
             }
             is DragPayload.DrawerContact -> {
                 val live = stateHolder.state
-                val recentId = recentIds.firstOrNull { it is RecentlyUsedItem.Contact && it.lookupKey == payload.lookupKey }?.id
                 live.cachedContacts[payload.lookupKey]?.let { contact ->
                     val inDrawer = live.isContactInDrawer(payload.lookupKey)
                     activeContextMenu = ContextMenuTarget.Contact(
                         ContactMenuTarget(
                             contact = contact,
                             isInDrawer = inDrawer,
-                            isMostUsedOnly = !inDrawer && (live.hasActiveUsage(MostUsedKeys.forContact(payload.lookupKey)) || recentId != null),
+                            isFrequentOnly = !inDrawer && live.hasActiveUsage(UsageKeys.forContact(payload.lookupKey)),
                             anchorRect = anchor,
-                            recentlyUsedItemId = recentId,
                             touchPosition = resolvedTouch
                         )
                     )
@@ -685,3 +628,5 @@ internal fun syncPinnedShortcutsForPkg(
         }
     }
 }
+
+

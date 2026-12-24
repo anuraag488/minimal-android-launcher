@@ -13,8 +13,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.MostUsedKeys
-import com.anu.launcher.model.RecentlyUsedItem
+import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.SmartFolders
 import java.util.UUID
 
@@ -28,20 +27,16 @@ internal fun pruneOrphanShortcutStats(
         .distinct()
         .filterTo(HashSet()) { sid -> !isShortcutPinnedAnywhere(cleaned, sid) }
     if (orphanShortcutIds.isEmpty()) return cleaned
-    val orphanUsageKeys = orphanShortcutIds.mapTo(HashSet()) { MostUsedKeys.forShortcut(it) }
-    return cleaned.copy(
-        usageStats = cleaned.usageStats - orphanUsageKeys,
-        recentlyUsedItems = cleaned.recentlyUsedItems.filterNot {
-            it is RecentlyUsedItem.Shortcut && it.shortcutId in orphanShortcutIds
-        }
-    )
+    val orphanUsageKeys = orphanShortcutIds.mapTo(HashSet()) { UsageKeys.forShortcut(it) }
+    return cleaned.copy(usageStats = cleaned.usageStats - orphanUsageKeys)
 }
 
 fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean = false): Boolean {
     if (state.pages.size <= 1) return false
     if (pageIndex !in state.pages.indices) return false
     val targetPageSnapshot = state.pages[pageIndex]
-    val foldersToDelete = if (removeContents) {
+    val effectiveRemoveContents = removeContents
+    val foldersToDelete = if (effectiveRemoveContents) {
         val otherPageFolderIds = state.pages
             .filterIndexed { idx, _ -> idx != pageIndex }
             .asSequence()
@@ -64,7 +59,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     } else {
         emptySet()
     }
-    if (removeContents) {
+    if (effectiveRemoveContents) {
         targetPageSnapshot.items
             .filterIsInstance<HomeItem.Widget>()
             .forEach { safeDeleteWidgetId(it.appWidgetId) }
@@ -80,28 +75,19 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
             pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
             else -> current.safePrimaryPageIndex.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
         }
-        val nextSettings = if (targetPage.id in current.settings.floatingSearchPageIds) {
-            current.settings.copy(
-                floatingSearchPageIds = current.settings.floatingSearchPageIds - targetPage.id
-            )
-        } else {
-            current.settings
-        }
-        if (removeContents) {
+        if (effectiveRemoveContents) {
             var cleaned = current.copy(
                 pages = nextPages,
-                primaryPageIndex = nextPrimary,
-                settings = nextSettings
+                primaryPageIndex = nextPrimary
             )
             if (foldersToDelete.isNotEmpty()) {
                 val deletedFolderHiddenTokens = foldersToDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
-                cleaned = pruneDeletedTokensFromHubs(
+                val deletedFolderUsageKeys = foldersToDelete.mapTo(HashSet()) { UsageKeys.forFolder(it) }
+                cleaned = pruneDeletedTokensFromWidgets(
                     cleaned.copy(
                         folders = cleaned.folders - foldersToDelete,
                         hiddenDrawerItemKeys = cleaned.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-                        recentlyUsedItems = cleaned.recentlyUsedItems.filterNot {
-                            it is RecentlyUsedItem.Folder && it.folderId in foldersToDelete
-                        }
+                        usageStats = cleaned.usageStats - deletedFolderUsageKeys
                     ),
                     deletedFolderIds = foldersToDelete
                 )
@@ -114,33 +100,15 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                     current.folders[delId]?.shortcutIds?.forEach { add(it) }
                 }
             }.distinct()
-            val removedHubCards = targetPage.items.filterIsInstance<HomeItem.SmartHub>()
-            if (removedHubCards.isNotEmpty()) {
-                val removedHubContainerIds = removedHubCards
-                    .flatMap { it.enabledContainerIdsOverride.orEmpty() }
-                    .toSet()
-                val removedHubWidgetIds = removedHubCards
-                    .flatMap { it.enabledHubWidgetIdsOverride.orEmpty() }
-                    .toSet()
-                val removedHubBuiltinIds = removedHubCards
-                    .flatMap { it.enabledBuiltinIdsOverride.orEmpty() }
-                    .toSet()
-                cleaned = pruneOrphanedDisabledHubSections(
-                    current = cleaned,
-                    candidateContainerIds = removedHubContainerIds,
-                    candidateWidgetIds = removedHubWidgetIds,
-                    candidateBuiltinIds = removedHubBuiltinIds
-                )
-            }
             cleaned = pruneOrphanShortcutStats(cleaned, removedShortcutIds)
             cleaned
         } else {
             var mergedState = current.copy(
                 pages = nextPages,
-                primaryPageIndex = nextPrimary,
-                settings = nextSettings
+                primaryPageIndex = nextPrimary
             )
-            val destinationIndex = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
+            val preferredDest = if (fallbackIndex > pageIndex) fallbackIndex - 1 else fallbackIndex
+            val destinationIndex = preferredDest.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
             val destItems = mergedState.pages.getOrNull(destinationIndex)?.items.orEmpty()
             val existingAppKeys = destItems.filterIsInstance<HomeItem.AppShortcut>().mapTo(HashSet()) { it.appKey }
             val existingFolderIds = destItems.filterIsInstance<HomeItem.FolderRef>().mapTo(HashSet()) { it.folderId }
@@ -377,9 +345,9 @@ fun LauncherStateHolder.linkFolderToHome(
 }
 
 fun LauncherStateHolder.linkFolderToDrawer(folderId: String): Boolean {
-    if (folderId == SmartFolders.MOST_USED_ID) {
-        if (state.settings.showMostUsedFolderInDrawer) return false
-        updateSettings { copy(showMostUsedFolderInDrawer = true) }
+    if (folderId == SmartFolders.FREQUENT_ID) {
+        if (state.settings.showFrequentFolderInDrawer) return false
+        updateSettings { copy(showFrequentFolderInDrawer = true) }
         return true
     }
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
@@ -609,15 +577,15 @@ fun LauncherStateHolder.updateFolderSettings(
 ) {
     val safeCols = gridColumns?.let { FolderGridConfig.sanitizeColumns(it) }
     val safeRows = gridRows?.let { FolderGridConfig.sanitizeRows(it) }
-    if (folderId == SmartFolders.MOST_USED_ID) {
+    if (folderId == SmartFolders.FREQUENT_ID) {
         val safeSmartSort = sortMode?.takeIf { it == FolderSortMode.NAME || it == FolderSortMode.USAGE }
         update { current ->
             current.copy(
                 settings = current.settings.copy(
-                    mostUsedFolderGridColumns = safeCols,
-                    mostUsedFolderGridRows = safeRows,
-                    mostUsedFolderSortMode = safeSmartSort,
-                    showMostUsedFolderSections = showSections ?: current.settings.showMostUsedFolderSections
+                    frequentFolderGridColumns = safeCols,
+                    frequentFolderGridRows = safeRows,
+                    frequentFolderSortMode = safeSmartSort,
+                    showFrequentFolderSections = showSections ?: current.settings.showFrequentFolderSections
                 )
             )
         }
@@ -806,16 +774,15 @@ private fun removeDeletedFoldersFromState(
     sourceFoldersForShortcuts: Map<String, LauncherFolder> = state.folders
 ): LauncherState {
     val deletedFolderHiddenTokens = toDelete.mapTo(HashSet()) { DrawerHiddenItemKeys.forFolder(it) }
+    val deletedFolderUsageKeys = toDelete.mapTo(HashSet()) { UsageKeys.forFolder(it) }
     val removedShortcutIds = toDelete.flatMap { delId -> sourceFoldersForShortcuts[delId]?.shortcutIds.orEmpty() }
-    val cleaned = pruneDeletedTokensFromHubs(
+    val cleaned = pruneDeletedTokensFromWidgets(
         state.copy(
             folders = folders,
             pages = pages,
             drawerFolderIds = drawerFolderIds,
             hiddenDrawerItemKeys = state.hiddenDrawerItemKeys - deletedFolderHiddenTokens,
-            recentlyUsedItems = state.recentlyUsedItems.filterNot {
-                it is RecentlyUsedItem.Folder && it.folderId in toDelete
-            }
+            usageStats = state.usageStats - deletedFolderUsageKeys
         ),
         deletedFolderIds = toDelete
     )
@@ -987,8 +954,8 @@ fun LauncherStateHolder.unlinkFolderFromHome(folderId: String) {
 }
 
 fun LauncherStateHolder.unlinkFolderFromDrawer(folderId: String) {
-    if (folderId == SmartFolders.MOST_USED_ID) {
-        updateSettings { copy(showMostUsedFolderInDrawer = false) }
+    if (folderId == SmartFolders.FREQUENT_ID) {
+        updateSettings { copy(showFrequentFolderInDrawer = false) }
         return
     }
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
@@ -1023,9 +990,9 @@ fun LauncherStateHolder.unlinkFolderFromDrawer(folderId: String) {
 }
 
 fun LauncherStateHolder.deleteFolderEverywhere(folderId: String) {
-    if (folderId == SmartFolders.MOST_USED_ID) {
+    if (folderId == SmartFolders.FREQUENT_ID) {
         unlinkFolderFromHome(folderId)
-        updateSettings { copy(showMostUsedFolderInDrawer = false) }
+        updateSettings { copy(showFrequentFolderInDrawer = false) }
         return
     }
     if (folderId == SmartFolders.NOTIFICATIONS_ID) {
@@ -1215,3 +1182,5 @@ fun LauncherStateHolder.moveFolderWidgetToHome(
     }
     return true
 }
+
+

@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,15 +22,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -44,62 +39,38 @@ fun WidgetOptionsOverlay(
     touchPosition: Offset? = null,
     headerIconRes: Int = R.drawable.ic_widgets,
     isZeroPadding: Boolean? = null,
+    pinMode: HomeItemPinMode? = null,
+    onSelectPinMode: ((HomeItemPinMode) -> Unit)? = null,
     onDismiss: () -> Unit,
     openAppLabel: String? = null,
     onOpenApp: (() -> Unit)? = null,
-    onResizeAndMove: () -> Unit,
-    onCustomizeHubWidget: (() -> Unit)? = null,
+    onResizeAndMove: (() -> Unit)? = null,
+    onBringToFront: (() -> Unit)? = null,
+    onSendToBack: (() -> Unit)? = null,
     onWidgetSettings: (() -> Unit)? = null,
     widgetSettingsLabel: String = "Widget settings",
-    onManageQuickContainers: (() -> Unit)? = null,
     onNotificationHistory: (() -> Unit)? = null,
-    isWeatherCalendarVisible: Boolean = true,
     toggleSecondaryLabel: String? = null,
     toggleSecondaryIconRes: Int? = null,
-    onToggleWeatherCalendarInSmartHub: (() -> Unit)? = null,
+    onToggleSecondaryAction: (() -> Unit)? = null,
     onTogglePadding: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     onRestoreWidget: (() -> Unit)? = null,
-    editContainerLabel: String? = null,
-    onEditContainer: (() -> Unit)? = null,
-    removeContainerLabel: String? = null,
-    onRemoveContainer: (() -> Unit)? = null,
     onPageOptions: (() -> Unit)? = null,
-    onRemove: () -> Unit
+    onRemove: (() -> Unit)? = null
 ) {
     val palette = LocalLauncherPalette.current
-    val popupShape = MaterialTheme.shapes.large
     val launcherIconShape = LocalLauncherIconShape.current
     val headerIconShape = remember(launcherIconShape) { iconComposeShape(launcherIconShape) }
-    val scrollState = rememberScrollState()
 
-    AnchoredOverlayBox(
+    AnchoredFrostedPopupCard(
         anchorRect = anchorRect,
         isPointerStillDown = false,
         touchPosition = touchPosition,
         maxPopupWidth = 288.dp,
-        maxPopupHeightFraction = 0.96f,
+        contentPadding = 14.dp,
         onDismiss = onDismiss
-    ) { popupModifier ->
-        Surface(
-            modifier = popupModifier.fillMaxWidth(),
-            shape = popupShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = popupShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(14.dp)
-            ) {
+    ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -155,35 +126,56 @@ fun WidgetOptionsOverlay(
                     }
                 }
 
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_resize,
-                    label = "Resize & move",
-                    tint = palette.primary
-                ) {
-                    onDismiss()
-                    onResizeAndMove()
-                }
-
-                if (onEditContainer != null && !editContainerLabel.isNullOrBlank()) {
+                if (onResizeAndMove != null) {
                     ActionMenuRow(
-                        iconRes = R.drawable.ic_edit,
-                        label = editContainerLabel,
+                        iconRes = R.drawable.ic_resize,
+                        label = "Resize & move",
                         tint = palette.primary
                     ) {
                         onDismiss()
-                        onEditContainer()
+                        onResizeAndMove()
                     }
                 }
 
-                if (onCustomizeHubWidget != null) {
+                if (onBringToFront != null) {
                     ActionMenuRow(
-                        iconRes = R.drawable.ic_edit,
-                        label = "Customize this widget",
-                        tint = palette.primary
+                        iconRes = R.drawable.ic_arrow_up,
+                        label = "Bring to front"
                     ) {
                         onDismiss()
-                        onCustomizeHubWidget()
+                        onBringToFront()
                     }
+                }
+
+                if (onSendToBack != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_arrow_down,
+                        label = "Send to back"
+                    ) {
+                        onDismiss()
+                        onSendToBack()
+                    }
+                }
+
+                if (pinMode != null && onSelectPinMode != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Pin",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SettingsSegmentedOptionRow(
+                        options = HomeItemPinMode.entries,
+                        selected = pinMode,
+                        labelOf = { it.label },
+                        onSelect = { next ->
+                            onSelectPinMode(next)
+                            onDismiss()
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
 
                 if (onRestoreWidget != null) {
@@ -207,17 +199,6 @@ fun WidgetOptionsOverlay(
                     }
                 }
 
-                if (onManageQuickContainers != null) {
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_apps,
-                        label = "Quick item containers",
-                        tint = palette.primary
-                    ) {
-                        onDismiss()
-                        onManageQuickContainers()
-                    }
-                }
-
                 if (onNotificationHistory != null) {
                     ActionMenuRow(
                         iconRes = R.drawable.ic_history,
@@ -228,13 +209,13 @@ fun WidgetOptionsOverlay(
                     }
                 }
 
-                if (onToggleWeatherCalendarInSmartHub != null) {
+                if (onToggleSecondaryAction != null && !toggleSecondaryLabel.isNullOrBlank()) {
                     ActionMenuRow(
-                        iconRes = toggleSecondaryIconRes ?: if (isWeatherCalendarVisible) R.drawable.ic_visibility_off else R.drawable.ic_weather,
-                        label = toggleSecondaryLabel ?: if (isWeatherCalendarVisible) "Hide Weather & Calendar card" else "Show Weather & Calendar card"
+                        iconRes = toggleSecondaryIconRes ?: R.drawable.ic_visibility,
+                        label = toggleSecondaryLabel
                     ) {
                         onDismiss()
-                        onToggleWeatherCalendarInSmartHub()
+                        onToggleSecondaryAction()
                     }
                 }
 
@@ -268,35 +249,26 @@ fun WidgetOptionsOverlay(
                     }
                 }
 
-                HorizontalDivider(
-                    color = palette.divider,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
+                if (onRemove != null) {
+                    HorizontalDivider(
+                        color = palette.divider,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
 
-                if (onRemoveContainer != null && !removeContainerLabel.isNullOrBlank()) {
+                if (onRemove != null) {
                     ActionMenuRow(
-                        iconRes = R.drawable.ic_close,
-                        label = removeContainerLabel,
-                        tint = palette.warning,
+                        iconRes = R.drawable.ic_delete,
+                        label = "Remove widget",
+                        tint = palette.danger,
                         requireDoubleConfirm = true,
                         confirmLabel = "Tap again to remove"
                     ) {
                         onDismiss()
-                        onRemoveContainer()
+                        onRemove()
                     }
                 }
-
-                ActionMenuRow(
-                    iconRes = R.drawable.ic_delete,
-                    label = "Remove widget",
-                    tint = palette.danger,
-                    requireDoubleConfirm = true,
-                    confirmLabel = "Tap again to remove"
-                ) {
-                    onDismiss()
-                    onRemove()
-                }
-            }
-        }
     }
 }
+
+

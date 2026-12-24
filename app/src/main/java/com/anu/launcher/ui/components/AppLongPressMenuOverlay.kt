@@ -14,21 +14,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,8 +45,6 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import androidx.compose.ui.graphics.Shape
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -100,37 +95,15 @@ fun AppLongPressMenuOverlay(
     var pickingFolderForWidget by remember(app.key) { mutableStateOf<WidgetProviderItem?>(null) }
     var showingWidgets by remember(app.key) { mutableStateOf(false) }
 
-    val palette = LocalLauncherPalette.current
-    val popupShape = MaterialTheme.shapes.large
     val itemIconShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val scrollState = rememberScrollState()
-    AnchoredOverlayBox(
+    AnchoredFrostedPopupCard(
         anchorRect = anchorRect,
         isPointerStillDown = isPointerStillDown,
         touchPosition = touchPosition,
         maxPopupWidth = 304.dp,
-        maxPopupHeightFraction = 0.96f,
+        contentPadding = 14.dp,
         onDismiss = onDismiss
-    ) { popupModifier ->
-        Surface(
-            modifier = popupModifier.fillMaxWidth(),
-            shape = popupShape,
-            color = Color.Transparent,
-            shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)
-                    .frostedGlassSurface(
-                        palette = palette,
-                        shape = popupShape,
-                        surfaceColor = palette.dialogSurface,
-                        borderWidth = 1.dp,
-                        elevatedSheen = true
-                    )
-                    .verticalScroll(scrollState, enabled = scrollState.maxValue > 0)
-                    .padding(14.dp)
-            ) {
+    ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -246,8 +219,6 @@ fun AppLongPressMenuOverlay(
                         onDismiss = onDismiss
                     )
                 }
-            }
-        }
     }
 }
 
@@ -613,8 +584,8 @@ private fun AppLongPressMainActionsSection(
         }
         if (onTogglePinInDrawer != null) {
             ActionMenuRow(
-                iconRes = R.drawable.ic_pin,
-                label = if (isPinnedInDrawer) "Unpin from App Drawer" else "Pin in App Drawer",
+                iconRes = R.drawable.ic_star,
+                label = if (isPinnedInDrawer) "Remove from Favourites" else "Add to Favourites",
                 tint = if (isPinnedInDrawer) palette.primary else palette.textPrimary
             ) {
                 onDismiss()
@@ -624,7 +595,7 @@ private fun AppLongPressMainActionsSection(
         if (isPinnedInDrawer && onReorderPinnedItems != null) {
             ActionMenuRow(
                 iconRes = R.drawable.ic_drag_handle,
-                label = "Reorder pinned items",
+                label = "Reorder favourites",
                 tint = palette.primary
             ) {
                 onDismiss()
@@ -929,3 +900,5 @@ private data class QuickIconActionSpec(
     val confirmLabel: String = "Tap again",
     val onClick: () -> Unit
 )
+
+

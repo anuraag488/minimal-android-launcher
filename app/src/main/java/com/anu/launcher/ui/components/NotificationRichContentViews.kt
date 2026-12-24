@@ -298,7 +298,7 @@ internal fun MessagingConversationSection(
     bubbleCornerRadius: Dp = 14.dp
 ) {
     val palette = LocalLauncherPalette.current
-    val behavior = LocalSmartHubBehavior.current
+    val behavior = LocalNotificationWidgetBehavior.current
     val mainBubbleRadius = bubbleCornerRadius.coerceIn(0.dp, 22.dp)
     val contBubbleRadius = (mainBubbleRadius * 0.5f).coerceAtLeast(0.dp)
     val tailBubbleRadius = (mainBubbleRadius * 0.33f).coerceAtLeast(0.dp)
@@ -620,7 +620,7 @@ private fun MessageBubbleBody(
     attachmentCornerRadius: Dp = 8.dp
 ) {
     val palette = LocalLauncherPalette.current
-    val bubbleBehavior = LocalSmartHubBehavior.current
+    val bubbleBehavior = LocalNotificationWidgetBehavior.current
     val bubbleHeaderScale = bubbleBehavior.headerTextScalePercent.coerceIn(
         NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
         NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
@@ -949,7 +949,7 @@ internal fun LiveChronometerBadge(
     }
     val formatted = formatMediaTime(displayMillis)
     val bgColor = if (chronometer.isCountDown) palette.warningContainer else palette.primaryContainer
-    val fgColor = if (chronometer.isCountDown) palette.warning else palette.onPrimaryContainer
+    val fgColor = if (chronometer.isCountDown) palette.onWarningContainer else palette.onPrimaryContainer
 
     Box(
         modifier = Modifier
@@ -984,12 +984,13 @@ internal fun CallStyleActionsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val dangerCallBg = palette.dangerContainer.copy(alpha = 1f)
         callInfo.declineIntent?.let { pi ->
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(actionShape)
-                    .background(Color(0xFFDC2626))
+                    .background(dangerCallBg)
                     .clickable { onTriggerPendingIntent("Decline", pi) }
                     .padding(horizontal = callPadH, vertical = callPadV),
                 horizontalArrangement = Arrangement.Center,
@@ -998,7 +999,7 @@ internal fun CallStyleActionsRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = "Decline",
-                    tint = Color.White,
+                    tint = palette.onDangerContainer,
                     modifier = Modifier.size(callIconDp)
                 )
                 Spacer(modifier = Modifier.width(callGapDp))
@@ -1006,7 +1007,7 @@ internal fun CallStyleActionsRow(
                     text = "Decline",
                     style = callTextStyle,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = palette.onDangerContainer
                 )
             }
         }
@@ -1015,7 +1016,7 @@ internal fun CallStyleActionsRow(
                 modifier = Modifier
                     .weight(1f)
                     .clip(actionShape)
-                    .background(Color(0xFFDC2626))
+                    .background(dangerCallBg)
                     .clickable { onTriggerPendingIntent("Hang up", pi) }
                     .padding(horizontal = callPadH, vertical = callPadV),
                 horizontalArrangement = Arrangement.Center,
@@ -1024,7 +1025,7 @@ internal fun CallStyleActionsRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = "Hang up",
-                    tint = Color.White,
+                    tint = palette.onDangerContainer,
                     modifier = Modifier.size(callIconDp)
                 )
                 Spacer(modifier = Modifier.width(callGapDp))
@@ -1032,7 +1033,7 @@ internal fun CallStyleActionsRow(
                     text = "Hang up",
                     style = callTextStyle,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = palette.onDangerContainer
                 )
             }
         }

@@ -1,12 +1,14 @@
 package com.anu.launcher.model
 
+import kotlin.math.ln
 import kotlin.math.pow
 import androidx.compose.runtime.Immutable
 
 /**
- * Coordinates in sub-grid units (1 full cell = [HomeGridConfig.SUBGRID_SCALE] units).
+ * Configuration for unified Frecency ("Frequent") ranking across App Drawer,
+ * Frequent Smart Folder, and Items widgets.
  */
-object MostUsedConfig {
+object FrequentConfig {
     const val HALF_LIFE_MILLIS = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0
     const val MIN_EFFECTIVE_SCORE = 0.001
     const val DRAWER_MAX_ROWS = 2
@@ -27,28 +29,33 @@ object MostUsedConfig {
         }
 }
 
-object MostUsedKeys {
+object UsageKeys {
     const val SHORTCUT_PREFIX = "shortcut:"
     const val CONTACT_PREFIX = "contact:"
+    const val FOLDER_PREFIX = "folder:"
 
     fun forShortcut(shortcutId: String): String = "$SHORTCUT_PREFIX$shortcutId"
     fun forContact(lookupKey: String): String = "$CONTACT_PREFIX$lookupKey"
+    fun forFolder(folderId: String): String = "$FOLDER_PREFIX$folderId"
 
     fun isShortcutKey(key: String): Boolean = key.startsWith(SHORTCUT_PREFIX)
     fun isContactKey(key: String): Boolean = key.startsWith(CONTACT_PREFIX)
+    fun isFolderKey(key: String): Boolean = key.startsWith(FOLDER_PREFIX)
 
     fun shortcutIdFromKey(key: String): String? =
         if (isShortcutKey(key)) key.removePrefix(SHORTCUT_PREFIX).takeIf { it.isNotBlank() } else null
 
     fun contactLookupKeyFromKey(key: String): String? =
         if (isContactKey(key)) key.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
+
+    fun folderIdFromKey(key: String): String? =
+        if (isFolderKey(key)) key.removePrefix(FOLDER_PREFIX).takeIf { it.isNotBlank() } else null
 }
 
 /**
- * Exponentially decaying recency-weighted usage entry for a single app.
+ * Exponentially decaying recency-weighted usage entry for a single item.
  * Effective score at time t is `score * 2^(-(t - lastLaunchMillis) / HALF_LIFE_MILLIS)`.
- * Updating on a new launch with `newScore = effectiveScore(now) + 1.0` equals the exact
- * sum of decayed weights across all past launches in O(1) storage per app.
+ * [frecencyScore] blends log-compressed frequency with multi-scale short-term recency decay.
  */
 @Immutable
 data class ItemUsageStats(
@@ -56,29 +63,43 @@ data class ItemUsageStats(
     val lastLaunchMillis: Long,
     val totalLaunches: Int = 1
 ) {
-    val isActiveMostUsed: Boolean
+    val isActiveUsage: Boolean
         get() = score.isFinite() && score > 0.0
 
     fun isRecentLaunchTombstone(usageKey: String, nowMillis: Long): Boolean =
-        !MostUsedKeys.isShortcutKey(usageKey) &&
-            !MostUsedKeys.isContactKey(usageKey) &&
+        !UsageKeys.isShortcutKey(usageKey) &&
+            !UsageKeys.isContactKey(usageKey) &&
+            !UsageKeys.isFolderKey(usageKey) &&
             lastLaunchMillis > 0L &&
             (nowMillis - lastLaunchMillis) in 0L until NewlyInstalledConfig.WINDOW_MS
 
     fun shouldPersist(usageKey: String, nowMillis: Long): Boolean =
-        isActiveMostUsed || isRecentLaunchTombstone(usageKey, nowMillis)
+        isActiveUsage || isRecentLaunchTombstone(usageKey, nowMillis)
 
     fun effectiveScore(nowMillis: Long = System.currentTimeMillis()): Double {
         if (score <= 0.0 || !score.isFinite()) return 0.0
         val elapsedMs = (nowMillis - lastLaunchMillis).coerceAtLeast(0L).toDouble()
-        val halfLives = elapsedMs / MostUsedConfig.HALF_LIFE_MILLIS
+        val halfLives = elapsedMs / FrequentConfig.HALF_LIFE_MILLIS
         return score * 2.0.pow(-halfLives)
+    }
+
+    fun frecencyScore(nowMillis: Long = System.currentTimeMillis()): Double {
+        val eff = effectiveScore(nowMillis)
+        if (eff < FrequentConfig.MIN_EFFECTIVE_SCORE) return 0.0
+        val freqPart = ln(1.0 + eff) * 1.35
+        val recPart = if (lastLaunchMillis > 0L) {
+            val ageHours = (nowMillis - lastLaunchMillis).coerceAtLeast(0L).toDouble() / 3_600_000.0
+            4.2 * 2.0.pow(-ageHours / 1.5) + 1.8 * 2.0.pow(-ageHours / 12.0)
+        } else {
+            0.0
+        }
+        return freqPart + recPart
     }
 }
 
 object SmartFolders {
-    const val MOST_USED_ID = "__smart_most_used__"
-    const val MOST_USED_NAME = "Most Used"
+    const val FREQUENT_ID = "__smart_most_used__"
+    const val FREQUENT_NAME = "Frequent"
     const val NOTIFICATIONS_ID = "__smart_notifications__"
     const val NOTIFICATIONS_NAME = "Notifications"
     const val OTHER_APPS_ID = "__smart_other_apps__"
@@ -88,14 +109,14 @@ object SmartFolders {
     const val MAX_FOLDER_LIMIT = 32
     const val FOLDER_LIMIT_STEP = 2
 
-    fun isMostUsedFolder(folderId: String): Boolean = folderId == MOST_USED_ID
+    fun isFrequentFolder(folderId: String): Boolean = folderId == FREQUENT_ID
 
     fun isNotificationsFolder(folderId: String): Boolean = folderId == NOTIFICATIONS_ID
 
     fun isOtherAppsFolder(folderId: String): Boolean = folderId == OTHER_APPS_ID
 
     fun isSmartFolder(folderId: String): Boolean =
-        folderId == MOST_USED_ID || folderId == NOTIFICATIONS_ID || folderId == OTHER_APPS_ID
+        folderId == FREQUENT_ID || folderId == NOTIFICATIONS_ID || folderId == OTHER_APPS_ID
 
     fun personalAndCloneAppKeys(appsByKey: Map<String, AppInfo>): Set<String> =
         appsByKey.values
@@ -117,32 +138,7 @@ enum class FolderPreviewStyle(
     }
 }
 
-object RecentlyUsedConfig {
-    const val STORAGE_MAX_ITEMS = 20
-    const val DEFAULT_LIMIT = 8
-    const val MIN_LIMIT = 2
-    const val MAX_LIMIT = 20
-    const val LIMIT_STEP = 1
-}
-
-enum class RecentlyUsedStyleOption(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    ICON_GRID("icon_grid", "Icon grid"),
-    CHIPS("chips", "Compact chips");
-
-    companion object {
-        fun fromStorageKey(key: String?): RecentlyUsedStyleOption = enumFromStorageKey(key, ICON_GRID)
-    }
-}
-
 object DrawerLayoutConfig {
-    const val DEFAULT_HEIGHT_PERCENT = 100
-    const val MIN_HEIGHT_PERCENT = 55
-    const val MAX_HEIGHT_PERCENT = 100
-    const val HEIGHT_STEP_PERCENT = 5
-
     const val DEFAULT_AZ_PAD_WIDTH_PERCENT = 75
     const val MIN_AZ_PAD_WIDTH_PERCENT = 60
     const val MAX_AZ_PAD_WIDTH_PERCENT = 100
@@ -171,42 +167,6 @@ enum class DrawerKeyboardMode(
 
     companion object {
         fun fromStorageKey(key: String?): DrawerKeyboardMode = enumFromStorageKey(key, SYSTEM)
-    }
-}
-
-enum class DrawerControlBarButton(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    SEARCH("search", "Search / A–Z Pad"),
-    SORT("sort", "Sort"),
-    FILTER("filter", "Filter"),
-    MENU("menu", "3-Dot Menu");
-
-    companion object {
-        val DEFAULT_ORDER: List<DrawerControlBarButton> = listOf(
-            SEARCH,
-            SORT,
-            FILTER,
-            MENU
-        )
-
-        fun fromStorageKeyOrNull(key: String?): DrawerControlBarButton? = enumFromStorageKeyOrNull(key)
-
-        fun sanitizeOrder(raw: List<DrawerControlBarButton>?): List<DrawerControlBarButton> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
-    }
-}
-
-enum class HideFolderAppsMode(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    OFF("off", "Show all"),
-    DRAWER_FOLDERS("drawer_folders", "Drawer folders"),
-    ALL_FOLDERS("all_folders", "All folders");
-
-    companion object {
-        fun fromStorageKey(key: String?): HideFolderAppsMode = enumFromStorageKey(key, DRAWER_FOLDERS)
     }
 }
 
@@ -320,33 +280,6 @@ object DrawerHiddenItemKeys {
         if (token.startsWith(CONTACT_PREFIX)) token.removePrefix(CONTACT_PREFIX).takeIf { it.isNotBlank() } else null
 }
 
-enum class DrawerAzRailPosition(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    OFF("off", "Off"),
-    LEFT("left", "Left"),
-    RIGHT("right", "Right"),
-    PAD("pad", "Pad");
-
-    companion object {
-        fun fromStorageKey(key: String?): DrawerAzRailPosition = enumFromStorageKey(key, OFF)
-    }
-}
-
-enum class DrawerAzPadPosition(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    BOTTOM_LEFT("bottom_left", "Left"),
-    BOTTOM_CENTER("bottom_center", "Center"),
-    BOTTOM_RIGHT("bottom_right", "Right");
-
-    companion object {
-        fun fromStorageKey(key: String?): DrawerAzPadPosition = enumFromStorageKey(key, BOTTOM_CENTER)
-    }
-}
-
 enum class DrawerFilterMode(
     val label: String
 ) {
@@ -370,42 +303,46 @@ enum class DrawerSortMode(
     }
 }
 
-enum class DrawerScrollTopPosition(
+enum class DrawerViewType(
     override val storageKey: String,
     val label: String
 ) : StorageKeyEnum {
-    OFF("off", "Off"),
-    LEFT("left", "Left"),
-    CENTER("center", "Center"),
-    RIGHT("right", "Right");
+    GRID("grid", "Grid"),
+    APP_LIBRARY("app_library", "App Library");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerScrollTopPosition = enumFromStorageKey(key, RIGHT)
+        fun fromStorageKey(key: String?): DrawerViewType = enumFromStorageKey(key, GRID)
     }
 }
 
-enum class DrawerScrollMode(
+enum class DrawerBrowseSection(
     override val storageKey: String,
     val label: String
 ) : StorageKeyEnum {
-    CONTINUOUS("continuous", "Smooth"),
-    SNAP_ROW("snap_row", "Snap rows"),
-    PAGED("paged", "Paged");
+    NEWLY_INSTALLED("newly_installed", "Newly Installed"),
+    NOTIFICATIONS("notifications", "Notifications"),
+    FAVOURITES("favourites", "Favourites"),
+    FREQUENT("frequent", "Frequent"),
+    FOLDERS("folders", "Folders"),
+    APPS("apps", "Apps");
 
     companion object {
-        fun fromStorageKey(key: String?): DrawerScrollMode = enumFromStorageKey(key, CONTINUOUS)
-    }
-}
+        val DEFAULT_ORDER: List<DrawerBrowseSection> = listOf(
+            NEWLY_INSTALLED,
+            NOTIFICATIONS,
+            FAVOURITES,
+            FREQUENT,
+            FOLDERS,
+            APPS
+        )
 
-enum class DrawerLayoutStyle(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    ICON_GRID("icon_grid", "Icon grid"),
-    COMPACT_CHIPS("compact_chips", "Compact chips");
+        fun fromStorageKeyOrNull(key: String?): DrawerBrowseSection? = when (key) {
+            "recent_most_used", "frequent" -> FREQUENT
+            else -> enumFromStorageKeyOrNull(key)
+        }
 
-    companion object {
-        fun fromStorageKey(key: String?): DrawerLayoutStyle = enumFromStorageKey(key, ICON_GRID)
+        fun sanitizeOrder(raw: List<DrawerBrowseSection>?): List<DrawerBrowseSection> =
+            sanitizeEnumOrder(raw, DEFAULT_ORDER)
     }
 }
 
@@ -473,75 +410,27 @@ object CompactChipConfig {
     }
 }
 
-enum class DrawerSectionOption(
-    override val storageKey: String,
-    val label: String
-) : StorageKeyEnum {
-    PINNED("pinned", "Pinned"),
-    NEWLY_INSTALLED("newly_installed", "Newly Installed"),
-    FOLDERS("folders", "Folders"),
-    NOTIFICATIONS("notifications", "Notifications"),
-    MOST_USED("most_used", "Most Used"),
-    RECENTLY_USED("recently_used", "Recently Used"),
-    OTHER_APPS("other_apps", "Other Apps");
-
-    companion object {
-        val DEFAULT_ORDER: List<DrawerSectionOption> = listOf(
-            PINNED,
-            NEWLY_INSTALLED,
-            FOLDERS,
-            NOTIFICATIONS,
-            MOST_USED,
-            RECENTLY_USED,
-            OTHER_APPS
-        )
-
-        fun fromStorageKeyOrNull(key: String?): DrawerSectionOption? = enumFromStorageKeyOrNull(key)
-
-        fun sanitizeOrder(raw: List<DrawerSectionOption>?): List<DrawerSectionOption> = sanitizeEnumOrder(raw, DEFAULT_ORDER)
-    }
-}
-
-sealed interface RecentlyUsedItem {
-    val id: String
-
-    @Immutable
-    data class App(val appKey: String) : RecentlyUsedItem {
-        override val id: String get() = "app:$appKey"
-    }
-
-    @Immutable
-    data class Shortcut(val shortcutId: String) : RecentlyUsedItem {
-        override val id: String get() = "shortcut:$shortcutId"
-    }
-
-    @Immutable
-    data class Folder(val folderId: String) : RecentlyUsedItem {
-        override val id: String get() = "folder:$folderId"
-    }
-
-    @Immutable
-    data class Contact(val lookupKey: String) : RecentlyUsedItem {
-        override val id: String get() = "contact:$lookupKey"
-    }
-}
-
-sealed interface MostUsedEntry {
+sealed interface FrequentEntry {
     val usageKey: String
 
     @Immutable
-    data class App(val appKey: String) : MostUsedEntry {
+    data class App(val appKey: String) : FrequentEntry {
         override val usageKey: String get() = appKey
     }
 
     @Immutable
-    data class Shortcut(val shortcutId: String) : MostUsedEntry {
-        override val usageKey: String get() = MostUsedKeys.forShortcut(shortcutId)
+    data class Shortcut(val shortcutId: String) : FrequentEntry {
+        override val usageKey: String get() = UsageKeys.forShortcut(shortcutId)
     }
 
     @Immutable
-    data class Contact(val contact: CachedContact) : MostUsedEntry {
-        override val usageKey: String get() = MostUsedKeys.forContact(contact.lookupKey)
+    data class Contact(val contact: CachedContact) : FrequentEntry {
+        override val usageKey: String get() = UsageKeys.forContact(contact.lookupKey)
+    }
+
+    @Immutable
+    data class Folder(val folderId: String) : FrequentEntry {
+        override val usageKey: String get() = UsageKeys.forFolder(folderId)
     }
 }
 
@@ -552,3 +441,5 @@ data class HiddenFolderItemsInDrawer(
     val contactLookupKeys: Set<String> = emptySet(),
     val nestedFolderIds: Set<String> = emptySet()
 )
+
+

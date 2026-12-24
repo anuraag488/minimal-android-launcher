@@ -1,9 +1,5 @@
 package com.anu.launcher
 
-import com.anu.launcher.ui.components.SmartHubBuiltinRegistry
-
-import com.anu.launcher.data.addBuiltinWidgetToHome
-
 import androidx.compose.foundation.layout.size
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.res.painterResource
@@ -42,18 +38,27 @@ import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.WidgetPickerDialog
 import com.anu.launcher.data.addContactToDrawerReturningKey
 import com.anu.launcher.data.addContactToFolder
+import com.anu.launcher.data.addBuiltinWidgetToHome
 import com.anu.launcher.data.addContactToHome
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.data.addExistingFolderToFolder
 import com.anu.launcher.data.addItemsToHomePage
-import com.anu.launcher.data.addSmartHubToHome
 import com.anu.launcher.data.createDrawerFolder
 import com.anu.launcher.data.createHomeFolder
 import com.anu.launcher.data.createNestedFolder
@@ -432,49 +437,97 @@ internal fun LauncherItemPickerDialogsHost(
             is WidgetDestination.HomePageTarget -> "Add Widget to Page ${dest.pageIndex + 1}"
             is WidgetDestination.FolderTarget -> "Add Widget to ${launcherState.folders[dest.folderId]?.name ?: "Folder"}"
 
-            is WidgetDestination.SmartHubContainerTarget -> "Add Widget to ${launcherState.smartHubWidgets.firstOrNull { it.id == dest.containerId }?.title ?: "Widget Container"}"
-            is WidgetDestination.SmartHubDirectWidgetTarget -> "Add Widget to Smart Hub"
             is WidgetDestination.RebindHomeWidget -> "Restore Widget"
             is WidgetDestination.RebindFolderWidget -> "Restore Folder Widget"
-            is WidgetDestination.RebindSmartHubWidget -> "Restore Smart Hub Widget"
             is WidgetDestination.PopupWidgetShortcutTarget -> "Choose Popup Widget"
             is WidgetDestination.RebindPopupWidgetShortcut -> "Restore Popup Widget"
         }
-        val builtInWidgets = if (dest is WidgetDestination.HomePageTarget) {
+        val builtInWidgetOptions = if (dest is WidgetDestination.HomePageTarget) {
             listOf(
                 LauncherBuiltinWidgetOption(
-                    id = "launcher_smart_hub",
-                    label = "Smart Hub",
-                    subtitle = "4×2 cells • Multi-section hub for built-in widgets, containers & canvases",
-                    iconRes = R.drawable.ic_widgets,
-                    searchKeywords = "smart hub dashboard notification notifications weather calendar drawer card containers widgets",
+                    id = "builtin_weather_calendar",
+                    label = BuiltinWidgetType.WEATHER_CALENDAR.defaultTitle,
+                    subtitle = BuiltinWidgetType.WEATHER_CALENDAR.pickerSubtitle,
+                    iconRes = R.drawable.ic_weather,
+                    searchKeywords = BuiltinWidgetType.WEATHER_CALENDAR.pickerSearchKeywords,
                     onSelect = {
                         ui.closeDialog<LauncherDialog.WidgetPicker>()
-                        val hadHub = launcherState.pages.any { p -> p.items.any { it is HomeItem.SmartHub } }
-                        stateHolder.addSmartHubToHome(dest.pageIndex)
-                        callbacks.onShowToast(if (hadHub) "Empty Smart Hub added" else "Smart Hub added")
+                        stateHolder.addBuiltinWidgetToHome(BuiltinWidgetType.WEATHER_CALENDAR, dest.pageIndex)
+                        callbacks.onShowToast("Weather & Calendar added to Page ${dest.pageIndex + 1}")
                     }
                 ),
-            ) + SmartHubBuiltinRegistry.all.map { spec ->
                 LauncherBuiltinWidgetOption(
-                    id = "launcher_builtin_${spec.type.storageKey}",
-                    label = spec.displayName,
-                    subtitle = spec.type.pickerSubtitle,
-                    iconRes = spec.iconRes,
-                    searchKeywords = spec.type.pickerSearchKeywords,
+                    id = "builtin_notifications",
+                    label = BuiltinWidgetType.NOTIFICATIONS.defaultTitle,
+                    subtitle = BuiltinWidgetType.NOTIFICATIONS.pickerSubtitle,
+                    iconRes = R.drawable.ic_notifications,
+                    searchKeywords = BuiltinWidgetType.NOTIFICATIONS.pickerSearchKeywords,
                     onSelect = {
                         ui.closeDialog<LauncherDialog.WidgetPicker>()
-                        stateHolder.addBuiltinWidgetToHome(dest.pageIndex, spec.type)
-                        callbacks.onShowToast("${spec.displayName} widget added")
+                        stateHolder.addBuiltinWidgetToHome(BuiltinWidgetType.NOTIFICATIONS, dest.pageIndex)
+                        callbacks.onShowToast("Notifications widget added to Page ${dest.pageIndex + 1}")
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "builtin_items",
+                    label = BuiltinWidgetType.ITEMS.defaultTitle,
+                    subtitle = BuiltinWidgetType.ITEMS.pickerSubtitle,
+                    iconRes = R.drawable.ic_apps,
+                    searchKeywords = BuiltinWidgetType.ITEMS.pickerSearchKeywords,
+                    onSelect = {
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
+                        ui.openDialog(
+                            LauncherDialog.ItemsWidgetEditor(
+                                pageIndex = dest.pageIndex,
+                                editingItemId = null,
+                                existing = null
+                            )
+                        )
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "builtin_app_drawer",
+                    label = BuiltinWidgetType.APP_DRAWER.defaultTitle,
+                    subtitle = BuiltinWidgetType.APP_DRAWER.pickerSubtitle,
+                    iconRes = R.drawable.ic_apps,
+                    searchKeywords = BuiltinWidgetType.APP_DRAWER.pickerSearchKeywords,
+                    onSelect = {
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
+                        stateHolder.addBuiltinWidgetToHome(BuiltinWidgetType.APP_DRAWER, dest.pageIndex)
+                        callbacks.onShowToast("App Drawer widget added to Page ${dest.pageIndex + 1}")
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "builtin_dock",
+                    label = BuiltinWidgetType.DOCK.defaultTitle,
+                    subtitle = BuiltinWidgetType.DOCK.pickerSubtitle,
+                    iconRes = R.drawable.ic_apps,
+                    searchKeywords = BuiltinWidgetType.DOCK.pickerSearchKeywords,
+                    onSelect = {
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
+                        stateHolder.addBuiltinWidgetToHome(BuiltinWidgetType.DOCK, dest.pageIndex)
+                        callbacks.onShowToast("Dock added to Page ${dest.pageIndex + 1}")
+                    }
+                ),
+                LauncherBuiltinWidgetOption(
+                    id = "builtin_empty",
+                    label = BuiltinWidgetType.EMPTY.defaultTitle,
+                    subtitle = BuiltinWidgetType.EMPTY.pickerSubtitle,
+                    iconRes = R.drawable.ic_resize,
+                    searchKeywords = BuiltinWidgetType.EMPTY.pickerSearchKeywords,
+                    onSelect = {
+                        ui.closeDialog<LauncherDialog.WidgetPicker>()
+                        stateHolder.addBuiltinWidgetToHome(BuiltinWidgetType.EMPTY, dest.pageIndex)
+                        callbacks.onShowToast("Empty widget added to Page ${dest.pageIndex + 1}")
                     }
                 )
-            }
+            )
         } else {
             emptyList()
         }
         WidgetPickerDialog(
             title = pickerTitle,
-            builtInWidgets = builtInWidgets,
+            builtInWidgets = builtInWidgetOptions,
             widgets = ui.availableWidgets,
             appIconsByPackage = appIconByPackage,
             isLoading = ui.isLoadingWidgets,
@@ -579,30 +632,30 @@ internal fun LauncherItemPickerDialogsHost(
         LauncherBottomSheetDialog(
             onDismiss = { ui.closeDialog<LauncherDialog.LauncherActionPicker>() },
         ) {
-            androidx.compose.foundation.layout.Column(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                androidx.compose.material3.Text(
+                Text(
                     text = "Launcher Action",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMediumEmphasized,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = palette.textPrimary
                 )
-                androidx.compose.material3.Text(
+                Text(
                     text = "Choose a launcher action shortcut to pin",
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted
                 )
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
-                androidx.compose.material3.HorizontalDivider(color = palette.divider)
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(8.dp))
                 LauncherActionType.entries.forEach { action ->
-                    androidx.compose.foundation.layout.Row(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(androidx.compose.material3.MaterialTheme.shapes.small)
+                            .clip(MaterialTheme.shapes.small)
                             .clickable {
                                 ui.closeDialog<LauncherDialog.LauncherActionPicker>()
                                 placeShortcutAtDestination(
@@ -630,20 +683,20 @@ internal fun LauncherItemPickerDialogsHost(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
-                        androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
-                            androidx.compose.material3.Text(
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
                                 text = action.label,
-                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
                                 color = palette.textPrimary
                             )
-                            androidx.compose.material3.Text(
+                            Text(
                                 text = action.subtitle,
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = palette.textMuted,
                                 maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -701,3 +754,5 @@ internal fun LauncherItemPickerDialogsHost(
         )
     }
 }
+
+

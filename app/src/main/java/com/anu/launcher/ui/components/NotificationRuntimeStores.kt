@@ -40,7 +40,6 @@ object NotificationUiRuntimeStore {
     @Volatile
     private var loadedFromPrefs = false
     private val preloadStarted = AtomicBoolean(false)
-    private val clearedBeforeLoad = ConcurrentHashMap.newKeySet<String>()
     private val prefsIoQueue = SerializedIoQueue()
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
@@ -79,11 +78,10 @@ object NotificationUiRuntimeStore {
             if (loadedFromPrefs) return@post
             loadedFromPrefs = true
             loaded.forEach { (cardId, expanded) ->
-                if (cardId !in cardExpandedMap && cardId !in clearedBeforeLoad) {
+                if (cardId !in cardExpandedMap) {
                     cardExpandedMap[cardId] = expanded
                 }
             }
-            clearedBeforeLoad.clear()
         }
     }
 
@@ -104,7 +102,6 @@ object NotificationUiRuntimeStore {
 
     fun setCardExpanded(context: Context, cardId: String, expanded: Boolean) {
         triggerAsyncPreloadIfNeeded(context)
-        clearedBeforeLoad.remove(cardId)
         runOnMain {
             cardExpandedMap[cardId] = expanded
         }
@@ -122,12 +119,6 @@ object NotificationUiRuntimeStore {
         }
     }
 
-    private fun keyBelongsToCard(key: String, cardId: String): Boolean =
-        key == cardId ||
-            key.startsWith("$cardId:") ||
-            key == "hub_drawer_$cardId" ||
-            key.startsWith("hub_drawer_${cardId}_")
-
     private fun keyBelongsToAnyCard(key: String, activeCardIds: Set<String>): Boolean {
         if (key in activeCardIds) return true
         if (key.startsWith("hub_drawer_")) {
@@ -135,44 +126,6 @@ object NotificationUiRuntimeStore {
             return rem in activeCardIds || activeCardIds.any { id -> rem.startsWith("${id}_") }
         }
         return activeCardIds.any { id -> key.startsWith("$id:") }
-    }
-
-    fun clearCard(context: Context, cardId: String) {
-        triggerAsyncPreloadIfNeeded(context)
-        val drawerKey = "hub_drawer_$cardId"
-        if (!loadedFromPrefs) {
-            clearedBeforeLoad.add(cardId)
-            clearedBeforeLoad.add(drawerKey)
-        }
-        runOnMain {
-            cardExpandedMap.keys.toList().forEach { k ->
-                if (keyBelongsToCard(k, cardId)) cardExpandedMap.remove(k)
-            }
-            val groupPrefix = "$cardId|"
-            val scopedPrefix = "$cardId:"
-            appGroupExpandedMap.keys.toList().forEach { k ->
-                if (k.startsWith(groupPrefix) || k.startsWith(scopedPrefix)) {
-                    appGroupExpandedMap.remove(k)
-                }
-            }
-        }
-        val appCtx = context.applicationContext
-        prefsIoQueue.execute {
-            runCatching {
-                val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val matchingKeys = prefs.all.keys.filter { prefKey ->
-                    prefKey.startsWith(KEY_CARD_PREFIX) &&
-                        keyBelongsToCard(prefKey.removePrefix(KEY_CARD_PREFIX), cardId)
-                }
-                prefs.edit().apply {
-                    remove("$KEY_CARD_PREFIX$cardId")
-                    remove("$KEY_CARD_PREFIX$drawerKey")
-                    matchingKeys.forEach { remove(it) }
-                }.apply()
-            }.onFailure { err ->
-                LauncherLogger.w(TAG, "Failed to clear persisted state for $cardId", err)
-            }
-        }
     }
 
     fun pruneOrphanedCardStates(context: Context, activeCardIds: Set<String>) {
@@ -557,8 +510,7 @@ fun computeNotifiedAppKeys(
 }
 
 @Stable
-data class SmartHubBehaviorConfig(
-    val showNotifications: Boolean = true,
+data class NotificationWidgetBehavior(
     val includePackages: List<String> = emptyList(),
     val excludePackages: List<String> = emptyList(),
     val swipeLeftAction: NotificationSwipeAction = NotificationSwipeAction.DISMISS,
@@ -583,26 +535,23 @@ data class SmartHubBehaviorConfig(
     val controlButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_CONTROL_BUTTON_SCALE_PERCENT,
     val actionButtonScalePercent: Int = NotificationWidgetConfig.DEFAULT_ACTION_BUTTON_SCALE_PERCENT,
     val itemSpacingDp: Int = NotificationWidgetConfig.DEFAULT_ITEM_SPACING_DP,
-    val containerSpacingDp: Int = NotificationWidgetConfig.DEFAULT_CONTAINER_SPACING_DP,
     val cardPaddingDp: Int = NotificationWidgetConfig.DEFAULT_CARD_PADDING_DP,
     val hideBackground: Boolean = false,
-    val blurBackground: Boolean = true,
     val showNotificationsHeader: Boolean = true,
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
     val stickyContainerHeaders: Boolean = true,
-    val pinCollapsedScrolledHeaders: Boolean = false,
     val snoozedCount: Int = 0,
-    val onOpenSnoozedQueue: (() -> Unit)? = null,
-    val onOpenNotificationHistory: (() -> Unit)? = null,
-    val onOpenNotificationRules: (() -> Unit)? = null,
-    val onOpenAllNotifications: (() -> Unit)? = null,
-    val onOpenSettings: (() -> Unit)? = null,
     val onRegisterScrollController: ((cardId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
-    val onUnregisterScrollController: ((cardId: String) -> Unit)? = null
+    val onUnregisterScrollController: ((cardId: String) -> Unit)? = null,
+    val onRegisterBackHandler: ((cardId: String, canHandle: () -> Boolean, onBack: () -> Unit) -> Unit)? = null,
+    val onUnregisterBackHandler: ((cardId: String) -> Unit)? = null
 )
 
-val LocalSmartHubBehavior = compositionLocalOf { SmartHubBehaviorConfig() }
+val LocalNotificationWidgetBehavior = compositionLocalOf { NotificationWidgetBehavior() }
 internal val LocalNotificationTextDensityApplied = compositionLocalOf { false }
 val LocalIsLauncherStarted = compositionLocalOf { true }
+val LocalIsCurrentHomePage = compositionLocalOf { true }
+
+

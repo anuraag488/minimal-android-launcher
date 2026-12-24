@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,16 +45,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.model.LauncherSettings
+import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -74,9 +75,6 @@ internal fun NotificationsSectionHeader(
     onToggleExpanded: () -> Unit,
     cardCornerRadius: Dp = 12.dp,
     badgeCornerRadius: Dp = 10.dp,
-    onOpenSnoozedQueue: (() -> Unit)? = null,
-    onOpenHistory: (() -> Unit)? = null,
-    onOpenRules: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onClearAll: () -> Unit,
     onLongPress: () -> Unit,
@@ -84,6 +82,7 @@ internal fun NotificationsSectionHeader(
     title: String? = null
 ) {
     val palette = LocalLauncherPalette.current
+    val dispatch = LocalLauncherDispatch.current
     var pendingClearConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(pendingClearConfirm, expanded, clearableCount) {
@@ -106,31 +105,15 @@ internal fun NotificationsSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = headerCardShape, enabled = drawHeaderCardSurface)
             .then(
-                when {
-                    drawHeaderCardSurface && palette.isTransparentTheme -> Modifier.frostedGlassSurface(
+                if (drawHeaderCardSurface) {
+                    Modifier.notificationCardSurface(
                         palette = palette,
                         shape = headerCardShape,
-                        surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = if (highlightHeaderBorder) 1.25.dp else 0.75.dp,
-                        elevatedSheen = false
-                    ).then(
-                        if (highlightHeaderBorder) {
-                            Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), headerCardShape)
-                        } else {
-                            Modifier
-                        }
+                        highlightUnseen = highlightHeaderBorder
                     )
-                    drawHeaderCardSurface -> Modifier
-                        .clip(headerCardShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(
-                            width = if (highlightHeaderBorder) 1.25.dp else 0.75.dp,
-                            color = if (highlightHeaderBorder) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
-                            shape = headerCardShape
-                        )
-                    else -> Modifier.clip(headerCardShape)
+                } else {
+                    Modifier.clip(headerCardShape)
                 }
             )
             .combinedClickable(
@@ -199,12 +182,12 @@ internal fun NotificationsSectionHeader(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (snoozedCount > 0 && onOpenSnoozedQueue != null) {
+            if (snoozedCount > 0) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.primaryContainer.copy(alpha = 0.85f))
-                        .clickable(onClick = onOpenSnoozedQueue)
+                        .clickable { dispatch(LauncherCommand.OpenSnoozedQueue) }
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -224,48 +207,42 @@ internal fun NotificationsSectionHeader(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
             }
-            if (onOpenHistory != null) {
-                IconButton(
-                    onClick = onOpenHistory,
-                    modifier = Modifier.size(22.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_history),
-                        contentDescription = "Notification history",
-                        tint = headerMutedColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(2.dp))
+            IconButton(
+                onClick = { dispatch(LauncherCommand.OpenNotificationHistory) },
+                modifier = Modifier.size(22.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_history),
+                    contentDescription = "Notification history",
+                    tint = headerMutedColor,
+                    modifier = Modifier.size(15.dp)
+                )
             }
-            if (onOpenRules != null) {
-                IconButton(
-                    onClick = onOpenRules,
-                    modifier = Modifier.size(22.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_filter_list),
-                        contentDescription = "Notification filters & rules",
-                        tint = headerMutedColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(2.dp))
+            Spacer(modifier = Modifier.width(2.dp))
+            IconButton(
+                onClick = { dispatch(LauncherCommand.OpenNotificationRules) },
+                modifier = Modifier.size(22.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_filter_list),
+                    contentDescription = "Notification filters & rules",
+                    tint = headerMutedColor,
+                    modifier = Modifier.size(15.dp)
+                )
             }
-            if (onOpenSettings != null) {
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.size(22.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = "Notification settings",
-                        tint = headerMutedColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(2.dp))
+            IconButton(
+                onClick = { onOpenSettings?.invoke() ?: dispatch(LauncherCommand.OpenNotificationsSectionSettings) },
+                modifier = Modifier.size(22.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = "Notification settings",
+                    tint = headerMutedColor,
+                    modifier = Modifier.size(15.dp)
+                )
             }
+            Spacer(modifier = Modifier.width(4.dp))
             if (hasAccess && expanded && clearableCount > 0) {
                 Box(
                     modifier = Modifier
@@ -286,7 +263,7 @@ internal fun NotificationsSectionHeader(
                         text = if (pendingClearConfirm) "Confirm?" else "Clear all",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (pendingClearConfirm) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (pendingClearConfirm) Color.White else palette.primary
+                        color = if (pendingClearConfirm) palette.onDangerContainer else palette.primary
                     )
                 }
                 Spacer(modifier = Modifier.width(2.dp))
@@ -373,6 +350,136 @@ private fun NotificationAccessPromptRow(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Immutable
+data class NotificationRowDisplayConfig(
+    val swipeLeftAction: NotificationSwipeAction,
+    val swipeRightAction: NotificationSwipeAction,
+    val defaultSnoozeMinutes: Int,
+    val showCloseButton: Boolean,
+    val closeButtonOnLeft: Boolean,
+    val cornerRadiusDp: Int
+) {
+    val safeCornerRadiusDp: Int
+        get() = cornerRadiusDp.coerceIn(
+            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+        )
+
+    val rowCornerRadius: Dp
+        get() = (safeCornerRadiusDp * 0.72f).toInt().coerceIn(0, safeCornerRadiusDp).dp
+
+    companion object {
+        fun fromSettings(settings: LauncherSettings): NotificationRowDisplayConfig =
+            NotificationRowDisplayConfig(
+                swipeLeftAction = settings.notificationSwipeLeftAction,
+                swipeRightAction = settings.notificationSwipeRightAction,
+                defaultSnoozeMinutes = settings.notificationSnoozeMinutes,
+                showCloseButton = settings.showNotificationCloseButton,
+                closeButtonOnLeft = settings.notificationCloseButtonOnLeft,
+                cornerRadiusDp = settings.cardCornerRadiusDp
+            )
+    }
+}
+
+@Composable
+internal fun NotificationSheetIconHeader(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    subtitleColor: Color? = null,
+    trailingActions: (@Composable () -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(rememberLauncherIconShape())
+                    .background(palette.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = palette.onPrimaryContainer,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtitleColor ?: palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            trailingActions?.invoke()
+            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.done),
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Modifier.notificationCardSurface(
+    palette: LauncherPalette,
+    shape: Shape,
+    surfaceColor: Color = palette.cardSurfaceSubtle,
+    highlightUnseen: Boolean = false,
+    enabled: Boolean = true
+): Modifier {
+    if (!enabled) return this
+    val borderWidth = if (highlightUnseen) 1.25.dp else 0.75.dp
+    val borderColor = if (highlightUnseen) palette.success.copy(alpha = 0.75f) else palette.borderSubtle
+    return this
+        .wallpaperBlurBackdrop(shape = shape, enabled = true)
+        .then(
+            if (palette.isTransparentTheme) {
+                Modifier.frostedGlassSurface(
+                    palette = palette,
+                    shape = shape,
+                    surfaceColor = surfaceColor,
+                    borderWidth = borderWidth,
+                    elevatedSheen = false
+                ).then(
+                    if (highlightUnseen) Modifier.border(borderWidth, borderColor, shape) else Modifier
+                )
+            } else {
+                Modifier
+                    .clip(shape)
+                    .background(surfaceColor)
+                    .border(width = borderWidth, color = borderColor, shape = shape)
+            }
+        )
+}
+
 @Composable
 private fun EmptyNotificationsRow(
     hiddenOngoingCount: Int,
@@ -385,22 +492,10 @@ private fun EmptyNotificationsRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = emptyCardShape, enabled = !embeddedInContainer)
-            .then(
-                when {
-                    embeddedInContainer -> Modifier
-                    palette.isTransparentTheme -> Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = emptyCardShape,
-                        surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = 0.75.dp,
-                        elevatedSheen = false
-                    )
-                    else -> Modifier
-                        .clip(emptyCardShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, emptyCardShape)
-                }
+            .notificationCardSurface(
+                palette = palette,
+                shape = emptyCardShape,
+                enabled = !embeddedInContainer
             )
     ) {
         Box(
@@ -446,11 +541,11 @@ internal fun resolveNotificationBorderColor(
 }
 
 /**
- * Preserves the exact framed surface opacity and tonal blend on standalone Smart Hub sub-cards
- * when the outer Smart Hub background frame is hidden, preventing translucent cards from washing
+ * Preserves the exact framed surface opacity and tonal blend on standalone built-in widgets sub-cards
+ * when the outer built-in widgets background frame is hidden, preventing translucent cards from washing
  * out against the wallpaper.
  */
-internal fun resolveSmartHubContentPalette(
+internal fun resolveBuiltinWidgetContentPalette(
     palette: LauncherPalette,
     hideOuterBackground: Boolean,
     showWidgetBorders: Boolean
@@ -471,58 +566,22 @@ internal fun resolveSmartHubContentPalette(
 }
 
 @Composable
-internal fun Modifier.unifiedNotifContainerSurface(
-    palette: LauncherPalette,
-    shape: Shape,
-    highlightUnseen: Boolean
-): Modifier = this
-    .wallpaperBlurBackdrop(shape = shape)
-    .then(
-        if (palette.isTransparentTheme) {
-            Modifier.frostedGlassSurface(
-                palette = palette,
-                shape = shape,
-                surfaceColor = palette.cardSurfaceSubtle,
-                borderWidth = if (highlightUnseen) 1.25.dp else 0.75.dp,
-                elevatedSheen = false
-            ).then(
-                if (highlightUnseen) {
-                    Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), shape)
-                } else {
-                    Modifier
-                }
-            )
-        } else {
-            Modifier
-                .clip(shape)
-                .background(palette.cardSurfaceSubtle)
-                .border(
-                    width = if (highlightUnseen) 1.25.dp else 0.75.dp,
-                    color = if (highlightUnseen) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
-                    shape = shape
-                )
-        }
-    )
-
-@Composable
 private fun NotificationDisplaySlotItem(
     cardId: String,
     slot: NotificationDisplaySlot,
-    behavior: SmartHubBehaviorConfig,
-    smartHub: SmartHubBridge,
+    behavior: NotificationWidgetBehavior,
+    widgetBridge: BuiltinWidgetBridge,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     innerRadius: Dp,
     itemSpacingDp: Dp,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
-    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
     onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
     onLongPressCard: () -> Unit,
     stickyScrollPastTopPx: (() -> Float)? = null,
     groupModifier: Modifier = Modifier
 ) {
+    val dispatch = LocalLauncherDispatch.current
     when (slot) {
         is NotificationDisplaySlot.Single -> {
             val notif = slot.item
@@ -538,11 +597,11 @@ private fun NotificationDisplaySlotItem(
                     NotificationUiRuntimeStore.markNotificationsSeen(listOf(notif))
                     onOpenNotification(notif)
                 },
-                onTriggerAction = { action -> onTriggerAction(notif, action) },
+                onTriggerAction = { action -> dispatch(LauncherCommand.TriggerNotificationAction(notif, action)) },
                 onSendDirectReply = { action, replyText, fromChoice ->
-                    onSendDirectReply(notif, action, replyText, fromChoice)
+                    dispatch(LauncherCommand.SendDirectReply(notif, action, replyText, fromChoice))
                 },
-                onDismiss = { onDismissNotification(notif.key) },
+                onDismiss = { dispatch(LauncherCommand.DismissNotification(notif.key)) },
                 onSnooze = { mins -> behavior.onSnoozeNotification(notif.key, mins) },
                 onLongPress = { onSelectMenuNotification(notif) }
             )
@@ -552,7 +611,7 @@ private fun NotificationDisplaySlotItem(
             GroupedAppNotificationCard(
                 appName = slot.appName,
                 items = slot.items,
-                appIcon = smartHub.appIconByPackage[slot.packageName],
+                appIcon = widgetBridge.appIconByPackage[slot.packageName],
                 expanded = groupExpanded,
                 onToggleExpanded = {
                     val nextExpanded = !groupExpanded
@@ -567,9 +626,6 @@ private fun NotificationDisplaySlotItem(
                 cardCornerRadius = innerRadius,
                 itemSpacingDp = itemSpacingDp,
                 onOpenNotification = onOpenNotification,
-                onTriggerAction = onTriggerAction,
-                onSendDirectReply = onSendDirectReply,
-                onDismissNotification = onDismissNotification,
                 onLongPressNotification = onSelectMenuNotification,
                 onLongPressGroup = onLongPressCard,
                 stickyScrollPastTopPx = stickyScrollPastTopPx,
@@ -590,23 +646,7 @@ private fun NotificationsTruncatedFooter(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .wallpaperBlurBackdrop(shape = footerShape)
-            .then(
-                if (palette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = footerShape,
-                        surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = 0.75.dp,
-                        elevatedSheen = false
-                    )
-                } else {
-                    Modifier
-                        .clip(footerShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(0.75.dp, palette.borderSubtle, footerShape)
-                }
-            )
+            .notificationCardSurface(palette = palette, shape = footerShape)
             .clickable(onClick = onOpenAll)
             .padding(vertical = 7.dp),
         contentAlignment = Alignment.Center
@@ -620,109 +660,6 @@ private fun NotificationsTruncatedFooter(
     }
 }
 
-@Composable
-internal fun NotificationSectionColumnContent(
-    cardId: String,
-    hasNotificationAccess: Boolean,
-    hasTopSections: Boolean,
-    containerNotifications: List<ActiveNotificationItem>,
-    hiddenOngoingCount: Int,
-    groupedSlots: List<NotificationDisplaySlot>,
-    truncatedCount: Int,
-    behavior: SmartHubBehaviorConfig,
-    smartHub: SmartHubBridge,
-    showCloseButton: Boolean,
-    closeButtonOnLeft: Boolean,
-    innerRadius: Dp,
-    itemSpacingDp: Dp,
-    onRequestNotificationAccess: () -> Unit,
-    onOpenNotification: (ActiveNotificationItem) -> Unit,
-    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
-    onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
-    onLongPressCard: () -> Unit,
-    embeddedInContainer: Boolean = false,
-    bodyScrollPastTopPx: (() -> Float)? = null
-) {
-    val columnCoordsHolder = remember { StickyCoordsHolder() }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { columnCoordsHolder.coords = it },
-        verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
-    ) {
-        when {
-            !hasNotificationAccess -> {
-                NotificationAccessPromptRow(
-                    compact = hasTopSections,
-                    cardCornerRadius = innerRadius,
-                    onRequestAccess = onRequestNotificationAccess,
-                    onLongPress = onLongPressCard
-                )
-            }
-            containerNotifications.isEmpty() -> {
-                EmptyNotificationsRow(
-                    hiddenOngoingCount = hiddenOngoingCount,
-                    cardCornerRadius = innerRadius,
-                    embeddedInContainer = embeddedInContainer,
-                    onLongPress = onLongPressCard
-                )
-            }
-            else -> {
-                groupedSlots.forEach { slot ->
-                    androidx.compose.runtime.key(slot.slotKey) {
-                        val groupCoordsHolder = if (slot is NotificationDisplaySlot.AppGroup) {
-                            remember(slot.slotKey) { StickyCoordsHolder() }
-                        } else {
-                            null
-                        }
-                        NotificationDisplaySlotItem(
-                            cardId = cardId,
-                            slot = slot,
-                            behavior = behavior,
-                            smartHub = smartHub,
-                            showCloseButton = showCloseButton,
-                            closeButtonOnLeft = closeButtonOnLeft,
-                            innerRadius = innerRadius,
-                            itemSpacingDp = itemSpacingDp,
-                            onOpenNotification = onOpenNotification,
-                            onTriggerAction = onTriggerAction,
-                            onSendDirectReply = onSendDirectReply,
-                            onDismissNotification = onDismissNotification,
-                            onSelectMenuNotification = onSelectMenuNotification,
-                            onLongPressCard = onLongPressCard,
-                            stickyScrollPastTopPx = if (groupCoordsHolder != null && bodyScrollPastTopPx != null) {
-                                {
-                                    childScrolledPastInParentPx(
-                                        parentCoordsHolder = columnCoordsHolder,
-                                        childCoordsHolder = groupCoordsHolder,
-                                        parentScrollPastTopPx = bodyScrollPastTopPx
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            groupModifier = if (groupCoordsHolder != null) {
-                                Modifier.onGloballyPositioned { groupCoordsHolder.coords = it }
-                            } else {
-                                Modifier
-                            }
-                        )
-                    }
-                }
-                if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
-                    NotificationsTruncatedFooter(
-                        truncatedCount = truncatedCount,
-                        innerRadius = innerRadius,
-                        onOpenAll = { behavior.onOpenAllNotifications.invoke() }
-                    )
-                }
-            }
-        }
-    }
-}
-
 internal fun LazyListScope.notificationSectionItems(
     cardId: String,
     hasNotificationAccess: Boolean,
@@ -731,17 +668,13 @@ internal fun LazyListScope.notificationSectionItems(
     hiddenOngoingCount: Int,
     groupedSlots: List<NotificationDisplaySlot>,
     truncatedCount: Int,
-    behavior: SmartHubBehaviorConfig,
-    smartHub: SmartHubBridge,
+    behavior: NotificationWidgetBehavior,
+    widgetBridge: BuiltinWidgetBridge,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     innerRadius: Dp,
     itemSpacingDp: Dp,
-    onRequestNotificationAccess: () -> Unit,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
-    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
     onSelectMenuNotification: (ActiveNotificationItem) -> Unit,
     onLongPressCard: () -> Unit,
     embeddedInContainer: Boolean = false,
@@ -750,10 +683,11 @@ internal fun LazyListScope.notificationSectionItems(
     when {
         !hasNotificationAccess -> {
             item(key = "notif_permission_prompt") {
+                val dispatch = LocalLauncherDispatch.current
                 NotificationAccessPromptRow(
                     compact = hasTopSections,
                     cardCornerRadius = innerRadius,
-                    onRequestAccess = onRequestNotificationAccess,
+                    onRequestAccess = { dispatch(LauncherCommand.RequestNotificationAccess) },
                     onLongPress = onLongPressCard
                 )
             }
@@ -777,15 +711,12 @@ internal fun LazyListScope.notificationSectionItems(
                     cardId = cardId,
                     slot = slot,
                     behavior = behavior,
-                    smartHub = smartHub,
+                    widgetBridge = widgetBridge,
                     showCloseButton = showCloseButton,
                     closeButtonOnLeft = closeButtonOnLeft,
                     innerRadius = innerRadius,
                     itemSpacingDp = itemSpacingDp,
                     onOpenNotification = onOpenNotification,
-                    onTriggerAction = onTriggerAction,
-                    onSendDirectReply = onSendDirectReply,
-                    onDismissNotification = onDismissNotification,
                     onSelectMenuNotification = onSelectMenuNotification,
                     onLongPressCard = onLongPressCard,
                     stickyScrollPastTopPx = groupScrollPastTopPx?.let { provider ->
@@ -793,12 +724,13 @@ internal fun LazyListScope.notificationSectionItems(
                     }
                 )
             }
-            if (truncatedCount > 0 && behavior.onOpenAllNotifications != null) {
+            if (truncatedCount > 0) {
                 item(key = "notif_more_footer") {
+                    val dispatch = LocalLauncherDispatch.current
                     NotificationsTruncatedFooter(
                         truncatedCount = truncatedCount,
                         innerRadius = innerRadius,
-                        onOpenAll = { behavior.onOpenAllNotifications.invoke() }
+                        onOpenAll = { dispatch(LauncherCommand.OpenAllNotifications) }
                     )
                 }
             }
@@ -866,21 +798,19 @@ private fun GroupedAppNotificationCard(
     appIcon: androidx.compose.ui.graphics.ImageBitmap?,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    behavior: SmartHubBehaviorConfig,
+    behavior: NotificationWidgetBehavior,
     showCloseButton: Boolean,
     closeButtonOnLeft: Boolean,
     cardCornerRadius: Dp,
     itemSpacingDp: Dp,
     onOpenNotification: (ActiveNotificationItem) -> Unit,
-    onTriggerAction: (ActiveNotificationItem, NotificationActionItem) -> Unit,
-    onSendDirectReply: (ActiveNotificationItem, NotificationActionItem, String, Boolean) -> Unit,
-    onDismissNotification: (String) -> Unit,
     onLongPressNotification: (ActiveNotificationItem) -> Unit,
     onLongPressGroup: () -> Unit,
     stickyScrollPastTopPx: (() -> Float)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
+    val dispatch = LocalLauncherDispatch.current
     val isLauncherStarted = LocalIsLauncherStarted.current
     LaunchedEffect(isLauncherStarted, expanded, items) {
         if (isLauncherStarted && expanded && items.isNotEmpty()) {
@@ -914,34 +844,12 @@ private fun GroupedAppNotificationCard(
         }.joinToString(" • ")
     }
 
-    val groupSurfaceMod = Modifier
-        .wallpaperBlurBackdrop(shape = shape)
-        .then(
-            if (palette.isTransparentTheme) {
-                Modifier.frostedGlassSurface(
-                    palette = palette,
-                    shape = shape,
-                    surfaceColor = palette.cardSurfaceElevated,
-                    borderWidth = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
-                    elevatedSheen = false
-                ).then(
-                    if (hasUnseen && !expanded) {
-                        Modifier.border(1.25.dp, palette.success.copy(alpha = 0.75f), shape)
-                    } else {
-                        Modifier
-                    }
-                )
-            } else {
-                Modifier
-                    .clip(shape)
-                    .background(palette.cardSurfaceElevated)
-                    .border(
-                        width = if (hasUnseen && !expanded) 1.25.dp else 0.75.dp,
-                        color = if (hasUnseen && !expanded) palette.success.copy(alpha = 0.75f) else palette.borderSubtle,
-                        shape = shape
-                    )
-            }
-        )
+    val groupSurfaceMod = Modifier.notificationCardSurface(
+        palette = palette,
+        shape = shape,
+        surfaceColor = palette.cardSurfaceElevated,
+        highlightUnseen = hasUnseen && !expanded
+    )
 
     val renderGroupHeader: @Composable () -> Unit = {
         Row(
@@ -972,7 +880,7 @@ private fun GroupedAppNotificationCard(
             ) / 100f
             if (canShowGroupClose && closeButtonOnLeft) {
                 IconButton(
-                    onClick = { clearableKeys.forEach(onDismissNotification) },
+                    onClick = { clearableKeys.forEach { key -> dispatch(LauncherCommand.DismissNotification(key)) } },
                     modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
                 ) {
                     Icon(
@@ -1058,7 +966,7 @@ private fun GroupedAppNotificationCard(
             }
             if (canShowGroupClose && !closeButtonOnLeft) {
                 IconButton(
-                    onClick = { clearableKeys.forEach(onDismissNotification) },
+                    onClick = { clearableKeys.forEach { key -> dispatch(LauncherCommand.DismissNotification(key)) } },
                     modifier = Modifier.size((26f * groupCloseScale).coerceIn(18f, 38f).dp)
                 ) {
                     Icon(
@@ -1098,11 +1006,11 @@ private fun GroupedAppNotificationCard(
                         NotificationUiRuntimeStore.markNotificationsSeen(listOf(child))
                         onOpenNotification(child)
                     },
-                    onTriggerAction = { action -> onTriggerAction(child, action) },
+                    onTriggerAction = { action -> dispatch(LauncherCommand.TriggerNotificationAction(child, action)) },
                     onSendDirectReply = { action, replyText, fromChoice ->
-                        onSendDirectReply(child, action, replyText, fromChoice)
+                        dispatch(LauncherCommand.SendDirectReply(child, action, replyText, fromChoice))
                     },
-                    onDismiss = { onDismissNotification(child.key) },
+                    onDismiss = { dispatch(LauncherCommand.DismissNotification(child.key)) },
                     onSnooze = { mins -> behavior.onSnoozeNotification(child.key, mins) },
                     onLongPress = { onLongPressNotification(child) }
                 )

@@ -1,7 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.model.BuiltinWidgetType
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
@@ -149,7 +148,7 @@ fun HomePagesOverviewOverlay(
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "+ Right",
+                                text = "+ Grid",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.onPrimaryContainer
@@ -391,20 +390,6 @@ private fun PageOverviewCard(
                                     )
                                 }
                             }
-                            is HomeItem.SmartHub -> {
-                                MiniWidgetBlock(
-                                    label = "Smart Hub",
-                                    accent = palette.primary,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            is HomeItem.BuiltinWidget -> {
-                                MiniWidgetBlock(
-                                    label = item.title.ifBlank { item.type.defaultTitle },
-                                    accent = if (item.type == BuiltinWidgetType.APP_DRAWER) palette.secondary else palette.primary,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
                             is HomeItem.Widget -> {
                                 val wName = item.providerComponent
                                     ?.substringAfterLast('/')
@@ -416,6 +401,17 @@ private fun PageOverviewCard(
                                 MiniWidgetBlock(
                                     label = wName,
                                     accent = palette.tertiary,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            is HomeItem.BuiltinWidget -> {
+                                val bLabel = when (item.type) {
+                                    BuiltinWidgetType.ITEMS -> item.itemsConfig?.title?.takeIf { it.isNotBlank() } ?: item.type.defaultTitle
+                                    else -> item.type.defaultTitle
+                                }
+                                MiniWidgetBlock(
+                                    label = bLabel,
+                                    accent = if (item.type == BuiltinWidgetType.WEATHER_CALENDAR) palette.secondary else palette.primary,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -515,3 +511,5 @@ private fun MiniWidgetBlock(
         )
     }
 }
+
+

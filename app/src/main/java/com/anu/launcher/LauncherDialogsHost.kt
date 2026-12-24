@@ -1,7 +1,5 @@
 package com.anu.launcher
 
-import com.anu.launcher.model.BuiltinWidgetType
-
 import android.content.pm.LauncherApps
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
@@ -46,16 +44,23 @@ import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.ui.components.LauncherBottomSheetDialog
 import com.anu.launcher.ui.components.iconComposeShape
-import com.anu.launcher.ui.components.SplitButtonMenuOption
-import com.anu.launcher.ui.components.LauncherSplitActionButton
 import com.anu.launcher.ui.components.LauncherSettingsDialog
 import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
-import com.anu.launcher.ui.components.NotificationUiRuntimeStore
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.anu.launcher.ui.components.SettingToggleRow
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +78,7 @@ import com.anu.launcher.data.deleteContactEverywhere
 import com.anu.launcher.data.deleteFolderEverywhere
 import com.anu.launcher.data.deleteShortcutEverywhere
 import com.anu.launcher.data.removeHomePage
+import com.anu.launcher.data.setPageRemovePadding
 import com.anu.launcher.data.setPageVerticalScrollEnabled
 import com.anu.launcher.data.setPinnedDrawerItemOrder
 import com.anu.launcher.data.setPrimaryHomePage
@@ -161,17 +167,12 @@ internal fun LauncherDialogsHost(
         callbacks = callbacks
     )
 
-    LauncherSmartHubContainersManagerHost(
-        ui = ui,
-        stateHolder = stateHolder,
-        callbacks = callbacks
-    )
-
-    LauncherSmartHubEditorsDialogsHost(
+    LauncherWidgetEditorsDialogsHost(
         ui = ui,
         stateHolder = stateHolder,
         appsByKey = appsByKey,
         appIconByPackage = appIconByPackage,
+        hasLockAccessibility = hasLockAccessibility,
         callbacks = callbacks
     )
 
@@ -674,15 +675,18 @@ private fun LauncherHomeAndSettingsDialogsHost(
     val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
     val backupConfirmOpen = ui.hasDialog<LauncherDialog.BackupExportConfirm>()
     val weatherConfigOpen = ui.hasDialog<LauncherDialog.WeatherConfig>()
-    val context = LocalContext.current
     val launcherState = stateHolder.state
 
     if (homeMenuOpen) {
+        val activePage = launcherState.pages.getOrNull(currentPageIndex)
         HomeBackgroundMenuDialog(
             currentPageIndex = currentPageIndex,
             pageCount = launcherState.pages.size,
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
-            isVerticalScrollEnabled = launcherState.pages.getOrNull(currentPageIndex)?.verticalScrollEnabled == true,
+            isVerticalScrollEnabled = activePage?.verticalScrollEnabled == true,
+            isRemovePaddingEnabled = activePage?.removePadding == true,
+            isOverlapEnabled = launcherState.settings.allowOverlappingWidgets,
+            isHighlightWidgetBordersEnabled = ui.highlightWidgetBorders,
             isEditLocked = launcherState.settings.lockLayoutEditing,
             onDismiss = { ui.closeDialog<LauncherDialog.HomeMenu>() },
             onAddItem = { ui.openDialog(LauncherDialog.HomeAddItemPicker) },
@@ -694,12 +698,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
                         delay(16L)
                         pagerState.animateScrollToPage(0)
                     }
-                    callbacks.onShowToast("Added page on left")
+                    callbacks.onShowToast("Added Grid page on left")
                 }
             },
             onAddPageRight = {
                 val newIdx = stateHolder.addHomePage()
                 scope.launch { pagerState.animateScrollToPage(newIdx) }
+                callbacks.onShowToast("Added Grid page")
             },
             onSetAsPrimaryPage = {
                 stateHolder.setPrimaryHomePage(currentPageIndex)
@@ -712,6 +717,27 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     else "Vertical scroll disabled on Page ${currentPageIndex + 1}"
                 )
             },
+            onToggleRemovePadding = { enabled ->
+                stateHolder.setPageRemovePadding(currentPageIndex, enabled)
+                callbacks.onShowToast(
+                    if (enabled) "Removed padding on Page ${currentPageIndex + 1} (0dp)"
+                    else "Restored padding on Page ${currentPageIndex + 1}"
+                )
+            },
+            onToggleAllowOverlapping = { enabled ->
+                stateHolder.updateSettings { copy(allowOverlappingWidgets = enabled) }
+                callbacks.onShowToast(
+                    if (enabled) "Overlapping enabled"
+                    else "Overlapping disabled"
+                )
+            },
+            onToggleHighlightWidgetBorders = { enabled ->
+                ui.highlightWidgetBorders = enabled
+                callbacks.onShowToast(
+                    if (enabled) "Widget borders highlighted (press Back to hide)"
+                    else "Widget border highlight off"
+                )
+            },
             onToggleLockLayoutEditing = { locked ->
                 stateHolder.updateSettings { copy(lockLayoutEditing = locked) }
                 callbacks.onShowToast(
@@ -722,10 +748,12 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onRemoveCurrentPage = {
                 val targetPage = currentPageIndex
                 val page = launcherState.pages.getOrNull(targetPage)
-                if (page != null && page.items.isNotEmpty()) {
-                    ui.openDialog(LauncherDialog.RemovePageConfirm(targetPage))
-                } else if (stateHolder.removeHomePage(targetPage)) {
-                    scope.launch { pagerState.scrollToPage((targetPage - 1).coerceAtLeast(0)) }
+                if (page != null && launcherState.pages.size > 1) {
+                    if (page.items.isNotEmpty()) {
+                        ui.openDialog(LauncherDialog.RemovePageConfirm(targetPage))
+                    } else if (stateHolder.removeHomePage(targetPage)) {
+                        scope.launch { pagerState.scrollToPage((targetPage - 1).coerceAtLeast(0)) }
+                    }
                 }
             },
             onChangeWallpaper = callbacks.onChangeWallpaper,
@@ -741,26 +769,40 @@ private fun LauncherHomeAndSettingsDialogsHost(
             }
         } else {
             val palette = LocalLauncherPalette.current
-            var removePageContents by remember(targetPageIdx) { mutableStateOf(false) }
+            val otherGridPageIdx = remember(launcherState.pages, targetPageIdx) {
+                val preferred = if (targetPageIdx > 0) targetPageIdx - 1 else 1
+                preferred.takeIf { idx ->
+                    idx in launcherState.pages.indices && idx != targetPageIdx
+                } ?: launcherState.pages.indices.firstOrNull { idx ->
+                    idx != targetPageIdx
+                }
+            }
+            val canMoveToAnotherGridPage = otherGridPageIdx != null
+            var removePageContents by remember(targetPageIdx, canMoveToAnotherGridPage) {
+                mutableStateOf(!canMoveToAnotherGridPage)
+            }
             val widgetCount = page.items.count { it is HomeItem.Resizable }
             val iconCount = (page.items.size - widgetCount).coerceAtLeast(0)
             val contentSummary = buildList {
                 if (widgetCount > 0) add("$widgetCount widget${if (widgetCount == 1) "" else "s"}")
                 if (iconCount > 0) add("$iconCount item${if (iconCount == 1) "" else "s"}")
             }.joinToString(" • ").ifEmpty { "${page.items.size} items" }
-            val destPageNumber = if (targetPageIdx > 0) targetPageIdx else 1
+            val destPageNumber = otherGridPageIdx?.let { idx ->
+                if (idx > targetPageIdx) idx else idx + 1
+            } ?: 1
+            val effectiveRemoveContents = removePageContents || !canMoveToAnotherGridPage
             ConfirmDeleteItemDialog(
                 title = "Remove Page ${targetPageIdx + 1}?",
                 itemLabel = "Page ${targetPageIdx + 1}",
                 itemSubtitle = contentSummary,
-                message = if (removePageContents) {
+                message = if (effectiveRemoveContents) {
                     "This page contains $contentSummary. All items and widgets on this page will be permanently removed from Home."
                 } else {
                     "This page contains $contentSummary. Removing it will move them to Page $destPageNumber."
                 },
                 confirmLabel = "Remove",
-                checkboxLabel = "Remove page contents",
-                checkboxChecked = removePageContents,
+                checkboxLabel = if (canMoveToAnotherGridPage) "Remove page contents" else null,
+                checkboxChecked = effectiveRemoveContents,
                 onCheckboxCheckedChange = { removePageContents = it },
                 previewIcon = {
                     val pageIconShape = remember(launcherState.settings.iconShape) {
@@ -783,17 +825,10 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 },
                 onDismiss = { ui.closeDialog<LauncherDialog.RemovePageConfirm>() },
                 onConfirm = {
-                    if (removePageContents) {
-                        page.items.forEach { pageItem ->
-                            if (pageItem is HomeItem.SmartHub || (pageItem is HomeItem.BuiltinWidget && pageItem.type == BuiltinWidgetType.NOTIFICATIONS)) {
-                                NotificationUiRuntimeStore.clearCard(context, pageItem.id)
-                            }
-                        }
-                    }
-                    if (stateHolder.removeHomePage(targetPageIdx, removeContents = removePageContents)) {
+                    if (stateHolder.removeHomePage(targetPageIdx, removeContents = effectiveRemoveContents)) {
                         scope.launch { pagerState.scrollToPage((targetPageIdx - 1).coerceAtLeast(0)) }
                         callbacks.onShowToast(
-                            if (removePageContents) "Removed Page ${targetPageIdx + 1} and its contents"
+                            if (effectiveRemoveContents) "Removed Page ${targetPageIdx + 1} and its contents"
                             else "Removed Page ${targetPageIdx + 1}"
                         )
                     }
@@ -805,42 +840,12 @@ private fun LauncherHomeAndSettingsDialogsHost(
     if (settingsDialog != null) {
         val settingsUiCallbacks = remember(ui, callbacks) {
             LauncherSettingsUiCallbacks(
-                onOpenReorderPinnedItems = { ui.openDialog(LauncherDialog.ReorderPinnedDrawer) },
-                onOpenNotificationHistory = { ui.openDialog(LauncherDialog.NotificationHistory) },
-                onOpenNotificationRules = { ui.openDialog(LauncherDialog.NotificationRules) },
-                onOpenSmartHubSectionsForCard = { cardId -> ui.openSmartHubContainers(cardId) },
-                onCustomizeSmartHubCard = { cardId -> ui.openDialog(LauncherDialog.ConfiguringSmartHub(cardId)) },
-                onMoveFloatingSearch = {
-                    if (stateHolder.state.settings.lockLayoutEditing) {
-                        callbacks.onShowToast("Layout editing is locked")
-                    } else {
-                        ui.resizingWidgetId = null
-                        ui.editingSmartHubWidgetId = null
-                        ui.isMovingFloatingSearch = true
-                        callbacks.onShowToast("Drag Floating Search anywhere on screen")
-                    }
-                },
-                onOpenNotificationsContainerSettings = { ui.openNotificationsSectionSettings(null) },
-                onOpenWeatherCalendarContainerSettings = { ui.openWeatherCalendarSectionSettings(null) },
                 onPickGestureShortcut = { slot -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.GestureTarget(slot))) },
-                onConfigureWeatherClick = { ui.openDialog(LauncherDialog.WeatherConfig) },
-                onOpenNotificationAccessSettings = callbacks.onOpenNotificationAccessSettings,
                 onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
                 onRequestWallpaperBlurPermission = callbacks.onRequestWallpaperBlurPermission,
                 onRequestContactsPermission = callbacks.onRequestContactsPermission,
                 onRequestCallPhonePermission = callbacks.onRequestCallPhonePermission,
-                onOpenManageLockedApps = { ui.openDialog(LauncherDialog.ManageLockedApps) },
                 onAuthenticateUser = callbacks.onAuthenticateUser,
-                onBackupLayout = {
-                    val s = stateHolder.state.settings
-                    if (s.weatherApiKey.isNotBlank() || s.openWeatherApiKey.isNotBlank()) {
-                        ui.openDialog(LauncherDialog.BackupExportConfirm)
-                    } else {
-                        callbacks.onBackupLayout(false)
-                    }
-                },
-                onRestoreLayout = callbacks.onRestoreLayout,
-                onOpenLogViewer = { ui.openDialog(LauncherDialog.LogViewer) },
                 onExportDebugLogs = callbacks.onExportDebugLogs,
                 onExportErrorLogs = callbacks.onExportErrorLogs,
                 onClearCrashLog = callbacks.onClearCrashLog,
@@ -892,87 +897,74 @@ private fun LauncherHomeAndSettingsDialogsHost(
     if (backupConfirmOpen) {
         val palette = LocalLauncherPalette.current
         var includeApiKeys by remember { mutableStateOf(false) }
-        val savedKeyNames = remember(
-            launcherState.settings.weatherApiKey,
-            launcherState.settings.openWeatherApiKey
-        ) {
-            buildList {
-                if (launcherState.settings.weatherApiKey.isNotBlank()) add("Google Weather")
-                if (launcherState.settings.openWeatherApiKey.isNotBlank()) add("OpenWeatherMap")
-            }.joinToString(" & ")
-        }
+        val savedKeyNames = if (launcherState.settings.weatherApiKey.isNotBlank()) "Google Weather" else ""
         LauncherBottomSheetDialog(
             onDismiss = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() },
         ) {
-            androidx.compose.foundation.layout.Column(
+            Column(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                androidx.compose.material3.Text(
+                Text(
                     text = "Backup layout",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMediumEmphasized,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = palette.textPrimary
                 )
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
-                androidx.compose.material3.Text(
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
                     text = if (savedKeyNames.isNotEmpty()) {
                         "You have saved $savedKeyNames API key(s). Choose whether to include them in this backup file."
                     } else {
                         "Choose whether to include Weather API keys in this backup file."
                     },
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 SettingToggleRow(
                     title = "Include Weather API keys",
                     subtitle = "Keep off when sharing backups or storing them in cloud drives",
                     checked = includeApiKeys,
                     onCheckedChange = { includeApiKeys = it }
                 )
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(10.dp))
-                androidx.compose.material3.HorizontalDivider(color = palette.divider)
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
-                androidx.compose.foundation.layout.Row(
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.TextButton(
+                    TextButton(
                         onClick = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() }
                     ) {
-                        androidx.compose.material3.Text(
+                        Text(
                             text = "Cancel",
                             color = palette.textSecondary
                         )
                     }
-                    LauncherSplitActionButton(
-                        primaryLabel = "Export backup",
-                        primaryIconRes = R.drawable.ic_backup,
-                        onPrimaryClick = {
+                    FilledTonalButton(
+                        onClick = {
                             val exportWithKeys = includeApiKeys
                             ui.closeDialog<LauncherDialog.BackupExportConfirm>()
                             callbacks.onBackupLayout(exportWithKeys)
                         },
-                        menuOptions = listOf(
-                            SplitButtonMenuOption(
-                                label = "Export without API keys",
-                                iconRes = R.drawable.ic_backup,
-                                onClick = {
-                                    ui.closeDialog<LauncherDialog.BackupExportConfirm>()
-                                    callbacks.onBackupLayout(false)
-                                }
-                            ),
-                            SplitButtonMenuOption(
-                                label = "Export with API keys",
-                                iconRes = R.drawable.ic_settings,
-                                onClick = {
-                                    ui.closeDialog<LauncherDialog.BackupExportConfirm>()
-                                    callbacks.onBackupLayout(true)
-                                }
-                            )
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = palette.primaryContainer,
+                            contentColor = palette.onPrimaryContainer
                         )
-                    )
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_backup),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(
+                            text = "Export backup",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }
@@ -980,9 +972,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
 
     if (weatherConfigOpen) {
         WeatherConfigDialog(
-            currentProvider = launcherState.settings.weatherProvider,
             currentApiKey = launcherState.settings.weatherApiKey,
-            currentOpenWeatherApiKey = launcherState.settings.openWeatherApiKey,
             currentManualLocation = launcherState.settings.weatherManualLocation,
             currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
             currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
@@ -996,11 +986,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
             hasLocationPermission = hasLocationPermission,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
+            onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
                 stateHolder.setWeatherConfig(
-                    provider = provider,
                     apiKey = googleKey,
-                    openWeatherApiKey = owmKey,
                     manualLocation = location,
                     useFahrenheit = fahrenheit,
                     updateIntervalMinutes = intervalMinutes,
@@ -1049,3 +1037,5 @@ internal fun placeShortcutAtDestination(
         }
     }
 }
+
+

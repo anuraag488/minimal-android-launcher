@@ -1,41 +1,55 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.FolderLocation
+import com.anu.launcher.model.DragOrigin
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.DraggedEntity
 import com.anu.launcher.model.HomeGridConfig
-import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.HoverTarget
+import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import androidx.compose.foundation.Image
 
+/**
+ * AOSP Launcher3-style lifted DragView: lifts the actual icon directly above the user's thumb
+ * with spring lift elevation, subtle shrink on folder-merge/remove targets, and an optional
+ * compact action chip only when hovering an actionable target.
+ */
 @Composable
 fun DragFloatingPreview(
     payload: DragPayload,
@@ -49,343 +63,223 @@ fun DragFloatingPreview(
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
     modifier: Modifier = Modifier
 ) {
-    val subtitle = when (hoverTarget) {
-        is HoverTarget.DrawerApp -> "Drop to create drawer folder"
-        is HoverTarget.HomeApp -> when (payload) {
-            is DragPayload.HomeFolder,
-            is DragPayload.HomePinnedShortcut,
-            is DragPayload.HomeContact -> "Drop to swap"
-            else -> "Drop to create folder"
-        }
-        is HoverTarget.DrawerFolder -> {
-            val name = folders[hoverTarget.folderId]?.name ?: "folder"
-            "Drop to add to $name"
-        }
+    val entity = payload.entity
+    val origin = payload.origin
+    val palette = LocalLauncherPalette.current
+
+    val actionChipText: String? = when (hoverTarget) {
+        is HoverTarget.HomeApp -> "Create folder"
         is HoverTarget.HomeFolder -> {
-            val name = folders[hoverTarget.folderId]?.name ?: "folder"
-            when (payload) {
-                is DragPayload.HomeFolder -> "Drop to swap"
-                is DragPayload.HomeWidget -> "Drop to place widget in $name"
-                else -> "Drop to add to $name"
+            val name = folders[hoverTarget.folderId]?.name ?: "Folder"
+            when {
+                origin is DragOrigin.Home && entity is DraggedEntity.Folder -> "Swap"
+                entity is DraggedEntity.Widget -> "Add to $name"
+                else -> "Add to $name"
             }
         }
-        is HoverTarget.HomeSmartHubCard -> "Drop to add to Smart Hub"
-        is HoverTarget.SmartHubContainer -> "Drop to copy to ${hoverTarget.containerTitle}"
-        is HoverTarget.HomeAppDrawerCard -> "Drop to add to App Drawer"
-        is HoverTarget.HomeGridSlot -> {
-            if (hoverTarget.canPlace) "Drop to place here" else "Space occupied"
-        }
-        HoverTarget.TopHomeDropZone -> "Release or move onto Home"
-        HoverTarget.TopRemoveZone -> "Release to remove"
-        HoverTarget.TopUninstallZone -> "Release to uninstall"
-        HoverTarget.BottomCancelZone -> "Release to cancel"
-        is HoverTarget.TopPageDropZone -> "Drop to move to Page ${hoverTarget.pageIndex + 1}"
-        is HoverTarget.TopNewPageDropZone -> if (hoverTarget.atLeft) "Drop to place on new left page" else "Drop to place on new page"
-        null -> when (payload) {
-            is DragPayload.DrawerFolder -> if (SmartFolders.isSmartFolder(payload.folderId)) {
-                "Drag up to link on Home"
-            } else {
-                "Drop on folder to nest, or drag up for Home"
-            }
-            is DragPayload.DrawerApp -> "Drop on app to fold, or drag up for Home"
-            is DragPayload.DrawerShortcut -> "Drop on folder, or drag up for Home"
-            is DragPayload.HomeApp -> "Drop anywhere on grid, on app to fold, or top to remove"
-            is DragPayload.HomeFolder -> "Drop anywhere on grid, or top to remove"
-            is DragPayload.HomeWidget -> "Drop on grid, onto a folder, or top to remove"
-            is DragPayload.HomeSmartHub -> "Drop on grid, or top to remove"
-            is DragPayload.HomeBuiltinWidget -> "Drop on grid, or top to remove"
-            is DragPayload.HomePinnedShortcut -> "Drop on grid, onto a folder, or top to remove"
-            is DragPayload.DrawerContact -> "Drop on folder, or drag up for Home"
-            is DragPayload.SearchAppShortcut -> "Drop on page, folder, Smart Hub, or Drawer"
-            is DragPayload.SearchContact -> "Drop on page, folder, Smart Hub, or Drawer"
-            is DragPayload.HomeContact -> "Drop on grid, onto a folder, or top to remove"
-            is DragPayload.FolderApp -> if (payload.fromLocation == FolderLocation.HOME) {
-                "Drop on Home grid, another folder, or top to remove"
-            } else {
-                "Drop on another folder, Drawer, or drag up for Home"
-            }
-            is DragPayload.FolderShortcut -> if (payload.fromLocation == FolderLocation.HOME) {
-                "Drop on Home grid, another folder, or top to remove"
-            } else {
-                "Drop on another folder, Drawer, or drag up for Home"
-            }
-            is DragPayload.FolderContact -> if (payload.fromLocation == FolderLocation.HOME) {
-                "Drop on Home grid, another folder, or top to remove"
-            } else {
-                "Drop on another folder, Drawer, or drag up for Home"
-            }
-            is DragPayload.FolderSubfolder -> if (payload.fromLocation == FolderLocation.HOME) {
-                "Drop on Home grid, another folder, or top to remove"
-            } else {
-                "Drop on another folder, Drawer, or drag up for Home"
-            }
-        }
+        is HoverTarget.DrawerApp -> "Create folder"
+        is HoverTarget.DrawerFolder -> "Add to ${folders[hoverTarget.folderId]?.name ?: "Folder"}"
+        HoverTarget.TopRemoveZone -> "Remove"
+        HoverTarget.TopUninstallZone -> "Uninstall"
+        HoverTarget.BottomCancelZone -> "Cancel"
+        is HoverTarget.TopPageDropZone -> "Page ${hoverTarget.pageIndex + 1}"
+        is HoverTarget.TopNewPageDropZone -> "New page"
+        is HoverTarget.HomeGridSlot -> if (!hoverTarget.canPlace) "No space" else null
+        else -> null
     }
 
-    val palette = LocalLauncherPalette.current
-    val accentColor = when (hoverTarget) {
-        HoverTarget.TopRemoveZone, HoverTarget.TopUninstallZone, HoverTarget.BottomCancelZone -> palette.danger
-        is HoverTarget.HomeGridSlot -> if (hoverTarget.canPlace) palette.primary else palette.danger
-        is HoverTarget.TopPageDropZone, is HoverTarget.TopNewPageDropZone -> palette.primary
-        is HoverTarget.DrawerApp, is HoverTarget.HomeApp, is HoverTarget.DrawerFolder, is HoverTarget.HomeFolder, is HoverTarget.HomeSmartHubCard, is HoverTarget.SmartHubContainer, is HoverTarget.HomeAppDrawerCard -> palette.secondary
+    val isDangerHover = hoverTarget == HoverTarget.TopRemoveZone ||
+        hoverTarget == HoverTarget.TopUninstallZone ||
+        hoverTarget == HoverTarget.BottomCancelZone ||
+        (hoverTarget is HoverTarget.HomeGridSlot && !hoverTarget.canPlace)
+    val isMergeHover = hoverTarget is HoverTarget.HomeApp ||
+        hoverTarget is HoverTarget.HomeFolder ||
+        hoverTarget is HoverTarget.DrawerApp ||
+        hoverTarget is HoverTarget.DrawerFolder
+
+    val targetScale = when {
+        isDangerHover -> 0.84f
+        isMergeHover -> 0.90f
+        else -> 1.14f
+    }
+    val liftScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "aosp_drag_lift_scale"
+    )
+    val chipColor = when {
+        isDangerHover -> palette.danger
+        isMergeHover -> palette.secondary
         else -> palette.primary
     }
 
-    val previewShape = MaterialTheme.shapes.large
-    Surface(
+    val isWidgetDrag = entity is DraggedEntity.Widget || entity is DraggedEntity.BuiltinWidget
+
+    Column(
         modifier = modifier,
-        shape = previewShape,
-        color = palette.dialogSurface,
-        shadowElevation = 12.dp
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier
-                .border(1.5.dp, accentColor, previewShape)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            when (payload) {
-                is DragPayload.DrawerFolder -> {
-                    val folder = folders[payload.folderId]
-                    if (folder != null) {
-                        FolderPreviewIcon(folder, appsByKey, isLinked = true, size = 40.dp, iconShape = iconShape)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(folder.name, subtitle, accentColor)
+        if (actionChipText != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.dialogSurface.copy(alpha = 0.96f))
+                    .border(1.25.dp, chipColor, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = actionChipText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = chipColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        if (isWidgetDrag) {
+            val previewShape = RoundedCornerShape(18.dp)
+            val (iconRes, title) = when (entity) {
+                is DraggedEntity.Widget -> {
+                    val home = origin as? DragOrigin.Home
+                    val span = if (home != null) {
+                        "Widget ${HomeGridConfig.formatSubSpan(home.colSpan)}×${HomeGridConfig.formatSubSpan(home.rowSpan)}"
+                    } else {
+                        "Widget"
                     }
+                    R.drawable.ic_widgets to span
                 }
-                is DragPayload.HomeFolder -> {
-                    val folder = folders[payload.folderId]
-                    if (folder != null) {
-                        FolderPreviewIcon(folder, appsByKey, isLinked = false, size = 40.dp, iconShape = iconShape)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(folder.name, subtitle, accentColor)
+                is DraggedEntity.BuiltinWidget -> {
+                    val ic = when (entity.type) {
+                        BuiltinWidgetType.WEATHER_CALENDAR -> R.drawable.ic_weather
+                        BuiltinWidgetType.NOTIFICATIONS -> R.drawable.ic_notifications
+                        BuiltinWidgetType.ITEMS -> R.drawable.ic_apps
+                        BuiltinWidgetType.APP_DRAWER -> R.drawable.ic_apps
+                        BuiltinWidgetType.DOCK -> R.drawable.ic_apps
+                        BuiltinWidgetType.EMPTY -> R.drawable.ic_resize
                     }
+                    ic to entity.type.defaultTitle
                 }
-                is DragPayload.DrawerApp -> {
-                    val app = appsByKey[payload.appKey]
-                    if (app != null) {
-                        AppIconImage(app = app, size = 38.dp, iconShape = iconShape)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(app.label, subtitle, accentColor)
-                    }
-                }
-                is DragPayload.HomeApp -> {
-                    val app = appsByKey[payload.appKey]
-                    if (app != null) {
-                        AppIconImage(app = app, size = 38.dp, iconShape = iconShape)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(app.label, subtitle, accentColor)
-                    }
-                }
-                is DragPayload.HomeWidget -> {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(iconComposeShape(iconShape))
-                            .background(palette.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_widgets),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                else -> R.drawable.ic_widgets to "Widget"
+            }
+            Surface(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = liftScale
+                    scaleY = liftScale
+                    alpha = if (isDangerHover) 0.78f else 0.94f
+                },
+                shape = previewShape,
+                color = palette.dialogSurface.copy(alpha = 0.94f),
+                shadowElevation = 14.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .border(1.5.dp, chipColor, previewShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DragPreviewIconBadge(iconRes, iconShape)
                     Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels("Widget (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
-                }
-                is DragPayload.HomeSmartHub -> {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(iconComposeShape(iconShape))
-                            .background(palette.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notifications),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels("Smart Hub (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})", subtitle, accentColor)
-                }
-                is DragPayload.HomeBuiltinWidget -> {
-                    val spec = SmartHubBuiltinRegistry[payload.type]
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(iconComposeShape(iconShape))
-                            .background(palette.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(spec.iconRes),
-                            contentDescription = null,
-                            tint = palette.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels(
-                        "${spec.displayName} (${HomeGridConfig.formatSubSpan(payload.colSpan)}×${HomeGridConfig.formatSubSpan(payload.rowSpan)})",
-                        subtitle,
-                        accentColor
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                is DragPayload.DrawerShortcut -> {
-                    val sc = pinnedShortcuts[payload.shortcutId]
-                    if (sc != null) {
-                        val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
-                        PinnedShortcutIcon(
-                            shortcut = sc,
-                            icon = shortcutIcons[sc.id],
-                            parentAppIcon = parentIcon,
-                            size = 38.dp,
-                            iconShape = iconShape
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(sc.label, subtitle, accentColor)
+            }
+        } else {
+            val iconSize = 56.dp
+            val shaped = iconComposeShape(iconShape)
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = liftScale
+                        scaleY = liftScale
+                        alpha = if (isDangerHover) 0.72f else 0.98f
                     }
-                }
-                is DragPayload.HomePinnedShortcut -> {
-                    val sc = pinnedShortcuts[payload.shortcutId]
-                    if (sc != null) {
-                        val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
-                        PinnedShortcutIcon(
-                            shortcut = sc,
-                            icon = shortcutIcons[sc.id],
-                            parentAppIcon = parentIcon,
-                            size = 38.dp,
-                            iconShape = iconShape
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(sc.label, subtitle, accentColor)
+                    .shadow(elevation = 14.dp, shape = shaped, clip = false),
+                contentAlignment = Alignment.Center
+            ) {
+                when (entity) {
+                    is DraggedEntity.App -> {
+                        val app = appsByKey[entity.appKey]
+                        if (app != null) {
+                            AppIconImage(app = app, size = iconSize, iconShape = iconShape)
+                        }
                     }
-                }
-                is DragPayload.DrawerContact -> {
-                    val contact = cachedContacts[payload.lookupKey]
-                    if (contact != null) {
-                        ContactAvatarIcon(
-                            displayName = contact.displayName,
-                            photo = cachedContactPhotos[contact.lookupKey],
-                            size = 38.dp,
-                            iconShape = iconShape
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(contact.displayName, subtitle, accentColor)
-                    }
-                }
-                is DragPayload.SearchAppShortcut -> {
-                    val sc = payload.shortcut
-                    val iconBmp = sc.icon
-                    if (iconBmp != null) {
-                        Image(
-                            bitmap = iconBmp,
-                            contentDescription = sc.label,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(iconComposeShape(iconShape))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(iconComposeShape(iconShape))
-                                .background(palette.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_shortcut),
-                                contentDescription = null,
-                                tint = palette.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
+                    is DraggedEntity.Folder -> {
+                        val folder = folders[entity.folderId]
+                        if (folder != null) {
+                            FolderPreviewIcon(
+                                folder = folder,
+                                appsByKey = appsByKey,
+                                isLinked = origin is DragOrigin.Drawer,
+                                size = iconSize,
+                                iconShape = iconShape,
+                                pinnedShortcuts = pinnedShortcuts,
+                                shortcutIcons = shortcutIcons,
+                                cachedContacts = cachedContacts,
+                                cachedContactPhotos = cachedContactPhotos,
+                                allFolders = folders
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels(sc.label, subtitle, accentColor)
-                }
-                is DragPayload.SearchContact -> {
-                    ContactAvatarIcon(
-                        displayName = payload.contact.displayName,
-                        photo = payload.contact.photo,
-                        size = 38.dp,
-                        iconShape = iconShape
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    DragPreviewLabels(payload.contact.displayName, subtitle, accentColor)
-                }
-                is DragPayload.HomeContact -> {
-                    val contact = cachedContacts[payload.lookupKey]
-                    if (contact != null) {
+                    is DraggedEntity.Shortcut -> {
+                        val sc = pinnedShortcuts[entity.shortcutId]
+                        if (sc != null) {
+                            val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
+                            PinnedShortcutIcon(
+                                shortcut = sc,
+                                icon = shortcutIcons[sc.id],
+                                parentAppIcon = parentIcon,
+                                size = iconSize,
+                                iconShape = iconShape
+                            )
+                        }
+                    }
+                    is DraggedEntity.Contact -> {
+                        val contact = cachedContacts[entity.lookupKey]
+                        if (contact != null) {
+                            ContactAvatarIcon(
+                                displayName = contact.displayName,
+                                photo = cachedContactPhotos[contact.lookupKey],
+                                size = iconSize,
+                                iconShape = iconShape
+                            )
+                        }
+                    }
+                    is DraggedEntity.SearchShortcut -> {
+                        val sc = entity.shortcut
+                        val iconBmp = sc.icon
+                        if (iconBmp != null) {
+                            Image(
+                                bitmap = iconBmp,
+                                contentDescription = sc.label,
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .clip(shaped)
+                            )
+                        } else {
+                            DragPreviewIconBadge(R.drawable.ic_shortcut, iconShape, size = iconSize)
+                        }
+                    }
+                    is DraggedEntity.SearchContact -> {
                         ContactAvatarIcon(
-                            displayName = contact.displayName,
-                            photo = cachedContactPhotos[contact.lookupKey],
-                            size = 38.dp,
+                            displayName = entity.contact.displayName,
+                            photo = entity.contact.photo,
+                            size = iconSize,
                             iconShape = iconShape
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(contact.displayName, subtitle, accentColor)
                     }
-                }
-                is DragPayload.FolderApp -> {
-                    val app = appsByKey[payload.appKey]
-                    if (app != null) {
-                        AppIconImage(app = app, size = 38.dp, iconShape = iconShape)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(app.label, subtitle, accentColor)
-                    }
-                }
-                is DragPayload.FolderShortcut -> {
-                    val sc = pinnedShortcuts[payload.shortcutId]
-                    if (sc != null) {
-                        val parentIcon = appsByKey.values.firstOrNull { it.packageName == sc.packageName }?.icon
-                        PinnedShortcutIcon(
-                            shortcut = sc,
-                            icon = shortcutIcons[sc.id],
-                            parentAppIcon = parentIcon,
-                            size = 38.dp,
-                            iconShape = iconShape
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(sc.label, subtitle, accentColor)
-                    }
-                }
-                is DragPayload.FolderContact -> {
-                    val contact = cachedContacts[payload.lookupKey]
-                    if (contact != null) {
-                        ContactAvatarIcon(
-                            displayName = contact.displayName,
-                            photo = cachedContactPhotos[contact.lookupKey],
-                            size = 38.dp,
-                            iconShape = iconShape
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(contact.displayName, subtitle, accentColor)
-                    }
-                }
-                is DragPayload.FolderSubfolder -> {
-                    val child = folders[payload.childFolderId]
-                    if (child != null) {
-                        FolderPreviewIcon(
-                            folder = child,
-                            appsByKey = appsByKey,
-                            isLinked = false,
-                            size = 40.dp,
-                            iconShape = iconShape,
-                            pinnedShortcuts = pinnedShortcuts,
-                            shortcutIcons = shortcutIcons,
-                            cachedContacts = cachedContacts,
-                            cachedContactPhotos = cachedContactPhotos,
-                            allFolders = folders
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        DragPreviewLabels(child.name, subtitle, accentColor)
-                    }
+                    else -> Unit
                 }
             }
         }
@@ -393,22 +287,24 @@ fun DragFloatingPreview(
 }
 
 @Composable
-private fun DragPreviewLabels(title: String, subtitle: String, accentColor: Color) {
+private fun DragPreviewIconBadge(
+    iconRes: Int,
+    iconShape: IconShapeOption,
+    size: androidx.compose.ui.unit.Dp = 38.dp
+) {
     val palette = LocalLauncherPalette.current
-    Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = accentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(iconComposeShape(iconShape))
+            .background(palette.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = palette.onPrimaryContainer,
+            modifier = Modifier.size(size * 0.52f)
         )
     }
 }

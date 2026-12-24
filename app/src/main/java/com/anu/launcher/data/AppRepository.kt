@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.util.Base64
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
@@ -68,12 +69,35 @@ object AppRepository {
         val items: List<IndexedAppShortcut>
     )
 
+    private const val MAX_RENDERED_SHORTCUT_ICONS = 128
+
     private val iconCacheLock = Any()
     private var cachedIconStyle: AppIconStyleKey? = null
     private val renderedAppIconCache = ConcurrentHashMap<String, CachedRenderedAppIcon>()
+    private val renderedShortcutIconCache = LruCache<String, ImageBitmap>(MAX_RENDERED_SHORTCUT_ICONS)
 
     @Volatile
     private var cachedShortcutIndex: CachedShortcutSearchIndex? = null
+
+    /**
+     * Builds a packageName -> icon map that prefers Personal profile apps over Work, Clone,
+     * or Private Space entries when the same package exists in multiple profiles.
+     */
+    fun buildAppIconByPackageMap(apps: List<AppInfo>): Map<String, ImageBitmap?> {
+        if (apps.isEmpty()) return emptyMap()
+        val result = HashMap<String, ImageBitmap?>(apps.size)
+        apps.forEach { app ->
+            if (!app.isPersonalProfile) {
+                result.putIfAbsent(app.packageName, app.icon)
+            }
+        }
+        apps.forEach { app ->
+            if (app.isPersonalProfile) {
+                result[app.packageName] = app.icon
+            }
+        }
+        return result
+    }
 
     fun invalidateShortcutSearchCache() {
         cachedShortcutIndex = null
@@ -83,6 +107,7 @@ object AppRepository {
         synchronized(iconCacheLock) {
             renderedAppIconCache.clear()
             cachedIconStyle = null
+            renderedShortcutIconCache.evictAll()
         }
     }
 
@@ -318,12 +343,20 @@ object AppRepository {
         invalidateShortcutSearchCache()
         val pkgPrefix = "$packageName/"
         val serialSuffix = if (userSerialNumber >= 0L) "#u$userSerialNumber" else null
+        val shortcutPkgToken = "|$packageName|"
         synchronized(iconCacheLock) {
             renderedAppIconCache.keys.removeAll { key ->
                 key.startsWith(pkgPrefix) && if (serialSuffix != null) {
                     key.endsWith(serialSuffix)
                 } else {
                     "#u" !in key
+                }
+            }
+            if (userSerialNumber < 0L) {
+                renderedShortcutIconCache.snapshot().keys.forEach { scKey ->
+                    if (shortcutPkgToken in scKey) {
+                        renderedShortcutIconCache.remove(scKey)
+                    }
                 }
             }
         }
@@ -714,19 +747,42 @@ object AppRepository {
     ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
         if (shortcuts.isEmpty()) return@withContext emptyMap()
 
-        val launcherApps = context.getSystemService(LauncherApps::class.java)
-        val hasHostPerm = launcherApps != null && runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
         val densityDpi = context.resources.displayMetrics.densityDpi
         val iconSizePx = (76 * context.resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val systemMaskSig = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
+        val styleSuffix = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx|$systemMaskSig"
+
+        fun cacheKeyFor(pinned: PinnedShortcut): String =
+            "${pinned.id}|${pinned.packageName}|${pinned.shortcutId.orEmpty()}|${pinned.iconBase64?.hashCode() ?: 0}|$styleSuffix"
+
+        val result = LinkedHashMap<String, ImageBitmap?>(shortcuts.size)
+        val missed = ArrayList<Pair<String, PinnedShortcut>>()
+        shortcuts.forEach { (id, pinned) ->
+            if (LauncherBuiltinShortcuts.isBuiltin(pinned) && !LauncherBuiltinShortcuts.isPopupWidget(pinned)) {
+                result[id] = null
+            } else {
+                val cached = synchronized(iconCacheLock) { renderedShortcutIconCache.get(cacheKeyFor(pinned)) }
+                if (cached != null) {
+                    result[id] = cached
+                } else {
+                    missed.add(id to pinned)
+                }
+            }
+        }
+        if (missed.isEmpty()) return@withContext result
+
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val hasHostPerm = launcherApps != null && runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
         val userHandle = Process.myUserHandle()
 
-        // Batch-fetch live ShortcutInfo per package for launcher shortcuts
+        // Batch-fetch live ShortcutInfo only for packages with cache-missed shortcuts
         val liveShortcutsByPkgAndId = HashMap<Pair<String, String>, ShortcutInfo>()
         if (hasHostPerm && launcherApps != null) {
             val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
                 LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
                 LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
-            val packages = shortcuts.values
+            val packages = missed
+                .map { it.second }
                 .filter { !it.shortcutId.isNullOrBlank() && it.packageName.isNotBlank() && !LauncherBuiltinShortcuts.isBuiltin(it) }
                 .map { it.packageName }
                 .distinct()
@@ -742,10 +798,7 @@ object AppRepository {
             }
         }
 
-        shortcuts.mapValues { (_, pinned) ->
-            if (LauncherBuiltinShortcuts.isBuiltin(pinned) && !LauncherBuiltinShortcuts.isPopupWidget(pinned)) {
-                return@mapValues null
-            }
+        missed.forEach { (id, pinned) ->
             val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
                 val info = liveShortcutsByPkgAndId[pinned.packageName to (pinned.shortcutId ?: "")]
                 if (info != null) {
@@ -757,7 +810,7 @@ object AppRepository {
                 null
             }
 
-            if (liveDrawable != null) {
+            val rendered = if (liveDrawable != null) {
                 runCatching {
                     liveDrawable.toShapedIconBitmap(
                         sizePx = iconSizePx,
@@ -793,7 +846,14 @@ object AppRepository {
             } else {
                 null
             }
+            if (rendered != null) {
+                synchronized(iconCacheLock) {
+                    renderedShortcutIconCache.put(cacheKeyFor(pinned), rendered)
+                }
+            }
+            result[id] = rendered
         }
+        result
     }
 
     suspend fun loadAllAvailableAppShortcuts(

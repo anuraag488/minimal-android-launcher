@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 import com.anu.launcher.model.NewlyInstalledConfig
 
-import com.anu.launcher.model.SmartHubPinPosition
 
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,31 +48,30 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
-import com.anu.launcher.model.SmartHubContainerConfig
-import com.anu.launcher.model.SmartHubContainerSource
-import com.anu.launcher.model.SmartHubContainerSortMode
-import com.anu.launcher.model.SmartHubContainerStyle
-import com.anu.launcher.model.SmartHubItemContainer
+import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetSource
+import com.anu.launcher.model.ItemsWidgetSortMode
+import com.anu.launcher.model.ItemsWidgetStyle
+import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.runtime.Stable
 import com.anu.launcher.model.SmartFolders
 
 @Stable
-internal class ContainerEditorDraft(existing: SmartHubItemContainer?) {
+internal class ContainerEditorDraft(existing: ItemsWidgetConfig?) {
     var title by mutableStateOf(existing?.title ?: "")
     var enabled by mutableStateOf(existing?.enabled ?: true)
     var selectedSources by mutableStateOf(
-        existing?.sources?.takeIf { it.isNotEmpty() } ?: listOf(SmartHubContainerSource.PINNED)
+        existing?.sources?.takeIf { it.isNotEmpty() } ?: listOf(ItemsWidgetSource.PINNED)
     )
-    var style by mutableStateOf(existing?.style ?: SmartHubContainerStyle.GRID)
-    var columns by mutableIntStateOf(existing?.columns ?: SmartHubContainerConfig.DEFAULT_COLUMNS)
-    var maxItems by mutableIntStateOf(existing?.maxItems ?: SmartHubContainerConfig.DEFAULT_MAX_ITEMS)
+    var style by mutableStateOf(existing?.style ?: ItemsWidgetStyle.GRID)
+    var columns by mutableIntStateOf(existing?.columns ?: ItemsWidgetDefaults.DEFAULT_COLUMNS)
+    var maxItems by mutableIntStateOf(existing?.maxItems ?: ItemsWidgetDefaults.DEFAULT_MAX_ITEMS)
     var showHeader by mutableStateOf(existing?.showHeader ?: true)
     var autoCollapse by mutableStateOf((existing?.autoCollapse ?: false) && (existing?.showHeader ?: true))
-    var pinPosition by mutableStateOf(existing?.effectivePinPosition ?: SmartHubPinPosition.NONE)
     var stripRows by mutableIntStateOf(
-        (existing?.stripRows ?: SmartHubContainerConfig.DEFAULT_STRIP_ROWS)
-            .coerceIn(SmartHubContainerConfig.MIN_STRIP_ROWS, SmartHubContainerConfig.MAX_STRIP_ROWS)
+        (existing?.stripRows ?: ItemsWidgetDefaults.DEFAULT_STRIP_ROWS)
+            .coerceIn(ItemsWidgetDefaults.MIN_STRIP_ROWS, ItemsWidgetDefaults.MAX_STRIP_ROWS)
     )
     var newlyInstalledDays by mutableIntStateOf(
         (existing?.newlyInstalledDays ?: NewlyInstalledConfig.DEFAULT_WINDOW_DAYS)
@@ -85,10 +82,10 @@ internal class ContainerEditorDraft(existing: SmartHubItemContainer?) {
     var includeContacts by mutableStateOf(existing?.includeContacts ?: true)
     var includeFolders by mutableStateOf(existing?.includeFolders ?: true)
     var includeSmartFolders by mutableStateOf(existing?.includeSmartFolders ?: true)
+    var fitToHeight by mutableStateOf(existing?.fitToHeight ?: false)
     var manualTokens by mutableStateOf(existing?.manualItemTokens ?: emptyList())
-    var sortMode by mutableStateOf(existing?.sortMode ?: SmartHubContainerSortMode.SOURCE_ORDER)
+    var sortMode by mutableStateOf(existing?.sortMode ?: ItemsWidgetSortMode.SOURCE_ORDER)
     var customItemOrder by mutableStateOf(existing?.customItemOrder ?: emptyList())
-    var excludeShownAbove by mutableStateOf(existing?.excludeShownAbove ?: false)
     var excludedContainerIds by mutableStateOf(existing?.excludedContainerIds ?: emptyList())
     var excludedSources by mutableStateOf(existing?.excludedSources ?: emptyList())
     var excludeHomeApps by mutableStateOf(existing?.excludeHomeApps ?: false)
@@ -121,7 +118,7 @@ internal fun ContainerEditorDraft.FolderContentsSourceSection(
     val palette = LocalLauncherPalette.current
     val userFoldersSorted = remember(launcherState, appsByKey, notifiedAppKeys) {
         buildList {
-            launcherState.resolveFolder(SmartFolders.MOST_USED_ID, appsByKey.keys)?.let { add(it) }
+            launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { add(it) }
             launcherState.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
             launcherState.resolveFolder(SmartFolders.OTHER_APPS_ID, appsByKey.keys)?.let { add(it) }
             addAll(launcherState.folders.values.sortedBy { it.name.lowercase() })
@@ -347,7 +344,7 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
     val palette = LocalLauncherPalette.current
     val manualCandidates = remember(launcherState, allApps) {
         buildList<Triple<String, String, String>> {
-            add(Triple("folder:${SmartFolders.MOST_USED_ID}", SmartFolders.MOST_USED_NAME, "Smart folder"))
+            add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
             add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
             add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
             launcherState.folders.values
@@ -558,7 +555,7 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
 
 @Composable
 internal fun ContainerEditorDraft.CustomSortOrderSection(
-    existing: SmartHubItemContainer?,
+    existing: ItemsWidgetConfig?,
     launcherState: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
@@ -578,7 +575,7 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
         cachedContactPhotos,
         notifiedAppKeys
     ) {
-        SmartHubBridge(
+        BuiltinWidgetBridge(
             launcherState = launcherState,
             allApps = allApps,
             appsByKey = appsByKey,
@@ -605,14 +602,14 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
         includeSmartFolders,
         previewBridge
     ) {
-        resolveSmartHubItems(
-            container = SmartHubItemContainer(
+        resolveItemsWidgetTiles(
+            container = ItemsWidgetConfig(
                 id = existing?.id ?: "preview",
                 title = resolvedTitle,
                 sources = selectedSources,
                 maxItems = maxItems,
                 manualItemTokens = manualTokens,
-                sortMode = SmartHubContainerSortMode.CUSTOM,
+                sortMode = ItemsWidgetSortMode.CUSTOM,
                 customItemOrder = customItemOrder,
                 excludedSources = excludedSources,
                 excludeHomeApps = excludeHomeApps,
@@ -755,7 +752,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    otherContainers: List<SmartHubItemContainer>
+    otherContainers: List<ItemsWidgetConfig>
 ) {
     val palette = LocalLauncherPalette.current
     Text(
@@ -774,13 +771,6 @@ internal fun ContainerEditorDraft.ExclusionsSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SettingToggleRow(
-            title = "Hide items already shown above",
-            subtitle = "Skip items displayed in containers above this one and backfill with next items",
-            checked = excludeShownAbove,
-            onCheckedChange = { excludeShownAbove = it }
-        )
-
-        SettingToggleRow(
             title = "Hide Home screen apps",
             subtitle = "Exclude apps already placed on Home pages or Home folders",
             checked = excludeHomeApps,
@@ -796,7 +786,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
 
         if (otherContainers.isNotEmpty()) {
             Text(
-                text = "Exclude specific containers",
+                text = "Exclude specific Items widgets",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.textPrimary
@@ -829,7 +819,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
                             text = if (isEx) "✕ ${other.title}" else other.title,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isEx) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isEx) Color.White else palette.textSecondary,
+                            color = if (isEx) palette.onDangerContainer else palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -839,9 +829,9 @@ internal fun ContainerEditorDraft.ExclusionsSection(
         }
 
         val excludableSources = remember(selectedSources) {
-            SmartHubContainerSource.entries.filter {
-                it != SmartHubContainerSource.MANUAL &&
-                    it != SmartHubContainerSource.FOLDER_CONTENTS &&
+            ItemsWidgetSource.entries.filter {
+                it != ItemsWidgetSource.MANUAL &&
+                    it != ItemsWidgetSource.FOLDER_CONTENTS &&
                     it !in selectedSources
             }
         }
@@ -876,7 +866,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
                             text = if (isEx) "✕ ${src.label}" else src.label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isEx) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isEx) Color.White else palette.textSecondary
+                            color = if (isEx) palette.onDangerContainer else palette.textSecondary
                         )
                     }
                 }
@@ -913,7 +903,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
         if (showExcludedItemsPicker) {
             val excludeCandidates = remember(launcherState, allApps) {
                 buildList<Triple<String, String, String>> {
-                    add(Triple("folder:${SmartFolders.MOST_USED_ID}", SmartFolders.MOST_USED_NAME, "Smart folder"))
+                    add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
                     add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
                     add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
                     launcherState.folders.values
@@ -1038,7 +1028,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
         checked = splitEnabled,
         onCheckedChange = { enable ->
             sourceMaxItems = if (enable) {
-                SmartHubContainerConfig.buildBalancedSourceSplit(selectedSources, maxItems)
+                ItemsWidgetDefaults.buildBalancedSourceSplit(selectedSources, maxItems)
             } else {
                 emptyMap()
             }
@@ -1051,7 +1041,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
             if (sum == maxItems) {
                 sourceMaxItems
             } else {
-                SmartHubContainerConfig.rescaleSourceSplitToTotal(
+                ItemsWidgetDefaults.rescaleSourceSplitToTotal(
                     sources = selectedSources,
                     current = sourceMaxItems,
                     newTotal = maxItems
@@ -1087,7 +1077,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
                 if (maxItems > 0) {
                     TextButton(
                         onClick = {
-                            sourceMaxItems = SmartHubContainerConfig.buildBalancedSourceSplit(
+                            sourceMaxItems = ItemsWidgetDefaults.buildBalancedSourceSplit(
                                 selectedSources,
                                 maxItems
                             )
@@ -1103,7 +1093,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
             }
             selectedSources.forEach { src ->
                 val qVal = effectiveSplit[src] ?: 0
-                val qMax = if (maxItems > 0) maxItems else SmartHubContainerConfig.MAX_MAX_ITEMS
+                val qMax = if (maxItems > 0) maxItems else ItemsWidgetDefaults.MAX_MAX_ITEMS
                 GridStepperRow(
                     title = if (maxItems == 0 && qVal == 0) "${src.label} (All)" else src.label,
                     value = qVal,
@@ -1111,7 +1101,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
                     max = qMax,
                     step = 1,
                     onChange = { nextVal ->
-                        sourceMaxItems = SmartHubContainerConfig.adjustLinkedSourceQuota(
+                        sourceMaxItems = ItemsWidgetDefaults.adjustLinkedSourceQuota(
                             sources = selectedSources,
                             current = effectiveSplit,
                             changedSource = src,
@@ -1186,3 +1176,5 @@ internal fun ContainerTokenSmallIcon(
         }
     }
 }
+
+

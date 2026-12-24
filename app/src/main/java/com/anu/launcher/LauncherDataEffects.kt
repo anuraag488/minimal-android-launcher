@@ -141,7 +141,7 @@ private fun LauncherSystemBarAppearanceEffect(
     val systemBarSlice = stateHolder.systemBarSlice
     val lightStatusBarIcons = when {
         !systemBarSlice.transparentStatusBar -> false
-        ui.isDrawerOpen && systemBarSlice.drawerHeightPercent >= 100 -> !palette.isDark
+        ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
     val lightNavBarIcons = when {
@@ -342,8 +342,6 @@ private fun LauncherPackageAndAppSyncEffects(
                         page.items.any { it is HomeItem.Widget && it.providerComponent?.startsWith(prefix) == true }
                     } || currentSnapshot.folders.values.any { folder ->
                         folder.widgets.any { it.providerComponent?.startsWith(prefix) == true }
-                    } || currentSnapshot.smartHubWidgets.any { hw ->
-                        hw.slots.any { it.providerComponent?.startsWith(prefix) == true }
                     } || currentSnapshot.pinnedShortcuts.values.any { sc ->
                         sc.popupWidgetProvider?.startsWith(prefix) == true
                     }
@@ -748,3 +746,5 @@ private fun LauncherSearchAndPickerEffects(
         }
     }
 }
+
+
