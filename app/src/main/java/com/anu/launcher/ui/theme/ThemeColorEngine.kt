@@ -335,16 +335,16 @@ private fun applySurfaceTintIntensity(
         )
     } else {
         scheme.copy(
-            background = neutralRamp.tone(96),
-            surface = neutralRamp.tone(97),
-            surfaceDim = neutralRamp.tone(90),
-            surfaceBright = neutralRamp.tone(99),
-            surfaceContainerLowest = Color.White,
-            surfaceContainerLow = neutralRamp.tone(95),
-            surfaceContainer = neutralRamp.tone(93),
-            surfaceContainerHigh = neutralRamp.tone(90),
-            surfaceContainerHighest = neutralRamp.tone(86),
-            surfaceVariant = neutralRamp.tone(90)
+            background = neutralRamp.tone(95),
+            surface = neutralRamp.tone(96),
+            surfaceDim = neutralRamp.tone(89),
+            surfaceBright = neutralRamp.tone(98),
+            surfaceContainerLowest = neutralRamp.tone(98),
+            surfaceContainerLow = neutralRamp.tone(94),
+            surfaceContainer = neutralRamp.tone(92),
+            surfaceContainerHigh = neutralRamp.tone(89),
+            surfaceContainerHighest = neutralRamp.tone(85),
+            surfaceVariant = neutralRamp.tone(89)
         )
     }
 }
@@ -852,7 +852,13 @@ internal fun buildPaletteFromColorScheme(
 
     // Refined tonal non-transparent surfaces derived directly from M3 tonal container roles
     val surfaceBase = if (isAmoled) Color.Black else scheme.surface
-    val surfaceElev = if (isAmoled) scheme.surfaceContainer else if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest
+    val surfaceElev = when {
+        isAmoled -> scheme.surfaceContainer
+        isDark -> scheme.surfaceContainerHigh
+        scheme.surfaceContainerLowest == Color.White ->
+            ColorMath.mixOklab(scheme.surfaceContainerLowest, scheme.surfaceContainerLow, 0.38f)
+        else -> scheme.surfaceContainerLowest
+    }
     val surfaceSubtle = if (isAmoled) scheme.surfaceContainerLow else scheme.surfaceContainer
     val onSurf = scheme.onSurface
 
