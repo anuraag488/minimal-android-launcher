@@ -69,8 +69,11 @@
         <activity
             android:name=".LauncherSettingsActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode|touchscreen"
+            android:excludeFromRecents="false"
             android:exported="true"
             android:label="Launcher Settings"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.settings"
             android:theme="@style/Theme.MinimalLauncher.Settings"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

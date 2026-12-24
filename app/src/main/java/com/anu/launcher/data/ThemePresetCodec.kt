@@ -23,11 +23,9 @@ internal object ThemePresetCodec {
         overrides.primaryArgb?.let { put("primary", it or (0xFF shl 24)) }
         overrides.secondaryArgb?.let { put("secondary", it or (0xFF shl 24)) }
         overrides.tertiaryArgb?.let { put("tertiary", it or (0xFF shl 24)) }
-        overrides.cardSurfaceArgb?.let { put("cardSurface", it or (0xFF shl 24)) }
-        overrides.elevatedSurfaceArgb?.let { put("elevatedSurface", it or (0xFF shl 24)) }
-        overrides.dialogSurfaceArgb?.let { put("dialogSurface", it or (0xFF shl 24)) }
-        overrides.borderArgb?.let { put("border", it or (0xFF shl 24)) }
-        overrides.textPrimaryArgb?.let { put("textPrimary", it or (0xFF shl 24)) }
+        overrides.neutralArgb?.let { put("neutral", it or (0xFF shl 24)) }
+        overrides.neutralVariantArgb?.let { put("neutralVariant", it or (0xFF shl 24)) }
+        overrides.errorArgb?.let { put("error", it or (0xFF shl 24)) }
     }
 
     fun parseColorOverridesJson(obj: JSONObject?): ThemeColorOverrides {
@@ -38,11 +36,9 @@ internal object ThemePresetCodec {
             primaryArgb = optColor("primary"),
             secondaryArgb = optColor("secondary"),
             tertiaryArgb = optColor("tertiary"),
-            cardSurfaceArgb = optColor("cardSurface"),
-            elevatedSurfaceArgb = optColor("elevatedSurface"),
-            dialogSurfaceArgb = optColor("dialogSurface"),
-            borderArgb = optColor("border"),
-            textPrimaryArgb = optColor("textPrimary")
+            neutralArgb = optColor("neutral") ?: optColor("cardSurface"),
+            neutralVariantArgb = optColor("neutralVariant") ?: optColor("border"),
+            errorArgb = optColor("error")
         )
     }
 

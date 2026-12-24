@@ -114,7 +114,7 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (color overrides & saved presets)", "theme editor custom colors per role override preset save import export json studio"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key colors & saved presets)", "theme editor key colors primary secondary tertiary neutral variant error preset save import export json studio"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),

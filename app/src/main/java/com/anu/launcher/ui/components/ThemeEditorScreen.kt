@@ -138,11 +138,26 @@ private fun livePaletteColorForRole(palette: LauncherPalette, role: ThemeColorRo
     ThemeColorRole.PRIMARY -> palette.primary
     ThemeColorRole.SECONDARY -> palette.secondary
     ThemeColorRole.TERTIARY -> palette.tertiary
-    ThemeColorRole.CARD_SURFACE -> if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
-    ThemeColorRole.ELEVATED_SURFACE -> palette.cardSurfaceElevated
-    ThemeColorRole.DIALOG_SURFACE -> palette.dialogSurface
-    ThemeColorRole.BORDER -> palette.borderStrong
-    ThemeColorRole.TEXT_PRIMARY -> palette.textPrimary
+    ThemeColorRole.NEUTRAL -> if (palette.isTransparentTheme) palette.cardSurfaceSubtle else palette.cardSurface
+    ThemeColorRole.NEUTRAL_VARIANT -> palette.borderStrong
+    ThemeColorRole.ERROR -> palette.danger
+}
+
+private fun generatedToneSwatchesForRole(palette: LauncherPalette, role: ThemeColorRole): List<Color> = when (role) {
+    ThemeColorRole.PRIMARY -> listOf(palette.primary, palette.primaryContainer, palette.onPrimaryContainer)
+    ThemeColorRole.SECONDARY -> listOf(palette.secondary, palette.secondaryContainer, palette.onSecondaryContainer)
+    ThemeColorRole.TERTIARY -> listOf(palette.tertiary, palette.tertiaryContainer, palette.onTertiaryContainer)
+    ThemeColorRole.NEUTRAL -> listOf(
+        palette.dialogSurface.copy(alpha = 1f),
+        palette.cardSurfaceElevated.copy(alpha = 1f),
+        palette.textPrimary
+    )
+    ThemeColorRole.NEUTRAL_VARIANT -> listOf(
+        palette.borderStrong.copy(alpha = 1f),
+        palette.textSecondary.copy(alpha = 1f),
+        palette.textMuted.copy(alpha = 1f)
+    )
+    ThemeColorRole.ERROR -> listOf(palette.danger, palette.errorContainer, palette.onErrorContainer)
 }
 
 @Composable
@@ -651,16 +666,15 @@ private fun ThemePresetCardRow(
             ?: (if (preset.themeMode == ThemeModeOption.LIGHT) preset.themeAccent.lightPrimaryArgb else preset.themeAccent.darkPrimaryArgb)
             ?: palette.primary.toArgb()
     )
-    val surfaceSwatch = Color(
-        preset.colorOverrides.cardSurfaceArgb
+    val secondarySwatch = Color(
+        preset.colorOverrides.secondaryArgb
+            ?: ColorMath.mixOklab(primarySwatch, Color(0xFF64748B), 0.45f).toArgb()
+    )
+    val neutralSwatch = Color(
+        preset.colorOverrides.neutralArgb
             ?: if (preset.themeMode == ThemeModeOption.LIGHT) 0xFFF2F4F8.toInt()
             else if (preset.useAmoledInDarkMode) 0xFF000000.toInt()
             else 0xFF1A202C.toInt()
-    )
-    val elevatedSwatch = Color(
-        preset.colorOverrides.elevatedSurfaceArgb
-            ?: if (preset.themeMode == ThemeModeOption.LIGHT) 0xFFFAFBFD.toInt()
-            else 0xFF252D3D.toInt()
     )
     val summary = buildString {
         append(preset.themeMode.label)
@@ -686,9 +700,9 @@ private fun ThemePresetCardRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Mini 3-dot swatch preview
+        // Mini 3-dot key-color swatch preview
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf(primarySwatch, surfaceSwatch, elevatedSwatch).forEach { col ->
+            listOf(primarySwatch, secondarySwatch, neutralSwatch).forEach { col ->
                 Box(
                     modifier = Modifier
                         .size(16.dp)
@@ -766,9 +780,9 @@ private fun ThemeEditorColorOverridesTab(
     ) {
         Text(
             text = if (overrides.isEmpty) {
-                "All roles auto-generated from palette"
+                "Customize any Material 3 key color — every surface, container, border & text tone adapts automatically"
             } else {
-                "${overrides.overrideCount} custom role override${if (overrides.overrideCount == 1) "" else "s"} active"
+                "${overrides.overrideCount} key color override${if (overrides.overrideCount == 1) "" else "s"} active • surfaces & text auto-generated"
             },
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
@@ -848,6 +862,21 @@ private fun ThemeEditorColorOverridesTab(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    generatedToneSwatchesForRole(homePreviewPalette, role).forEach { toneCol ->
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(toneCol)
+                                .border(0.5.dp, palette.borderStrong, CircleShape)
+                        )
+                    }
+                }
                 if (customArgb != null) {
                     IconButton(
                         onClick = { onSetRoleColor(role, null, 0L) },
@@ -902,7 +931,7 @@ private fun ThemeRoleColorPickerBody(
     val lightnessPct = (lch.l * 100f).roundToInt().coerceIn(0, 100)
     var hexText by remember(currentArgb) { mutableStateOf(formatEditorHex(currentArgb)) }
     val isHexValid = parseEditorHexOrNull(hexText) != null
-    val swatches = if (role.isSurfaceRole || role == ThemeColorRole.BORDER || role == ThemeColorRole.TEXT_PRIMARY) {
+    val swatches = if (role.isNeutralKey) {
         RoleSurfaceQuickSwatches + RoleAccentQuickSwatches
     } else {
         RoleAccentQuickSwatches + RoleSurfaceQuickSwatches

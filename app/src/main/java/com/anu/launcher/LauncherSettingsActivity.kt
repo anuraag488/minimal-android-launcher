@@ -122,6 +122,9 @@ class LauncherSettingsActivity : ComponentActivity() {
     private var themeConfigTick by mutableIntStateOf(0)
     private var permissionTick by mutableIntStateOf(0)
     private var resumeTick by mutableIntStateOf(0)
+    private var activeInitialSection by mutableStateOf<LauncherSettingsSection?>(null)
+    private var activeOpenThemeEditor by mutableStateOf(false)
+    private var intentDispatchTick by mutableIntStateOf(0)
     private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var pendingBackupIncludeApiKeys: Boolean = false
     private var pendingLogExportErrorsOnly: Boolean = false
@@ -221,9 +224,7 @@ class LauncherSettingsActivity : ComponentActivity() {
         stateHolder = holder
         appWidgetManager = manager
 
-        val initialSection = intent?.getStringExtra(EXTRA_INITIAL_SECTION)
-            ?.let { key -> LauncherSettingsSection.entries.firstOrNull { it.name == key } }
-        val openThemeEditorInitially = intent?.getBooleanExtra(EXTRA_OPEN_THEME_EDITOR, false) == true
+        applyNavigationIntent(intent)
 
         setContent {
             if (!stateHolder.isStateLoaded) {
@@ -261,21 +262,39 @@ class LauncherSettingsActivity : ComponentActivity() {
                     applySolidSystemBars(lightIcons = !palette.isDark)
                 }
                 SettingsActivityRoot(
-                    initialSection = initialSection,
-                    openThemeEditorInitially = openThemeEditorInitially
+                    initialSection = activeInitialSection,
+                    openThemeEditorInitially = activeOpenThemeEditor,
+                    navigationTick = intentDispatchTick
                 )
             }
         }
     }
 
+    private fun applyNavigationIntent(intent: Intent?) {
+        activeInitialSection = intent?.getStringExtra(EXTRA_INITIAL_SECTION)
+            ?.let { key -> LauncherSettingsSection.entries.firstOrNull { it.name == key } }
+        activeOpenThemeEditor = intent?.getBooleanExtra(EXTRA_OPEN_THEME_EDITOR, false) == true
+        intentDispatchTick++
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyNavigationIntent(intent)
+    }
+
     @Composable
     private fun SettingsActivityRoot(
         initialSection: LauncherSettingsSection?,
-        openThemeEditorInitially: Boolean
+        openThemeEditorInitially: Boolean,
+        navigationTick: Int
     ) {
         val launcherState = stateHolder.state
         val iconStyle = stateHolder.iconStyleSlice
         var showThemeEditor by rememberSaveable { mutableStateOf(openThemeEditorInitially) }
+        LaunchedEffect(navigationTick) {
+            showThemeEditor = openThemeEditorInitially
+        }
         var showBackupExportConfirm by remember { mutableStateOf(false) }
         var showManageLockedApps by remember { mutableStateOf(false) }
         var showLogViewer by remember { mutableStateOf(false) }
@@ -998,6 +1017,7 @@ class LauncherSettingsActivity : ComponentActivity() {
             initialSection: LauncherSettingsSection? = null,
             openThemeEditor: Boolean = false
         ): Intent = Intent(context, LauncherSettingsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (initialSection != null) putExtra(EXTRA_INITIAL_SECTION, initialSection.name)
             if (openThemeEditor) putExtra(EXTRA_OPEN_THEME_EDITOR, true)
         }
@@ -1008,9 +1028,6 @@ class LauncherSettingsActivity : ComponentActivity() {
             openThemeEditor: Boolean = false
         ) {
             val intent = createIntent(context, initialSection, openThemeEditor)
-            if (context !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
             runCatching { context.startActivity(intent) }
         }
     }

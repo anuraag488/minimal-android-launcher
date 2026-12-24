@@ -151,16 +151,14 @@ enum class ThemeColorRole(
     override val storageKey: String,
     val label: String,
     val subtitle: String,
-    val isSurfaceRole: Boolean = false
+    val isNeutralKey: Boolean = false
 ) : StorageKeyEnum {
-    PRIMARY("primary", "Primary accent", "Buttons, active chips, highlights & links"),
-    SECONDARY("secondary", "Secondary accent", "Folder merge rings & secondary accents"),
-    TERTIARY("tertiary", "Tertiary accent", "Smart folder badges & tertiary accents"),
-    CARD_SURFACE("cardSurface", "Dock & card surface", "Dock background & Notifications outer frame", isSurfaceRole = true),
-    ELEVATED_SURFACE("elevatedSurface", "Notification & elevated cards", "Notification rows, chips & raised controls", isSurfaceRole = true),
-    DIALOG_SURFACE("dialogSurface", "Drawer & dialog surface", "App Drawer, open folders, menus & sheets", isSurfaceRole = true),
-    BORDER("border", "Borders & dividers", "Card outlines, frames & subtle dividers"),
-    TEXT_PRIMARY("textPrimary", "Primary text & icons", "Headings, labels & icons on themed surfaces");
+    PRIMARY("primary", "Primary", "Main key color — auto-generates primary accents, buttons & containers"),
+    SECONDARY("secondary", "Secondary", "Supporting key color — auto-generates secondary pills, badges & rings"),
+    TERTIARY("tertiary", "Tertiary", "Complementary key color — auto-generates tertiary highlights & containers"),
+    NEUTRAL("neutral", "Neutral", "Surface key tone — auto-sets Dock, card, Drawer, dialog backgrounds & text", isNeutralKey = true),
+    NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Outline key tone — auto-sets borders, dividers & secondary/muted text", isNeutralKey = true),
+    ERROR("error", "Error", "Alert key color — auto-sets delete actions, danger pills & error containers");
 
     companion object {
         fun fromStorageKeyOrNull(key: String?): ThemeColorRole? =
@@ -173,22 +171,18 @@ data class ThemeColorOverrides(
     val primaryArgb: Int? = null,
     val secondaryArgb: Int? = null,
     val tertiaryArgb: Int? = null,
-    val cardSurfaceArgb: Int? = null,
-    val elevatedSurfaceArgb: Int? = null,
-    val dialogSurfaceArgb: Int? = null,
-    val borderArgb: Int? = null,
-    val textPrimaryArgb: Int? = null
+    val neutralArgb: Int? = null,
+    val neutralVariantArgb: Int? = null,
+    val errorArgb: Int? = null
 ) {
     val overrideCount: Int
         get() = listOf(
             primaryArgb,
             secondaryArgb,
             tertiaryArgb,
-            cardSurfaceArgb,
-            elevatedSurfaceArgb,
-            dialogSurfaceArgb,
-            borderArgb,
-            textPrimaryArgb
+            neutralArgb,
+            neutralVariantArgb,
+            errorArgb
         ).count { it != null }
 
     val isEmpty: Boolean get() = overrideCount == 0
@@ -197,11 +191,9 @@ data class ThemeColorOverrides(
         ThemeColorRole.PRIMARY -> primaryArgb
         ThemeColorRole.SECONDARY -> secondaryArgb
         ThemeColorRole.TERTIARY -> tertiaryArgb
-        ThemeColorRole.CARD_SURFACE -> cardSurfaceArgb
-        ThemeColorRole.ELEVATED_SURFACE -> elevatedSurfaceArgb
-        ThemeColorRole.DIALOG_SURFACE -> dialogSurfaceArgb
-        ThemeColorRole.BORDER -> borderArgb
-        ThemeColorRole.TEXT_PRIMARY -> textPrimaryArgb
+        ThemeColorRole.NEUTRAL -> neutralArgb
+        ThemeColorRole.NEUTRAL_VARIANT -> neutralVariantArgb
+        ThemeColorRole.ERROR -> errorArgb
     }
 
     fun withRole(role: ThemeColorRole, argb: Int?): ThemeColorOverrides {
@@ -210,11 +202,9 @@ data class ThemeColorOverrides(
             ThemeColorRole.PRIMARY -> copy(primaryArgb = opaque)
             ThemeColorRole.SECONDARY -> copy(secondaryArgb = opaque)
             ThemeColorRole.TERTIARY -> copy(tertiaryArgb = opaque)
-            ThemeColorRole.CARD_SURFACE -> copy(cardSurfaceArgb = opaque)
-            ThemeColorRole.ELEVATED_SURFACE -> copy(elevatedSurfaceArgb = opaque)
-            ThemeColorRole.DIALOG_SURFACE -> copy(dialogSurfaceArgb = opaque)
-            ThemeColorRole.BORDER -> copy(borderArgb = opaque)
-            ThemeColorRole.TEXT_PRIMARY -> copy(textPrimaryArgb = opaque)
+            ThemeColorRole.NEUTRAL -> copy(neutralArgb = opaque)
+            ThemeColorRole.NEUTRAL_VARIANT -> copy(neutralVariantArgb = opaque)
+            ThemeColorRole.ERROR -> copy(errorArgb = opaque)
         }
     }
 }
@@ -361,9 +351,9 @@ object BuiltInThemePresets {
             surfaceOpacityPercent = 100,
             cardCornerRadiusDp = 14,
             colorOverrides = ThemeColorOverrides(
-                cardSurfaceArgb = 0xFF000000.toInt(),
-                elevatedSurfaceArgb = 0xFF10131A.toInt(),
-                borderArgb = 0xFF2B3242.toInt()
+                primaryArgb = 0xFF818CF8.toInt(),
+                secondaryArgb = 0xFF38BDF8.toInt(),
+                neutralArgb = 0xFF475569.toInt()
             ),
             isBuiltIn = true
         ),
@@ -407,11 +397,11 @@ object BuiltInThemePresets {
             surfaceOpacityPercent = 85,
             cardCornerRadiusDp = 14,
             colorOverrides = ThemeColorOverrides(
-                primaryArgb = 0xFF5EEAD4.toInt(),
-                cardSurfaceArgb = 0xFF131B24.toInt(),
-                elevatedSurfaceArgb = 0xFF1B2633.toInt(),
-                dialogSurfaceArgb = 0xFF101720.toInt(),
-                borderArgb = 0xFF33475B.toInt()
+                primaryArgb = 0xFF2DD4BF.toInt(),
+                secondaryArgb = 0xFF60A5FA.toInt(),
+                tertiaryArgb = 0xFFF59E0B.toInt(),
+                neutralArgb = 0xFF52667A.toInt(),
+                neutralVariantArgb = 0xFF5C738A.toInt()
             ),
             isBuiltIn = true
         ),
@@ -427,9 +417,10 @@ object BuiltInThemePresets {
             surfaceOpacityPercent = 100,
             cardCornerRadiusDp = 18,
             colorOverrides = ThemeColorOverrides(
-                cardSurfaceArgb = 0xFFF5EBE3.toInt(),
-                elevatedSurfaceArgb = 0xFFFBF6F1.toInt(),
-                dialogSurfaceArgb = 0xFFF2E6DC.toInt()
+                primaryArgb = 0xFFC2573A.toInt(),
+                secondaryArgb = 0xFF8C6D46.toInt(),
+                neutralArgb = 0xFF8E7B6D.toInt(),
+                neutralVariantArgb = 0xFF9C8474.toInt()
             ),
             isBuiltIn = true
         )
