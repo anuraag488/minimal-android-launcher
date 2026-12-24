@@ -31,6 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
@@ -113,6 +119,84 @@ data class ActiveAzPadOverlayState(
     val anchorButtonRect: Rect?,
     val boundsHolder: DrawerAzPadBoundsHolder
 )
+
+/**
+ * Tracks finger movement across an active A–Z pad overlay until pointer release or cancellation,
+ * updating hover/cancel state and returning the selected letter (or null if cancelled).
+ */
+internal suspend fun AwaitPointerEventScope.trackAzPadSelection(
+    pointerId: PointerId,
+    pass: PointerEventPass,
+    azBoundsHolder: DrawerAzPadBoundsHolder,
+    anchorRect: Rect?,
+    gapSlopPx: Float,
+    haptic: HapticFeedback,
+    readCoords: () -> LayoutCoordinates?,
+    readRows: () -> List<List<DrawerAzPadCell>>,
+    onUpdateOverlay: (ActiveAzPadOverlayState) -> Unit
+): String? {
+    var hoveredLetter: String? = null
+    var hasEnteredPad = false
+
+    while (true) {
+        val event = awaitPointerEvent(pass)
+        val change = event.changes.firstOrNull { it.id == pointerId }
+        if (change == null || !change.pressed) {
+            change?.consume()
+            break
+        }
+        change.consume()
+        val coords = readCoords()
+        if (coords == null || !coords.isAttached) continue
+        val rootPos = coords.localToRoot(change.position)
+        val rows = readRows()
+        when (val hit = azBoundsHolder.hitTest(rootPos, rows, gapSlopPx)) {
+            AzPadHitResult.NotLaidOut -> Unit
+            is AzPadHitResult.Cell -> {
+                hasEnteredPad = true
+                if (hit.cell.hasMatches && hoveredLetter != hit.cell.label) {
+                    hoveredLetter = hit.cell.label
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdateOverlay(
+                        ActiveAzPadOverlayState(
+                            rows = rows,
+                            hoveredLabel = hoveredLetter,
+                            activeAzLetter = hoveredLetter,
+                            anchorButtonRect = anchorRect,
+                            boundsHolder = azBoundsHolder
+                        )
+                    )
+                }
+            }
+            AzPadHitResult.InsideEmpty -> {
+                hasEnteredPad = true
+            }
+            AzPadHitResult.OutsidePad -> {
+                val padRect = azBoundsHolder.padRect
+                val swipedAway = padRect != null && (
+                    rootPos.x < padRect.left ||
+                        rootPos.x > padRect.right ||
+                        rootPos.y < padRect.top ||
+                        (anchorRect != null && rootPos.y > anchorRect.bottom)
+                    )
+                if ((hasEnteredPad || swipedAway) && hoveredLetter != AZ_PAD_ALL_SENTINEL) {
+                    hoveredLetter = AZ_PAD_ALL_SENTINEL
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdateOverlay(
+                        ActiveAzPadOverlayState(
+                            rows = rows,
+                            hoveredLabel = AZ_PAD_ALL_SENTINEL,
+                            activeAzLetter = null,
+                            anchorButtonRect = anchorRect,
+                            boundsHolder = azBoundsHolder
+                        )
+                    )
+                }
+            }
+        }
+    }
+    return hoveredLetter?.takeIf { it != AZ_PAD_ALL_SENTINEL }
+}
 
 internal fun buildAzPadGridRowsFromLabels(labels: List<String>): List<List<DrawerAzPadCell>> {
     if (labels.isEmpty()) return emptyList()
@@ -472,19 +556,21 @@ private fun AzPadCellTile(
     ) {
         Text(
             text = cell.label,
-            fontSize = when {
-                isHovered && isCompactPad -> 15.sp
-                isHovered -> 17.sp
-                isWideDigitRow && isCompactPad -> 11.sp
-                isWideDigitRow -> 13.sp
-                isCompactPad -> 13.5.sp
-                else -> 15.sp
-            },
-            fontWeight = when {
-                isHovered || isSelected -> FontWeight.Bold
-                cell.hasMatches -> FontWeight.SemiBold
-                else -> FontWeight.Normal
-            },
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = when {
+                    isHovered && isCompactPad -> 15.sp
+                    isHovered -> 17.sp
+                    isWideDigitRow && isCompactPad -> 11.sp
+                    isWideDigitRow -> 13.sp
+                    isCompactPad -> 13.5.sp
+                    else -> 15.sp
+                },
+                fontWeight = when {
+                    isHovered || isSelected -> FontWeight.Bold
+                    cell.hasMatches -> FontWeight.SemiBold
+                    else -> FontWeight.Normal
+                }
+            ),
             color = textColor,
             textAlign = TextAlign.Center,
             maxLines = 1

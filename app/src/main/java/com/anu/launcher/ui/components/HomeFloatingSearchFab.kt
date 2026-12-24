@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 
 import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -43,11 +43,10 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.DockAppearanceConfig
 import com.anu.launcher.model.DockTokens
-import com.anu.launcher.ui.screens.AZ_PAD_ALL_SENTINEL
 import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
-import com.anu.launcher.ui.screens.AzPadHitResult
 import com.anu.launcher.ui.screens.DrawerAzPadBoundsHolder
 import com.anu.launcher.ui.screens.DrawerAzPadCell
+import com.anu.launcher.ui.screens.trackAzPadSelection
 import com.anu.launcher.ui.screens.DrawerFilterButton
 import com.anu.launcher.ui.screens.DrawerOverflowMenuButton
 import com.anu.launcher.ui.screens.DrawerSortButton
@@ -431,21 +430,12 @@ private fun DockIconButton(
         modifier = Modifier
             .size(btnSize)
             .wallpaperBlurBackdrop(shape = btnShape, enabled = true)
-            .then(
-                if (palette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = btnShape,
-                        surfaceColor = palette.cardSurfaceSubtle,
-                        borderWidth = 1.dp,
-                        elevatedSheen = false
-                    )
-                } else {
-                    Modifier
-                        .clip(btnShape)
-                        .background(palette.cardSurfaceSubtle)
-                        .border(1.dp, palette.borderSubtle, btnShape)
-                }
+            .frostedGlassSurface(
+                palette = palette,
+                shape = btnShape,
+                surfaceColor = palette.cardSurfaceSubtle,
+                borderWidth = 1.dp,
+                elevatedSheen = false
             )
             .combinedClickable(
                 onClick = onClick,
@@ -486,25 +476,15 @@ private fun DockSearchButton(
         modifier = Modifier
             .size(btnSize)
             .wallpaperBlurBackdrop(shape = btnShape, enabled = true)
+            .frostedGlassSurface(
+                palette = palette,
+                shape = btnShape,
+                surfaceColor = if (isAzPadActive) palette.primaryContainer else palette.cardSurfaceSubtle,
+                borderWidth = if (isAzPadActive) 0.dp else 1.dp,
+                elevatedSheen = false
+            )
             .then(
-                if (palette.isTransparentTheme) {
-                    Modifier.frostedGlassSurface(
-                        palette = palette,
-                        shape = btnShape,
-                        surfaceColor = if (isAzPadActive) palette.primaryContainer else palette.cardSurfaceSubtle,
-                        borderWidth = if (isAzPadActive) 1.5.dp else 1.dp,
-                        elevatedSheen = false
-                    )
-                } else {
-                    Modifier
-                        .clip(btnShape)
-                        .background(if (isAzPadActive) palette.primaryContainer else palette.cardSurfaceSubtle)
-                        .border(
-                            width = if (isAzPadActive) 1.5.dp else 1.dp,
-                            color = if (isAzPadActive) palette.primary else palette.borderSubtle,
-                            shape = btnShape
-                        )
-                }
+                if (isAzPadActive) Modifier.border(1.5.dp, palette.primary, btnShape) else Modifier
             )
             .onGloballyPositioned { coords ->
                 coordsHolder.coords = coords
@@ -517,11 +497,8 @@ private fun DockSearchButton(
                     val startPos = down.position
                     val startTime = SystemClock.uptimeMillis()
                     val longPressMs = 320L
-                    var pointerDown = true
                     var inAzPad = false
                     var handled = false
-                    var hoveredLetter: String? = null
-                    var hasEnteredPad = false
                     var openedBtnRect: Rect? = null
 
                     fun currentButtonRect(): Rect? {
@@ -530,7 +507,7 @@ private fun DockSearchButton(
                     }
 
                     try {
-                        while (pointerDown && !inAzPad && !handled) {
+                        while (!inAzPad && !handled) {
                             val elapsed = SystemClock.uptimeMillis() - startTime
                             val remaining = (longPressMs - elapsed).coerceAtLeast(1L)
                             val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
@@ -548,7 +525,6 @@ private fun DockSearchButton(
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) {
                                 change?.consume()
-                                pointerDown = false
                                 break
                             }
                             val dx = change.position.x - startPos.x
@@ -585,73 +561,20 @@ private fun DockSearchButton(
                             return@awaitEachGesture
                         }
 
-                        while (pointerDown) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                            if (change == null || !change.pressed) {
-                                change?.consume()
-                                pointerDown = false
-                                break
-                            }
-                            change.consume()
-                            if (!inAzPad) continue
-                            val coords = coordsHolder.coords
-                            if (coords == null || !coords.isAttached) continue
-                            val rootPos = coords.localToRoot(change.position)
-                            val btnRect = openedBtnRect
-                            val rows = latestAzRows()
-                            when (val hit = azBoundsHolder.hitTest(rootPos, rows, azPadGapSlopPx)) {
-                                AzPadHitResult.NotLaidOut -> Unit
-                                is AzPadHitResult.Cell -> {
-                                    hasEnteredPad = true
-                                    if (hit.cell.hasMatches && hoveredLetter != hit.cell.label) {
-                                        hoveredLetter = hit.cell.label
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        latestDispatch()(
-                                            LauncherCommand.UpdateAzPadOverlay(
-                                                ActiveAzPadOverlayState(
-                                                    rows = rows,
-                                                    hoveredLabel = hoveredLetter,
-                                                    activeAzLetter = hoveredLetter,
-                                                    anchorButtonRect = btnRect,
-                                                    boundsHolder = azBoundsHolder
-                                                )
-                                            )
-                                        )
-                                    }
-                                }
-                                AzPadHitResult.InsideEmpty -> {
-                                    hasEnteredPad = true
-                                }
-                                AzPadHitResult.OutsidePad -> {
-                                    val padRect = azBoundsHolder.padRect
-                                    val swipedAway = padRect != null && (
-                                        rootPos.x < padRect.left ||
-                                            rootPos.x > padRect.right ||
-                                            rootPos.y < padRect.top ||
-                                            (btnRect != null && rootPos.y > btnRect.bottom)
-                                        )
-                                    if ((hasEnteredPad || swipedAway) && hoveredLetter != AZ_PAD_ALL_SENTINEL) {
-                                        hoveredLetter = AZ_PAD_ALL_SENTINEL
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        latestDispatch()(
-                                            LauncherCommand.UpdateAzPadOverlay(
-                                                ActiveAzPadOverlayState(
-                                                    rows = rows,
-                                                    hoveredLabel = AZ_PAD_ALL_SENTINEL,
-                                                    activeAzLetter = null,
-                                                    anchorButtonRect = btnRect,
-                                                    boundsHolder = azBoundsHolder
-                                                )
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         if (inAzPad) {
-                            val chosen = hoveredLetter?.takeIf { it != AZ_PAD_ALL_SENTINEL }
+                            val chosen = trackAzPadSelection(
+                                pointerId = down.id,
+                                pass = PointerEventPass.Main,
+                                azBoundsHolder = azBoundsHolder,
+                                anchorRect = openedBtnRect,
+                                gapSlopPx = azPadGapSlopPx,
+                                haptic = haptic,
+                                readCoords = { coordsHolder.coords },
+                                readRows = latestAzRows,
+                                onUpdateOverlay = { overlay ->
+                                    latestDispatch()(LauncherCommand.UpdateAzPadOverlay(overlay))
+                                }
+                            )
                             if (chosen != null) {
                                 latestDispatch()(LauncherCommand.OpenDrawer(azLetter = chosen))
                             }

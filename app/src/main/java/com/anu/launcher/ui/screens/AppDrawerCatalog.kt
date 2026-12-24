@@ -522,8 +522,60 @@ internal fun rememberAppDrawerCatalog(
             .sortedBy { it.sortLabel.lowercase() }
     }
 
-    val azPadRows = remember(browseAllTiles) {
-        buildAzPadGridRowsFromLabels(browseAllTiles.map { it.sortLabel })
+    val azEligibleFolders = remember(
+        isWorkTabBrowsing,
+        state.folders,
+        state.settings.showFrequentFolderInDrawer,
+        state.settings.showNotificationsFolderInDrawer,
+        state.settings.showOtherAppsFolderInDrawer,
+        state.settings.frequentIncludeApps,
+        state.settings.frequentIncludeShortcuts,
+        state.settings.frequentIncludeContacts,
+        state.settings.frequentIncludeFolders,
+        state.settings.frequentFolderLimit,
+        state.usageStats,
+        state.pinnedShortcuts,
+        state.cachedContacts,
+        manuallyHiddenFolderIds,
+        appsByKey,
+        notifiedAppKeys,
+        nowMillis
+    ) {
+        if (isWorkTabBrowsing) {
+            emptyList()
+        } else {
+            buildList {
+                if (state.settings.showFrequentFolderInDrawer) {
+                    state.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys, nowMillis)?.let { add(it) }
+                }
+                if (state.settings.showNotificationsFolderInDrawer) {
+                    state.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, nowMillis, notifiedAppKeys)?.let { add(it) }
+                }
+                if (state.settings.showOtherAppsFolderInDrawer) {
+                    state.resolveFolder(
+                        SmartFolders.OTHER_APPS_ID,
+                        SmartFolders.personalAndCloneAppKeys(appsByKey),
+                        nowMillis
+                    )?.let { add(it) }
+                }
+                state.folders.values
+                    .filterNot { SmartFolders.isSmartFolder(it.id) || it.id in manuallyHiddenFolderIds }
+                    .forEach { add(it) }
+            }
+        }
+    }
+
+    val azCatalogTiles = remember(browseAllTiles, azEligibleFolders) {
+        if (azEligibleFolders.isEmpty()) {
+            browseAllTiles
+        } else {
+            (azEligibleFolders.map { DrawerTile.FolderTile(it) } + browseAllTiles)
+                .sortedBy { it.sortLabel.lowercase() }
+        }
+    }
+
+    val azPadRows = remember(azCatalogTiles) {
+        buildAzPadGridRowsFromLabels(azCatalogTiles.map { it.sortLabel })
     }
 
     val searchMatchingFolders = remember(
@@ -643,17 +695,17 @@ internal fun rememberAppDrawerCatalog(
         }
     }
 
-    val azResult = remember(selectedAzLetter, browseAllTiles, isSearching, filterMode) {
+    val azResult = remember(selectedAzLetter, azCatalogTiles, isSearching, filterMode) {
         val letter = selectedAzLetter?.takeIf { !isSearching && filterMode == DrawerFilterMode.ALL && it != "★" }
             ?: return@remember null
-        // browseAllTiles is already sorted by sortLabel.lowercase()
+        // azCatalogTiles is already sorted by sortLabel.lowercase()
         if (letter == "#") {
-            val starts = browseAllTiles.filter { tile ->
+            val starts = azCatalogTiles.filter { tile ->
                 val ch = tile.sortLabel.trimStart().firstOrNull()?.uppercaseChar()
                 ch != null && ch !in 'A'..'Z'
             }
             val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-            val contains = browseAllTiles.filter {
+            val contains = azCatalogTiles.filter {
                 it.stableKey !in startsKeys && it.sortLabel.any { c -> c.isDigit() }
             }
             DrawerAzResult(letter = letter, startsWith = starts, contains = contains)
@@ -662,11 +714,11 @@ internal fun rememberAppDrawerCatalog(
             if (targetChar == null) {
                 DrawerAzResult(letter = letter, startsWith = emptyList(), contains = emptyList())
             } else {
-                val starts = browseAllTiles.filter {
+                val starts = azCatalogTiles.filter {
                     it.sortLabel.trimStart().firstOrNull()?.uppercaseChar() == targetChar
                 }
                 val startsKeys = starts.mapTo(HashSet()) { it.stableKey }
-                val contains = browseAllTiles
+                val contains = azCatalogTiles
                     .filter { it.stableKey !in startsKeys && it.sortLabel.contains(targetChar, ignoreCase = true) }
                     .sortedWith(
                         compareByDescending<DrawerTile> {

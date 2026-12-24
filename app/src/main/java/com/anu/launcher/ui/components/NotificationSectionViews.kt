@@ -460,23 +460,15 @@ internal fun Modifier.notificationCardSurface(
     val borderColor = if (highlightUnseen) palette.success.copy(alpha = 0.75f) else palette.borderSubtle
     return this
         .wallpaperBlurBackdrop(shape = shape, enabled = true)
+        .frostedGlassSurface(
+            palette = palette,
+            shape = shape,
+            surfaceColor = surfaceColor,
+            borderWidth = if (highlightUnseen) 0.dp else borderWidth,
+            elevatedSheen = false
+        )
         .then(
-            if (palette.isTransparentTheme) {
-                Modifier.frostedGlassSurface(
-                    palette = palette,
-                    shape = shape,
-                    surfaceColor = surfaceColor,
-                    borderWidth = borderWidth,
-                    elevatedSheen = false
-                ).then(
-                    if (highlightUnseen) Modifier.border(borderWidth, borderColor, shape) else Modifier
-                )
-            } else {
-                Modifier
-                    .clip(shape)
-                    .background(surfaceColor)
-                    .border(width = borderWidth, color = borderColor, shape = shape)
-            }
+            if (highlightUnseen) Modifier.border(borderWidth, borderColor, shape) else Modifier
         )
 }
 

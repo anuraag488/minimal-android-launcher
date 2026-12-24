@@ -385,7 +385,10 @@ internal fun LauncherRoot(
         launcherState.drawerShortcutIds,
         launcherState.drawerContactLookupKeys,
         launcherState.pinnedDrawerItemOrder,
-        launcherState.hiddenDrawerItemKeys
+        launcherState.hiddenDrawerItemKeys,
+        launcherState.settings.showFrequentFolderInDrawer,
+        launcherState.settings.showNotificationsFolderInDrawer,
+        launcherState.settings.showOtherAppsFolderInDrawer
     ) {
         if (!hasDockWidgetOnAnyPage) {
             emptyList()

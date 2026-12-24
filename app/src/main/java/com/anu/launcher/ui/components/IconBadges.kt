@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -101,10 +102,12 @@ fun NotificationCountBadge(
     ) {
         Text(
             text = badgeText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = textSp.sp,
+                lineHeight = (textSp + 1f).sp,
+                fontWeight = FontWeight.Bold
+            ),
             color = badgeFg,
-            fontSize = textSp.sp,
-            lineHeight = (textSp + 1f).sp,
-            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.Center

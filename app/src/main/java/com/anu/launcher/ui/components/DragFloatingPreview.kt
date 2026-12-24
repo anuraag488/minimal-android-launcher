@@ -1,8 +1,7 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +48,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
  * with spring lift elevation, subtle shrink on folder-merge/remove targets, and an optional
  * compact action chip only when hovering an actionable target.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DragFloatingPreview(
     payload: DragPayload,
@@ -103,10 +103,7 @@ fun DragFloatingPreview(
     }
     val liftScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "aosp_drag_lift_scale"
     )
     val chipColor = when {

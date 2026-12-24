@@ -176,20 +176,14 @@ internal fun DrawerSearchAndOverflowRow(
                     pass = PointerEventPass.Initial
                 )
                 val startPos = down.position
-                var pointerDown = true
                 var inAzPad = false
-                var hoveredLetter: String? = null
-                var hasEnteredPad = false
                 var openedBarRect: Rect? = null
 
                 try {
-                    while (pointerDown && !inAzPad) {
+                    while (!inAzPad) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null || !change.pressed) {
-                            pointerDown = false
-                            break
-                        }
+                        if (change == null || !change.pressed) break
                         val dx = change.position.x - startPos.x
                         val dyUp = startPos.y - change.position.y
                         if (
@@ -216,67 +210,18 @@ internal fun DrawerSearchAndOverflowRow(
                         }
                     }
 
-                    while (pointerDown && inAzPad) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null || !change.pressed) {
-                            change?.consume()
-                            pointerDown = false
-                            break
-                        }
-                        change.consume()
-                        val coords = searchBarCoordsHolder[0]
-                        if (coords == null || !coords.isAttached) continue
-                        val rootPos = coords.localToRoot(change.position)
-                        val barRect = openedBarRect
-                        when (val hit = azBoundsHolder.hitTest(rootPos, latestAzRows, azPadGapSlopPx)) {
-                            AzPadHitResult.NotLaidOut -> Unit
-                            is AzPadHitResult.Cell -> {
-                                hasEnteredPad = true
-                                if (hit.cell.hasMatches && hoveredLetter != hit.cell.label) {
-                                    hoveredLetter = hit.cell.label
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    latestOnUpdateAzPadOverlay?.invoke(
-                                        ActiveAzPadOverlayState(
-                                            rows = latestAzRows,
-                                            hoveredLabel = hoveredLetter,
-                                            activeAzLetter = hoveredLetter,
-                                            anchorButtonRect = barRect,
-                                            boundsHolder = azBoundsHolder
-                                        )
-                                    )
-                                }
-                            }
-                            AzPadHitResult.InsideEmpty -> {
-                                hasEnteredPad = true
-                            }
-                            AzPadHitResult.OutsidePad -> {
-                                val padRect = azBoundsHolder.padRect
-                                val swipedAway = padRect != null && (
-                                    rootPos.x < padRect.left ||
-                                        rootPos.x > padRect.right ||
-                                        rootPos.y < padRect.top ||
-                                        (barRect != null && rootPos.y > barRect.bottom)
-                                    )
-                                if ((hasEnteredPad || swipedAway) && hoveredLetter != AZ_PAD_ALL_SENTINEL) {
-                                    hoveredLetter = AZ_PAD_ALL_SENTINEL
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    latestOnUpdateAzPadOverlay?.invoke(
-                                        ActiveAzPadOverlayState(
-                                            rows = latestAzRows,
-                                            hoveredLabel = AZ_PAD_ALL_SENTINEL,
-                                            activeAzLetter = null,
-                                            anchorButtonRect = barRect,
-                                            boundsHolder = azBoundsHolder
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     if (inAzPad) {
-                        val chosen = hoveredLetter?.takeIf { it != AZ_PAD_ALL_SENTINEL }
+                        val chosen = trackAzPadSelection(
+                            pointerId = down.id,
+                            pass = PointerEventPass.Initial,
+                            azBoundsHolder = azBoundsHolder,
+                            anchorRect = openedBarRect,
+                            gapSlopPx = azPadGapSlopPx,
+                            haptic = haptic,
+                            readCoords = { searchBarCoordsHolder[0] },
+                            readRows = { latestAzRows },
+                            onUpdateOverlay = { overlay -> latestOnUpdateAzPadOverlay?.invoke(overlay) }
+                        )
                         if (chosen != null) {
                             latestOnSelectAzLetter?.invoke(chosen)
                         }

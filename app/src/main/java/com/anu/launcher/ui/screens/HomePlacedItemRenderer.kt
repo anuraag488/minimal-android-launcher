@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
@@ -76,6 +76,7 @@ internal data class HomePlacedItemDragState(
     val showOtherWidgetGuides: Boolean
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun HomePlacedItem(
     item: HomeItem,
@@ -114,18 +115,12 @@ internal fun HomePlacedItem(
         val effectiveRect = itemDrag.effectiveRect
         val animX by animateDpAsState(
             targetValue = subCellWidthDp * effectiveRect.col,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
-            ),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
             label = "home_item_x"
         )
         val animY by animateDpAsState(
             targetValue = subCellHeightDp * effectiveRect.row,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
-            ),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
             label = "home_item_y"
         )
         val itemModifier = Modifier

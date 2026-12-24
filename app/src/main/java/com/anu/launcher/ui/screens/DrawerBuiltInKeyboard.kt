@@ -370,7 +370,9 @@ private fun QwertyCharKey(
 ) {
     val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.45f).roundToInt().coerceIn(0, 9).dp)
+    val shape = remember(kbCornerRadiusDp) {
+        RoundedCornerShape((kbCornerRadiusDp * 0.45f).roundToInt().coerceIn(0, 9).dp)
+    }
     Box(
         modifier = modifier
             .height(height)
@@ -382,8 +384,10 @@ private fun QwertyCharKey(
     ) {
         Text(
             text = label,
-            fontSize = if (mutedText) 11.sp else if (compact) 14.sp else 16.sp,
-            fontWeight = if (mutedText) FontWeight.Normal else FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = if (mutedText) 11.sp else if (compact) 14.sp else 16.sp,
+                fontWeight = if (mutedText) FontWeight.Normal else FontWeight.Medium
+            ),
             color = if (mutedText) palette.textMuted else palette.textPrimary,
             maxLines = 1
         )
@@ -403,7 +407,9 @@ private fun T9DigitKey(
 ) {
     val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    val shape = remember(kbCornerRadiusDp) {
+        RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    }
     Box(
         modifier = modifier
             .height(height)
@@ -425,20 +431,24 @@ private fun T9DigitKey(
         ) {
             Text(
                 text = digit,
-                fontSize = if (compact) 15.sp else 17.sp,
-                lineHeight = if (compact) 16.sp else 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = if (compact) 15.sp else 17.sp,
+                    lineHeight = if (compact) 16.sp else 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = palette.textPrimary,
                 maxLines = 1
             )
             if (letters.isNotEmpty() && letters != digit) {
                 Text(
                     text = letters,
-                    fontSize = if (compact) 9.sp else 10.sp,
-                    lineHeight = if (compact) 10.sp else 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (compact) 9.sp else 10.sp,
+                        lineHeight = if (compact) 10.sp else 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.6.sp
+                    ),
                     color = palette.textMuted,
-                    letterSpacing = 0.6.sp,
                     maxLines = 1
                 )
             }

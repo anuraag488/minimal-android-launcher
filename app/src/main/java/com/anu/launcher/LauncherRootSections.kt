@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -324,9 +325,11 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
                         dragEdgeDirection < 0 -> "‹P$currentPageIndex"
                         else -> "P${currentPageIndex + 2}›"
                     },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = if (canCreateNew) 22.sp else 12.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = palette.onPrimary,
-                    fontSize = if (canCreateNew) 22.sp else 12.sp,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
             }

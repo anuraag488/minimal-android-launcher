@@ -502,9 +502,11 @@ private fun MiniWidgetBlock(
     ) {
         Text(
             text = label,
-            fontSize = 8.sp,
-            lineHeight = 9.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                fontWeight = FontWeight.Medium
+            ),
             color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

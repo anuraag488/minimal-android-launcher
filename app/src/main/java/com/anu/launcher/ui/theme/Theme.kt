@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -390,6 +391,7 @@ fun MinimalLauncherTheme(
     )
     val dynamicShapes = remember(safeCornerRadiusDp) { buildLauncherShapes(safeCornerRadiusDp) }
     val dynamicTypography = remember(themeFontStyle) { buildLauncherTypography(themeFontStyle) }
+    val rootFontTextStyle = remember(themeFontStyle) { TextStyle(fontFamily = fontFamilyForStyle(themeFontStyle)) }
     val rippleConfiguration = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
         val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
             ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
@@ -439,9 +441,10 @@ fun MinimalLauncherTheme(
             colorScheme = resolvedColorScheme,
             motionScheme = activeMotionScheme,
             shapes = dynamicShapes,
-            typography = dynamicTypography,
-            content = content
-        )
+            typography = dynamicTypography
+        ) {
+            ProvideTextStyle(value = rootFontTextStyle, content = content)
+        }
     }
 }
 

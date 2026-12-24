@@ -706,6 +706,20 @@ internal fun buildDockAzPadRows(
                 state.cachedContacts[lk]?.displayName?.let { add(it) }
             }
         }
+        if (state.settings.showFrequentFolderInDrawer) {
+            add(SmartFolders.FREQUENT_NAME)
+        }
+        if (state.settings.showNotificationsFolderInDrawer) {
+            add(SmartFolders.NOTIFICATIONS_NAME)
+        }
+        if (state.settings.showOtherAppsFolderInDrawer) {
+            add(SmartFolders.OTHER_APPS_NAME)
+        }
+        state.folders.values.forEach { folder ->
+            if (!SmartFolders.isSmartFolder(folder.id) && !state.isFolderHiddenInDrawer(folder.id)) {
+                add(folder.name)
+            }
+        }
     }
     return buildAzPadGridRowsFromLabels(labels)
 }
