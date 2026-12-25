@@ -584,7 +584,9 @@ class MainActivity : ComponentActivity() {
         showToast("Restarting launcher…")
         NotificationHub.refresh()
         window.decorView.post {
-            recreate()
+            if (!isDestroyed && !isFinishing) {
+                recreate()
+            }
         }
     }
 

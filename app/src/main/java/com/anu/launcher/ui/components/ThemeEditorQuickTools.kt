@@ -29,10 +29,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +47,6 @@ import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.model.ThemeAccentOption
-import com.anu.launcher.model.ThemeAppearanceConfig
-import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
@@ -59,12 +55,6 @@ import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.ui.theme.withSurfaceOverride
-
-private enum class QuickEditorSurfaceStyle(val label: String) {
-    SOLID("Solid"),
-    TRANSLUCENT("Translucent"),
-    FROSTED_GLASS("Frosted Glass")
-}
 
 private val HOME_WIDGET_SURFACE_GROUP: Set<LauncherSurfaceTarget> = setOf(
     LauncherSurfaceTarget.WEATHER_CALENDAR,
@@ -94,43 +84,15 @@ internal fun ThemeEditorQuickStylePanel(
     val settings = stateHolder.state.settings
     val cardShape = MaterialTheme.shapes.medium
 
-    val maxTranslucentOpacity = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -
-        ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT
-    val lightOpacity = settings.resolvedSurfaceOpacityPercent(isDark = false)
-    val darkOpacity = settings.resolvedSurfaceOpacityPercent(isDark = true)
-    val activeOpacity = if (editingDark) darkOpacity else lightOpacity
-    var lastTranslucentOpacity by rememberSaveable {
-        mutableIntStateOf(
-            if (!settings.transparentSurfaces && activeOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                activeOpacity
-            } else {
-                ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
-            }
-        )
-    }
-    val isSolidForMode = when (settings.themeMode) {
-        ThemeModeOption.LIGHT -> lightOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        ThemeModeOption.DARK -> darkOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        ThemeModeOption.SYSTEM -> lightOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT &&
-            darkOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-    }
-    val surfaceStyle = when {
-        settings.transparentSurfaces -> QuickEditorSurfaceStyle.FROSTED_GLASS
-        isSolidForMode -> QuickEditorSurfaceStyle.SOLID
-        else -> QuickEditorSurfaceStyle.TRANSLUCENT
-    }
+    val surfaceStyleState = rememberThemeSurfaceStyleState(
+        stateHolder = stateHolder,
+        isDark = editingDark,
+        onBeforeStyleChange = { onRecordUndo(null) }
+    )
+    val surfaceStyle = surfaceStyleState.style
 
     val summaryText = buildString {
-        append(
-            when (surfaceStyle) {
-                QuickEditorSurfaceStyle.FROSTED_GLASS ->
-                    if (editingDark && settings.useAmoledInDarkMode) "Smoked Glass" else "Frosted Glass"
-                QuickEditorSurfaceStyle.SOLID ->
-                    if (editingDark && settings.useAmoledInDarkMode) "AMOLED Solid" else "Solid"
-                QuickEditorSurfaceStyle.TRANSLUCENT ->
-                    if (editingDark && settings.useAmoledInDarkMode) "AMOLED" else "Translucent"
-            }
-        )
+        append(surfaceStyle.displayLabel(editingDark, settings.useAmoledInDarkMode))
         append(" • ")
         append(settings.themeAccent.label)
         if (settings.themeAccent != ThemeAccentOption.MONO && settings.themeSchemeStyle != ThemeSchemeStyleOption.TONAL_SPOT) {
@@ -207,64 +169,17 @@ internal fun ThemeEditorQuickStylePanel(
                     color = palette.textSecondary
                 )
                 ExpressiveConnectedButtonGroup(
-                    options = QuickEditorSurfaceStyle.entries,
+                    options = ThemeSurfaceStyle.entries,
                     selected = surfaceStyle,
                     labelOf = { it.label },
-                    onSelect = { nextStyle ->
-                        if (nextStyle == surfaceStyle) return@ExpressiveConnectedButtonGroup
-                        onRecordUndo(null)
-                        when (nextStyle) {
-                            QuickEditorSurfaceStyle.SOLID -> {
-                                if (!settings.transparentSurfaces && activeOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                                    lastTranslucentOpacity = activeOpacity
-                                }
-                                stateHolder.updateSettings {
-                                    copy(
-                                        transparentSurfaces = false,
-                                        surfaceOpacityPercent = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
-                                        lightThemeAdjustments = lightThemeAdjustments.copy(surfaceOpacityPercent = null),
-                                        darkThemeAdjustments = darkThemeAdjustments.copy(surfaceOpacityPercent = null),
-                                        widgetBlurEnabled = false
-                                    )
-                                }
-                            }
-                            QuickEditorSurfaceStyle.TRANSLUCENT -> {
-                                val restored = lastTranslucentOpacity.coerceIn(
-                                    ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                                    maxTranslucentOpacity
-                                )
-                                stateHolder.updateSettings {
-                                    copy(
-                                        transparentSurfaces = false,
-                                        surfaceOpacityPercent = restored,
-                                        lightThemeAdjustments = lightThemeAdjustments.copy(
-                                            surfaceOpacityPercent = lightThemeAdjustments.surfaceOpacityPercent
-                                                ?.coerceAtMost(maxTranslucentOpacity)
-                                        ),
-                                        darkThemeAdjustments = darkThemeAdjustments.copy(
-                                            surfaceOpacityPercent = darkThemeAdjustments.surfaceOpacityPercent
-                                                ?.coerceAtMost(maxTranslucentOpacity)
-                                        )
-                                    )
-                                }
-                            }
-                            QuickEditorSurfaceStyle.FROSTED_GLASS -> {
-                                if (!settings.transparentSurfaces && activeOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                                    lastTranslucentOpacity = activeOpacity
-                                }
-                                stateHolder.updateSettings {
-                                    copy(transparentSurfaces = true)
-                                }
-                            }
-                        }
-                    }
+                    onSelect = surfaceStyleState.selectStyle
                 )
 
                 // 2. AMOLED black toggle when editing Dark mode
                 if (editingDark) {
                     SettingToggleRow(
                         title = "AMOLED black in dark mode",
-                        subtitle = if (surfaceStyle == QuickEditorSurfaceStyle.FROSTED_GLASS) {
+                        subtitle = if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) {
                             "Deepens dark glass into pure-black smoked glass"
                         } else {
                             "Pure black OLED surfaces in dark mode"

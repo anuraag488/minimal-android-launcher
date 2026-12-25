@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -279,7 +281,10 @@ fun FolderPreviewIcon(
     val isSmart = SmartFolders.isSmartFolder(folder.id)
     val isNotificationsSmart = SmartFolders.isNotificationsFolder(folder.id)
     val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
-    val folderShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val folderShape = remember(iconShape, folderOverride.cornerRadiusDp) {
+        folderOverride.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) }
+            ?: iconComposeShape(iconShape)
+    }
     val innerPadding = when (previewStyle) {
         FolderPreviewStyle.GRID_3X3 -> (size * 0.105f).coerceIn(3.dp, 7.dp)
         else -> (size * 0.13f).coerceIn(4.dp, 9.dp)
@@ -287,10 +292,15 @@ fun FolderPreviewIcon(
     val cellGap = (size * 0.055f).coerceIn(2.dp, 4.dp)
     val miniCellSize = ((size - innerPadding * 2 - cellGap) / 2f).coerceAtLeast(10.dp)
     val emptyIconSize = (size * 0.48f).coerceIn(18.dp, 32.dp)
+    val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
+    val hasCustomFolderBorder = folderOverride.border != null || folderOverride.borderOpacityPercent != null
+    val hideFolderBorder = folderOverride.borderOpacityPercent == 0
+    val useAccentBorder = !hasCustomFolderBorder && hasAccentBorder
+    val useGlassRim = !hideFolderBorder && palette.isTransparentTheme && !useAccentBorder
 
+    ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
     CompositionLocalProvider(LocalLauncherPalette provides palette) {
     Box(modifier = modifier.size(size)) {
-        val hasAccentBorder = isNotificationsSmart || isOtherSmart || isSmart || isLinked
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -299,20 +309,20 @@ fun FolderPreviewIcon(
                     palette = palette,
                     shape = folderShape,
                     surfaceColor = palette.folderIconSurface,
-                    borderWidth = if (palette.isTransparentTheme && !hasAccentBorder) 1.dp else 0.dp,
+                    borderWidth = if (useGlassRim) 1.dp else 0.dp,
                     elevatedSheen = true
                 )
                 .then(
-                    if (palette.isTransparentTheme && !hasAccentBorder) {
+                    if (hideFolderBorder || useGlassRim) {
                         Modifier
                     } else {
                         Modifier.border(
                             width = 1.dp,
                             color = when {
-                                isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                                isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
-                                isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                                isLinked -> palette.primary.copy(alpha = 0.8f)
+                                useAccentBorder && isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                                useAccentBorder && isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
+                                useAccentBorder && isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                                useAccentBorder && isLinked -> palette.primary.copy(alpha = 0.8f)
                                 else -> palette.folderIconBorder
                             },
                             shape = folderShape
@@ -507,6 +517,7 @@ fun FolderPreviewIcon(
                 }
             }
         }
+    }
     }
     }
 }

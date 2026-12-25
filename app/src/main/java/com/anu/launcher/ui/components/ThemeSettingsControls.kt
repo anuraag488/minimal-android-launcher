@@ -25,9 +25,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.ThemeAccentOption
+import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
@@ -60,6 +65,122 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.model.ThemeSchemeStyleOption
+
+internal enum class ThemeSurfaceStyle(val label: String) {
+    SOLID("Solid"),
+    TRANSLUCENT("Translucent"),
+    FROSTED_GLASS("Frosted Glass");
+
+    fun displayLabel(isDark: Boolean, useAmoledInDarkMode: Boolean): String = when (this) {
+        FROSTED_GLASS -> if (isDark && useAmoledInDarkMode) "Smoked Glass" else "Frosted Glass"
+        SOLID -> if (isDark && useAmoledInDarkMode) "AMOLED Solid" else "Solid"
+        TRANSLUCENT -> if (isDark && useAmoledInDarkMode) "AMOLED" else "Translucent"
+    }
+}
+
+@Stable
+internal class ThemeSurfaceStyleState(
+    val style: ThemeSurfaceStyle,
+    val lightOpacity: Int,
+    val darkOpacity: Int,
+    val maxTranslucentOpacity: Int,
+    val recordTranslucentOpacity: (Int) -> Unit,
+    val selectStyle: (ThemeSurfaceStyle) -> Unit
+)
+
+@Composable
+internal fun rememberThemeSurfaceStyleState(
+    stateHolder: LauncherStateHolder,
+    isDark: Boolean,
+    onBeforeStyleChange: (() -> Unit)? = null
+): ThemeSurfaceStyleState {
+    val settings = stateHolder.state.settings
+    val maxTranslucentOpacity = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -
+        ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT
+    val lightOpacity = settings.resolvedSurfaceOpacityPercent(isDark = false)
+    val darkOpacity = settings.resolvedSurfaceOpacityPercent(isDark = true)
+    val activeOpacity = if (isDark) darkOpacity else lightOpacity
+    var lastTranslucentOpacity by rememberSaveable {
+        mutableIntStateOf(
+            if (!settings.transparentSurfaces && activeOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                activeOpacity
+            } else {
+                ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
+            }
+        )
+    }
+    val isSolidForMode = when (settings.themeMode) {
+        ThemeModeOption.LIGHT -> lightOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ThemeModeOption.DARK -> darkOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ThemeModeOption.SYSTEM -> lightOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT &&
+            darkOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    }
+    val style = when {
+        settings.transparentSurfaces -> ThemeSurfaceStyle.FROSTED_GLASS
+        isSolidForMode -> ThemeSurfaceStyle.SOLID
+        else -> ThemeSurfaceStyle.TRANSLUCENT
+    }
+    return ThemeSurfaceStyleState(
+        style = style,
+        lightOpacity = lightOpacity,
+        darkOpacity = darkOpacity,
+        maxTranslucentOpacity = maxTranslucentOpacity,
+        recordTranslucentOpacity = { next ->
+            if (style == ThemeSurfaceStyle.TRANSLUCENT && next < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                lastTranslucentOpacity = next
+            }
+        },
+        selectStyle = { nextStyle ->
+            if (nextStyle != style) {
+                onBeforeStyleChange?.invoke()
+                when (nextStyle) {
+                    ThemeSurfaceStyle.SOLID -> {
+                        if (!settings.transparentSurfaces && activeOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            lastTranslucentOpacity = activeOpacity
+                        }
+                        stateHolder.updateSettings {
+                            copy(
+                                transparentSurfaces = false,
+                                surfaceOpacityPercent = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
+                                lightThemeAdjustments = lightThemeAdjustments.copy(surfaceOpacityPercent = null),
+                                darkThemeAdjustments = darkThemeAdjustments.copy(surfaceOpacityPercent = null),
+                                widgetBlurEnabled = false
+                            )
+                        }
+                    }
+                    ThemeSurfaceStyle.TRANSLUCENT -> {
+                        val restored = lastTranslucentOpacity.coerceIn(
+                            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                            maxTranslucentOpacity
+                        )
+                        stateHolder.updateSettings {
+                            copy(
+                                transparentSurfaces = false,
+                                surfaceOpacityPercent = restored,
+                                lightThemeAdjustments = lightThemeAdjustments.copy(
+                                    surfaceOpacityPercent = lightThemeAdjustments.surfaceOpacityPercent
+                                        ?.coerceAtMost(maxTranslucentOpacity)
+                                ),
+                                darkThemeAdjustments = darkThemeAdjustments.copy(
+                                    surfaceOpacityPercent = darkThemeAdjustments.surfaceOpacityPercent
+                                        ?.coerceAtMost(maxTranslucentOpacity)
+                                )
+                            )
+                        }
+                    }
+                    ThemeSurfaceStyle.FROSTED_GLASS -> {
+                        if (!settings.transparentSurfaces && activeOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            lastTranslucentOpacity = activeOpacity
+                        }
+                        stateHolder.updateSettings {
+                            copy(transparentSurfaces = true)
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
 
 @Composable
 internal fun ThemeModePickerRow(
@@ -447,7 +568,7 @@ internal fun ThemeLivePreviewCard(
     contrastLabel: String
 ) {
     val palette = LocalHomePreviewPalette.current
-    val clampedRadiusDp = cornerRadiusDp.coerceIn(8, 28)
+    val clampedRadiusDp = cornerRadiusDp.coerceIn(0, 32)
     val cardShape = remember(clampedRadiusDp) { RoundedCornerShape(clampedRadiusDp.dp) }
     val chipShape = remember { RoundedCornerShape(999.dp) }
     val previewWallpaperBrush = remember(palette.extractedWallpaperColors, palette.isDark, palette.primary) {

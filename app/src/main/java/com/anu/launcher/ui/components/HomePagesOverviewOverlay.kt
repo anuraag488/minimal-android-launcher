@@ -311,7 +311,9 @@ private fun PageOverviewCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         // Miniature proportional Home grid preview
-        val previewShape = RoundedCornerShape(12.dp)
+        val previewShape = pagesOverride.cornerRadiusDp?.let {
+            RoundedCornerShape((it.coerceIn(0, 32) * 0.65f).toInt().dp)
+        } ?: MaterialTheme.shapes.medium
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()

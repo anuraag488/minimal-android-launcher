@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -377,56 +378,58 @@ internal fun ItemsWidgetCard(
                             verticalArrangement = Arrangement.spacedBy(8.dp, vAlign)
                         ) {
                             colItems.forEach { tile ->
-                                val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
-                                val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
-                                    tile = tile,
-                                    boundsKeyPrefix = "$cardId:${container.id}",
-                                    bridge = bridge,
-                                    boundsHolder = tileBoundsHolder
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .width(tileWidth)
-                                        .onGloballyPositioned { coords ->
-                                            tileBoundsHolder.coords = coords
-                                            tileBoundsHolder.rootPosition = coords.positionInRoot()
-                                            onPositionedTile(coords.boundsInRoot())
-                                        }
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .then(
-                                            if (isDropHighlighted) {
-                                                Modifier
-                                                    .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                                    .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .itemsWidgetTileClickAndDrag(
-                                            tileKey = "${container.id}_row_${tile.uniqueKey}",
-                                            tile = tile,
-                                            bridge = bridge,
-                                            boundsHolder = tileBoundsHolder,
-                                            onClick = {
-                                                onTileActivated()
-                                                triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
-                                            },
-                                            onFallbackLongPress = {
-                                                triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
-                                            }
-                                        )
-                                        .padding(vertical = 2.dp, horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    ItemsWidgetTileIcon(
+                                key(tile.uniqueKey) {
+                                    val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
+                                    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
                                         tile = tile,
-                                        size = iconSize,
+                                        boundsKeyPrefix = "$cardId:${container.id}",
                                         bridge = bridge,
-                                        iconShape = iconShape,
-                                        showBadges = true
+                                        boundsHolder = tileBoundsHolder
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    GridTileLabel(tile.label)
+                                    Column(
+                                        modifier = Modifier
+                                            .width(tileWidth)
+                                            .onGloballyPositioned { coords ->
+                                                tileBoundsHolder.coords = coords
+                                                tileBoundsHolder.rootPosition = coords.positionInRoot()
+                                                onPositionedTile(coords.boundsInRoot())
+                                            }
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .then(
+                                                if (isDropHighlighted) {
+                                                    Modifier
+                                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                                        .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .itemsWidgetTileClickAndDrag(
+                                                tileKey = "${container.id}_row_${tile.uniqueKey}",
+                                                tile = tile,
+                                                bridge = bridge,
+                                                boundsHolder = tileBoundsHolder,
+                                                onClick = {
+                                                    onTileActivated()
+                                                    triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
+                                                },
+                                                onFallbackLongPress = {
+                                                    triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                                }
+                                            )
+                                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        ItemsWidgetTileIcon(
+                                            tile = tile,
+                                            size = iconSize,
+                                            bridge = bridge,
+                                            iconShape = iconShape,
+                                            showBadges = true
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        GridTileLabel(tile.label)
+                                    }
                                 }
                             }
                         }
@@ -467,20 +470,22 @@ internal fun ItemsWidgetCard(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     rowTiles.forEach { tile ->
-                                        ItemsWidgetCompactChipItem(
-                                            tile = tile,
-                                            bridge = bridge,
-                                            iconShape = iconShape,
-                                            chipMetrics = chipMetrics,
-                                            chipShape = chipShape,
-                                            chipBg = chipBg,
-                                            chipLabelStyle = chipLabelStyle,
-                                            badgesByPackage = badgesByPackage,
-                                            fillLabelWeight = true,
-                                            boundsKeyPrefix = "$cardId:${container.id}",
-                                            onAfterClick = onTileActivated,
-                                            modifier = Modifier.width(chipColW)
-                                        )
+                                        key(tile.uniqueKey) {
+                                            ItemsWidgetCompactChipItem(
+                                                tile = tile,
+                                                bridge = bridge,
+                                                iconShape = iconShape,
+                                                chipMetrics = chipMetrics,
+                                                chipShape = chipShape,
+                                                chipBg = chipBg,
+                                                chipLabelStyle = chipLabelStyle,
+                                                badgesByPackage = badgesByPackage,
+                                                fillLabelWeight = true,
+                                                boundsKeyPrefix = "$cardId:${container.id}",
+                                                onAfterClick = onTileActivated,
+                                                modifier = Modifier.width(chipColW)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -493,19 +498,21 @@ internal fun ItemsWidgetCard(
                         verticalArrangement = Arrangement.spacedBy(chipMetrics.chipSpacingDp.dp)
                     ) {
                         items.forEach { tile ->
-                            ItemsWidgetCompactChipItem(
-                                tile = tile,
-                                bridge = bridge,
-                                iconShape = iconShape,
-                                chipMetrics = chipMetrics,
-                                chipShape = chipShape,
-                                chipBg = chipBg,
-                                chipLabelStyle = chipLabelStyle,
-                                badgesByPackage = badgesByPackage,
-                                fillLabelWeight = false,
-                                boundsKeyPrefix = "$cardId:${container.id}",
-                                onAfterClick = onTileActivated
-                            )
+                            key(tile.uniqueKey) {
+                                ItemsWidgetCompactChipItem(
+                                    tile = tile,
+                                    bridge = bridge,
+                                    iconShape = iconShape,
+                                    chipMetrics = chipMetrics,
+                                    chipShape = chipShape,
+                                    chipBg = chipBg,
+                                    chipLabelStyle = chipLabelStyle,
+                                    badgesByPackage = badgesByPackage,
+                                    fillLabelWeight = false,
+                                    boundsKeyPrefix = "$cardId:${container.id}",
+                                    onAfterClick = onTileActivated
+                                )
+                            }
                         }
                     }
                 }
@@ -593,57 +600,59 @@ internal fun ItemsWidgetCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 rowItems.forEach { tile ->
-                                    val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
-                                    val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
-                                        tile = tile,
-                                        boundsKeyPrefix = "$cardId:${container.id}",
-                                        bridge = bridge,
-                                        boundsHolder = tileBoundsHolder
-                                    )
-                                    Column(
-                                        modifier = Modifier
-                                            .width(colW)
-                                            .onGloballyPositioned { coords ->
-                                                tileBoundsHolder.coords = coords
-                                                tileBoundsHolder.rootPosition = coords.positionInRoot()
-                                                onPositionedTile(coords.boundsInRoot())
-                                            }
-                                            .clip(shape)
-                                            .then(
-                                                if (isDropHighlighted) {
-                                                    Modifier
-                                                        .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                                        .border(1.5.dp, palette.primary, shape)
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .itemsWidgetTileClickAndDrag(
-                                                tileKey = "${container.id}_grid_${tile.uniqueKey}",
-                                                tile = tile,
-                                                bridge = bridge,
-                                                boundsHolder = tileBoundsHolder,
-                                                onClick = {
-                                                    onTileActivated()
-                                                    triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
-                                                },
-                                                onFallbackLongPress = {
-                                                    triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
-                                                }
-                                            )
-                                            .padding(vertical = 2.dp, horizontal = 2.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        ItemsWidgetTileIcon(
+                                    key(tile.uniqueKey) {
+                                        val tileBoundsHolder = remember(tile.uniqueKey) { ItemsWidgetBoundsHolder() }
+                                        val (isDropHighlighted, onPositionedTile) = rememberItemsWidgetFolderDropTracking(
                                             tile = tile,
-                                            size = iconSize,
+                                            boundsKeyPrefix = "$cardId:${container.id}",
                                             bridge = bridge,
-                                            iconShape = iconShape,
-                                            showBadges = true
+                                            boundsHolder = tileBoundsHolder
                                         )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        GridTileLabel(tile.label)
+                                        Column(
+                                            modifier = Modifier
+                                                .width(colW)
+                                                .onGloballyPositioned { coords ->
+                                                    tileBoundsHolder.coords = coords
+                                                    tileBoundsHolder.rootPosition = coords.positionInRoot()
+                                                    onPositionedTile(coords.boundsInRoot())
+                                                }
+                                                .clip(shape)
+                                                .then(
+                                                    if (isDropHighlighted) {
+                                                        Modifier
+                                                            .background(palette.primaryContainer.copy(alpha = 0.72f))
+                                                            .border(1.5.dp, palette.primary, shape)
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                                .itemsWidgetTileClickAndDrag(
+                                                    tileKey = "${container.id}_grid_${tile.uniqueKey}",
+                                                    tile = tile,
+                                                    bridge = bridge,
+                                                    boundsHolder = tileBoundsHolder,
+                                                    onClick = {
+                                                        onTileActivated()
+                                                        triggerItemsWidgetTileClick(tile, tileBoundsHolder.rect, bridge)
+                                                    },
+                                                    onFallbackLongPress = {
+                                                        triggerItemsWidgetTileLongPress(tile, tileBoundsHolder.rect, bridge)
+                                                    }
+                                                )
+                                                .padding(vertical = 2.dp, horizontal = 2.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            ItemsWidgetTileIcon(
+                                                tile = tile,
+                                                size = iconSize,
+                                                bridge = bridge,
+                                                iconShape = iconShape,
+                                                showBadges = true
+                                            )
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            GridTileLabel(tile.label)
+                                        }
                                     }
                                 }
                             }

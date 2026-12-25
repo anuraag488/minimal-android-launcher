@@ -54,13 +54,37 @@ object AppSearchMatcher {
             }
         }
         if (q.length < 2) return -1
-        val segments = packageName.split('.')
-        val startIdx = if (segments.size > 1 && segments[0].lowercase() in COMMON_PACKAGE_ROOTS) 1 else 0
+        val len = packageName.length
+        val firstDot = packageName.indexOf('.')
+        var segStart = if (
+            firstDot > 0 &&
+            packageName.substring(0, firstDot).lowercase() in COMMON_PACKAGE_ROOTS
+        ) {
+            firstDot + 1
+        } else {
+            0
+        }
         var hasContains = false
-        for (i in startIdx until segments.size) {
-            val seg = segments[i]
-            if (seg.startsWith(q, ignoreCase = true)) return 0
-            if (seg.contains(q, ignoreCase = true)) hasContains = true
+        while (segStart < len) {
+            val nextDot = packageName.indexOf('.', segStart)
+            val segEnd = if (nextDot < 0) len else nextDot
+            val segLen = segEnd - segStart
+            if (segLen >= q.length) {
+                if (packageName.regionMatches(segStart, q, 0, q.length, ignoreCase = true)) {
+                    return 0
+                }
+                if (!hasContains) {
+                    val lastStart = segEnd - q.length
+                    for (pos in (segStart + 1)..lastStart) {
+                        if (packageName.regionMatches(pos, q, 0, q.length, ignoreCase = true)) {
+                            hasContains = true
+                            break
+                        }
+                    }
+                }
+            }
+            if (nextDot < 0) break
+            segStart = nextDot + 1
         }
         return if (hasContains) 1 else -1
     }

@@ -283,25 +283,31 @@ fun ThemeEditorScreen(
         homeTextShadowStrengthPercent = modeHomeTextShadowStrength
     )
 
-    // Default unedited palette for Hold-to-Compare
-    val defaultPreviewPalette = rememberLauncherHomePaletteForMode(
-        isDark = editingDark,
-        transparentSurfaces = settings.transparentSurfaces,
-        useAmoledInDarkMode = settings.useAmoledInDarkMode,
-        themeAccent = settings.themeAccent,
-        themeSchemeStyle = settings.themeSchemeStyle,
-        customAccentColorArgb = settings.customAccentColorArgb,
-        wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
-        themeContrast = settings.themeContrast,
-        themeSurfaceTint = settings.themeSurfaceTint,
-        surfaceOpacityPercent = settings.surfaceOpacityPercent,
-        extractedSwatches = activeHomePalette.extractedWallpaperColors,
-        wallpaperIsBright = wallpaperIsBright,
-        colorOverrides = ThemeColorOverrides(),
-        primaryTextOpacityPercent = null,
-        secondaryTextOpacityPercent = null,
-        homeTextOpacityPercent = null
-    )
+    var isComparingOriginal by remember { mutableStateOf(false) }
+
+    // Default unedited palette computed on demand only while Hold-to-Compare is active
+    val defaultPreviewPalette = if (isComparingOriginal) {
+        rememberLauncherHomePaletteForMode(
+            isDark = editingDark,
+            transparentSurfaces = settings.transparentSurfaces,
+            useAmoledInDarkMode = settings.useAmoledInDarkMode,
+            themeAccent = settings.themeAccent,
+            themeSchemeStyle = settings.themeSchemeStyle,
+            customAccentColorArgb = settings.customAccentColorArgb,
+            wallpaperSwatchIndex = settings.wallpaperSwatchIndex,
+            themeContrast = settings.themeContrast,
+            themeSurfaceTint = settings.themeSurfaceTint,
+            surfaceOpacityPercent = settings.surfaceOpacityPercent,
+            extractedSwatches = activeHomePalette.extractedWallpaperColors,
+            wallpaperIsBright = wallpaperIsBright,
+            colorOverrides = ThemeColorOverrides(),
+            primaryTextOpacityPercent = null,
+            secondaryTextOpacityPercent = null,
+            homeTextOpacityPercent = null
+        )
+    } else {
+        editingPreviewPalette
+    }
 
     // In-session Undo / Redo stack
     val undoStack = remember { mutableStateListOf<ThemeEditorSnapshot>() }
@@ -350,12 +356,11 @@ fun ThemeEditorScreen(
     val hasCustomSharedText = settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
         settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
         settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP ||
-        settings.surfaceColorOverrides.sharedMetricsOverrideCount > 0
+        settings.surfaceColorOverrides.textScaleOverrideCount > 0
 
     var activeTab by rememberSaveable { mutableStateOf(ThemeEditorTab.KEY_COLORS) }
     var previewScene by rememberSaveable { mutableStateOf(PreviewScene.HOME) }
     var quickStyleExpanded by rememberSaveable { mutableStateOf(false) }
-    var isComparingOriginal by remember { mutableStateOf(false) }
     var expandedKeyRole by remember { mutableStateOf<ThemeColorRole?>(ThemeColorRole.PRIMARY) }
     var expandedSurface by remember { mutableStateOf<LauncherSurfaceTarget?>(LauncherSurfaceTarget.NOTIFICATIONS) }
     var copyStyleSource by remember { mutableStateOf<LauncherSurfaceTarget?>(null) }
@@ -461,7 +466,17 @@ fun ThemeEditorScreen(
                                 themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
                                 themeFontStyle = ThemeFontStyleOption.SYSTEM,
                                 iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
-                                surfaceColorOverrides = LauncherSurfaceColorOverrides()
+                                surfaceColorOverrides = surfaceColorOverrides.copy(
+                                    appDrawer = surfaceColorOverrides.appDrawer.copy(textScalePercent = null),
+                                    dock = surfaceColorOverrides.dock.copy(textScalePercent = null),
+                                    folder = surfaceColorOverrides.folder.copy(textScalePercent = null),
+                                    weatherCalendar = surfaceColorOverrides.weatherCalendar.copy(textScalePercent = null),
+                                    notifications = surfaceColorOverrides.notifications.copy(textScalePercent = null),
+                                    itemsWidget = surfaceColorOverrides.itemsWidget.copy(textScalePercent = null),
+                                    menusAndSheets = surfaceColorOverrides.menusAndSheets.copy(textScalePercent = null),
+                                    azPad = surfaceColorOverrides.azPad.copy(textScalePercent = null),
+                                    pagesOverview = surfaceColorOverrides.pagesOverview.copy(textScalePercent = null)
+                                )
                             )
                         }
                         onShowToast("Reset shared text settings")
@@ -1625,11 +1640,22 @@ private fun ThemeEditorTextTab(
                 TextButton(
                     onClick = {
                         onRecordUndo(null)
-                        stateHolder.updateModePrimaryTextOpacity(editingDark, null)
-                        stateHolder.updateModeSecondaryTextOpacity(editingDark, null)
-                        stateHolder.updateModeHomeTextOpacity(editingDark, null)
-                        stateHolder.updateModeHomeTextColorMode(editingDark, HomeTextColorMode.AUTO)
-                        stateHolder.updateModeHomeTextShadowStrength(editingDark, null)
+                        stateHolder.updateSettings {
+                            val resetMode: (ThemeModeAdjustments) -> ThemeModeAdjustments = { adj ->
+                                adj.copy(
+                                    primaryTextOpacityPercent = null,
+                                    secondaryTextOpacityPercent = null,
+                                    homeTextOpacityPercent = null,
+                                    homeTextColorMode = HomeTextColorMode.AUTO,
+                                    homeTextShadowStrengthPercent = null
+                                )
+                            }
+                            if (editingDark) {
+                                copy(darkThemeAdjustments = resetMode(darkThemeAdjustments))
+                            } else {
+                                copy(lightThemeAdjustments = resetMode(lightThemeAdjustments))
+                            }
+                        }
                         onShowToast("$modeLabel text & wallpaper ink reset")
                     }
                 ) {

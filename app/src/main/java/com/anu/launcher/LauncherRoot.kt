@@ -188,7 +188,8 @@ internal fun LauncherRoot(
     val notificationWidgetBehavior = notifUi.notificationWidgetBehavior
     val notificationBadgesByPackage = notifUi.notificationBadgesByPackage
 
-    val hasNotificationAccess = remember(resumeTick, activeNotifications) {
+    val hasActiveNotifications = activeNotifications.isNotEmpty()
+    val hasNotificationAccess = remember(resumeTick, hasActiveNotifications) {
         NotificationHub.hasNotificationAccess(context)
     }
     val hasLockAccessibility = remember(resumeTick) {

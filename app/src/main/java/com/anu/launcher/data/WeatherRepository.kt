@@ -415,10 +415,15 @@ object WeatherRepository {
     private suspend fun runLegacyGeocodeWithTimeout(
         timeoutMs: Long,
         block: () -> Address?
-    ): Address? = withTimeoutOrNull(timeoutMs) {
-        AtomicJsonFileStore.ioScope.async {
+    ): Address? {
+        val deferred = AtomicJsonFileStore.ioScope.async {
             runCatching(block).getOrNull()
-        }.await()
+        }
+        return try {
+            withTimeoutOrNull(timeoutMs) { deferred.await() }
+        } finally {
+            if (deferred.isActive) deferred.cancel()
+        }
     }
 
     private val SECRET_QUERY_PARAM_REGEX = Regex(
@@ -619,8 +624,7 @@ object WeatherRepository {
         return runCatching {
             val network = cm.activeNetwork ?: return@runCatching false
             val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }.getOrDefault(true)
     }
 
@@ -1546,7 +1550,7 @@ object WeatherRepository {
 
     private suspend fun forwardGeocode(context: Context, query: String): Address? {
         if (!Geocoder.isPresent()) return null
-        val geocoder = Geocoder(context, Locale.getDefault())
+        val geocoder = Geocoder(context.applicationContext, Locale.getDefault())
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             withTimeoutOrNull(5_000L) {
                 suspendCancellableCoroutine { cont ->
@@ -1704,7 +1708,7 @@ object WeatherRepository {
         reverseGeocodeCache.get(cacheKey)?.let { return it }
 
         val deviceName = if (Geocoder.isPresent()) {
-            val geocoder = Geocoder(context, locale)
+            val geocoder = Geocoder(context.applicationContext, locale)
             val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 withTimeoutOrNull(4_000L) {
                     suspendCancellableCoroutine<Address?> { cont ->

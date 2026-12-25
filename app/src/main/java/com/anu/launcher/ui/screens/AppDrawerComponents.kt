@@ -54,6 +54,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -511,12 +512,13 @@ internal fun DrawerSortButton(
     highlighted: Boolean = false,
     btnSize: Dp = 44.dp,
     iconSize: Dp = 20.dp,
+    btnShapeOverride: Shape? = null,
     onSelectSortMode: (DrawerSortMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
-    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = expandedOverride ?: internalExpanded
     fun setExpanded(next: Boolean) {
@@ -599,12 +601,13 @@ internal fun DrawerFilterButton(
     highlighted: Boolean = false,
     btnSize: Dp = 44.dp,
     iconSize: Dp = 20.dp,
+    btnShapeOverride: Shape? = null,
     onSelectFilterMode: (DrawerFilterMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
-    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = expandedOverride ?: internalExpanded
     fun setExpanded(next: Boolean) {
@@ -729,11 +732,12 @@ internal fun DrawerOverflowMenuButton(
     highlighted: Boolean = false,
     btnSize: Dp = 44.dp,
     iconSize: Dp = 20.dp,
+    btnShapeOverride: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
-    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val btnShape = btnShapeOverride ?: remember(iconShape) { iconComposeShape(iconShape) }
     val transitions = LocalLauncherTransitions.current
     val isActive = highlighted || overflowMenuExpanded
     val bgColor by animateColorAsState(

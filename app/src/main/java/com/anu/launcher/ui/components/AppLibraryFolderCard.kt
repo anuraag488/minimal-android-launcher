@@ -37,6 +37,7 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -211,8 +212,8 @@ fun AppLibraryFolderCard(
 
         val minCardDim = minOf(cardWidth, cardHeight)
         val isNearSquareCard = (maxOf(cardWidth, cardHeight) / minCardDim) <= 1.22f
-        val cardShape = remember(iconShape, isNearSquareCard, minCardDim) {
-            when {
+        val cardShape = remember(iconShape, isNearSquareCard, minCardDim, folderOverride.cornerRadiusDp) {
+            folderOverride.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) } ?: when {
                 isNearSquareCard -> iconComposeShape(iconShape)
                 iconShape == IconShapeOption.SQUARE -> RectangleShape
                 iconShape == IconShapeOption.SOFT_SQUARE -> RoundedCornerShape((minCardDim * 0.08f).coerceIn(6.dp, 12.dp))
@@ -239,6 +240,11 @@ fun AppLibraryFolderCard(
         val emptyIconSize = (minCardDim * 0.36f).coerceIn(26.dp, 48.dp)
         val smartBadgeSize = (minCardDim * 0.145f).coerceIn(17.dp, 22.dp)
 
+        val hasCustomFolderBorder = folderOverride.border != null || folderOverride.borderOpacityPercent != null
+        val hideFolderBorder = folderOverride.borderOpacityPercent == 0
+        val useAccentBorder = !hasCustomFolderBorder && hasAccentBorder
+        val useGlassRim = !hideFolderBorder && palette.isTransparentTheme && !useAccentBorder
+
         Box(modifier = Modifier.size(width = cardWidth, height = cardHeight)) {
             Box(
                 modifier = Modifier
@@ -248,20 +254,20 @@ fun AppLibraryFolderCard(
                         palette = palette,
                         shape = cardShape,
                         surfaceColor = palette.folderIconSurface,
-                        borderWidth = if (palette.isTransparentTheme && !hasAccentBorder) 1.dp else 0.dp,
+                        borderWidth = if (useGlassRim) 1.dp else 0.dp,
                         elevatedSheen = true
                     )
                     .then(
-                        if (palette.isTransparentTheme && !hasAccentBorder) {
+                        if (hideFolderBorder || useGlassRim) {
                             Modifier
                         } else {
                             Modifier.border(
                                 width = 1.dp,
                                 color = when {
-                                    isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
-                                    isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
-                                    isSmart -> palette.tertiary.copy(alpha = 0.85f)
-                                    isLinked -> palette.primary.copy(alpha = 0.8f)
+                                    useAccentBorder && isNotificationsSmart -> palette.primary.copy(alpha = 0.85f)
+                                    useAccentBorder && isOtherSmart -> palette.secondary.copy(alpha = 0.85f)
+                                    useAccentBorder && isSmart -> palette.tertiary.copy(alpha = 0.85f)
+                                    useAccentBorder && isLinked -> palette.primary.copy(alpha = 0.8f)
                                     else -> palette.folderIconBorder
                                 },
                                 shape = cardShape
@@ -270,6 +276,7 @@ fun AppLibraryFolderCard(
                     )
                     .then(folderSurfaceModifier)
             )
+            ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
             CompositionLocalProvider(LocalLauncherPalette provides palette) {
             Box(
                 modifier = Modifier
@@ -451,6 +458,7 @@ fun AppLibraryFolderCard(
                         )
                     }
                 }
+            }
             }
             }
         }

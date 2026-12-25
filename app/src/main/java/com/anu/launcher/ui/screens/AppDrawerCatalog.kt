@@ -335,7 +335,11 @@ internal fun rememberAppDrawerCatalog(
         } else {
             val seen = HashSet<String>(favouriteStableKeys)
             val frequentLimit = FrequentConfig.resolveDrawerLimit(state.settings.frequentDrawerLimit, columns)
-            val eligibleAppKeys = effectiveAppKeySet - manuallyHiddenAppKeys
+            val eligibleAppKeys = if (manuallyHiddenAppKeys.isEmpty()) {
+                effectiveAppKeySet
+            } else {
+                effectiveAppKeySet - manuallyHiddenAppKeys
+            }
             val topEntries = state.topFrequentEntries(
                 limit = frequentLimit + seen.size + manuallyHiddenShortcutIds.size + manuallyHiddenContactKeys.size + manuallyHiddenFolderIds.size,
                 availableAppKeys = eligibleAppKeys,
@@ -664,8 +668,13 @@ internal fun rememberAppDrawerCatalog(
                     } else {
                         -1
                     }
-                    val bestRank = listOf(directRank, parentRank).filter { it >= 0 }.minOrNull()
-                    if (bestRank != null) ranked.add(bestRank to DrawerTile.ShortcutTile(sc))
+                    val bestRank = when {
+                        directRank >= 0 && parentRank >= 0 -> minOf(directRank, parentRank)
+                        directRank >= 0 -> directRank
+                        parentRank >= 0 -> parentRank
+                        else -> -1
+                    }
+                    if (bestRank >= 0) ranked.add(bestRank to DrawerTile.ShortcutTile(sc))
                 }
 
             val searchableContactKeys = LinkedHashSet<String>().apply {

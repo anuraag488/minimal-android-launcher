@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,6 +54,7 @@ import com.anu.launcher.ui.screens.DrawerOverflowMenuButton
 import com.anu.launcher.ui.screens.DrawerSortButton
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 
@@ -75,13 +78,16 @@ internal fun LauncherBottomDockRow(
     onLongPressDock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalLauncherPalette.current
     val dispatch = LocalLauncherDispatch.current
     val widgetBridge = LocalBuiltinWidgetBridge.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val iconShape = LocalLauncherIconShape.current
-    val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val dockCornerOverrideDp = LocalSurfaceColorOverrides.current.dock.cornerRadiusDp
+    val btnShape = remember(iconShape, dockCornerOverrideDp) {
+        dockCornerOverrideDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) }
+            ?: iconComposeShape(iconShape)
+    }
     val swipeUpTriggerPx = with(density) { 14.dp.toPx() }
     val azPadGapSlopPx = with(density) { 8.dp.toPx() }
     val coordsHolder = remember { DockSearchCoordsHolder() }
@@ -173,6 +179,7 @@ internal fun LauncherBottomDockRow(
         }
     ) {
         resolvedDockTokens.forEach { token ->
+            key(token) {
             when {
                 token == DockTokens.DOCK_SEARCH -> {
                     DockSearchButton(
@@ -210,6 +217,7 @@ internal fun LauncherBottomDockRow(
                         isAtTop = false,
                         btnSize = btnSize,
                         iconSize = glyphSize,
+                        btnShapeOverride = btnShape,
                         onSelectSortMode = { mode -> dispatch(LauncherCommand.OpenDrawer(sortMode = mode)) },
                         modifier = Modifier.wallpaperBlurBackdrop(shape = btnShape, enabled = true)
                     )
@@ -224,6 +232,7 @@ internal fun LauncherBottomDockRow(
                         isAtTop = false,
                         btnSize = btnSize,
                         iconSize = glyphSize,
+                        btnShapeOverride = btnShape,
                         onSelectFilterMode = { mode -> dispatch(LauncherCommand.OpenDrawer(filterMode = mode)) },
                         modifier = Modifier.wallpaperBlurBackdrop(shape = btnShape, enabled = true)
                     )
@@ -247,6 +256,7 @@ internal fun LauncherBottomDockRow(
                         isAtTop = false,
                         btnSize = btnSize,
                         iconSize = glyphSize,
+                        btnShapeOverride = btnShape,
                         modifier = Modifier.wallpaperBlurBackdrop(shape = btnShape, enabled = true)
                     )
                 }
@@ -408,6 +418,7 @@ internal fun LauncherBottomDockRow(
                         }
                     }
                 }
+            }
             }
         }
     }

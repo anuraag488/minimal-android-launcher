@@ -565,10 +565,13 @@ internal fun rememberLauncherNotificationUiState(
     val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
     val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
     val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
-    LaunchedEffect(activeNotifications) {
+    val activeNotificationKeys = remember(activeNotifications) {
+        activeNotifications.mapTo(HashSet(activeNotifications.size)) { it.key }
+    }
+    LaunchedEffect(activeNotificationKeys) {
         NotificationSnoozeStore.ensureLoadedAsync(appCtx)
         NotificationSnoozeStore.pruneExpiredOrReappeared(
-            activeKeys = activeNotifications.mapTo(HashSet()) { it.key },
+            activeKeys = activeNotificationKeys,
             context = appCtx
         )
     }

@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,12 +48,6 @@ import com.anu.launcher.ui.theme.LocalWallpaperBlurStatus
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.WallpaperBlurStatus
 
-private enum class ThemeSurfaceStyle(val label: String) {
-    SOLID("Solid"),
-    TRANSLUCENT("Translucent"),
-    FROSTED_GLASS("Frosted Glass")
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ThemeAndSystemBarsSettingsSection(
@@ -72,31 +65,14 @@ internal fun ThemeAndSystemBarsSettingsSection(
     val widgetBlurStatus = LocalWallpaperBlurStatus.current
     val themeDefaults = DefaultLauncherSettings
 
-    val maxTranslucentOpacity = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -
-        ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT
-    val lightSurfaceOpacity = settings.resolvedSurfaceOpacityPercent(isDark = false)
-    val darkSurfaceOpacity = settings.resolvedSurfaceOpacityPercent(isDark = true)
-    val activeSurfaceOpacity = if (palette.isDark) darkSurfaceOpacity else lightSurfaceOpacity
-    var lastTranslucentOpacity by rememberSaveable {
-        mutableIntStateOf(
-            if (!settings.transparentSurfaces && activeSurfaceOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                activeSurfaceOpacity
-            } else {
-                ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
-            }
-        )
-    }
-    val isSolidForMode = when (settings.themeMode) {
-        ThemeModeOption.LIGHT -> lightSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        ThemeModeOption.DARK -> darkSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-        ThemeModeOption.SYSTEM -> lightSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT &&
-            darkSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
-    }
-    val surfaceStyle = when {
-        settings.transparentSurfaces -> ThemeSurfaceStyle.FROSTED_GLASS
-        isSolidForMode -> ThemeSurfaceStyle.SOLID
-        else -> ThemeSurfaceStyle.TRANSLUCENT
-    }
+    val surfaceStyleState = rememberThemeSurfaceStyleState(
+        stateHolder = stateHolder,
+        isDark = palette.isDark
+    )
+    val surfaceStyle = surfaceStyleState.style
+    val lightSurfaceOpacity = surfaceStyleState.lightOpacity
+    val darkSurfaceOpacity = surfaceStyleState.darkOpacity
+    val maxTranslucentOpacity = surfaceStyleState.maxTranslucentOpacity
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
     CollapsibleSettingsSection(
@@ -106,18 +82,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
-        val previewSurfaceLabel = buildString {
-            append(settings.themeMode.label)
-            append(" • ")
-            when (surfaceStyle) {
-                ThemeSurfaceStyle.FROSTED_GLASS ->
-                    append(if (palette.isDark && settings.useAmoledInDarkMode) "Smoked glass" else "Frosted glass")
-                ThemeSurfaceStyle.SOLID ->
-                    append(if (palette.isDark && settings.useAmoledInDarkMode) "AMOLED solid" else "Solid")
-                ThemeSurfaceStyle.TRANSLUCENT ->
-                    append(if (palette.isDark && settings.useAmoledInDarkMode) "AMOLED" else "Translucent")
-            }
-        }
+        val previewSurfaceLabel = "${settings.themeMode.label} • ${surfaceStyle.displayLabel(palette.isDark, settings.useAmoledInDarkMode)}"
         val previewPaletteLabel = if (
             settings.themeAccent != ThemeAccentOption.MONO &&
             settings.themeSchemeStyle != ThemeSchemeStyleOption.TONAL_SPOT
@@ -237,52 +202,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
             options = ThemeSurfaceStyle.entries,
             selected = surfaceStyle,
             labelOf = { it.label },
-            onSelect = { nextStyle ->
-                when (nextStyle) {
-                    ThemeSurfaceStyle.SOLID -> {
-                        if (!settings.transparentSurfaces && activeSurfaceOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                            lastTranslucentOpacity = activeSurfaceOpacity
-                        }
-                        stateHolder.updateSettings {
-                            copy(
-                                transparentSurfaces = false,
-                                surfaceOpacityPercent = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
-                                lightThemeAdjustments = lightThemeAdjustments.copy(surfaceOpacityPercent = null),
-                                darkThemeAdjustments = darkThemeAdjustments.copy(surfaceOpacityPercent = null),
-                                widgetBlurEnabled = false
-                            )
-                        }
-                    }
-                    ThemeSurfaceStyle.TRANSLUCENT -> {
-                        val restored = lastTranslucentOpacity.coerceIn(
-                            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                            maxTranslucentOpacity
-                        )
-                        stateHolder.updateSettings {
-                            copy(
-                                transparentSurfaces = false,
-                                surfaceOpacityPercent = restored,
-                                lightThemeAdjustments = lightThemeAdjustments.copy(
-                                    surfaceOpacityPercent = lightThemeAdjustments.surfaceOpacityPercent
-                                        ?.coerceAtMost(maxTranslucentOpacity)
-                                ),
-                                darkThemeAdjustments = darkThemeAdjustments.copy(
-                                    surfaceOpacityPercent = darkThemeAdjustments.surfaceOpacityPercent
-                                        ?.coerceAtMost(maxTranslucentOpacity)
-                                )
-                            )
-                        }
-                    }
-                    ThemeSurfaceStyle.FROSTED_GLASS -> {
-                        if (!settings.transparentSurfaces && activeSurfaceOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                            lastTranslucentOpacity = activeSurfaceOpacity
-                        }
-                        stateHolder.updateSettings {
-                            copy(transparentSurfaces = true)
-                        }
-                    }
-                }
-            }
+            onSelect = surfaceStyleState.selectStyle
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -327,9 +247,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
                     valueSuffix = "%",
                     onValueChange = { next ->
-                        if (surfaceStyle == ThemeSurfaceStyle.TRANSLUCENT && next < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                            lastTranslucentOpacity = next
-                        }
+                        surfaceStyleState.recordTranslucentOpacity(next)
                         stateHolder.updateModeSurfaceOpacityPercent(
                             isDark = false,
                             opacityPercent = next,
@@ -356,9 +274,7 @@ internal fun ThemeAndSystemBarsSettingsSection(
                     step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
                     valueSuffix = "%",
                     onValueChange = { next ->
-                        if (surfaceStyle == ThemeSurfaceStyle.TRANSLUCENT && next < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                            lastTranslucentOpacity = next
-                        }
+                        surfaceStyleState.recordTranslucentOpacity(next)
                         stateHolder.updateModeSurfaceOpacityPercent(
                             isDark = true,
                             opacityPercent = next,
