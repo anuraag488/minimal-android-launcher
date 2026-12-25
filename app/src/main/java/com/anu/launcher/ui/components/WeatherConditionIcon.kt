@@ -133,7 +133,7 @@ internal fun WeatherConditionIcon(
                     ?: MeteoconsIconStore.getCachedBitmap(meteoconsStyle, slugs.fallbackSlug, targetPx)
             )
         }
-        LaunchedEffect(meteoconsStyle, slugs, targetPx) {
+        LaunchedEffect(meteoconsStyle, slugs, targetPx, snapshot.fetchedAtMillis) {
             if (meteoconsBitmap == null) {
                 meteoconsBitmap = MeteoconsIconStore.loadBitmap(
                     context = context,
