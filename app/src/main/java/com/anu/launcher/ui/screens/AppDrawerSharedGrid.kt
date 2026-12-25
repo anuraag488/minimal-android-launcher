@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -242,6 +243,13 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                     DisposableEffect(bKey) {
                         onDispose { onUnregisterBounds(bKey) }
                     }
+                    val highlightShape = remember(iconShape) {
+                        when (iconShape) {
+                            IconShapeOption.SQUARE -> RectangleShape
+                            IconShapeOption.SOFT_SQUARE -> RoundedCornerShape(10.dp)
+                            else -> RoundedCornerShape(16.dp)
+                        }
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -252,12 +260,12 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                                     onRegisterBounds(bKey, folder.id, rect)
                                 }
                             }
-                            .clip(RoundedCornerShape(16.dp))
                             .then(
                                 if (highlighted) {
                                     Modifier
+                                        .clip(highlightShape)
                                         .background(LocalLauncherPalette.current.secondary.copy(alpha = 0.28f))
-                                        .border(2.dp, LocalLauncherPalette.current.secondary, RoundedCornerShape(16.dp))
+                                        .border(2.dp, LocalLauncherPalette.current.secondary, highlightShape)
                                 } else {
                                     Modifier
                                 }

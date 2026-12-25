@@ -49,6 +49,8 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.ui.components.AppLibraryFolderCard
 import com.anu.launcher.ui.components.HomeWidgetResizeFrame
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import com.anu.launcher.model.IconShapeOption
 
 @Immutable
 internal data class HomePageRenderMetrics(
@@ -289,16 +291,21 @@ internal fun HomePlacedItem(
                             }
                         }
                         if (isEnlargedCard) {
+                            val enlargedHighlightShape = when (iconShape) {
+                                IconShapeOption.SQUARE -> RectangleShape
+                                IconShapeOption.SOFT_SQUARE -> RoundedCornerShape(10.dp)
+                                else -> RoundedCornerShape(16.dp)
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .alpha(if (isBeingDragged) 0.28f else 1f)
-                                    .clip(RoundedCornerShape(16.dp))
                                     .then(
                                         if (isHighlighted) {
                                             Modifier
+                                                .clip(enlargedHighlightShape)
                                                 .background(palette.secondary.copy(alpha = 0.28f))
-                                                .border(2.dp, palette.secondary, RoundedCornerShape(16.dp))
+                                                .border(2.dp, palette.secondary, enlargedHighlightShape)
                                         } else {
                                             Modifier
                                         }

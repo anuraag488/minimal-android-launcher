@@ -754,10 +754,10 @@ private fun ItemsWidgetAppLibraryFolderTile(
                 tileBoundsHolder.rootPosition = coords.positionInRoot()
                 onPositionedTile(coords.boundsInRoot())
             }
-            .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isDropHighlighted) {
                     Modifier
+                        .clip(MaterialTheme.shapes.medium)
                         .background(palette.primaryContainer.copy(alpha = 0.72f))
                         .border(1.5.dp, palette.primary, MaterialTheme.shapes.medium)
                 } else {
