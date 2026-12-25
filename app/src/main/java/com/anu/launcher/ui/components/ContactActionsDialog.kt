@@ -355,12 +355,12 @@ fun ContactActionsDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (singleDefault) 1.25.dp else 0.75.dp,
                                     color = if (singleDefault) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(14.dp)
+                                    shape = MaterialTheme.shapes.medium
                                 )
                                 .then(
                                     if (appActions.size == 1) {
@@ -625,12 +625,12 @@ private fun ContactPrimaryActionTile(
     val palette = LocalLauncherPalette.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(accentColor.copy(alpha = if (isDefault) 0.22f else 0.14f))
             .border(
                 width = if (isDefault) 1.4.dp else 0.75.dp,
                 color = if (isDefault) accentColor else accentColor.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(14.dp)
+                shape = MaterialTheme.shapes.medium
             )
             .combinedClickable(
                 onClick = onClick,

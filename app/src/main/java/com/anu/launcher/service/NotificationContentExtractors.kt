@@ -602,9 +602,10 @@ internal fun LauncherNotificationListenerService.decodeSafeUriPreview(uri: Uri, 
 }
 
 internal fun triggerActionPendingIntent(pendingIntent: PendingIntent) {
-    runCatching {
+    try {
         PendingIntentCompat.send(pendingIntent)
-    }.onFailure { err ->
+    } catch (err: Throwable) {
+        if (err is kotlin.coroutines.cancellation.CancellationException) throw err
         LauncherLogger.e(LauncherNotificationListenerService.TAG, "Auto-tap notification PendingIntent failed", err)
     }
 }

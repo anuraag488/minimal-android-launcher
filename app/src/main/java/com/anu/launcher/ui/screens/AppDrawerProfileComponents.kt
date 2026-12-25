@@ -73,9 +73,9 @@ internal fun DrawerProfileTabBar(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -181,9 +181,9 @@ internal fun WorkProfilePausedBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -248,12 +248,12 @@ internal fun PrivateSpaceDrawerCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 10.dp, bottom = 6.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MaterialTheme.shapes.large)
             .background(palette.cardSurfaceSubtle)
             .border(
                 width = if (isLocked) 0.75.dp else 1.dp,
                 color = if (isLocked) palette.borderSubtle else palette.primary.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(18.dp)
+                shape = MaterialTheme.shapes.large
             )
             .then(
                 if (isLocked) Modifier.clickable { onToggleLock(false) } else Modifier

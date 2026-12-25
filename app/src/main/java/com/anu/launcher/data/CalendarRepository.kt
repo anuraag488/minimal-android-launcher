@@ -115,7 +115,7 @@ object CalendarRepository {
         val seenKeys = HashSet<Pair<Long, Long>>()
         val seenContentKeys = HashSet<String>()
 
-        runCatching {
+        try {
             context.contentResolver.query(
                 uriBuilder.build(),
                 projection,
@@ -176,7 +176,8 @@ object CalendarRepository {
                     )
                 }
             }
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(TAG, "Failed to query upcoming calendar events", err)
         }
 

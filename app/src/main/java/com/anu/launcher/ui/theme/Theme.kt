@@ -630,41 +630,36 @@ fun MinimalLauncherTheme(
         }
         RippleConfiguration(color = rippleColor)
     }
-    val hasGlobalTextOpacity = effectivePrimaryTextOpacityPercent != null || effectiveSecondaryTextOpacityPercent != null
-    val resolvedColorScheme = remember(colorScheme, palette, activeColorOverrides, hasGlobalTextOpacity, solidWindowBackground) {
-        if (palette.isTransparentTheme || !activeColorOverrides.isEmpty || hasGlobalTextOpacity || solidWindowBackground) {
-            colorScheme.copy(
-                primary = palette.primary,
-                onPrimary = palette.onPrimary,
-                primaryContainer = palette.primaryContainer,
-                onPrimaryContainer = palette.onPrimaryContainer,
-                secondary = palette.secondary,
-                onSecondary = palette.onSecondary,
-                secondaryContainer = palette.secondaryContainer,
-                onSecondaryContainer = palette.onSecondaryContainer,
-                tertiary = palette.tertiary,
-                onTertiary = palette.onTertiary,
-                tertiaryContainer = palette.tertiaryContainer,
-                onTertiaryContainer = palette.onTertiaryContainer,
-                error = palette.danger,
-                onError = palette.onDanger,
-                errorContainer = palette.errorContainer,
-                onErrorContainer = palette.onErrorContainer,
-                background = palette.dialogSurface.copy(alpha = 1f),
-                surface = palette.dialogSurface.copy(alpha = 1f),
-                surfaceContainerLow = palette.cardSurfaceSubtle.copy(alpha = 1f),
-                surfaceContainer = palette.cardSurfaceSubtle.copy(alpha = 1f),
-                surfaceContainerHigh = palette.cardSurfaceElevated.copy(alpha = 1f),
-                surfaceContainerHighest = palette.cardSurfaceElevated.copy(alpha = 1f),
-                onBackground = palette.textPrimary,
-                onSurface = palette.textPrimary,
-                onSurfaceVariant = palette.textSecondary,
-                outline = palette.borderStrong,
-                outlineVariant = palette.borderSubtle
-            )
-        } else {
-            colorScheme
-        }
+    val resolvedColorScheme = remember(colorScheme, palette) {
+        colorScheme.copy(
+            primary = palette.primary,
+            onPrimary = palette.onPrimary,
+            primaryContainer = palette.primaryContainer,
+            onPrimaryContainer = palette.onPrimaryContainer,
+            secondary = palette.secondary,
+            onSecondary = palette.onSecondary,
+            secondaryContainer = palette.secondaryContainer,
+            onSecondaryContainer = palette.onSecondaryContainer,
+            tertiary = palette.tertiary,
+            onTertiary = palette.onTertiary,
+            tertiaryContainer = palette.tertiaryContainer,
+            onTertiaryContainer = palette.onTertiaryContainer,
+            error = palette.danger,
+            onError = palette.onDanger,
+            errorContainer = palette.errorContainer,
+            onErrorContainer = palette.onErrorContainer,
+            background = palette.dialogSurface.copy(alpha = 1f),
+            surface = palette.dialogSurface.copy(alpha = 1f),
+            surfaceContainerLow = palette.cardSurfaceSubtle.copy(alpha = 1f),
+            surfaceContainer = palette.cardSurfaceSubtle.copy(alpha = 1f),
+            surfaceContainerHigh = palette.cardSurfaceElevated.copy(alpha = 1f),
+            surfaceContainerHighest = palette.cardSurfaceElevated.copy(alpha = 1f),
+            onBackground = palette.textPrimary,
+            onSurface = palette.textPrimary,
+            onSurfaceVariant = palette.textSecondary,
+            outline = palette.borderStrong,
+            outlineVariant = palette.borderSubtle
+        )
     }
 
     CompositionLocalProvider(

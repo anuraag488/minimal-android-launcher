@@ -279,9 +279,9 @@ fun NotificationHistoryDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .combinedClickable(
                                     onClick = {
                                         onDismiss()
@@ -819,9 +819,9 @@ fun SnoozedNotificationsSheetDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .clickable {
                                     onDismiss()
                                     onOpenAppPackage(entry.packageName)

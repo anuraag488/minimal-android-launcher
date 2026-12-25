@@ -834,9 +834,10 @@ class LauncherSettingsActivity : ComponentActivity() {
         pendingGestureShortcutSlot = slot
         pendingGestureShortcutPkg = item.packageName
         val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(ComponentName(item.packageName, item.activityName))
-        runCatching {
+        try {
             createShortcutLauncher.launch(intent)
-        }.onFailure {
+        } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             pendingGestureShortcutSlot = null
             pendingGestureShortcutPkg = ""
             showToast("Unable to open shortcut creator")
@@ -846,9 +847,10 @@ class LauncherSettingsActivity : ComponentActivity() {
     private fun startBackupExport(includeApiKeys: Boolean) {
         pendingBackupIncludeApiKeys = includeApiKeys
         val stamp = MainActivity.BACKUP_STAMP_FORMATTER.format(LocalDateTime.now())
-        runCatching {
+        try {
             backupDocumentLauncher.launch("minimal-launcher-backup-$stamp.json")
-        }.onFailure {
+        } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             pendingBackupIncludeApiKeys = false
             showToast("Unable to open file picker")
         }
@@ -856,9 +858,10 @@ class LauncherSettingsActivity : ComponentActivity() {
 
     private fun startBackupImport() {
         val launchPicker = {
-            runCatching {
+            try {
                 restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-            }.onFailure {
+            } catch (t: Throwable) {
+                if (t is kotlin.coroutines.cancellation.CancellationException) throw t
                 showToast("Unable to open file picker")
             }
             Unit
@@ -878,17 +881,18 @@ class LauncherSettingsActivity : ComponentActivity() {
     private fun startDebugLogExport() {
         pendingLogExportErrorsOnly = false
         val stamp = MainActivity.LOG_STAMP_FORMATTER.format(LocalDateTime.now())
-        runCatching {
+        try {
             exportLogsDocumentLauncher.launch("minimal-launcher-logs-$stamp.txt")
-        }.onFailure { showToast("Unable to open file picker") }
+        } catch (t: Throwable) { if (t is kotlin.coroutines.cancellation.CancellationException) throw t; showToast("Unable to open file picker") }
     }
 
     private fun startErrorLogExport() {
         pendingLogExportErrorsOnly = true
         val stamp = MainActivity.LOG_STAMP_FORMATTER.format(LocalDateTime.now())
-        runCatching {
+        try {
             exportLogsDocumentLauncher.launch("minimal-launcher-errors-$stamp.txt")
-        }.onFailure {
+        } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             pendingLogExportErrorsOnly = false
             showToast("Unable to open file picker")
         }

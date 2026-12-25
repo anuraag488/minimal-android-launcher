@@ -906,9 +906,9 @@ internal fun AppShortcutSearchResultRow(
                 posHolder.coords = coords
                 posHolder.rootPosition = coords.positionInRoot()
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable(onClick = onLaunch)
             .launcherLongPressDrag(
                 dragKey = dragKey,
@@ -1049,9 +1049,9 @@ internal fun ContactSearchResultRow(
                 posHolder.coords = coords
                 posHolder.rootPosition = coords.positionInRoot()
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable(onClick = onOpen)
             .launcherLongPressDrag(
                 dragKey = contact.lookupKey,
@@ -1250,12 +1250,12 @@ internal fun DraggableDrawerTile(
                     latestBoundsChanged(bounds)
                 }
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isMergeHighlighted) {
                     Modifier
                         .background(LocalLauncherPalette.current.secondary.copy(alpha = 0.28f))
-                        .border(2.dp, LocalLauncherPalette.current.secondary, RoundedCornerShape(16.dp))
+                        .border(2.dp, LocalLauncherPalette.current.secondary, MaterialTheme.shapes.medium)
                 } else {
                     Modifier
                 }

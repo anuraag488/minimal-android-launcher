@@ -134,7 +134,7 @@ internal class CoalescingDiskWriter<T : Any>(
 
     private fun commitNextLocked(): Boolean {
         val next = pendingValue.getAndSet(null) ?: return false
-        runCatching { onWrite(next) }.onFailure(onError)
+        runQuietly(onFailure = onError) { onWrite(next) }
         return true
     }
 
@@ -182,7 +182,7 @@ internal class SerializedIoQueue(
         try {
             while (true) {
                 val next = queue.poll() ?: break
-                runCatching(next)
+                runQuietly(next)
             }
         } finally {
             draining.set(false)

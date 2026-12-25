@@ -645,9 +645,9 @@ fun HomeScreen(
                                     .width(subCellWidthDp * slot.colSpan)
                                     .height(subCellHeightDp * slot.rowSpan)
                                     .padding(4.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(MaterialTheme.shapes.large)
                                     .background(ghostColor)
-                                    .border(2.dp, ghostBorder, RoundedCornerShape(18.dp))
+                                    .border(2.dp, ghostBorder, MaterialTheme.shapes.large)
                             )
                         }
 

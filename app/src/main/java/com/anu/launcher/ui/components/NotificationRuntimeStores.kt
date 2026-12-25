@@ -60,7 +60,7 @@ object NotificationUiRuntimeStore {
 
     private fun readPrefsMap(appCtx: Context): Map<String, Boolean> {
         val result = HashMap<String, Boolean>()
-        runCatching {
+        try {
             val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.all.forEach { (k, v) ->
                 if (k.startsWith(KEY_CARD_PREFIX) && v is Boolean) {
@@ -70,7 +70,8 @@ object NotificationUiRuntimeStore {
                     }
                 }
             }
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(TAG, "Failed to read notification UI prefs", err)
         }
         return result
@@ -113,13 +114,14 @@ object NotificationUiRuntimeStore {
         }
         val appCtx = context.applicationContext
         prefsIoQueue.execute {
-            runCatching {
+            try {
                 appCtx
                     .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean("$KEY_CARD_PREFIX$cardId", expanded)
                     .apply()
-            }.onFailure { err ->
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to persist expanded state for $cardId", err)
             }
         }
@@ -144,7 +146,7 @@ object NotificationUiRuntimeStore {
         }
         val appCtx = context.applicationContext
         prefsIoQueue.execute {
-            runCatching {
+            try {
                 val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val stalePrefKeys = prefs.all.keys.filter { k ->
                     k.startsWith(KEY_CARD_PREFIX) &&
@@ -155,7 +157,8 @@ object NotificationUiRuntimeStore {
                         stalePrefKeys.forEach { remove(it) }
                     }.apply()
                 }
-            }.onFailure { err ->
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to prune orphaned card prefs", err)
             }
         }
@@ -379,12 +382,13 @@ object NotificationSnoozeStore {
     }
 
     private fun writeSnapshotToPrefs(appCtx: Context, snapshot: List<SnoozedNotificationEntry>) {
-        runCatching {
+        try {
             appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_ENTRIES_JSON, LauncherJson.encodeToString(snapshot))
                 .apply()
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(TAG, "Failed to persist snoozed notifications", err)
         }
     }

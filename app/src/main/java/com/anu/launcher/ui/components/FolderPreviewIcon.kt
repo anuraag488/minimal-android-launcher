@@ -68,6 +68,25 @@ internal sealed interface MiniFolderPreviewItem {
 }
 
 
+internal fun resolveEffectiveFolderPreviewSort(
+    folder: LauncherFolder,
+    defaultSortMode: FolderSortMode
+): FolderSortMode {
+    val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
+    val isSmart = SmartFolders.isSmartFolder(folder.id)
+    return when {
+        isOtherSmart -> when (folder.sortMode ?: defaultSortMode) {
+            FolderSortMode.USAGE -> FolderSortMode.USAGE
+            else -> FolderSortMode.NAME
+        }
+        isSmart -> when (folder.sortMode ?: defaultSortMode) {
+            FolderSortMode.NAME -> FolderSortMode.NAME
+            else -> FolderSortMode.USAGE
+        }
+        else -> folder.sortMode ?: defaultSortMode
+    }
+}
+
 internal fun resolveOrderedFolderPreviewSlots(
     folder: LauncherFolder,
     allFolders: Map<String, LauncherFolder>,
@@ -120,19 +139,7 @@ internal fun resolveOrderedFolderPreviewSlots(
     }
 
     val isNotifSmart = SmartFolders.isNotificationsFolder(folder.id)
-    val isOtherSmart = SmartFolders.isOtherAppsFolder(folder.id)
-    val isSmart = SmartFolders.isSmartFolder(folder.id)
-    val effectiveSort = when {
-        isOtherSmart -> when (folder.sortMode ?: sortContext.defaultSortMode) {
-            FolderSortMode.USAGE -> FolderSortMode.USAGE
-            else -> FolderSortMode.NAME
-        }
-        isSmart -> when (folder.sortMode ?: sortContext.defaultSortMode) {
-            FolderSortMode.NAME -> FolderSortMode.NAME
-            else -> FolderSortMode.USAGE
-        }
-        else -> folder.sortMode ?: sortContext.defaultSortMode
-    }
+    val effectiveSort = resolveEffectiveFolderPreviewSort(folder, sortContext.defaultSortMode)
 
     val ordered = when {
         isNotifSmart -> if (effectiveSort == FolderSortMode.NAME) {
@@ -141,10 +148,13 @@ internal fun resolveOrderedFolderPreviewSlots(
             raw
         }
         effectiveSort == FolderSortMode.NAME -> raw.sortedBy(::slotLabel)
-        effectiveSort == FolderSortMode.USAGE -> raw.sortedWith(
-            compareByDescending<AppLibraryFolderSlotItem>(::slotUsageScore)
-                .thenBy(::slotLabel)
-        )
+        effectiveSort == FolderSortMode.USAGE -> raw
+            .map { slot -> slot to slotUsageScore(slot) }
+            .sortedWith(
+                compareByDescending<Pair<AppLibraryFolderSlotItem, Double>> { it.second }
+                    .thenBy { slotLabel(it.first) }
+            )
+            .map { it.first }
         folder.customItemOrder.isNotEmpty() -> {
             val indexMap = folder.customItemOrder.withIndex().associate { (i, tok) -> tok to i }
             raw.withIndex()
@@ -219,7 +229,18 @@ fun FolderPreviewIcon(
         FolderPreviewStyle.GRID_2X2 -> 4
     }
     val sortContext = LocalFolderPreviewSortContext.current
-    val previewNowMillis = remember(folder.id, sortContext.usageStats) { System.currentTimeMillis() }
+    val effectiveSort = resolveEffectiveFolderPreviewSort(folder, sortContext.defaultSortMode)
+    val needsUsageStats = effectiveSort == FolderSortMode.USAGE && !SmartFolders.isNotificationsFolder(folder.id)
+    val usageStatsForSort = if (needsUsageStats) sortContext.usageStats else emptyMap()
+    val previewNowMillis = remember(folder.id, usageStatsForSort) {
+        if (needsUsageStats) System.currentTimeMillis() else 0L
+    }
+    val effectiveSortContext = remember(sortContext.defaultSortMode, usageStatsForSort) {
+        FolderPreviewSortContext(
+            defaultSortMode = sortContext.defaultSortMode,
+            usageStats = usageStatsForSort
+        )
+    }
     val previewBitmaps = remember(
         folder.id,
         folder.childFolderIds,
@@ -234,7 +255,7 @@ fun FolderPreviewIcon(
         shortcutIcons,
         cachedContacts,
         cachedContactPhotos,
-        sortContext,
+        effectiveSortContext,
         previewNowMillis,
         previewLimit
     ) {
@@ -244,7 +265,7 @@ fun FolderPreviewIcon(
             appsByKey = appsByKey,
             pinnedShortcuts = pinnedShortcuts,
             cachedContacts = cachedContacts,
-            sortContext = sortContext,
+            sortContext = effectiveSortContext,
             nowMillis = previewNowMillis,
             limit = previewLimit
         ).map { it.toMiniPreviewItem(shortcutIcons, cachedContactPhotos) }

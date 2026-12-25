@@ -54,7 +54,8 @@ internal object LauncherSystemIntentHelper {
             component = ComponentName(app.packageName, app.activityName)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
         }
-        runCatching { context.startActivity(intent) }.onFailure { err ->
+        try { context.startActivity(intent) } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.e(TAG, "Failed to launch app ${app.packageName}/${app.activityName}", err)
             onShowToast("Unable to open ${app.label}")
         }
@@ -168,9 +169,10 @@ internal object LauncherSystemIntentHelper {
 
     fun openWallpaperPicker(context: Context, onShowToast: (String) -> Unit) {
         val intent = Intent(Intent.ACTION_SET_WALLPAPER)
-        runCatching {
+        try {
             context.startActivity(Intent.createChooser(intent, "Select Wallpaper"))
-        }.onFailure {
+        } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("No wallpaper picker found")
         }
     }
@@ -179,7 +181,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             runQuietly {
                 context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -198,7 +201,7 @@ internal object LauncherSystemIntentHelper {
             putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure { openCalendarApp(context, onShowToast) }
+        try { context.startActivity(intent) } catch (t: Throwable) { if (t is kotlin.coroutines.cancellation.CancellationException) throw t; openCalendarApp(context, onShowToast) }
     }
 
     fun openCalendarApp(context: Context, onShowToast: (String) -> Unit) {
@@ -209,7 +212,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("No calendar app found")
         }
     }
@@ -225,7 +229,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             if (!contact.primaryPhone.isNullOrBlank()) {
                 dialPhoneNumber(context, contact.primaryPhone, directCallContacts, onShowToast)
             } else {
@@ -254,7 +259,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Intent.ACTION_DIAL, telUri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("No phone app found")
         }
     }
@@ -269,7 +275,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(cleaned)}")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("No messaging app found")
         }
     }
@@ -284,7 +291,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(cleaned)}")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("No email app found")
         }
     }
@@ -303,7 +311,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("Unable to open weather forecast")
         }
     }
@@ -312,7 +321,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("Unable to open Notification Access settings")
         }
     }
@@ -321,7 +331,8 @@ internal object LauncherSystemIntentHelper {
         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }.onFailure {
+        try { context.startActivity(intent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("Unable to open Accessibility settings")
         }
     }
@@ -334,11 +345,13 @@ internal object LauncherSystemIntentHelper {
         ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(pkgIntent) }.onFailure {
+        try { context.startActivity(pkgIntent) } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            runCatching { context.startActivity(fallback) }.onFailure {
+            try { context.startActivity(fallback) } catch (t: Throwable) {
+                if (t is kotlin.coroutines.cancellation.CancellationException) throw t
                 onShowToast("Enable All Files Access in App Settings for wallpaper blur")
             }
         }

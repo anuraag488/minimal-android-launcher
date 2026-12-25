@@ -312,7 +312,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         handler.post {
             try {
                 if (!NotificationHub.rulesLoaded) {
-                    runCatching {
+                    try {
                         val savedState = LauncherStorage(applicationContext).load()
                         NotificationHub.applyInitialConfigIfUnloaded(
                             initialRules = savedState.notificationRules,
@@ -320,7 +320,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                             historyLimit = savedState.settings.notificationHistoryLimit,
                             hideOngoing = savedState.settings.hideOngoingNotifications
                         )
-                    }.onFailure { err ->
+                    } catch (err: Throwable) {
+                        if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                         LauncherLogger.e(TAG, "Failed to load notification rules on listener connect", err)
                     }
                 }
@@ -455,7 +456,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal fun unsnoozeNow(key: String) {
         pendingCancelKeys.remove(key)
         ensureSyncHandler()?.post {
-            runCatching { snoozeNotification(key, 100L) }.onFailure { err ->
+            try { snoozeNotification(key, 100L) } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to restore snoozed notification $key", err)
             }
             scheduleSync(250L)

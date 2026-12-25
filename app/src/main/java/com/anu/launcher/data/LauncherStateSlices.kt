@@ -316,9 +316,11 @@ internal fun LauncherState.toHomeGridSettingsSlice(): HomeGridSettingsSlice {
     )
 }
 
-internal fun LauncherState.toBuiltinWidgetBridgeSlice(): BuiltinWidgetBridgeSlice {
+internal fun LauncherState.toBuiltinWidgetBridgeSlice(
+    precomputedHomePlaced: HomeScreenPlacedItems? = null
+): BuiltinWidgetBridgeSlice {
     val s = settings
-    val homePlaced = homeScreenPlacedItems()
+    val homePlaced = precomputedHomePlaced ?: homeScreenPlacedItems()
     return BuiltinWidgetBridgeSlice(
         folders = folders,
         pinnedShortcuts = pinnedShortcuts,

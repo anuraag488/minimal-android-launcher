@@ -101,9 +101,10 @@ internal fun MainActivity.handleExportLogsDocumentResult(uri: Uri?) {
 internal fun MainActivity.startBackupExport(includeApiKeys: Boolean = false) {
     pendingBackupIncludeApiKeys = includeApiKeys
     val stamp = MainActivity.BACKUP_STAMP_FORMATTER.format(LocalDateTime.now())
-    runCatching {
+    try {
         backupDocumentLauncher.launch("minimal-launcher-backup-$stamp.json")
-    }.onFailure {
+    } catch (t: Throwable) {
+        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
         pendingBackupIncludeApiKeys = false
         showToast("Unable to open file picker")
     }
@@ -111,9 +112,10 @@ internal fun MainActivity.startBackupExport(includeApiKeys: Boolean = false) {
 
 internal fun MainActivity.startBackupImport() {
     val launchPicker = {
-        runCatching {
+        try {
             restoreDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-        }.onFailure {
+        } catch (t: Throwable) {
+            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             showToast("Unable to open file picker")
         }
         Unit
@@ -133,9 +135,10 @@ internal fun MainActivity.startBackupImport() {
 internal fun MainActivity.startDebugLogExport() {
     pendingLogExportErrorsOnly = false
     val stamp = MainActivity.LOG_STAMP_FORMATTER.format(LocalDateTime.now())
-    runCatching {
+    try {
         exportLogsDocumentLauncher.launch("minimal-launcher-logs-$stamp.txt")
-    }.onFailure {
+    } catch (t: Throwable) {
+        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
         showToast("Unable to open file picker")
     }
 }

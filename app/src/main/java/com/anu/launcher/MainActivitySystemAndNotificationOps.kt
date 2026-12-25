@@ -98,9 +98,10 @@ internal fun MainActivity.launchCreateContact(destination: PinDestination?) {
     val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply {
         putExtra("finishActivityOnSaveCompleted", true)
     }
-    runCatching {
+    try {
         createContactLauncher.launch(intent)
-    }.onFailure {
+    } catch (t: Throwable) {
+        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
         pendingCreateContactDestination = null
         showToast("No contacts app found")
     }
@@ -136,7 +137,8 @@ internal fun MainActivity.openNotificationContent(item: ActiveNotificationItem) 
 internal fun MainActivity.openNotificationContentDirect(item: ActiveNotificationItem) {
     val pending = item.contentIntent
     if (pending != null) {
-        runCatching { sendPendingIntentCompat(pending) }.onFailure { err ->
+        try { sendPendingIntentCompat(pending) } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(MainActivity.ERROR_TAG, "Notification contentIntent failed for ${item.packageName}; falling back to launch intent", err)
             val launch = packageManager.getLaunchIntentForPackage(item.packageName)
             if (launch != null) runCatching { startActivity(launch) }
@@ -156,11 +158,11 @@ internal fun MainActivity.triggerNotificationAction(
         return
     }
     runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
-        runCatching {
+        try {
             sendPendingIntentCompat(action.actionIntent)
-        }.onSuccess {
             SharedMainHandler.postDelayed({ NotificationHub.refresh() }, 350L)
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(MainActivity.ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
             openNotificationContentDirect(item)
         }
@@ -192,12 +194,12 @@ internal fun MainActivity.sendDirectReply(
                 if (fromChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT
             )
         }
-        runCatching {
+        try {
             sendPendingIntentCompat(action.actionIntent, fillInIntent)
-        }.onSuccess {
             showToast("Reply sent")
             SharedMainHandler.postDelayed({ NotificationHub.refresh() }, 450L)
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.e(MainActivity.ERROR_TAG, "Direct reply failed for ${item.packageName}", err)
             showToast("Unable to send reply directly; opening app")
             openNotificationContentDirect(item)

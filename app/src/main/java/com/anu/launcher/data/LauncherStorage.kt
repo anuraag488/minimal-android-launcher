@@ -187,18 +187,21 @@ class LauncherStorage(context: Context) {
         }.getOrDefault(if (stateFile.exists()) stateFile.lastModified() else 0L)
     }
 
-    fun saveTelemetry(state: LauncherState) = synchronized(telemetryLock) {
-        runCatching {
-            val nowMs = System.currentTimeMillis()
-            val cleaned = filterValidUsageStats(state.usageStats, nowMs)
-            val payload = LauncherJson.encodeToString(LauncherTelemetryPayload(usageStats = cleaned))
-            AtomicJsonFileStore.writeAtomicUtf8(
-                targetFile = telemetryFile,
-                tempFile = telemetryTempFile,
-                payload = payload
-            )
-        }.onFailure { err ->
-            LauncherLogger.e(TAG, "Failed to save launcher_telemetry.json", err)
+    fun saveTelemetry(state: LauncherState) {
+        synchronized(telemetryLock) {
+            try {
+                val nowMs = System.currentTimeMillis()
+                val cleaned = filterValidUsageStats(state.usageStats, nowMs)
+                val payload = LauncherJson.encodeToString(LauncherTelemetryPayload(usageStats = cleaned))
+                AtomicJsonFileStore.writeAtomicUtf8(
+                    targetFile = telemetryFile,
+                    tempFile = telemetryTempFile,
+                    payload = payload
+                )
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
+                LauncherLogger.e(TAG, "Failed to save launcher_telemetry.json", err)
+            }
         }
     }
 

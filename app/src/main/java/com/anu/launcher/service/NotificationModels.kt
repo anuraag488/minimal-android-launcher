@@ -310,7 +310,7 @@ internal fun extractDominantColorFromBitmap(bitmap: Bitmap): Int? {
     if (w <= 0 || h <= 0) return null
 
     val pixels = IntArray(w * h)
-    runCatching { bitmap.getPixels(pixels, 0, w, 0, 0, w, h) }.onFailure { return null }
+    try { bitmap.getPixels(pixels, 0, w, 0, 0, w, h) } catch (t: Throwable) { if (t is kotlin.coroutines.cancellation.CancellationException) throw t; return null }
 
     val bucketCount = 24
     val bucketWeight = FloatArray(bucketCount)
@@ -392,7 +392,7 @@ internal fun isActionBitmapMonochrome(bitmap: Bitmap): Boolean {
     val h = bitmap.height
     if (w <= 0 || h <= 0) return true
     val pixels = IntArray(w * h)
-    runCatching { bitmap.getPixels(pixels, 0, w, 0, 0, w, h) }.onFailure { return true }
+    try { bitmap.getPixels(pixels, 0, w, 0, 0, w, h) } catch (t: Throwable) { if (t is kotlin.coroutines.cancellation.CancellationException) throw t; return true }
 
     var opaqueCount = 0
     var coloredCount = 0

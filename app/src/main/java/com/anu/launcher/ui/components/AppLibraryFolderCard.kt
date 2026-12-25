@@ -32,6 +32,7 @@ import com.anu.launcher.model.IconAppearanceConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
+import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -109,7 +110,18 @@ fun AppLibraryFolderCard(
     }
 
     val slotFetchLimit = if (fillContainer) 36 else 7
-    val previewNowMillis = remember(folder.id, sortContext.usageStats) { System.currentTimeMillis() }
+    val effectiveSort = resolveEffectiveFolderPreviewSort(folder, sortContext.defaultSortMode)
+    val needsUsageStats = effectiveSort == FolderSortMode.USAGE && !SmartFolders.isNotificationsFolder(folder.id)
+    val usageStatsForSort = if (needsUsageStats) sortContext.usageStats else emptyMap()
+    val previewNowMillis = remember(folder.id, usageStatsForSort) {
+        if (needsUsageStats) System.currentTimeMillis() else 0L
+    }
+    val effectiveSortContext = remember(sortContext.defaultSortMode, usageStatsForSort) {
+        FolderPreviewSortContext(
+            defaultSortMode = sortContext.defaultSortMode,
+            usageStats = usageStatsForSort
+        )
+    }
     val resolvedSlots = remember(
         folder.id,
         folder.childFolderIds,
@@ -122,7 +134,7 @@ fun AppLibraryFolderCard(
         appsByKey,
         pinnedShortcuts,
         cachedContacts,
-        sortContext,
+        effectiveSortContext,
         previewNowMillis,
         slotFetchLimit
     ) {
@@ -132,7 +144,7 @@ fun AppLibraryFolderCard(
             appsByKey = appsByKey,
             pinnedShortcuts = pinnedShortcuts,
             cachedContacts = cachedContacts,
-            sortContext = sortContext,
+            sortContext = effectiveSortContext,
             nowMillis = previewNowMillis,
             limit = slotFetchLimit
         )

@@ -238,13 +238,13 @@ object NotificationHistoryStore {
     }
 
     private fun writeToDisk(appCtx: Context, list: List<NotificationHistoryEntry>) {
-        runCatching {
+        try {
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = File(appCtx.filesDir, FILE_NAME),
                 tempFile = File(appCtx.filesDir, TEMP_FILE_NAME),
                 payload = LauncherJson.encodeToString(list)
             )
-        }.onFailure { LauncherLogger.e(TAG, "Failed to write notification_history.json", it) }
+        } catch (it: Throwable) { if (it is kotlin.coroutines.cancellation.CancellationException) throw it; LauncherLogger.e(TAG, "Failed to write notification_history.json", it) }
     }
 
     private fun parseJson(raw: String): List<NotificationHistoryEntry> =

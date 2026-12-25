@@ -94,7 +94,8 @@ private fun shareNotificationText(
     val chooser = Intent.createChooser(sendIntent, "Share notification").apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { context.startActivity(chooser) }.onFailure {
+    try { context.startActivity(chooser) } catch (t: Throwable) {
+        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
         if (onErrorToast != null) {
             onErrorToast("Unable to share")
         } else {
@@ -127,7 +128,8 @@ internal fun openAppNotificationSettings(context: Context, packageName: String) 
         putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { context.startActivity(intent) }.onFailure {
+    try { context.startActivity(intent) } catch (t: Throwable) {
+        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
         openPackageAppInfo(context, packageName)
     }
 }

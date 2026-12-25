@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.model.HomePage
+import com.anu.launcher.model.HomeScreenPlacedItems
+import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.LauncherState
@@ -63,7 +66,25 @@ class LauncherStateHolder(
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
     val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
     val homeGridSettingsSlice: HomeGridSettingsSlice by derivedStateOf { state.toHomeGridSettingsSlice() }
-    val builtinWidgetBridgeSlice: BuiltinWidgetBridgeSlice by derivedStateOf { state.toBuiltinWidgetBridgeSlice() }
+    private var cachedHomePlacedPages: List<HomePage>? = null
+    private var cachedHomePlacedFolders: Map<String, LauncherFolder>? = null
+    private var cachedHomePlacedItems: HomeScreenPlacedItems = HomeScreenPlacedItems()
+
+    val builtinWidgetBridgeSlice: BuiltinWidgetBridgeSlice by derivedStateOf {
+        val current = state
+        val pagesRef = current.pages
+        val foldersRef = current.folders
+        val homePlaced = if (cachedHomePlacedPages === pagesRef && cachedHomePlacedFolders === foldersRef) {
+            cachedHomePlacedItems
+        } else {
+            current.homeScreenPlacedItems().also {
+                cachedHomePlacedPages = pagesRef
+                cachedHomePlacedFolders = foldersRef
+                cachedHomePlacedItems = it
+            }
+        }
+        current.toBuiltinWidgetBridgeSlice(homePlaced)
+    }
     val appDrawerSettingsSlice: AppDrawerSettingsSlice by derivedStateOf { state.toAppDrawerSettingsSlice() }
 
     @Volatile

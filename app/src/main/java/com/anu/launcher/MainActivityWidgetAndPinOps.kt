@@ -184,7 +184,7 @@ internal fun MainActivity.reconfigureWidget(appWidgetId: Int) {
         showToast("This widget has no settings")
         return
     }
-    runCatching {
+    try {
         appWidgetHost.startAppWidgetConfigureActivityForResult(
             this,
             appWidgetId,
@@ -192,7 +192,8 @@ internal fun MainActivity.reconfigureWidget(appWidgetId: Int) {
             MainActivity.REQUEST_RECONFIGURE_WIDGET,
             PendingIntentCompat.buildBackgroundStartOptions()
         )
-    }.onFailure { err ->
+    } catch (err: Throwable) {
+        if (err is kotlin.coroutines.cancellation.CancellationException) throw err
         LauncherLogger.e(MainActivity.ERROR_TAG, "Failed to open widget settings for widgetId=$appWidgetId", err)
         showToast("Unable to open widget settings")
     }
@@ -249,9 +250,10 @@ internal fun MainActivity.startWidgetBindFlow(item: WidgetProviderItem, destinat
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, item.providerInfo.provider)
         }
-        runCatching {
+        try {
             bindWidgetLauncher.launch(intent)
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.e(MainActivity.ERROR_TAG, "Failed to launch ACTION_APPWIDGET_BIND for ${item.providerInfo.provider}", err)
             cleanupPendingWidget()
             showToast("Unable to bind widget")
@@ -275,7 +277,7 @@ internal fun MainActivity.configureOrCompleteWidget(
     val providerComp = providerInfo.provider.flattenToString()
 
     if (providerInfo.configure != null && !isConfigOptional) {
-        runCatching {
+        try {
             appWidgetHost.startAppWidgetConfigureActivityForResult(
                 this,
                 widgetId,
@@ -283,7 +285,8 @@ internal fun MainActivity.configureOrCompleteWidget(
                 MainActivity.REQUEST_CONFIGURE_WIDGET,
                 PendingIntentCompat.buildBackgroundStartOptions()
             )
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(MainActivity.ERROR_TAG, "Widget configure activity failed for $providerComp; committing widget anyway", err)
             clearPendingReferences()
             commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
@@ -454,9 +457,10 @@ internal fun MainActivity.launchCreateShortcutActivity(
     val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).apply {
         component = ComponentName(item.packageName, item.activityName)
     }
-    runCatching {
+    try {
         createShortcutLauncher.launch(intent)
-    }.onFailure { err ->
+    } catch (err: Throwable) {
+        if (err is kotlin.coroutines.cancellation.CancellationException) throw err
         LauncherLogger.e(MainActivity.ERROR_TAG, "Failed to open shortcut creator ${item.packageName}/${item.activityName}", err)
         showToast("Unable to open shortcut creator")
     }

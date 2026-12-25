@@ -120,7 +120,7 @@ internal fun AppWidgetHostContent(
     val hInt = heightDp.roundToInt()
 
     val applyWidgetSize: (AppWidgetHostView, Float, Float, Int, Int) -> Unit = { hostView, wF, hF, wi, hi ->
-        runCatching {
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 hostView.updateAppWidgetSize(
                     Bundle(),
@@ -130,7 +130,8 @@ internal fun AppWidgetHostContent(
                 @Suppress("DEPRECATION")
                 hostView.updateAppWidgetSize(null, wi, hi, wi, hi)
             }
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w("AppWidgetHostContent", "updateAppWidgetSize failed for id=$appWidgetId", err)
         }
         appliedState.lastWidthInt = wi
@@ -285,7 +286,7 @@ fun GridWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     )
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = MaterialTheme.shapes.large
     val outerPad = safePadDp.dp
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -434,7 +435,7 @@ fun FolderWidgetCard(
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     )
     val isZeroPadding = safePadDp == 0
-    val folderWidgetShape = RoundedCornerShape(16.dp)
+    val folderWidgetShape = MaterialTheme.shapes.medium
     Column(
         modifier = modifier
             .fillMaxWidth()

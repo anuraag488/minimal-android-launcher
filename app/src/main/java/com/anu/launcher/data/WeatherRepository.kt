@@ -575,7 +575,7 @@ object WeatherRepository {
         }
         val appCtx = context.applicationContext
         synchronized(snapshotCacheLock) {
-            runCatching {
+            try {
 
                 val payload = CachedWeatherSnapshotPayload(
                     providerKey = provider.storageKey,
@@ -607,7 +607,8 @@ object WeatherRepository {
                     .edit()
                     .putString(KEY_SNAPSHOT_JSON, LauncherJson.encodeToString(payload))
                     .apply()
-            }.onFailure { err ->
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to save cached weather snapshot", err)
             }
         }
@@ -1503,7 +1504,7 @@ object WeatherRepository {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val signal = CancellationSignal()
             cont.invokeOnCancellation { signal.cancel() }
-            runCatching {
+            try {
                 lm.getCurrentLocation(
                     provider,
                     signal,
@@ -1511,7 +1512,8 @@ object WeatherRepository {
                 ) { location ->
                     if (cont.isActive) cont.resume(location)
                 }
-            }.onFailure {
+            } catch (t: Throwable) {
+                if (t is kotlin.coroutines.cancellation.CancellationException) throw t
                 if (cont.isActive) cont.resume(null)
             }
         } else {
@@ -1531,10 +1533,11 @@ object WeatherRepository {
             cont.invokeOnCancellation {
                 runQuietly { lm.removeUpdates(listener) }
             }
-            runCatching {
+            try {
                 @Suppress("DEPRECATION")
                 lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-            }.onFailure {
+            } catch (t: Throwable) {
+                if (t is kotlin.coroutines.cancellation.CancellationException) throw t
                 runQuietly { lm.removeUpdates(listener) }
                 if (cont.isActive) cont.resume(null)
             }
@@ -1547,7 +1550,7 @@ object WeatherRepository {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             withTimeoutOrNull(5_000L) {
                 suspendCancellableCoroutine { cont ->
-                    runCatching {
+                    try {
                         geocoder.getFromLocationName(
                             query,
                             1,
@@ -1561,7 +1564,8 @@ object WeatherRepository {
                                 }
                             }
                         )
-                    }.onFailure {
+                    } catch (t: Throwable) {
+                        if (t is kotlin.coroutines.cancellation.CancellationException) throw t
                         if (cont.isActive) cont.resume(null)
                     }
                 }
@@ -1704,7 +1708,7 @@ object WeatherRepository {
             val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 withTimeoutOrNull(4_000L) {
                     suspendCancellableCoroutine<Address?> { cont ->
-                        runCatching {
+                        try {
                             geocoder.getFromLocation(
                                 latitude,
                                 longitude,
@@ -1719,7 +1723,8 @@ object WeatherRepository {
                                     }
                                 }
                             )
-                        }.onFailure {
+                        } catch (t: Throwable) {
+                            if (t is kotlin.coroutines.cancellation.CancellationException) throw t
                             if (cont.isActive) cont.resume(null)
                         }
                     }

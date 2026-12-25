@@ -120,9 +120,10 @@ internal class DeviceAuthHelper(
             return
         }
         pendingDeviceAuthOnSuccess = onSuccess
-        runCatching {
+        try {
             launchCredentialIntent(confirmIntent)
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             pendingDeviceAuthOnSuccess = null
             LauncherLogger.e(TAG, "Failed to launch device credential prompt", err)
             onShowToast("Unable to verify device lock")

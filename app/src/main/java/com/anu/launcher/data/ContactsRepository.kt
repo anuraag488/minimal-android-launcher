@@ -170,7 +170,7 @@ object ContactsRepository {
         val seenLookupKeys = HashSet<String>()
         val seenContactIds = HashSet<Long>()
 
-        runCatching {
+        try {
             resolver.query(
                 ContactsContract.Contacts.CONTENT_URI,
                 projection,
@@ -211,7 +211,8 @@ object ContactsRepository {
                     )
                 }
             }
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(TAG, "Failed to load contact index", err)
         }
 
@@ -523,7 +524,7 @@ object ContactsRepository {
             ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
         )
 
-        runCatching {
+        try {
             resolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 projection,
@@ -567,7 +568,8 @@ object ContactsRepository {
                     }
                 }
             }
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(TAG, "Failed to load primary phone numbers", err)
         }
         return PhoneIndexSnapshot(
@@ -669,7 +671,7 @@ object ContactsRepository {
             ContactsContract.Data.IS_PRIMARY
         )
 
-        runCatching {
+        try {
             resolver.query(
                 ContactsContract.Data.CONTENT_URI,
                 projection,
@@ -739,7 +741,8 @@ object ContactsRepository {
                     }
                 }
             }
-        }.onFailure { err ->
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(TAG, "Failed to load contact action details for id=$resolvedId", err)
         }
 
@@ -984,7 +987,7 @@ object ContactsRepository {
                     else -> DYNAMIC_MIME_SQL_PATTERN
                 }
             }
-            runCatching {
+            try {
                 resolver.query(
                     ContactsContract.Data.CONTENT_URI,
                     projection,
@@ -1026,7 +1029,8 @@ object ContactsRepository {
                         }
                     }
                 }
-            }.onFailure { err ->
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to load sibling contact dynamic actions", err)
             }
         }
@@ -1047,7 +1051,7 @@ object ContactsRepository {
         distinctRawIds.chunked(200).forEach { chunk ->
             val placeholders = chunk.joinToString(",") { "?" }
             val args = Array(chunk.size) { idx -> chunk[idx].toString() }
-            runCatching {
+            try {
                 resolver.query(
                     ContactsContract.RawContacts.CONTENT_URI,
                     projection,
@@ -1065,7 +1069,8 @@ object ContactsRepository {
                         }
                     }
                 }
-            }.onFailure { err ->
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.d(TAG, "RawContacts account_type lookup unavailable: ${err.message}")
             }
         }
@@ -1118,7 +1123,7 @@ object ContactsRepository {
             val args = Array(chunk.size + 1) { idx ->
                 if (idx < chunk.size) chunk[idx].toString() else DYNAMIC_MIME_SQL_PATTERN
             }
-            runCatching {
+            try {
                 resolver.query(
                     ContactsContract.Data.CONTENT_URI,
                     projection,
@@ -1154,7 +1159,8 @@ object ContactsRepository {
                         )
                     }
                 }
-            }.onFailure { err ->
+            } catch (err: Throwable) {
+                if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to batch-load dynamic contact actions", err)
             }
         }

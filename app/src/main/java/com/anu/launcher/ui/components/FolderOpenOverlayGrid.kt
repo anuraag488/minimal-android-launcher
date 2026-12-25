@@ -99,16 +99,21 @@ internal fun sortFolderTiles(
         FolderSortMode.NAME -> tiles.sortedBy { it.sortLabel.lowercase() }
         FolderSortMode.USAGE -> {
             val stats: Map<String, ItemUsageStats> = launcherState.usageStats
-            tiles.sortedWith(
-                compareByDescending<RegularFolderTile> { tile ->
-                    when (tile) {
+            tiles
+                .map { tile ->
+                    val score = when (tile) {
                         is RegularFolderTile.SubfolderTile -> launcherState.folderUsageScoreRecursive(tile.subfolder.id, nowMillis)
                         is RegularFolderTile.AppTile -> stats[tile.app.key]?.effectiveScore(nowMillis) ?: 0.0
                         is RegularFolderTile.ShortcutTile -> stats[UsageKeys.forShortcut(tile.shortcut.id)]?.effectiveScore(nowMillis) ?: 0.0
                         is RegularFolderTile.ContactTile -> stats[UsageKeys.forContact(tile.contact.lookupKey)]?.effectiveScore(nowMillis) ?: 0.0
                     }
-                }.thenBy { it.sortLabel.lowercase() }
-            )
+                    tile to score
+                }
+                .sortedWith(
+                    compareByDescending<Pair<RegularFolderTile, Double>> { it.second }
+                        .thenBy { it.first.sortLabel.lowercase() }
+                )
+                .map { it.first }
         }
         FolderSortMode.USER_DEFINED -> {
             if (customOrder.isEmpty()) {

@@ -412,7 +412,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
-        runCatching { appWidgetHost.startListening() }.onFailure { err ->
+        try { appWidgetHost.startListening() } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.e(ERROR_TAG, "appWidgetHost.startListening() failed", err)
         }
     }
