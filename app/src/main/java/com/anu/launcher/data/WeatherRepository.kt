@@ -264,6 +264,40 @@ private data class OwmOneCallDailyResponse(
     val data: List<OwmDailyDataItemDto> = emptyList()
 )
 
+@Serializable
+private data class OpenMeteoGeocodingResultDto(
+    val name: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val admin1: String? = null
+)
+
+@Serializable
+private data class OpenMeteoGeocodingResponse(
+    val results: List<OpenMeteoGeocodingResultDto> = emptyList()
+)
+
+@Serializable
+private data class NominatimAddressDto(
+    val city: String? = null,
+    val town: String? = null,
+    val village: String? = null,
+    val municipality: String? = null,
+    val suburb: String? = null,
+    val city_district: String? = null,
+    val county: String? = null,
+    val state_district: String? = null,
+    val state: String? = null
+)
+
+@Serializable
+private data class NominatimPlaceDto(
+    val lat: String? = null,
+    val lon: String? = null,
+    val name: String? = null,
+    val address: NominatimAddressDto? = null
+)
+
 private data class ResolvedCoordinates(
     val latitude: Double,
     val longitude: Double,
@@ -334,11 +368,19 @@ object WeatherRepository {
     @Volatile
     private var cachedOwmDailyEntry: CachedOwmDailyEntry? = null
 
+    private const val GEOCODE_USER_AGENT = "MinimalLauncher/3.0 (https://github.com/anuraag488/minimal-android-launcher)"
+    private const val NOMINATIM_MIN_INTERVAL_MS = 1_100L
+    private val nominatimThrottleLock = Any()
+    @Volatile
+    private var lastNominatimRequestMs: Long = 0L
+
     private val iconCache = LruCache<String, ImageBitmap>(32)
+    private val forwardGeocodeCache = LruCache<String, ResolvedCoordinates>(24)
     private val reverseGeocodeCache = LruCache<String, String>(24)
 
     fun clearMemoryCaches() {
         iconCache.evictAll()
+        forwardGeocodeCache.evictAll()
         reverseGeocodeCache.evictAll()
         cachedSunEntry = null
         cachedOwmDailyEntry = null
@@ -398,7 +440,8 @@ object WeatherRepository {
     private fun httpGet(
         urlStr: String,
         connectTimeoutMs: Int,
-        readTimeoutMs: Int
+        readTimeoutMs: Int,
+        headers: Map<String, String> = emptyMap()
     ): HttpResponse {
         var connection: HttpURLConnection? = null
         return try {
@@ -407,6 +450,7 @@ object WeatherRepository {
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 setRequestProperty("Accept", "application/json")
+                headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -1446,10 +1490,8 @@ object WeatherRepository {
                     return ResolvedCoordinates(lat, lon, cityName)
                 }
             }
-            // Otherwise resolve city name using on-device Geocoder
-            val addr = forwardGeocode(context, manualLocation) ?: return null
-            val displayName = formatAddressName(addr) ?: manualLocation
-            return ResolvedCoordinates(addr.latitude, addr.longitude, displayName)
+            // Resolve city name via on-device Geocoder, falling back to Open-Meteo / Nominatim on de-Googled ROMs
+            return forwardGeocodeLocation(context, manualLocation)
         }
 
         if (!hasLocationPermission(context)) return null
@@ -1468,9 +1510,21 @@ object WeatherRepository {
                         it.displayName != "Local Weather"
                 }
                 ?.displayName
-            val cityName = reverseGeocodeName(context, loc.latitude, loc.longitude)
-                ?: nearbyCachedName
-                ?: "Local Weather"
+            val closeCachedName = cachedFallback
+                ?.takeIf {
+                    abs(it.latitude - loc.latitude) < 0.03 &&
+                        abs(it.longitude - loc.longitude) < 0.03 &&
+                        it.displayName.isNotBlank() &&
+                        it.displayName != "Local Weather"
+                }
+                ?.displayName
+            val cityName = if (!forceFreshLocation && !Geocoder.isPresent() && closeCachedName != null) {
+                closeCachedName
+            } else {
+                reverseGeocodeName(context, loc.latitude, loc.longitude)
+                    ?: nearbyCachedName
+                    ?: "Local Weather"
+            }
             saveLastResolvedLocation(context, loc.latitude, loc.longitude, cityName)
             return ResolvedCoordinates(
                 latitude = loc.latitude,
@@ -1681,6 +1735,122 @@ object WeatherRepository {
         }
     }
 
+    private suspend fun forwardGeocodeLocation(
+        context: Context,
+        query: String
+    ): ResolvedCoordinates? {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return null
+        val locale = Locale.getDefault()
+        val cacheKey = "${trimmed.lowercase(Locale.ROOT)}|${locale.toLanguageTag()}"
+        forwardGeocodeCache.get(cacheKey)?.let { return it }
+
+        val deviceAddr = forwardGeocode(context, trimmed)
+        val resolved = if (deviceAddr != null) {
+            ResolvedCoordinates(
+                latitude = deviceAddr.latitude,
+                longitude = deviceAddr.longitude,
+                displayName = formatAddressName(deviceAddr) ?: trimmed
+            )
+        } else {
+            forwardGeocodeViaOpenMeteo(trimmed, locale)
+                ?: forwardGeocodeViaNominatim(trimmed, locale)
+        }
+        return resolved?.also { forwardGeocodeCache.put(cacheKey, it) }
+    }
+
+    private fun forwardGeocodeViaOpenMeteo(
+        query: String,
+        locale: Locale
+    ): ResolvedCoordinates? {
+        val lang = locale.language.trim().lowercase(Locale.ROOT).ifEmpty { "en" }
+        val urlStr = Uri.Builder()
+            .scheme("https")
+            .authority("geocoding-api.open-meteo.com")
+            .appendEncodedPath("v1/search")
+            .appendQueryParameter("name", query)
+            .appendQueryParameter("count", "1")
+            .appendQueryParameter("language", lang)
+            .appendQueryParameter("format", "json")
+            .build()
+            .toString()
+
+        return try {
+            val response = httpGet(urlStr, connectTimeoutMs = 5_000, readTimeoutMs = 5_000)
+            if (response.code !in 200..299) return null
+            val first = LauncherJson
+                .decodeFromString<OpenMeteoGeocodingResponse>(response.body)
+                .results
+                .firstOrNull() ?: return null
+            val lat = first.latitude ?: return null
+            val lon = first.longitude ?: return null
+            if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                return null
+            }
+            val displayName = first.name?.trim()?.takeIf { it.isNotEmpty() }
+                ?: first.admin1?.trim()?.takeIf { it.isNotEmpty() }
+                ?: query
+            ResolvedCoordinates(latitude = lat, longitude = lon, displayName = displayName)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            null
+        }
+    }
+
+    private fun canIssueNominatimRequest(): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(nominatimThrottleLock) {
+            if (now - lastNominatimRequestMs < NOMINATIM_MIN_INTERVAL_MS) {
+                return false
+            }
+            lastNominatimRequestMs = now
+            return true
+        }
+    }
+
+    private fun forwardGeocodeViaNominatim(
+        query: String,
+        locale: Locale
+    ): ResolvedCoordinates? {
+        if (!canIssueNominatimRequest()) return null
+        val urlStr = Uri.Builder()
+            .scheme("https")
+            .authority("nominatim.openstreetmap.org")
+            .appendEncodedPath("search")
+            .appendQueryParameter("q", query)
+            .appendQueryParameter("format", "jsonv2")
+            .appendQueryParameter("addressdetails", "1")
+            .appendQueryParameter("limit", "1")
+            .build()
+            .toString()
+
+        return try {
+            val response = httpGet(
+                urlStr = urlStr,
+                connectTimeoutMs = 5_000,
+                readTimeoutMs = 5_000,
+                headers = mapOf(
+                    "User-Agent" to GEOCODE_USER_AGENT,
+                    "Accept-Language" to locale.toLanguageTag()
+                )
+            )
+            if (response.code !in 200..299) return null
+            val first = LauncherJson
+                .decodeFromString<List<NominatimPlaceDto>>(response.body)
+                .firstOrNull() ?: return null
+            val lat = first.lat?.toDoubleOrNull() ?: return null
+            val lon = first.lon?.toDoubleOrNull() ?: return null
+            if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                return null
+            }
+            val displayName = formatNominatimName(first) ?: query
+            ResolvedCoordinates(latitude = lat, longitude = lon, displayName = displayName)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            null
+        }
+    }
+
     private suspend fun reverseGeocodeName(
         context: Context,
         latitude: Double,
@@ -1689,40 +1859,101 @@ object WeatherRepository {
         val locale = Locale.getDefault()
         val cacheKey = "${String.format(Locale.US, "%.2f,%.2f", latitude, longitude)}|${locale.toLanguageTag()}"
         reverseGeocodeCache.get(cacheKey)?.let { return it }
-        if (!Geocoder.isPresent()) return null
-        val geocoder = Geocoder(context, locale)
-        val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            withTimeoutOrNull(4_000L) {
-                suspendCancellableCoroutine<Address?> { cont ->
-                    runCatching {
-                        geocoder.getFromLocation(
-                            latitude,
-                            longitude,
-                            1,
-                            object : Geocoder.GeocodeListener {
-                                override fun onGeocode(addresses: MutableList<Address>) {
-                                    if (cont.isActive) cont.resume(addresses.firstOrNull())
-                                }
 
-                                override fun onError(errorMessage: String?) {
-                                    if (cont.isActive) cont.resume(null)
+        val deviceName = if (Geocoder.isPresent()) {
+            val geocoder = Geocoder(context, locale)
+            val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                withTimeoutOrNull(4_000L) {
+                    suspendCancellableCoroutine<Address?> { cont ->
+                        runCatching {
+                            geocoder.getFromLocation(
+                                latitude,
+                                longitude,
+                                1,
+                                object : Geocoder.GeocodeListener {
+                                    override fun onGeocode(addresses: MutableList<Address>) {
+                                        if (cont.isActive) cont.resume(addresses.firstOrNull())
+                                    }
+
+                                    override fun onError(errorMessage: String?) {
+                                        if (cont.isActive) cont.resume(null)
+                                    }
                                 }
-                            }
-                        )
-                    }.onFailure {
-                        if (cont.isActive) cont.resume(null)
+                            )
+                        }.onFailure {
+                            if (cont.isActive) cont.resume(null)
+                        }
                     }
                 }
+            } else {
+                runLegacyGeocodeWithTimeout(4_000L) {
+                    @Suppress("DEPRECATION")
+                    geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                }
             }
+            addr?.let(::formatAddressName)
         } else {
-            runLegacyGeocodeWithTimeout(4_000L) {
-                @Suppress("DEPRECATION")
-                geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
-            }
+            null
         }
-        return addr?.let(::formatAddressName)?.also { name ->
+
+        val resolvedName = deviceName ?: reverseGeocodeViaNominatim(latitude, longitude, locale)
+        return resolvedName?.also { name ->
             reverseGeocodeCache.put(cacheKey, name)
         }
+    }
+
+    private fun reverseGeocodeViaNominatim(
+        latitude: Double,
+        longitude: Double,
+        locale: Locale
+    ): String? {
+        if (!canIssueNominatimRequest()) return null
+        val urlStr = Uri.Builder()
+            .scheme("https")
+            .authority("nominatim.openstreetmap.org")
+            .appendEncodedPath("reverse")
+            .appendQueryParameter("lat", String.format(Locale.US, "%.5f", latitude))
+            .appendQueryParameter("lon", String.format(Locale.US, "%.5f", longitude))
+            .appendQueryParameter("format", "jsonv2")
+            .appendQueryParameter("zoom", "10")
+            .appendQueryParameter("addressdetails", "1")
+            .appendQueryParameter("layer", "address")
+            .build()
+            .toString()
+
+        return try {
+            val response = httpGet(
+                urlStr = urlStr,
+                connectTimeoutMs = 5_000,
+                readTimeoutMs = 5_000,
+                headers = mapOf(
+                    "User-Agent" to GEOCODE_USER_AGENT,
+                    "Accept-Language" to locale.toLanguageTag()
+                )
+            )
+            if (response.code !in 200..299) return null
+            val place = LauncherJson.decodeFromString<NominatimPlaceDto>(response.body)
+            formatNominatimName(place)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            null
+        }
+    }
+
+    private fun formatNominatimName(place: NominatimPlaceDto): String? {
+        val addr = place.address
+        return listOfNotNull(
+            addr?.city?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.town?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.village?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.municipality?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.suburb?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.city_district?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.county?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.state_district?.trim()?.takeIf { it.isNotEmpty() },
+            addr?.state?.trim()?.takeIf { it.isNotEmpty() },
+            place.name?.trim()?.takeIf { it.isNotEmpty() }
+        ).firstOrNull()
     }
 
     private fun formatAddressName(address: Address): String? {
