@@ -140,9 +140,7 @@ internal fun LauncherWidgetMenusOverlay(
                 onMoveToFolder = { ui.openDialog(LauncherDialog.MoveWidgetToFolder(item.id)) },
                 onRestoreWidget = if (canRestore) {
                     {
-                        item.providerComponent?.let { comp ->
-                            callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(item.id))
-                        }
+                        callbacks.onRequestRebindWidget(item.providerComponent, WidgetDestination.RebindHomeWidget(item.id))
                     }
                 } else {
                     null

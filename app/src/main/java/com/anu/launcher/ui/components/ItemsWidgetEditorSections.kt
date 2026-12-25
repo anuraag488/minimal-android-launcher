@@ -70,7 +70,7 @@ internal class ContainerEditorDraft(existing: ItemsWidgetConfig?) {
     var columns by mutableIntStateOf(existing?.columns ?: ItemsWidgetDefaults.DEFAULT_COLUMNS)
     var maxItems by mutableIntStateOf(existing?.maxItems ?: ItemsWidgetDefaults.DEFAULT_MAX_ITEMS)
     var showHeader by mutableStateOf(existing?.showHeader ?: true)
-    var autoCollapse by mutableStateOf((existing?.autoCollapse ?: false) && (existing?.showHeader ?: true))
+    var autoCollapse by mutableStateOf(existing != null && existing.autoCollapse && existing.showHeader)
     var stripRows by mutableIntStateOf(
         (existing?.stripRows ?: ItemsWidgetDefaults.DEFAULT_STRIP_ROWS)
             .coerceIn(ItemsWidgetDefaults.MIN_STRIP_ROWS, ItemsWidgetDefaults.MAX_STRIP_ROWS)

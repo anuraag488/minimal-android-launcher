@@ -259,7 +259,7 @@ fun PopupWidgetDialog(
                                 TextButton(
                                     onClick = {
                                         onDismiss()
-                                        onRestoreWidget?.invoke()
+                                        onRestoreWidget.invoke()
                                     }
                                 ) {
                                     Text(

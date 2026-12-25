@@ -367,9 +367,10 @@ private fun LauncherPackageAndAppSyncEffects(
                             !app.isPersonalProfile && app.userSerialNumber == userSerial
                         }
 
+                    val safeEvent = event ?: continue
                     val existingForPkg = currentApps.filter(::matchesTargetProfile)
                     val hasPlacedWidget = isPersonalEvent && hasWidgetForPackage(pkg)
-                    when (event) {
+                    when (safeEvent) {
                         PendingPackageEvent.Removed -> {
                             AppRepository.evictPackageCache(pkg, userSerial)
                             if (isPersonalEvent) updatedPackages.add(pkg)

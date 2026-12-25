@@ -465,7 +465,7 @@ private class DragDropExecutor(
                         folderId = targetFolderId,
                         lookupKey = entity.lookupKey,
                         draggedHomeItemId = homeItemId,
-                        sourceFolderId = if (removeFromSrcFolder) srcFolder?.folderId else null,
+                        sourceFolderId = if (removeFromSrcFolder) srcFolder.folderId else null,
                         removeFromDrawer = removeFromDrawer
                     )
                 ) {

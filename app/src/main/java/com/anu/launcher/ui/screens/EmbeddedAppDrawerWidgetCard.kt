@@ -823,8 +823,7 @@ private fun LazyGridScope.embeddedTileItems(
             is DrawerTile.ContactTile -> DragPayload.DrawerContact(tile.contact.lookupKey)
             is DrawerTile.FolderTile -> DragPayload.DrawerFolder(tile.folder.id)
         }
-        val isFolderTile = tile is DrawerTile.FolderTile
-        val isMergeHighlighted = isFolderTile && ctx.bridge.getHoveredFolderId() == (tile as DrawerTile.FolderTile).folder.id
+        val isMergeHighlighted = tile is DrawerTile.FolderTile && ctx.bridge.getHoveredFolderId() == tile.folder.id
         DraggableDrawerTile(
             payload = payload,
             boundsKey = bKey,

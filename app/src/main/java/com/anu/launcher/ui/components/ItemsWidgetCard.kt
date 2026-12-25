@@ -878,7 +878,7 @@ private fun ItemsWidgetCompactChipItem(
     val shortcutTile = tile as? ItemsWidgetTile.ShortcutTile
     val hasShortcutOwner = shortcutTile != null && !LauncherBuiltinShortcuts.isBuiltin(shortcutTile.shortcut)
     val shortcutOwnerIcon = if (hasShortcutOwner) {
-        shortcutTile?.let { bridge.appIconByPackage[it.shortcut.packageName] }
+        bridge.appIconByPackage[shortcutTile.shortcut.packageName]
     } else {
         null
     }
@@ -1070,7 +1070,7 @@ private fun rememberItemsWidgetFolderDropTracking(
     val isDropHighlighted = isCurrentHomePage && dropFolderId != null && bridge.getHoveredFolderId() == dropFolderId
     val onPositioned: (Rect) -> Unit = { r ->
         boundsHolder.rect = r
-        if (folderBoundsKey != null && dropFolderId != null) {
+        if (folderBoundsKey != null) {
             if (isCurrentHomePage && r.width > 4f && r.height > 4f) {
                 bridge.onRegisterFolderBounds(folderBoundsKey, dropFolderId, r)
             } else {

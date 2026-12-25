@@ -291,7 +291,7 @@ internal fun LauncherWeatherSyncEffects(
         val reuseInFlight = !isConfigChanged &&
             existingDeferred?.isActive == true &&
             activeWeatherKey == configKey
-        val weatherDeferred = if (reuseInFlight && existingDeferred != null) {
+        val weatherDeferred = if (reuseInFlight) {
             existingDeferred
         } else {
             if (activeWeatherKey != configKey) {

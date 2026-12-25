@@ -164,7 +164,6 @@ fun DragFloatingPreview(
                     }
                     ic to entity.type.defaultTitle
                 }
-                else -> R.drawable.ic_widgets to "Widget"
             }
             Surface(
                 modifier = Modifier.graphicsLayer {
@@ -278,7 +277,6 @@ fun DragFloatingPreview(
                             iconShape = iconShape
                         )
                     }
-                    else -> Unit
                 }
             }
         }

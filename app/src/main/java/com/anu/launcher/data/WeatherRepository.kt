@@ -513,7 +513,7 @@ object WeatherRepository {
                 is InterruptedIOException -> return true
                 null -> return false
             }
-            cur = cur?.cause
+            cur = cur.cause
         }
         return false
     }

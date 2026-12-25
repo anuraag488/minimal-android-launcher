@@ -252,7 +252,7 @@ object AppRepository {
                 val act = info.activityInfo.name
                 val appKey = "$pkg/$act"
                 if (!seenKeys.add(appKey)) return@forEach
-                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
                 val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
                 val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
                 candidates.add(
@@ -481,7 +481,7 @@ object AppRepository {
                     val act = info.activityInfo.name
                     val appKey = "$packageName/$act"
                     if (!seen.add(appKey)) return@mapNotNull null
-                    val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { packageName }
+                    val label = info.loadLabel(pm).toString().trim().ifEmpty { packageName }
                     val appFlags = info.activityInfo.applicationInfo?.flags ?: 0
                     val isSystemApp = (appFlags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
                     ReloadedActivityEntry(
@@ -802,7 +802,7 @@ object AppRepository {
 
         // Batch-fetch live ShortcutInfo only for packages with cache-missed shortcuts
         val liveShortcutsByPkgAndId = HashMap<Pair<String, String>, ShortcutInfo>()
-        if (hasHostPerm && launcherApps != null) {
+        if (hasHostPerm) {
             val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
                 LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
                 LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
@@ -825,7 +825,7 @@ object AppRepository {
 
         missed.forEach { (id, pinned) ->
             val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
-                val info = liveShortcutsByPkgAndId[pinned.packageName to (pinned.shortcutId ?: "")]
+                val info = liveShortcutsByPkgAndId[pinned.packageName to pinned.shortcutId]
                 if (info != null) {
                     runCatching { launcherApps.getShortcutIconDrawable(info, densityDpi) }.getOrNull()
                 } else {
@@ -1153,7 +1153,7 @@ object AppRepository {
                     limiter.withPermit {
                         val pkg = info.activityInfo.packageName
                         val cls = info.activityInfo.name
-                        val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                        val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
                         val appName = appLabelCache.computeIfAbsent(pkg) {
                             runCatching {
                                 pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()

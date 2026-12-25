@@ -301,7 +301,7 @@ internal fun rememberLauncherDragSession(
         derivedStateOf {
             val drag = ui.activeDrag
             val entered = drag?.hasEnteredDragMode == true
-            val payload = if (entered) drag?.payload else null
+            val payload = if (entered) drag.payload else null
             val homeId = payload?.homeItemIdOrNull
             val inDrawer = drag != null && entered && drag.isDrawerSide
             ActiveDragDerivedFlags(

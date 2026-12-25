@@ -271,8 +271,10 @@ fun NotificationRulesSheetDialog(
 private fun validateRuleRegex(mode: NotificationTextMatchMode, pattern: String): String? {
     val trimmed = pattern.trim()
     if (mode != NotificationTextMatchMode.REGEX || trimmed.isEmpty()) return null
-    return runCatching { Regex(trimmed, RegexOption.IGNORE_CASE); null }
-        .getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
+    return runCatching {
+        Regex(trimmed, RegexOption.IGNORE_CASE).pattern
+        null
+    }.getOrElse { it.message?.substringBefore('\n') ?: "Invalid regular expression" }
 }
 
 private fun initialRuleDraftFromSeed(seed: RuleEditorSheetSeed): NotificationRule {
@@ -288,7 +290,7 @@ private fun initialRuleDraftFromSeed(seed: RuleEditorSheetSeed): NotificationRul
     val title = (fromNotif?.title ?: fromHist?.title).orEmpty().trim()
     val text = (fromNotif?.text ?: fromHist?.text).orEmpty().trim()
     val category = if (!fromNotif?.category.isNullOrBlank()) {
-        NotificationCategoryFilter.fromNotificationCategory(fromNotif?.category)
+        NotificationCategoryFilter.fromNotificationCategory(fromNotif.category)
     } else {
         NotificationCategoryFilter.ANY
     }
