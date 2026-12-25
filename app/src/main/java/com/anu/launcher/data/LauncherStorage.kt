@@ -43,6 +43,8 @@ import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.SurfaceColorOverride
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeColorOverrides
+import com.anu.launcher.model.ThemeModeAdjustments
+import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.service.AppLockConfig
@@ -361,15 +363,84 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP),
     widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP),
     widgetBlurVibrancyPercent = widgetBlurVibrancyPercent.coerceIn(ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT),
-    themeColorOverrides = ThemeColorOverrides(
-        slotTones = themeColorOverrides.slotTones.mapValues { (_, t) ->
-            t.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
-        }
-    ),
+    themeColorOverrides = themeColorOverrides.sanitized(),
     surfaceColorOverrides = surfaceColorOverrides.sanitized(),
+    lightThemeAdjustments = lightThemeAdjustments.sanitized(),
+    darkThemeAdjustments = darkThemeAdjustments.sanitized(),
     weatherUpdateIntervalMinutes = weatherUpdateIntervalMinutes.coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
     calendarEventCount = calendarEventCount.coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT),
     appLockTimeoutSeconds = AppLockConfig.sanitizeTimeoutSeconds(appLockTimeoutSeconds)
+).migrateLegacyThemeOverridesToProfiles()
+
+private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSettings {
+    val hasLegacyColorOrOpacity = !themeColorOverrides.isEmpty ||
+        surfaceColorOverrides.colorAndOpacityOverrideCount > 0 ||
+        themePrimaryTextOpacityPercent != null ||
+        themeSecondaryTextOpacityPercent != null ||
+        homeTextOpacityPercent != null
+    if (!hasLegacyColorOrOpacity) return this
+    if (!lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty) {
+        return copy(
+            themeColorOverrides = ThemeColorOverrides(),
+            surfaceColorOverrides = surfaceColorOverrides.onlyTextScales(),
+            themePrimaryTextOpacityPercent = null,
+            themeSecondaryTextOpacityPercent = null,
+            homeTextOpacityPercent = null
+        )
+    }
+    val migrated = ThemeModeAdjustments(
+        colorOverrides = themeColorOverrides.sanitized(),
+        surfaceColorOverrides = surfaceColorOverrides.withoutTextScales().sanitized(),
+        primaryTextOpacityPercent = themePrimaryTextOpacityPercent,
+        secondaryTextOpacityPercent = themeSecondaryTextOpacityPercent,
+        homeTextOpacityPercent = homeTextOpacityPercent
+    )
+    return if (themeMode == ThemeModeOption.LIGHT) {
+        copy(
+            lightThemeAdjustments = migrated,
+            themeColorOverrides = ThemeColorOverrides(),
+            surfaceColorOverrides = surfaceColorOverrides.onlyTextScales(),
+            themePrimaryTextOpacityPercent = null,
+            themeSecondaryTextOpacityPercent = null,
+            homeTextOpacityPercent = null
+        )
+    } else {
+        copy(
+            darkThemeAdjustments = migrated,
+            themeColorOverrides = ThemeColorOverrides(),
+            surfaceColorOverrides = surfaceColorOverrides.onlyTextScales(),
+            themePrimaryTextOpacityPercent = null,
+            themeSecondaryTextOpacityPercent = null,
+            homeTextOpacityPercent = null
+        )
+    }
+}
+
+private fun ThemeColorOverrides.sanitized(): ThemeColorOverrides = ThemeColorOverrides(
+    slotTones = slotTones.mapValues { (_, t) ->
+        t.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
+    }
+)
+
+private fun ThemeModeAdjustments.sanitized(): ThemeModeAdjustments = copy(
+    colorOverrides = colorOverrides.sanitized(),
+    surfaceColorOverrides = surfaceColorOverrides.withoutTextScales().sanitized(),
+    surfaceOpacityPercent = surfaceOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    ),
+    primaryTextOpacityPercent = primaryTextOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    ),
+    secondaryTextOpacityPercent = secondaryTextOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    ),
+    homeTextOpacityPercent = homeTextOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    )
 )
 
 private fun KeyColorToneRef.sanitized(): KeyColorToneRef =

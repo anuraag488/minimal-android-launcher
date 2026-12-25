@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -49,6 +50,7 @@ import com.anu.launcher.model.ThemeContrastOption
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.ThemeFontStyleOption
+import com.anu.launcher.model.ThemeModeAdjustments
 import com.anu.launcher.model.ThemeModeOption
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -226,71 +228,25 @@ private fun buildLauncherTypography(fontStyle: ThemeFontStyleOption): Typography
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun MinimalLauncherTheme(
-    themeMode: ThemeModeOption = ThemeModeOption.DARK,
-    transparentSurfaces: Boolean = false,
-    useAmoledInDarkMode: Boolean = false,
-    themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
-    themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
-    customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
-    wallpaperSwatchIndex: Int = 0,
-    themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
-    themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
-    themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
-    transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
-    themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
-    themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
-    themePrimaryTextOpacityPercent: Int? = null,
-    themeSecondaryTextOpacityPercent: Int? = null,
-    homeTextOpacityPercent: Int? = null,
-    surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
-    widgetBlurEnabled: Boolean = false,
-    widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
-    widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
-    widgetBlurGrainEnabled: Boolean = true,
-    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
-    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
-    surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
-    solidWindowBackground: Boolean = false,
-    themeRefreshTick: Int = 0,
-    resumeTick: Int = 0,
-    content: @Composable () -> Unit
-) {
+fun rememberLauncherColorSchemeForMode(
+    isDark: Boolean,
+    useAmoledInDarkMode: Boolean,
+    isTransparentTheme: Boolean,
+    themeAccent: ThemeAccentOption,
+    themeSchemeStyle: ThemeSchemeStyleOption,
+    customAccentColorArgb: Int,
+    wallpaperSwatchIndex: Int,
+    themeContrast: ThemeContrastOption,
+    themeSurfaceTint: ThemeSurfaceTintOption,
+    extractedSwatches: List<Color>,
+    wallpaperTick: Int = 0,
+    themeRefreshTick: Int = 0
+): ColorScheme {
     val context = LocalContext.current
-    val baseDensity = LocalDensity.current
-    val globalTextScale = themeTextScalePercent.coerceIn(
-        ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
-        ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT
-    ) / 100f
-    val rootFontScale = (baseDensity.fontScale * globalTextScale).coerceIn(0.5f, 3.0f)
-    val rootDensity = remember(baseDensity.density, rootFontScale) {
-        Density(density = baseDensity.density, fontScale = rootFontScale)
-    }
-    val containerSize = LocalWindowInfo.current.containerSize
-    val systemDark = isSystemInDarkTheme()
-    val wallpaperColorState = rememberWallpaperColorState(
-        context = context,
-        themeRefreshTick = themeRefreshTick,
-        resumeTick = resumeTick
-    )
-    val wallpaperTick = wallpaperColorState.wallpaperTick
-    val extractedSwatches = wallpaperColorState.extractedSwatches
-    val wallpaperIsBright = wallpaperColorState.wallpaperIsBright
-    val isTransparentTheme = transparentSurfaces
-    val isDark = when (themeMode) {
-        ThemeModeOption.DARK -> true
-        ThemeModeOption.LIGHT -> false
-        ThemeModeOption.SYSTEM -> systemDark
-    }
     val isAmoled = isDark && useAmoledInDarkMode
-    val homeUsesDarkText = remember(isDark, wallpaperIsBright) {
-        !isDark && wallpaperIsBright
-    }
-
-    val colorScheme = remember(
+    return remember(
+        context,
         isDark,
         isAmoled,
         isTransparentTheme,
@@ -353,13 +309,51 @@ fun MinimalLauncherTheme(
             )
         }
     }
+}
 
+@Composable
+fun rememberLauncherHomePaletteForMode(
+    isDark: Boolean,
+    transparentSurfaces: Boolean,
+    useAmoledInDarkMode: Boolean,
+    themeAccent: ThemeAccentOption,
+    themeSchemeStyle: ThemeSchemeStyleOption,
+    customAccentColorArgb: Int,
+    wallpaperSwatchIndex: Int,
+    themeContrast: ThemeContrastOption,
+    themeSurfaceTint: ThemeSurfaceTintOption,
+    surfaceOpacityPercent: Int,
+    extractedSwatches: List<Color>,
+    wallpaperIsBright: Boolean,
+    colorOverrides: ThemeColorOverrides,
+    primaryTextOpacityPercent: Int? = null,
+    secondaryTextOpacityPercent: Int? = null,
+    homeTextOpacityPercent: Int? = null,
+    wallpaperTick: Int = 0,
+    themeRefreshTick: Int = 0
+): LauncherPalette {
+    val colorScheme = rememberLauncherColorSchemeForMode(
+        isDark = isDark,
+        useAmoledInDarkMode = useAmoledInDarkMode,
+        isTransparentTheme = transparentSurfaces,
+        themeAccent = themeAccent,
+        themeSchemeStyle = themeSchemeStyle,
+        customAccentColorArgb = customAccentColorArgb,
+        wallpaperSwatchIndex = wallpaperSwatchIndex,
+        themeContrast = themeContrast,
+        themeSurfaceTint = themeSurfaceTint,
+        extractedSwatches = extractedSwatches,
+        wallpaperTick = wallpaperTick,
+        themeRefreshTick = themeRefreshTick
+    )
+    val isAmoled = isDark && useAmoledInDarkMode
+    val homeUsesDarkText = !isDark && wallpaperIsBright
     val preferWallpaperGlassTint = themeAccent == ThemeAccentOption.WALLPAPER
-    val homePalette = remember(
+    return remember(
         colorScheme,
         isDark,
         isAmoled,
-        isTransparentTheme,
+        transparentSurfaces,
         homeUsesDarkText,
         surfaceOpacityPercent,
         themeContrast,
@@ -368,15 +362,15 @@ fun MinimalLauncherTheme(
         wallpaperSwatchIndex,
         extractedSwatches,
         colorOverrides,
-        themePrimaryTextOpacityPercent,
-        themeSecondaryTextOpacityPercent,
+        primaryTextOpacityPercent,
+        secondaryTextOpacityPercent,
         homeTextOpacityPercent
     ) {
         buildPaletteFromColorScheme(
             scheme = colorScheme,
             isDark = isDark,
             isAmoled = isAmoled,
-            isTransparentTheme = isTransparentTheme,
+            isTransparentTheme = transparentSurfaces,
             homeUsesDarkText = homeUsesDarkText,
             surfaceOpacityPercent = surfaceOpacityPercent,
             contrast = themeContrast,
@@ -385,9 +379,151 @@ fun MinimalLauncherTheme(
             selectedWallpaperSwatchIndex = wallpaperSwatchIndex,
             extractedWallpaperColors = extractedSwatches,
             colorOverrides = colorOverrides,
-            primaryTextOpacityPercent = themePrimaryTextOpacityPercent,
-            secondaryTextOpacityPercent = themeSecondaryTextOpacityPercent,
+            primaryTextOpacityPercent = primaryTextOpacityPercent,
+            secondaryTextOpacityPercent = secondaryTextOpacityPercent,
             homeTextOpacityPercent = homeTextOpacityPercent
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun MinimalLauncherTheme(
+    themeMode: ThemeModeOption = ThemeModeOption.DARK,
+    transparentSurfaces: Boolean = false,
+    useAmoledInDarkMode: Boolean = false,
+    themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
+    themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
+    customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
+    wallpaperSwatchIndex: Int = 0,
+    themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
+    themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
+    themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    themePrimaryTextOpacityPercent: Int? = null,
+    themeSecondaryTextOpacityPercent: Int? = null,
+    homeTextOpacityPercent: Int? = null,
+    surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    widgetBlurEnabled: Boolean = false,
+    widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
+    widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+    widgetBlurGrainEnabled: Boolean = true,
+    cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+    colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
+    surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
+    lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
+    darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
+    solidWindowBackground: Boolean = false,
+    themeRefreshTick: Int = 0,
+    resumeTick: Int = 0,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val baseDensity = LocalDensity.current
+    val globalTextScale = themeTextScalePercent.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT
+    ) / 100f
+    val rootFontScale = (baseDensity.fontScale * globalTextScale).coerceIn(0.5f, 3.0f)
+    val rootDensity = remember(baseDensity.density, rootFontScale) {
+        Density(density = baseDensity.density, fontScale = rootFontScale)
+    }
+    val containerSize = LocalWindowInfo.current.containerSize
+    val systemDark = isSystemInDarkTheme()
+    val wallpaperColorState = rememberWallpaperColorState(
+        context = context,
+        themeRefreshTick = themeRefreshTick,
+        resumeTick = resumeTick
+    )
+    val wallpaperTick = wallpaperColorState.wallpaperTick
+    val extractedSwatches = wallpaperColorState.extractedSwatches
+    val wallpaperIsBright = wallpaperColorState.wallpaperIsBright
+    val isTransparentTheme = transparentSurfaces
+    val isDark = when (themeMode) {
+        ThemeModeOption.DARK -> true
+        ThemeModeOption.LIGHT -> false
+        ThemeModeOption.SYSTEM -> systemDark
+    }
+    val isAmoled = isDark && useAmoledInDarkMode
+    val homeUsesDarkText = remember(isDark, wallpaperIsBright) {
+        !isDark && wallpaperIsBright
+    }
+
+    val hasSplitProfiles = !lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty
+    val activeModeAdjustments = if (isDark) darkThemeAdjustments else lightThemeAdjustments
+    val activeColorOverrides = if (!activeModeAdjustments.colorOverrides.isEmpty || hasSplitProfiles) {
+        activeModeAdjustments.colorOverrides
+    } else {
+        colorOverrides
+    }
+    val activeSurfaceColorOverrides = remember(activeModeAdjustments, hasSplitProfiles, surfaceColorOverrides) {
+        val base = if (activeModeAdjustments.surfaceColorOverrides.colorAndOpacityOverrideCount > 0 || hasSplitProfiles) {
+            activeModeAdjustments.surfaceColorOverrides
+        } else {
+            surfaceColorOverrides.withoutTextScales()
+        }
+        base.mergedWithSharedTextScales(surfaceColorOverrides)
+    }
+    val effectiveSurfaceOpacityPercent = activeModeAdjustments.surfaceOpacityPercent ?: surfaceOpacityPercent
+    val effectivePrimaryTextOpacityPercent = activeModeAdjustments.primaryTextOpacityPercent
+        ?: if (!hasSplitProfiles) themePrimaryTextOpacityPercent else null
+    val effectiveSecondaryTextOpacityPercent = activeModeAdjustments.secondaryTextOpacityPercent
+        ?: if (!hasSplitProfiles) themeSecondaryTextOpacityPercent else null
+    val effectiveHomeTextOpacityPercent = activeModeAdjustments.homeTextOpacityPercent
+        ?: if (!hasSplitProfiles) homeTextOpacityPercent else null
+
+    val colorScheme = rememberLauncherColorSchemeForMode(
+        isDark = isDark,
+        useAmoledInDarkMode = useAmoledInDarkMode,
+        isTransparentTheme = isTransparentTheme,
+        themeAccent = themeAccent,
+        themeSchemeStyle = themeSchemeStyle,
+        customAccentColorArgb = customAccentColorArgb,
+        wallpaperSwatchIndex = wallpaperSwatchIndex,
+        themeContrast = themeContrast,
+        themeSurfaceTint = themeSurfaceTint,
+        extractedSwatches = extractedSwatches,
+        wallpaperTick = wallpaperTick,
+        themeRefreshTick = themeRefreshTick
+    )
+
+    val preferWallpaperGlassTint = themeAccent == ThemeAccentOption.WALLPAPER
+    val homePalette = remember(
+        colorScheme,
+        isDark,
+        isAmoled,
+        isTransparentTheme,
+        homeUsesDarkText,
+        effectiveSurfaceOpacityPercent,
+        themeContrast,
+        themeSurfaceTint,
+        preferWallpaperGlassTint,
+        wallpaperSwatchIndex,
+        extractedSwatches,
+        activeColorOverrides,
+        effectivePrimaryTextOpacityPercent,
+        effectiveSecondaryTextOpacityPercent,
+        effectiveHomeTextOpacityPercent
+    ) {
+        buildPaletteFromColorScheme(
+            scheme = colorScheme,
+            isDark = isDark,
+            isAmoled = isAmoled,
+            isTransparentTheme = isTransparentTheme,
+            homeUsesDarkText = homeUsesDarkText,
+            surfaceOpacityPercent = effectiveSurfaceOpacityPercent,
+            contrast = themeContrast,
+            surfaceTint = themeSurfaceTint,
+            preferWallpaperGlassTint = preferWallpaperGlassTint,
+            selectedWallpaperSwatchIndex = wallpaperSwatchIndex,
+            extractedWallpaperColors = extractedSwatches,
+            colorOverrides = activeColorOverrides,
+            primaryTextOpacityPercent = effectivePrimaryTextOpacityPercent,
+            secondaryTextOpacityPercent = effectiveSecondaryTextOpacityPercent,
+            homeTextOpacityPercent = effectiveHomeTextOpacityPercent
         )
     }
     val palette = remember(homePalette, solidWindowBackground) {
@@ -422,7 +558,7 @@ fun MinimalLauncherTheme(
     }
 
     val blurEnabledInSettings = widgetBlurEnabled &&
-        (isTransparentTheme || surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT)
+        (isTransparentTheme || effectiveSurfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT)
     val (blurRenderState, widgetBlurStatus) = rememberWallpaperBlurBackdropState(
         context = context,
         widgetBlurEnabled = blurEnabledInSettings && !solidWindowBackground,
@@ -453,8 +589,8 @@ fun MinimalLauncherTheme(
         }
         RippleConfiguration(color = rippleColor)
     }
-    val resolvedColorScheme = remember(colorScheme, palette, colorOverrides, solidWindowBackground) {
-        if (palette.isTransparentTheme || !colorOverrides.isEmpty || solidWindowBackground) {
+    val resolvedColorScheme = remember(colorScheme, palette, activeColorOverrides, solidWindowBackground) {
+        if (palette.isTransparentTheme || !activeColorOverrides.isEmpty || solidWindowBackground) {
             colorScheme.copy(
                 primary = palette.primary,
                 onPrimary = palette.onPrimary,
@@ -492,9 +628,10 @@ fun MinimalLauncherTheme(
     CompositionLocalProvider(
         LocalDensity provides rootDensity,
         LocalBaseFontScale provides rootFontScale,
+        LocalWallpaperIsBright provides wallpaperIsBright,
         LocalHomePreviewPalette provides homePalette,
         LocalLauncherPalette provides palette,
-        LocalSurfaceColorOverrides provides surfaceColorOverrides,
+        LocalSurfaceColorOverrides provides activeSurfaceColorOverrides,
         LocalLauncherCornerRadiusDp provides safeCornerRadiusDp,
         LocalLauncherIconShape provides iconShape,
         LocalLauncherTransitions provides transitions,

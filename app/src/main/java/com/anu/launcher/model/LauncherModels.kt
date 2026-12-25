@@ -135,6 +135,8 @@ data class LauncherSettings(
     val showWidgetBorders: Boolean = true,
     val themeColorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     val surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
+    val lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
+    val darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
     val showWeatherWidget: Boolean = true,
     val weatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,
@@ -169,6 +171,54 @@ data class LauncherSettings(
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
 
+    fun hasSplitThemeProfiles(): Boolean =
+        !lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty
+
+    fun themeAdjustmentsFor(isDark: Boolean): ThemeModeAdjustments =
+        if (isDark) darkThemeAdjustments else lightThemeAdjustments
+
+    fun resolvedThemeColorOverrides(isDark: Boolean): ThemeColorOverrides {
+        val mode = themeAdjustmentsFor(isDark).colorOverrides
+        return if (!mode.isEmpty || hasSplitThemeProfiles()) mode else themeColorOverrides
+    }
+
+    fun resolvedSurfaceColorOverrides(isDark: Boolean): LauncherSurfaceColorOverrides {
+        val modeSurface = themeAdjustmentsFor(isDark).surfaceColorOverrides
+        val base = if (modeSurface.colorAndOpacityOverrideCount > 0 || hasSplitThemeProfiles()) {
+            modeSurface
+        } else {
+            surfaceColorOverrides.withoutTextScales()
+        }
+        return base.mergedWithSharedTextScales(surfaceColorOverrides)
+    }
+
+    fun resolvedSurfaceOpacityPercent(isDark: Boolean): Int =
+        themeAdjustmentsFor(isDark).surfaceOpacityPercent ?: surfaceOpacityPercent
+
+    fun resolvedPrimaryTextOpacityPercent(isDark: Boolean): Int? =
+        themeAdjustmentsFor(isDark).primaryTextOpacityPercent
+            ?: if (!hasSplitThemeProfiles()) themePrimaryTextOpacityPercent else null
+
+    fun resolvedSecondaryTextOpacityPercent(isDark: Boolean): Int? =
+        themeAdjustmentsFor(isDark).secondaryTextOpacityPercent
+            ?: if (!hasSplitThemeProfiles()) themeSecondaryTextOpacityPercent else null
+
+    fun resolvedHomeTextOpacityPercent(isDark: Boolean): Int? =
+        themeAdjustmentsFor(isDark).homeTextOpacityPercent
+            ?: if (!hasSplitThemeProfiles()) homeTextOpacityPercent else null
+
+    val totalCustomThemeAdjustmentsCount: Int
+        get() = if (hasSplitThemeProfiles()) {
+            lightThemeAdjustments.overrideCount +
+                darkThemeAdjustments.overrideCount +
+                surfaceColorOverrides.textScaleOverrideCount
+        } else {
+            themeColorOverrides.overrideCount +
+                surfaceColorOverrides.overrideCount +
+                (if (themePrimaryTextOpacityPercent != null) 1 else 0) +
+                (if (themeSecondaryTextOpacityPercent != null) 1 else 0) +
+                (if (homeTextOpacityPercent != null) 1 else 0)
+        }
 }
 
 @Immutable

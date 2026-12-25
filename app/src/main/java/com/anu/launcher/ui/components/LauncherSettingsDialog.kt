@@ -114,7 +114,7 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key color tones, per-surface colors, opacity & text sizes)", "theme editor key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color secondary accent opacity transparency alpha text size font scale"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (Light & Dark profiles, colors, opacity & text sizes)", "theme editor light dark profile separate invert key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color secondary accent opacity transparency alpha text size font scale"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),
@@ -227,8 +227,14 @@ private fun buildLauncherSettingsSummaries(
 
     val themeSummary = buildString {
         append(settings.themeMode.label)
-        val isSolidSurface = !settings.transparentSurfaces &&
-            settings.surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        val lightOpacity = settings.resolvedSurfaceOpacityPercent(isDark = false)
+        val darkOpacity = settings.resolvedSurfaceOpacityPercent(isDark = true)
+        val isSolidSurface = !settings.transparentSurfaces && when (settings.themeMode) {
+            ThemeModeOption.LIGHT -> lightOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+            ThemeModeOption.DARK -> darkOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+            ThemeModeOption.SYSTEM -> lightOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT &&
+                darkOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        }
         val surfaceLabel = when {
             settings.transparentSurfaces ->
                 if (settings.themeMode != ThemeModeOption.LIGHT && settings.useAmoledInDarkMode) "Smoked glass" else "Frosted glass"
@@ -242,12 +248,17 @@ private fun buildLauncherSettingsSummaries(
         if (settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) {
             append(" • ${settings.themeTextScalePercent}% text")
         }
-        val totalCustomColors = settings.themeColorOverrides.overrideCount + settings.surfaceColorOverrides.overrideCount
+        val totalCustomColors = settings.totalCustomThemeAdjustmentsCount
         if (totalCustomColors > 0) {
             append(" • $totalCustomColors custom")
         }
         if (!isSolidSurface) {
-            append(" • ${settings.surfaceOpacityPercent}% ${if (settings.transparentSurfaces) "frost" else "opacity"}")
+            val opacityLabel = when (settings.themeMode) {
+                ThemeModeOption.LIGHT -> "${lightOpacity}%"
+                ThemeModeOption.DARK -> "${darkOpacity}%"
+                ThemeModeOption.SYSTEM -> if (lightOpacity == darkOpacity) "${darkOpacity}%" else "L${lightOpacity}%/D${darkOpacity}%"
+            }
+            append(" • $opacityLabel ${if (settings.transparentSurfaces) "frost" else "opacity"}")
             if (settings.widgetBlurEnabled) {
                 append(" • ${settings.widgetBlurRadiusDp}dp blur")
             } else if (settings.transparentSurfaces && settings.glassBlurRadiusDp > 0) {

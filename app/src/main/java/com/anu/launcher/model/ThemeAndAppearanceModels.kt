@@ -226,6 +226,15 @@ data class ThemeColorOverrides(
         val next = slotTones.filterKeys { it.keyRole != role }
         return if (next.size == slotTones.size) this else copy(slotTones = next)
     }
+
+    fun invertedTones(): ThemeColorOverrides = copy(
+        slotTones = slotTones.mapValues { (_, t) ->
+            (ThemeAppearanceConfig.MAX_KEY_TONE - t).coerceIn(
+                ThemeAppearanceConfig.MIN_KEY_TONE,
+                ThemeAppearanceConfig.MAX_KEY_TONE
+            )
+        }
+    )
 }
 
 @Immutable
@@ -233,7 +242,14 @@ data class ThemeColorOverrides(
 data class KeyColorToneRef(
     val keyRole: ThemeColorRole,
     val tone: Int
-)
+) {
+    fun inverted(): KeyColorToneRef = copy(
+        tone = (ThemeAppearanceConfig.MAX_KEY_TONE - tone).coerceIn(
+            ThemeAppearanceConfig.MIN_KEY_TONE,
+            ThemeAppearanceConfig.MAX_KEY_TONE
+        )
+    )
+}
 
 @Serializable
 enum class LauncherSurfaceTarget(
@@ -271,18 +287,40 @@ data class SurfaceColorOverride(
     val secondaryTextOpacityPercent: Int? = null,
     val accentTextOpacityPercent: Int? = null
 ) {
-    val overrideCount: Int
+    val colorAndOpacityOverrideCount: Int
         get() = (if (background != null) 1 else 0) +
             (if (text != null) 1 else 0) +
             (if (secondaryText != null) 1 else 0) +
             (if (accentText != null) 1 else 0) +
-            (if (textScalePercent != null && textScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) 1 else 0) +
             (if (backgroundOpacityPercent != null) 1 else 0) +
             (if (textOpacityPercent != null) 1 else 0) +
             (if (secondaryTextOpacityPercent != null) 1 else 0) +
             (if (accentTextOpacityPercent != null) 1 else 0)
 
+    val hasTextScaleOverride: Boolean
+        get() = textScalePercent != null && textScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT
+
+    val overrideCount: Int
+        get() = colorAndOpacityOverrideCount + (if (hasTextScaleOverride) 1 else 0)
+
     val isEmpty: Boolean get() = overrideCount == 0
+
+    fun withoutTextScale(): SurfaceColorOverride =
+        if (textScalePercent == null) this else copy(textScalePercent = null)
+
+    fun onlyTextScale(): SurfaceColorOverride =
+        SurfaceColorOverride(textScalePercent = textScalePercent?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT })
+
+    fun mergedWithTextScale(sharedTextScalePercent: Int?): SurfaceColorOverride =
+        copy(textScalePercent = sharedTextScalePercent ?: textScalePercent)
+
+    fun invertedTones(): SurfaceColorOverride = copy(
+        background = background?.inverted(),
+        text = text?.inverted(),
+        secondaryText = secondaryText?.inverted(),
+        accentText = accentText?.inverted(),
+        textScalePercent = null
+    )
 }
 
 @Immutable
@@ -323,6 +361,28 @@ data class LauncherSurfaceColorOverrides(
         LauncherSurfaceTarget.PAGES_OVERVIEW -> pagesOverview
     }
 
+    val colorAndOpacityOverrideCount: Int
+        get() = appDrawer.colorAndOpacityOverrideCount +
+            dock.colorAndOpacityOverrideCount +
+            folder.colorAndOpacityOverrideCount +
+            weatherCalendar.colorAndOpacityOverrideCount +
+            notifications.colorAndOpacityOverrideCount +
+            itemsWidget.colorAndOpacityOverrideCount +
+            menusAndSheets.colorAndOpacityOverrideCount +
+            azPad.colorAndOpacityOverrideCount +
+            pagesOverview.colorAndOpacityOverrideCount
+
+    val textScaleOverrideCount: Int
+        get() = (if (appDrawer.hasTextScaleOverride) 1 else 0) +
+            (if (dock.hasTextScaleOverride) 1 else 0) +
+            (if (folder.hasTextScaleOverride) 1 else 0) +
+            (if (weatherCalendar.hasTextScaleOverride) 1 else 0) +
+            (if (notifications.hasTextScaleOverride) 1 else 0) +
+            (if (itemsWidget.hasTextScaleOverride) 1 else 0) +
+            (if (menusAndSheets.hasTextScaleOverride) 1 else 0) +
+            (if (azPad.hasTextScaleOverride) 1 else 0) +
+            (if (pagesOverview.hasTextScaleOverride) 1 else 0)
+
     fun withTarget(target: LauncherSurfaceTarget, value: SurfaceColorOverride): LauncherSurfaceColorOverrides = when (target) {
         LauncherSurfaceTarget.APP_DRAWER -> copy(appDrawer = value)
         LauncherSurfaceTarget.DOCK -> copy(dock = value)
@@ -334,6 +394,80 @@ data class LauncherSurfaceColorOverrides(
         LauncherSurfaceTarget.AZ_PAD -> copy(azPad = value)
         LauncherSurfaceTarget.PAGES_OVERVIEW -> copy(pagesOverview = value)
     }
+
+    fun withoutTextScales(): LauncherSurfaceColorOverrides = copy(
+        appDrawer = appDrawer.withoutTextScale(),
+        dock = dock.withoutTextScale(),
+        folder = folder.withoutTextScale(),
+        weatherCalendar = weatherCalendar.withoutTextScale(),
+        notifications = notifications.withoutTextScale(),
+        itemsWidget = itemsWidget.withoutTextScale(),
+        menusAndSheets = menusAndSheets.withoutTextScale(),
+        azPad = azPad.withoutTextScale(),
+        pagesOverview = pagesOverview.withoutTextScale()
+    )
+
+    fun onlyTextScales(): LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(
+        appDrawer = appDrawer.onlyTextScale(),
+        dock = dock.onlyTextScale(),
+        folder = folder.onlyTextScale(),
+        weatherCalendar = weatherCalendar.onlyTextScale(),
+        notifications = notifications.onlyTextScale(),
+        itemsWidget = itemsWidget.onlyTextScale(),
+        menusAndSheets = menusAndSheets.onlyTextScale(),
+        azPad = azPad.onlyTextScale(),
+        pagesOverview = pagesOverview.onlyTextScale()
+    )
+
+    fun mergedWithSharedTextScales(shared: LauncherSurfaceColorOverrides): LauncherSurfaceColorOverrides = copy(
+        appDrawer = appDrawer.mergedWithTextScale(shared.appDrawer.textScalePercent),
+        dock = dock.mergedWithTextScale(shared.dock.textScalePercent),
+        folder = folder.mergedWithTextScale(shared.folder.textScalePercent),
+        weatherCalendar = weatherCalendar.mergedWithTextScale(shared.weatherCalendar.textScalePercent),
+        notifications = notifications.mergedWithTextScale(shared.notifications.textScalePercent),
+        itemsWidget = itemsWidget.mergedWithTextScale(shared.itemsWidget.textScalePercent),
+        menusAndSheets = menusAndSheets.mergedWithTextScale(shared.menusAndSheets.textScalePercent),
+        azPad = azPad.mergedWithTextScale(shared.azPad.textScalePercent),
+        pagesOverview = pagesOverview.mergedWithTextScale(shared.pagesOverview.textScalePercent)
+    )
+
+    fun invertedTones(): LauncherSurfaceColorOverrides = copy(
+        appDrawer = appDrawer.invertedTones(),
+        dock = dock.invertedTones(),
+        folder = folder.invertedTones(),
+        weatherCalendar = weatherCalendar.invertedTones(),
+        notifications = notifications.invertedTones(),
+        itemsWidget = itemsWidget.invertedTones(),
+        menusAndSheets = menusAndSheets.invertedTones(),
+        azPad = azPad.invertedTones(),
+        pagesOverview = pagesOverview.invertedTones()
+    )
+}
+
+@Immutable
+@Serializable
+data class ThemeModeAdjustments(
+    val colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
+    val surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
+    val surfaceOpacityPercent: Int? = null,
+    val primaryTextOpacityPercent: Int? = null,
+    val secondaryTextOpacityPercent: Int? = null,
+    val homeTextOpacityPercent: Int? = null
+) {
+    val overrideCount: Int
+        get() = colorOverrides.overrideCount +
+            surfaceColorOverrides.colorAndOpacityOverrideCount +
+            (if (surfaceOpacityPercent != null) 1 else 0) +
+            (if (primaryTextOpacityPercent != null) 1 else 0) +
+            (if (secondaryTextOpacityPercent != null) 1 else 0) +
+            (if (homeTextOpacityPercent != null) 1 else 0)
+
+    val isEmpty: Boolean get() = overrideCount == 0
+
+    fun invertedForOppositeMode(): ThemeModeAdjustments = copy(
+        colorOverrides = colorOverrides.invertedTones(),
+        surfaceColorOverrides = surfaceColorOverrides.invertedTones()
+    )
 }
 
 @Serializable

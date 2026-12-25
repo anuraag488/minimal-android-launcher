@@ -120,6 +120,7 @@ val LocalLauncherCornerRadiusDp = staticCompositionLocalOf { NotificationWidgetC
 val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
 val LocalSurfaceColorOverrides = staticCompositionLocalOf { LauncherSurfaceColorOverrides() }
 val LocalBaseFontScale = staticCompositionLocalOf { 1f }
+val LocalWallpaperIsBright = staticCompositionLocalOf { false }
 
 /**
  * Applies a per-surface text size scale relative to [LocalBaseFontScale] so nested overlays

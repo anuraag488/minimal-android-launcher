@@ -265,6 +265,8 @@ class MainActivity : ComponentActivity() {
                 iconShape = themeSlice.iconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
                 surfaceColorOverrides = themeSlice.surfaceColorOverrides,
+                lightThemeAdjustments = themeSlice.lightThemeAdjustments,
+                darkThemeAdjustments = themeSlice.darkThemeAdjustments,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick
             ) {

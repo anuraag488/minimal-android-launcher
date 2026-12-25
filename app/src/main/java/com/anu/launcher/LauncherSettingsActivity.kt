@@ -236,6 +236,8 @@ class LauncherSettingsActivity : ComponentActivity() {
                 iconShape = themeSlice.iconShape,
                 colorOverrides = themeSlice.themeColorOverrides,
                 surfaceColorOverrides = themeSlice.surfaceColorOverrides,
+                lightThemeAdjustments = themeSlice.lightThemeAdjustments,
+                darkThemeAdjustments = themeSlice.darkThemeAdjustments,
                 solidWindowBackground = true,
                 themeRefreshTick = themeConfigTick + permissionTick,
                 resumeTick = resumeTick

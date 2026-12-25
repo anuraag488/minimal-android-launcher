@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.resetThemeAndSurfacesToDefaults
+import com.anu.launcher.data.updateModeSurfaceOpacityPercent
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -73,18 +74,27 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
     val maxTranslucentOpacity = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -
         ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT
+    val lightSurfaceOpacity = settings.resolvedSurfaceOpacityPercent(isDark = false)
+    val darkSurfaceOpacity = settings.resolvedSurfaceOpacityPercent(isDark = true)
+    val activeSurfaceOpacity = if (palette.isDark) darkSurfaceOpacity else lightSurfaceOpacity
     var lastTranslucentOpacity by rememberSaveable {
         mutableIntStateOf(
-            if (!settings.transparentSurfaces && settings.surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                settings.surfaceOpacityPercent
+            if (!settings.transparentSurfaces && activeSurfaceOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                activeSurfaceOpacity
             } else {
                 ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT
             }
         )
     }
+    val isSolidForMode = when (settings.themeMode) {
+        ThemeModeOption.LIGHT -> lightSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ThemeModeOption.DARK -> darkSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ThemeModeOption.SYSTEM -> lightSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT &&
+            darkSurfaceOpacity >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    }
     val surfaceStyle = when {
         settings.transparentSurfaces -> ThemeSurfaceStyle.FROSTED_GLASS
-        settings.surfaceOpacityPercent >= ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT -> ThemeSurfaceStyle.SOLID
+        isSolidForMode -> ThemeSurfaceStyle.SOLID
         else -> ThemeSurfaceStyle.TRANSLUCENT
     }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
@@ -124,12 +134,14 @@ internal fun ThemeAndSystemBarsSettingsSection(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        val keyCount = settings.themeColorOverrides.overrideCount
-        val surfCount = settings.surfaceColorOverrides.overrideCount
+        val lightCount = settings.lightThemeAdjustments.overrideCount
+        val darkCount = settings.darkThemeAdjustments.overrideCount
+        val textScaleCount = settings.surfaceColorOverrides.textScaleOverrideCount
         val editorBadge = buildList {
-            if (keyCount > 0) add("$keyCount key")
-            if (surfCount > 0) add("$surfCount surface")
-        }.joinToString(" • ").ifEmpty { "Key Colors & Surfaces" }
+            if (lightCount > 0) add("Light $lightCount")
+            if (darkCount > 0) add("Dark $darkCount")
+            if (textScaleCount > 0) add("Text $textScaleCount")
+        }.joinToString(" • ").ifEmpty { "Light & Dark Colors, Opacity & Text" }
         ActionMenuRow(
             iconRes = R.drawable.ic_edit,
             label = "Open Theme Editor ($editorBadge)",
@@ -228,13 +240,15 @@ internal fun ThemeAndSystemBarsSettingsSection(
             onSelect = { nextStyle ->
                 when (nextStyle) {
                     ThemeSurfaceStyle.SOLID -> {
-                        if (!settings.transparentSurfaces && settings.surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                            lastTranslucentOpacity = settings.surfaceOpacityPercent
+                        if (!settings.transparentSurfaces && activeSurfaceOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            lastTranslucentOpacity = activeSurfaceOpacity
                         }
                         stateHolder.updateSettings {
                             copy(
                                 transparentSurfaces = false,
                                 surfaceOpacityPercent = ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT,
+                                lightThemeAdjustments = lightThemeAdjustments.copy(surfaceOpacityPercent = null),
+                                darkThemeAdjustments = darkThemeAdjustments.copy(surfaceOpacityPercent = null),
                                 widgetBlurEnabled = false
                             )
                         }
@@ -247,13 +261,21 @@ internal fun ThemeAndSystemBarsSettingsSection(
                         stateHolder.updateSettings {
                             copy(
                                 transparentSurfaces = false,
-                                surfaceOpacityPercent = restored
+                                surfaceOpacityPercent = restored,
+                                lightThemeAdjustments = lightThemeAdjustments.copy(
+                                    surfaceOpacityPercent = lightThemeAdjustments.surfaceOpacityPercent
+                                        ?.coerceAtMost(maxTranslucentOpacity)
+                                ),
+                                darkThemeAdjustments = darkThemeAdjustments.copy(
+                                    surfaceOpacityPercent = darkThemeAdjustments.surfaceOpacityPercent
+                                        ?.coerceAtMost(maxTranslucentOpacity)
+                                )
                             )
                         }
                     }
                     ThemeSurfaceStyle.FROSTED_GLASS -> {
-                        if (!settings.transparentSurfaces && settings.surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
-                            lastTranslucentOpacity = settings.surfaceOpacityPercent
+                        if (!settings.transparentSurfaces && activeSurfaceOpacity < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            lastTranslucentOpacity = activeSurfaceOpacity
                         }
                         stateHolder.updateSettings {
                             copy(transparentSurfaces = true)
@@ -278,34 +300,73 @@ internal fun ThemeAndSystemBarsSettingsSection(
 
         if (surfaceStyle != ThemeSurfaceStyle.SOLID) {
             Spacer(modifier = Modifier.height(8.dp))
-            val sliderMax = if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) {
+            val isFrost = surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS
+            val showLightSlider = settings.themeMode != ThemeModeOption.DARK
+            val showDarkSlider = settings.themeMode != ThemeModeOption.LIGHT
+            val allowFullRange = isFrost || (showLightSlider && showDarkSlider)
+            val sliderMax = if (allowFullRange) {
                 ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
             } else {
                 maxTranslucentOpacity
             }
-            val sliderValue = settings.surfaceOpacityPercent.coerceIn(
-                ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                sliderMax
-            )
-            SettingSliderRow(
-                title = if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) "Glass frost density" else "Surface opacity",
-                subtitle = if (surfaceStyle == ThemeSurfaceStyle.FROSTED_GLASS) {
-                    "Dial frosted tint across cards, drawer, folders & menus (0% = ultra clear)"
-                } else {
-                    "Lower values let more wallpaper show behind cards, folders & drawer (0% = clear)"
-                },
-                value = sliderValue,
-                min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
-                max = sliderMax,
-                step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
-                valueSuffix = "%",
-                onValueChange = { next ->
-                    if (surfaceStyle == ThemeSurfaceStyle.TRANSLUCENT) {
-                        lastTranslucentOpacity = next
+            if (showLightSlider) {
+                val lightVal = lightSurfaceOpacity.coerceIn(
+                    ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                    sliderMax
+                )
+                SettingSliderRow(
+                    title = if (isFrost) "Light glass frost density" else "Light surface opacity",
+                    subtitle = if (isFrost) {
+                        "Frosted glass tint in Light mode (0% = ultra clear)"
+                    } else {
+                        "Surface opacity in Light mode (0% = clear)"
+                    },
+                    value = lightVal,
+                    min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                    max = sliderMax,
+                    step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { next ->
+                        if (surfaceStyle == ThemeSurfaceStyle.TRANSLUCENT && next < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            lastTranslucentOpacity = next
+                        }
+                        stateHolder.updateModeSurfaceOpacityPercent(
+                            isDark = false,
+                            opacityPercent = next,
+                            debounceSaveMs = LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
+                        )
                     }
-                    stateHolder.updateClampedInt(next, ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS) { copy(surfaceOpacityPercent = it) }
-                }
-            )
+                )
+            }
+            if (showDarkSlider) {
+                val darkVal = darkSurfaceOpacity.coerceIn(
+                    ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                    sliderMax
+                )
+                SettingSliderRow(
+                    title = if (isFrost) "Dark glass frost density" else "Dark surface opacity",
+                    subtitle = if (isFrost) {
+                        "Frosted glass tint in Dark mode (0% = ultra clear)"
+                    } else {
+                        "Surface opacity in Dark mode (0% = clear)"
+                    },
+                    value = darkVal,
+                    min = ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+                    max = sliderMax,
+                    step = ThemeAppearanceConfig.SURFACE_OPACITY_STEP_PERCENT,
+                    valueSuffix = "%",
+                    onValueChange = { next ->
+                        if (surfaceStyle == ThemeSurfaceStyle.TRANSLUCENT && next < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT) {
+                            lastTranslucentOpacity = next
+                        }
+                        stateHolder.updateModeSurfaceOpacityPercent(
+                            isDark = true,
+                            opacityPercent = next,
+                            debounceSaveMs = LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS
+                        )
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -718,7 +779,9 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.transparentStatusBar != themeDefaults.transparentStatusBar ||
             settings.transparentNavigationBar != themeDefaults.transparentNavigationBar ||
             !settings.themeColorOverrides.isEmpty ||
-            !settings.surfaceColorOverrides.isEmpty
+            !settings.surfaceColorOverrides.isEmpty ||
+            !settings.lightThemeAdjustments.isEmpty ||
+            !settings.darkThemeAdjustments.isEmpty
 
         Spacer(modifier = Modifier.height(8.dp))
         ActionMenuRow(
