@@ -665,8 +665,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     onOpenAppPackage = { pkg ->
                         val launchDirect = {
                             val launch = packageManager.getLaunchIntentForPackage(pkg)
-                            if (launch != null) runCatching { startActivity(launch) } else showToast("App not installed")
-                            Unit
+                            if (launch != null) runQuietly { startActivity(launch) } else showToast("App not installed")
                         }
                         val live = stateHolder.state
                         val lockedKey = live.lockedAppKeys.firstOrNull { it.startsWith("$pkg/") }
@@ -799,7 +798,10 @@ class LauncherSettingsActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                @Suppress("DEPRECATION")
+                window.isStatusBarContrastEnforced = false
+            }
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = lightIcons

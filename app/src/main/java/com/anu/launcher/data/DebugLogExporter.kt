@@ -45,9 +45,11 @@ object DebugLogExporter {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runQuietly {
                 val stamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now())
+                @Suppress("DEPRECATION")
+                val threadId = thread.id
                 val crashText = buildString {
                     appendLine("Timestamp: $stamp")
-                    appendLine("Thread: ${thread.name} (id=${thread.id})")
+                    appendLine("Thread: ${thread.name} (id=$threadId)")
                     appendLine("PID: ${Process.myPid()}")
                     appendLine()
                     appendLine(Log.getStackTraceString(throwable))
@@ -331,7 +333,7 @@ object DebugLogExporter {
             val label = when (code) {
                 ProfileVerifier.CompilationStatus.RESULT_CODE_COMPILED_WITH_PROFILE -> "COMPILED_WITH_PROFILE"
                 ProfileVerifier.CompilationStatus.RESULT_CODE_PROFILE_ENQUEUED_FOR_COMPILATION -> "ENQUEUED_FOR_COMPILATION"
-                ProfileVerifier.CompilationStatus.RESULT_CODE_NO_PROFILE -> "NO_PROFILE"
+                ProfileVerifier.CompilationStatus.RESULT_CODE_NO_PROFILE_INSTALLED -> "NO_PROFILE"
                 ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_NO_PROFILE_EMBEDDED -> "ERROR_NO_PROFILE_EMBEDDED"
                 ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_UNSUPPORTED_API_VERSION -> "UNSUPPORTED_API_VERSION"
                 ProfileVerifier.CompilationStatus.RESULT_CODE_ERROR_PACKAGE_NAME_DOES_NOT_EXIST -> "ERROR_PACKAGE_NOT_FOUND"

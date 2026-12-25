@@ -490,7 +490,9 @@ class MainActivity : ComponentActivity() {
             WeatherRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
         }
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+        @Suppress("DEPRECATION")
+        val trimModerate = ComponentCallbacks2.TRIM_MEMORY_MODERATE
+        if (level >= trimModerate) {
             WallpaperBlurRepository.invalidateCache()
             AppRepository.clearRenderedIconCache()
             LauncherAppSession.cachedInstalledApps = emptyList()
@@ -543,7 +545,10 @@ class MainActivity : ComponentActivity() {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                @Suppress("DEPRECATION")
+                window.isStatusBarContrastEnforced = false
+            }
         }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = lightStatusBarIcons

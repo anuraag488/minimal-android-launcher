@@ -141,11 +141,11 @@ internal fun MainActivity.openNotificationContentDirect(item: ActiveNotification
             if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(MainActivity.ERROR_TAG, "Notification contentIntent failed for ${item.packageName}; falling back to launch intent", err)
             val launch = packageManager.getLaunchIntentForPackage(item.packageName)
-            if (launch != null) runCatching { startActivity(launch) }
+            if (launch != null) runQuietly { startActivity(launch) }
         }
     } else {
         val launch = packageManager.getLaunchIntentForPackage(item.packageName)
-        if (launch != null) runCatching { startActivity(launch) }
+        if (launch != null) runQuietly { startActivity(launch) }
     }
 }
 

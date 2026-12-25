@@ -282,15 +282,14 @@ internal fun LauncherNotificationListenerService.extractMessagingConversation(
     }
 
     val selfPerson = getPersonFromBundle(extras, Notification.EXTRA_MESSAGING_PERSON)
-    val selfDisplayName = extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)
-        ?.toString()?.trim().orEmpty()
-        .ifEmpty {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                selfPerson?.name?.toString()?.trim().orEmpty()
-            } else {
-                ""
-            }
-        }
+    val selfDisplayName = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        selfPerson?.name?.toString()?.trim().orEmpty()
+    } else {
+        ""
+    }).ifEmpty {
+        @Suppress("DEPRECATION")
+        extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()?.trim().orEmpty()
+    }
 
     val senderAvatarCache = HashMap<String, ImageBitmap?>()
 
