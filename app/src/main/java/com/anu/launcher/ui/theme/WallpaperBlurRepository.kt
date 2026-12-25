@@ -709,14 +709,13 @@ fun Modifier.wallpaperBlurBackdrop(
             // Read scroll & pager offsets so Compose invalidates only drawBehind during scroll/swipe.
             val scrollY = scrollCtx.scrollOffsetYPx()
             val pagerX = scrollCtx.pagerOffsetPx()
-            if (scrollY.isNaN() && pagerX.isNaN()) return@resolveTopLeft Offset.Unspecified
             val c = coordsHolder.coords
-            if (c != null && c.isAttached) {
+            if ((scrollY.isNaN() && pagerX.isNaN()) || c == null || !c.isAttached) {
+                Offset.Unspecified
+            } else {
                 val winOrigin = scrollCtx.windowOrigin()
                 val posInWindow = c.positionInWindow()
                 Offset(winOrigin.x + posInWindow.x, winOrigin.y + posInWindow.y)
-            } else {
-                Offset.Unspecified
             }
         }
         isActivelyScrolling = scrollCtx.isScrolling

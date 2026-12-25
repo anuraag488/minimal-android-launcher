@@ -677,9 +677,9 @@ fun AppDrawerOverlay(
                                     topRightCornerRadius = CornerRadius(cornerPx, cornerPx)
                                 )
                             )
-                            clipPath(sheetClipPath) { drawContent() }
+                            clipPath(sheetClipPath) { this@drawWithContent.drawContent() }
                         } else {
-                            clipRect(top = top) { drawContent() }
+                            clipRect(top = top) { this@drawWithContent.drawContent() }
                         }
                         if (drawSheetTopRim) {
                             val rimY = top + 0.5.dp.toPx()

@@ -423,7 +423,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                 reshapeLegacyIcons = activeIconStyle.reshapeLegacyIcons,
                                 normalizeIconSizes = activeIconStyle.normalizeIconSizes,
                                 userSerialNumber = userSerial,
-                                changedComponents = event.components,
+                                changedComponents = safeEvent.components,
                                 existingPackageApps = existingForPkg
                             )
                             if (reloadedForPkg != null) {
@@ -446,7 +446,7 @@ private fun LauncherPackageAndAppSyncEffects(
                             } else if (hasPlacedWidget) {
                                 shouldRefreshWidgets = true
                                 updatedWidgetPackages.add(pkg)
-                            } else if (isPersonalEvent && event.components == null) {
+                            } else if (isPersonalEvent && safeEvent.components == null) {
                                 shouldRefreshWidgets = true
                             }
                         }
