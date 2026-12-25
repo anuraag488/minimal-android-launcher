@@ -848,7 +848,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
 
     if (weatherConfigOpen) {
         WeatherConfigDialog(
+            currentProvider = launcherState.settings.weatherProvider,
             currentApiKey = launcherState.settings.weatherApiKey,
+            currentOpenWeatherApiKey = launcherState.settings.openWeatherApiKey,
             currentManualLocation = launcherState.settings.weatherManualLocation,
             currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
             currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
@@ -863,9 +865,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
             hasLocationPermission = hasLocationPermission,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
+            onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
                 stateHolder.setWeatherConfig(
+                    provider = provider,
                     apiKey = googleKey,
+                    openWeatherApiKey = owmKey,
                     manualLocation = location,
                     useFahrenheit = fahrenheit,
                     updateIntervalMinutes = intervalMinutes,

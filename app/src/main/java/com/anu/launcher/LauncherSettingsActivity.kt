@@ -559,7 +559,9 @@ class LauncherSettingsActivity : ComponentActivity() {
 
             if (showWeatherConfig) {
                 WeatherConfigDialog(
+                    currentProvider = launcherState.settings.weatherProvider,
                     currentApiKey = launcherState.settings.weatherApiKey,
+                    currentOpenWeatherApiKey = launcherState.settings.openWeatherApiKey,
                     currentManualLocation = launcherState.settings.weatherManualLocation,
                     currentUseFahrenheit = launcherState.settings.weatherUseFahrenheit,
                     currentUpdateIntervalMinutes = launcherState.settings.weatherUpdateIntervalMinutes,
@@ -576,9 +578,11 @@ class LauncherSettingsActivity : ComponentActivity() {
                     onRequestLocationPermission = {
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     },
-                    onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
+                    onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
                         stateHolder.setWeatherConfig(
+                            provider = provider,
                             apiKey = googleKey,
+                            openWeatherApiKey = owmKey,
                             manualLocation = location,
                             useFahrenheit = fahrenheit,
                             updateIntervalMinutes = intervalMinutes,

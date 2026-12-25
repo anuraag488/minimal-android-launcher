@@ -44,12 +44,15 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherIconStyle
+import com.anu.launcher.model.WeatherProviderOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WeatherConfigDialog(
+    currentProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
     currentApiKey: String,
+    currentOpenWeatherApiKey: String = "",
     currentManualLocation: String,
     currentUseFahrenheit: Boolean,
     currentUpdateIntervalMinutes: Int,
@@ -65,7 +68,9 @@ fun WeatherConfigDialog(
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onSave: (
+        provider: WeatherProviderOption,
         apiKey: String,
+        openWeatherApiKey: String,
         manualLocation: String,
         useFahrenheit: Boolean,
         updateIntervalMinutes: Int,
@@ -79,7 +84,9 @@ fun WeatherConfigDialog(
         iconStyle: WeatherIconStyle
     ) -> Unit
 ) {
+    var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
     var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
+    var openWeatherApiKey by remember(currentOpenWeatherApiKey) { mutableStateOf(currentOpenWeatherApiKey) }
     var manualLocation by remember(currentManualLocation) { mutableStateOf(currentManualLocation) }
     var useFahrenheit by remember(currentUseFahrenheit) { mutableStateOf(currentUseFahrenheit) }
     var updateIntervalMinutes by remember(currentUpdateIntervalMinutes) { mutableIntStateOf(currentUpdateIntervalMinutes) }
@@ -93,7 +100,8 @@ fun WeatherConfigDialog(
     var iconStyle by remember(currentIconStyle) { mutableStateOf(currentIconStyle) }
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
-    val weatherApiKeyUrl = "https://console.cloud.google.com/google/maps-hosted/tos" 
+    val googleApiKeyUrl = "https://console.cloud.google.com/google/maps-hosted/tos"
+    val owmApiKeyUrl = "https://openweathermap.org/api/one-call-4"
 
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
@@ -118,55 +126,95 @@ fun WeatherConfigDialog(
                     )
                 }
 
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Weather provider",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsSegmentedOptionRow(
+                    options = WeatherProviderOption.entries,
+                    selected = provider,
+                    labelOf = { it.label },
+                    onSelect = { provider = it }
+                )
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Uses Google Maps Platform Weather API (weather.googleapis.com/v1/currentConditions:lookup). Enable \"Weather API\" on your Google Cloud project and paste your API key below.",
+                    text = when (provider) {
+                        WeatherProviderOption.GOOGLE ->
+                            "Uses Google Maps Platform Weather API. Enable \"Weather API\" on your Google Cloud project and paste your API key below."
+                        WeatherProviderOption.OPEN_METEO ->
+                            "Uses Open-Meteo (api.open-meteo.com) — completely free with no API key required. Uses themed vector weather icons."
+                        WeatherProviderOption.OPEN_WEATHER_MAP ->
+                            "Uses OpenWeatherMap One Call API 4.0 (1,000 free calls/day with a One Call subscription). Paste your API key below."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.primaryContainer.copy(alpha = 0.65f))
-                        .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                        .clickable {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(weatherApiKeyUrl))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
+                if (provider.requiresApiKey) {
+                    val keyLinkUrl = if (provider == WeatherProviderOption.GOOGLE) googleApiKeyUrl else owmApiKeyUrl
+                    val keyLinkLabel = if (provider == WeatherProviderOption.GOOGLE) {
+                        "Get Google Weather API key"
+                    } else {
+                        "Get OpenWeather One Call 4.0 key"
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.primaryContainer.copy(alpha = 0.65f))
+                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(keyLinkUrl))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
                             }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_link),
-                        contentDescription = null,
-                        tint = palette.onPrimaryContainer,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Get Google Weather API key",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        textDecoration = TextDecoration.Underline,
-                        color = palette.onPrimaryContainer
-                    )
-                }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_link),
+                            contentDescription = null,
+                            tint = palette.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = keyLinkLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline,
+                            color = palette.onPrimaryContainer
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = googleApiKey,
-                    onValueChange = { googleApiKey = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Google Weather API Key") },
-                    placeholder = { Text("AIza...") }
-                )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (provider == WeatherProviderOption.GOOGLE) {
+                        OutlinedTextField(
+                            value = googleApiKey,
+                            onValueChange = { googleApiKey = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Google Weather API Key") },
+                            placeholder = { Text("AIza...") }
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = openWeatherApiKey,
+                            onValueChange = { openWeatherApiKey = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("OpenWeatherMap API Key") },
+                            placeholder = { Text("32-character API key") }
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
@@ -288,7 +336,14 @@ fun WeatherConfigDialog(
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "Choose which details appear below the current temperature (Sunrise & Sunset use 1 daily forecast call)",
+                    text = when (provider) {
+                        WeatherProviderOption.GOOGLE ->
+                            "Choose which details appear below the current temperature (Sunrise & Sunset use 1 cached daily call)"
+                        WeatherProviderOption.OPEN_METEO ->
+                            "Choose which details appear below the current temperature (all details included in 1 free call)"
+                        WeatherProviderOption.OPEN_WEATHER_MAP ->
+                            "Choose which details appear below the current temperature (High/Low & Precipitation use 1 cached daily call)"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
@@ -372,7 +427,9 @@ fun WeatherConfigDialog(
                     TextButton(
                         onClick = {
                             onSave(
+                                provider,
                                 googleApiKey.trim(),
+                                openWeatherApiKey.trim(),
                                 manualLocation.trim(),
                                 useFahrenheit,
                                 updateIntervalMinutes,

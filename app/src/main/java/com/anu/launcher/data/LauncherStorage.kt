@@ -220,7 +220,11 @@ class LauncherStorage(context: Context) {
     ): String {
         val nowMs = System.currentTimeMillis()
         val exportState = state.copy(
-            settings = if (includeApiKeys) state.settings else state.settings.copy(weatherApiKey = ""),
+            settings = if (includeApiKeys) {
+                state.settings
+            } else {
+                state.settings.copy(weatherApiKey = "", openWeatherApiKey = "")
+            },
             pinnedDrawerItemOrder = state.orderedPinnedDrawerItemTokens(),
             primaryPageIndex = state.safePrimaryPageIndex,
             usageStats = filterValidUsageStats(state.usageStats, nowMs),

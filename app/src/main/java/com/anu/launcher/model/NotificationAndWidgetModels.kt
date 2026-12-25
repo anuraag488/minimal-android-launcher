@@ -87,6 +87,17 @@ enum class WeatherIconStyle(
     THEMED_VECTOR("themed_vector", "Themed")
 }
 
+@Serializable
+enum class WeatherProviderOption(
+    val storageKey: String,
+    val label: String,
+    val requiresApiKey: Boolean
+) {
+    GOOGLE("google", "Google", requiresApiKey = true),
+    OPEN_METEO("open_meteo", "Open-Meteo", requiresApiKey = false),
+    OPEN_WEATHER_MAP("open_weather_map", "OpenWeather 4.0", requiresApiKey = true)
+}
+
 object WeatherConfig {
     const val DEFAULT_UPDATE_INTERVAL_MINUTES = 60
     const val MIN_UPDATE_INTERVAL_MINUTES = 15

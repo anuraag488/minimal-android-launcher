@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import com.anu.launcher.model.WeatherProviderOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -186,6 +187,83 @@ private data class GoogleForecastDayDto(val sunEvents: GoogleSunEventsDto? = nul
 @Serializable
 private data class GoogleForecastResponse(val forecastDays: List<GoogleForecastDayDto> = emptyList())
 
+@Serializable
+private data class OpenMeteoCurrentDto(
+    val temperature_2m: Double? = null,
+    val relative_humidity_2m: Double? = null,
+    val apparent_temperature: Double? = null,
+    val is_day: Int? = null,
+    val weather_code: Int? = null,
+    val wind_speed_10m: Double? = null
+)
+
+@Serializable
+private data class OpenMeteoDailyDto(
+    val temperature_2m_max: List<Double?> = emptyList(),
+    val temperature_2m_min: List<Double?> = emptyList(),
+    val precipitation_probability_max: List<Double?> = emptyList(),
+    val sunrise: List<Long?> = emptyList(),
+    val sunset: List<Long?> = emptyList()
+)
+
+@Serializable
+private data class OpenMeteoForecastResponse(
+    val error: Boolean = false,
+    val reason: String? = null,
+    val current: OpenMeteoCurrentDto? = null,
+    val daily: OpenMeteoDailyDto? = null
+)
+
+@Serializable
+private data class OwmErrorEnvelope(
+    val message: String? = null
+)
+
+@Serializable
+private data class OwmWeatherConditionDto(
+    val id: Int? = null,
+    val main: String? = null,
+    val description: String? = null,
+    val icon: String? = null
+)
+
+@Serializable
+private data class OwmCurrentDataItemDto(
+    val dt: Long? = null,
+    val sunrise: Long? = null,
+    val sunset: Long? = null,
+    val temp: Double? = null,
+    val feels_like: Double? = null,
+    val humidity: Double? = null,
+    val wind_speed: Double? = null,
+    val weather: List<OwmWeatherConditionDto> = emptyList()
+)
+
+@Serializable
+private data class OwmOneCallCurrentResponse(
+    val data: List<OwmCurrentDataItemDto> = emptyList()
+)
+
+@Serializable
+private data class OwmDailyTempDto(
+    val min: Double? = null,
+    val max: Double? = null
+)
+
+@Serializable
+private data class OwmDailyDataItemDto(
+    val dt: Long? = null,
+    val sunrise: Long? = null,
+    val sunset: Long? = null,
+    val temp: OwmDailyTempDto? = null,
+    val pop: Double? = null
+)
+
+@Serializable
+private data class OwmOneCallDailyResponse(
+    val data: List<OwmDailyDataItemDto> = emptyList()
+)
+
 private data class ResolvedCoordinates(
     val latitude: Double,
     val longitude: Double,
@@ -214,10 +292,12 @@ object WeatherRepository {
     private val snapshotCacheLock = Any()
 
     private data class WeatherFetchKey(
+        val provider: WeatherProviderOption,
         val apiKey: String,
         val useFahrenheit: Boolean,
         val manualLocation: String,
         val includeSunTimes: Boolean,
+        val includeDailySummary: Boolean,
         val forceFreshLocation: Boolean
     )
 
@@ -237,8 +317,22 @@ object WeatherRepository {
         val events: CachedSunEvents
     )
 
+    private data class CachedOwmDailySummary(
+        val maxTempDegrees: Double? = null,
+        val minTempDegrees: Double? = null,
+        val rainProbabilityPercent: Int? = null
+    )
+
+    private data class CachedOwmDailyEntry(
+        val cacheKey: String,
+        val summary: CachedOwmDailySummary
+    )
+
     @Volatile
     private var cachedSunEntry: CachedSunEntry? = null
+
+    @Volatile
+    private var cachedOwmDailyEntry: CachedOwmDailyEntry? = null
 
     private val iconCache = LruCache<String, ImageBitmap>(32)
     private val reverseGeocodeCache = LruCache<String, String>(24)
@@ -247,6 +341,7 @@ object WeatherRepository {
         iconCache.evictAll()
         reverseGeocodeCache.evictAll()
         cachedSunEntry = null
+        cachedOwmDailyEntry = null
     }
 
     fun cancelInFlightFetches() {
@@ -344,6 +439,7 @@ object WeatherRepository {
 
     suspend fun loadCachedSnapshot(
         context: Context,
+        provider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
         useFahrenheit: Boolean,
         manualLocation: String,
         maxAgeMs: Long = CACHED_SNAPSHOT_MAX_AGE_MS
@@ -359,7 +455,7 @@ object WeatherRepository {
 
         runCatching {
             val cached = LauncherJson.decodeFromString<CachedWeatherSnapshotPayload>(rawJson)
-            if (cached.providerKey != "google") return@runCatching null
+            if (cached.providerKey != provider.storageKey) return@runCatching null
             if (cached.useFahrenheit != useFahrenheit) return@runCatching null
             if (!cached.manualLocation.trim().equals(manualLocation.trim(), ignoreCase = true)) {
                 return@runCatching null
@@ -469,6 +565,7 @@ object WeatherRepository {
 
     private fun saveCachedSnapshot(
         context: Context,
+        provider: WeatherProviderOption,
         snapshot: WeatherSnapshot,
         useFahrenheit: Boolean,
         manualLocation: String
@@ -483,7 +580,7 @@ object WeatherRepository {
                 val savedDarkIcon = saveCachedIconFile(appCtx, CACHED_DARK_ICON_FILE_NAME, snapshot.darkIconBitmap)
 
                 val payload = CachedWeatherSnapshotPayload(
-                    providerKey = "google",
+                    providerKey = provider.storageKey,
                     useFahrenheit = useFahrenheit,
                     manualLocation = manualLocation.trim(),
                     temperatureDegrees = snapshot.temperatureDegrees,
@@ -561,41 +658,47 @@ object WeatherRepository {
 
     suspend fun fetchCurrentWeather(
         context: Context,
+        provider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
         apiKey: String,
         useFahrenheit: Boolean,
         manualLocation: String,
         previous: WeatherSnapshot? = null,
         forceFreshLocation: Boolean = false,
-        includeSunTimes: Boolean = false
+        includeSunTimes: Boolean = false,
+        includeDailySummary: Boolean = true
     ): WeatherUiState {
-        val trimmedKey = apiKey.trim()
-        if (trimmedKey.isEmpty()) {
+        val trimmedKey = if (provider.requiresApiKey) apiKey.trim() else ""
+        if (provider.requiresApiKey && trimmedKey.isEmpty()) {
             return WeatherUiState.MissingApiKey
         }
         val trimmedLocation = manualLocation.trim()
         val requestKey = WeatherFetchKey(
+            provider = provider,
             apiKey = trimmedKey,
             useFahrenheit = useFahrenheit,
             manualLocation = trimmedLocation,
             includeSunTimes = includeSunTimes,
+            includeDailySummary = includeDailySummary,
             forceFreshLocation = forceFreshLocation
         )
         val appContext = context.applicationContext
         val deferred = synchronized(inFlightLock) {
             val existing = inFlightFetches[requestKey]
             if (existing != null && existing.isActive) {
-                LauncherLogger.d(TAG, "Joining in-flight weather fetch")
+                LauncherLogger.d(TAG, "Joining in-flight weather fetch (${provider.storageKey})")
                 existing
             } else {
                 val created = fetchScope.async {
                     fetchCurrentWeatherInternal(
                         context = appContext,
+                        provider = provider,
                         trimmedKey = trimmedKey,
                         useFahrenheit = useFahrenheit,
                         manualLocation = trimmedLocation,
                         previous = previous,
                         forceFreshLocation = forceFreshLocation,
-                        includeSunTimes = includeSunTimes
+                        includeSunTimes = includeSunTimes,
+                        includeDailySummary = includeDailySummary
                     )
                 }
                 inFlightFetches[requestKey] = created
@@ -614,12 +717,14 @@ object WeatherRepository {
 
     private suspend fun fetchCurrentWeatherInternal(
         context: Context,
+        provider: WeatherProviderOption,
         trimmedKey: String,
         useFahrenheit: Boolean,
         manualLocation: String,
         previous: WeatherSnapshot?,
         forceFreshLocation: Boolean,
-        includeSunTimes: Boolean
+        includeSunTimes: Boolean,
+        includeDailySummary: Boolean
     ): WeatherUiState = withContext(Dispatchers.IO) {
 
         if (!isNetworkAvailable(context)) {
@@ -651,6 +756,47 @@ object WeatherRepository {
             }
         }
 
+        when (provider) {
+            WeatherProviderOption.GOOGLE -> fetchGoogleWeather(
+                context = context,
+                coords = coords,
+                trimmedKey = trimmedKey,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation,
+                previous = previous,
+                forceFreshLocation = forceFreshLocation,
+                includeSunTimes = includeSunTimes
+            )
+            WeatherProviderOption.OPEN_METEO -> fetchOpenMeteoWeather(
+                context = context,
+                coords = coords,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation,
+                previous = previous
+            )
+            WeatherProviderOption.OPEN_WEATHER_MAP -> fetchOpenWeatherOneCall4(
+                context = context,
+                coords = coords,
+                trimmedKey = trimmedKey,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation,
+                previous = previous,
+                forceFreshLocation = forceFreshLocation,
+                includeDailySummary = includeDailySummary
+            )
+        }
+    }
+
+    private suspend fun fetchGoogleWeather(
+        context: Context,
+        coords: ResolvedCoordinates,
+        trimmedKey: String,
+        useFahrenheit: Boolean,
+        manualLocation: String,
+        previous: WeatherSnapshot?,
+        forceFreshLocation: Boolean,
+        includeSunTimes: Boolean
+    ): WeatherUiState {
         val unitsSystem = if (useFahrenheit) "IMPERIAL" else "METRIC"
         val unitSymbol = if (useFahrenheit) "°F" else "°C"
 
@@ -665,7 +811,7 @@ object WeatherRepository {
             .build()
             .toString()
 
-        try {
+        return try {
             val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
             val code = response.code
             val body = response.body
@@ -677,7 +823,7 @@ object WeatherRepository {
                     }.getOrNull(),
                     trimmedKey
                 )
-                return@withContext WeatherUiState.Error(
+                return WeatherUiState.Error(
                     message = apiMsg ?: "Google Weather API error (HTTP $code)",
                     previous = previous,
                     isTransientNetworkError = code == 429 || code in 500..599
@@ -687,7 +833,7 @@ object WeatherRepository {
             val root = LauncherJson.decodeFromString<GoogleCurrentConditionsResponse>(body)
             val degrees = root.temperature?.degrees ?: Double.NaN
             if (!degrees.isFinite()) {
-                return@withContext WeatherUiState.Error("Weather data unavailable", previous = previous)
+                return WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
             val feelsLike = root.feelsLikeTemperature?.degrees?.takeIf { it.isFinite() }
@@ -768,6 +914,7 @@ object WeatherRepository {
             )
             saveCachedSnapshot(
                 context = context,
+                provider = WeatherProviderOption.GOOGLE,
                 snapshot = snapshot,
                 useFahrenheit = useFahrenheit,
                 manualLocation = manualLocation.trim()
@@ -786,6 +933,386 @@ object WeatherRepository {
                 isTransientNetworkError = isTransient
             )
         }
+    }
+
+    private fun fetchOpenMeteoWeather(
+        context: Context,
+        coords: ResolvedCoordinates,
+        useFahrenheit: Boolean,
+        manualLocation: String,
+        previous: WeatherSnapshot?
+    ): WeatherUiState {
+        val unitSymbol = if (useFahrenheit) "°F" else "°C"
+        val tempUnitParam = if (useFahrenheit) "fahrenheit" else "celsius"
+        val windUnitParam = if (useFahrenheit) "mph" else "kmh"
+        val windLabel = if (useFahrenheit) "mph" else "km/h"
+
+        val requestUrl = Uri.Builder()
+            .scheme("https")
+            .authority("api.open-meteo.com")
+            .appendEncodedPath("v1/forecast")
+            .appendQueryParameter("latitude", String.format(Locale.US, "%.5f", coords.latitude))
+            .appendQueryParameter("longitude", String.format(Locale.US, "%.5f", coords.longitude))
+            .appendQueryParameter("current", "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m")
+            .appendQueryParameter("daily", "temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset")
+            .appendQueryParameter("temperature_unit", tempUnitParam)
+            .appendQueryParameter("wind_speed_unit", windUnitParam)
+            .appendQueryParameter("timeformat", "unixtime")
+            .appendQueryParameter("timezone", "auto")
+            .appendQueryParameter("forecast_days", "1")
+            .build()
+            .toString()
+
+        return try {
+            val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+            val code = response.code
+            val body = response.body
+
+            if (code !in 200..299) {
+                val apiMsg = sanitizeErrorMessage(
+                    runCatching {
+                        LauncherJson.decodeFromString<OpenMeteoForecastResponse>(body).reason
+                    }.getOrNull(),
+                    ""
+                )
+                return WeatherUiState.Error(
+                    message = apiMsg ?: "Open-Meteo API error (HTTP $code)",
+                    previous = previous,
+                    isTransientNetworkError = code == 429 || code in 500..599
+                )
+            }
+
+            val root = LauncherJson.decodeFromString<OpenMeteoForecastResponse>(body)
+            if (root.error) {
+                return WeatherUiState.Error(
+                    message = root.reason?.takeIf { it.isNotBlank() } ?: "Open-Meteo returned an error",
+                    previous = previous
+                )
+            }
+            val current = root.current
+            val degrees = current?.temperature_2m ?: Double.NaN
+            if (!degrees.isFinite()) {
+                return WeatherUiState.Error("Weather data unavailable", previous = previous)
+            }
+
+            val feelsLike = current?.apparent_temperature?.takeIf { it.isFinite() }
+            val humidity = current?.relative_humidity_2m?.takeIf { it.isFinite() }?.roundToInt()?.takeIf { it in 0..100 }
+            val isDaytime = current?.is_day?.let { it != 0 }
+            val (condText, condType) = mapWmoWeatherCode(current?.weather_code)
+            val windSpeedText = current?.wind_speed_10m?.takeIf { it.isFinite() }?.let { speed ->
+                "${speed.roundToInt()} $windLabel"
+            }
+
+            val daily = root.daily
+            val maxTemp = daily?.temperature_2m_max?.firstOrNull()?.takeIf { it.isFinite() }
+            val minTemp = daily?.temperature_2m_min?.firstOrNull()?.takeIf { it.isFinite() }
+            val rainProb = daily?.precipitation_probability_max?.firstOrNull()
+                ?.takeIf { it.isFinite() }
+                ?.roundToInt()
+                ?.takeIf { it in 0..100 }
+
+            val is24h = DateFormat.is24HourFormat(context)
+            val sunriseMs = daily?.sunrise?.firstOrNull()?.takeIf { it > 0L }?.let { it * 1000L }
+            val sunsetMs = daily?.sunset?.firstOrNull()?.takeIf { it > 0L }?.let { it * 1000L }
+            val sunriseText = sunriseMs?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+            val sunsetText = sunsetMs?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+
+            val snapshot = WeatherSnapshot(
+                temperatureDegrees = degrees,
+                feelsLikeDegrees = feelsLike,
+                maxTempDegrees = maxTemp,
+                minTempDegrees = minTemp,
+                unitSymbol = unitSymbol,
+                conditionText = condText,
+                conditionType = condType,
+                isDaytime = isDaytime,
+                iconBitmap = null,
+                darkIconBitmap = null,
+                humidityPercent = humidity,
+                rainProbabilityPercent = rainProb,
+                windSpeedText = windSpeedText,
+                sunriseTimeText = sunriseText,
+                sunsetTimeText = sunsetText,
+                sunriseEpochMillis = sunriseMs,
+                sunsetEpochMillis = sunsetMs,
+                locationName = coords.displayName,
+                latitude = coords.latitude,
+                longitude = coords.longitude,
+                fetchedAtMillis = System.currentTimeMillis(),
+                usedCachedLocationFallback = coords.isCachedFallback
+            )
+            saveCachedSnapshot(
+                context = context,
+                provider = WeatherProviderOption.OPEN_METEO,
+                snapshot = snapshot,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation.trim()
+            )
+            WeatherUiState.Loaded(snapshot)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            val isTransient = isTransientNetworkThrowable(t)
+            WeatherUiState.Error(
+                message = if (isTransient) {
+                    "No internet connection"
+                } else {
+                    sanitizeErrorMessage(t.localizedMessage, "") ?: "Unable to fetch Open-Meteo weather"
+                },
+                previous = previous,
+                isTransientNetworkError = isTransient
+            )
+        }
+    }
+
+    private suspend fun fetchOpenWeatherOneCall4(
+        context: Context,
+        coords: ResolvedCoordinates,
+        trimmedKey: String,
+        useFahrenheit: Boolean,
+        manualLocation: String,
+        previous: WeatherSnapshot?,
+        forceFreshLocation: Boolean,
+        includeDailySummary: Boolean
+    ): WeatherUiState {
+        val unitsParam = if (useFahrenheit) "imperial" else "metric"
+        val unitSymbol = if (useFahrenheit) "°F" else "°C"
+
+        val currentUrl = Uri.Builder()
+            .scheme("https")
+            .authority("api.openweathermap.org")
+            .appendEncodedPath("data/4.0/onecall/current")
+            .appendQueryParameter("lat", String.format(Locale.US, "%.5f", coords.latitude))
+            .appendQueryParameter("lon", String.format(Locale.US, "%.5f", coords.longitude))
+            .appendQueryParameter("units", unitsParam)
+            .appendQueryParameter("appid", trimmedKey)
+            .build()
+            .toString()
+
+        return try {
+            val response = httpGet(currentUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+            val code = response.code
+            val body = response.body
+
+            if (code !in 200..299) {
+                val apiMsg = sanitizeErrorMessage(
+                    runCatching {
+                        LauncherJson.decodeFromString<OwmErrorEnvelope>(body).message
+                    }.getOrNull(),
+                    trimmedKey
+                )
+                return WeatherUiState.Error(
+                    message = apiMsg ?: "OpenWeather One Call 4.0 error (HTTP $code)",
+                    previous = previous,
+                    isTransientNetworkError = code == 429 || code in 500..599
+                )
+            }
+
+            val root = LauncherJson.decodeFromString<OwmOneCallCurrentResponse>(body)
+            val current = root.data.firstOrNull()
+            val degrees = current?.temp ?: Double.NaN
+            if (!degrees.isFinite()) {
+                return WeatherUiState.Error("Weather data unavailable", previous = previous)
+            }
+
+            val feelsLike = current?.feels_like?.takeIf { it.isFinite() }
+            val humidity = current?.humidity?.takeIf { it.isFinite() }?.roundToInt()?.takeIf { it in 0..100 }
+            val windSpeedText = current?.wind_speed?.takeIf { it.isFinite() }?.let { rawSpeed ->
+                if (useFahrenheit) {
+                    "${rawSpeed.roundToInt()} mph"
+                } else {
+                    // OpenWeather metric returns wind speed in m/s; convert to km/h
+                    "${(rawSpeed * 3.6).roundToInt()} km/h"
+                }
+            }
+
+            val weatherEntry = current?.weather?.firstOrNull()
+            val rawDesc = weatherEntry?.description?.trim().orEmpty()
+                .ifEmpty { weatherEntry?.main?.trim().orEmpty() }
+            val condText = rawDesc.replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
+            }.ifEmpty { "Current weather" }
+            val condType = mapOwmConditionType(weatherEntry?.id, weatherEntry?.main)
+            val iconCode = weatherEntry?.icon?.trim()?.takeIf { it.isNotEmpty() }
+
+            val is24h = DateFormat.is24HourFormat(context)
+            val sunriseMs = current?.sunrise?.takeIf { it > 0L }?.let { it * 1000L }
+            val sunsetMs = current?.sunset?.takeIf { it > 0L }?.let { it * 1000L }
+            val sunriseText = sunriseMs?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+            val sunsetText = sunsetMs?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
+            val dtMs = current?.dt?.takeIf { it > 0L }?.let { it * 1000L }
+            val isDaytime: Boolean? = when {
+                iconCode?.endsWith("d") == true -> true
+                iconCode?.endsWith("n") == true -> false
+                dtMs != null && sunriseMs != null && sunsetMs != null -> dtMs in sunriseMs..sunsetMs
+                else -> null
+            }
+
+            val (iconBitmap, dailySummary) = coroutineScope {
+                val iconDeferred = async {
+                    if (iconCode != null) {
+                        fetchDirectIconBitmap("https://openweathermap.org/img/wn/${iconCode}@2x.png")
+                    } else {
+                        null
+                    }
+                }
+                val dailyDeferred = async {
+                    if (includeDailySummary) {
+                        fetchOrGetCachedOwmDailySummary(
+                            apiKey = trimmedKey,
+                            latitude = coords.latitude,
+                            longitude = coords.longitude,
+                            unitsParam = unitsParam,
+                            forceRefresh = forceFreshLocation
+                        )
+                    } else {
+                        CachedOwmDailySummary()
+                    }
+                }
+                iconDeferred.await() to dailyDeferred.await()
+            }
+
+            val canReusePrevDaily = includeDailySummary && isSameWeatherDayAndLocation(previous, coords)
+            val snapshot = WeatherSnapshot(
+                temperatureDegrees = degrees,
+                feelsLikeDegrees = feelsLike,
+                maxTempDegrees = dailySummary.maxTempDegrees ?: if (canReusePrevDaily) previous?.maxTempDegrees else null,
+                minTempDegrees = dailySummary.minTempDegrees ?: if (canReusePrevDaily) previous?.minTempDegrees else null,
+                unitSymbol = unitSymbol,
+                conditionText = condText,
+                conditionType = condType,
+                isDaytime = isDaytime,
+                iconBitmap = iconBitmap,
+                darkIconBitmap = null,
+                humidityPercent = humidity,
+                rainProbabilityPercent = dailySummary.rainProbabilityPercent ?: if (canReusePrevDaily) previous?.rainProbabilityPercent else null,
+                windSpeedText = windSpeedText,
+                sunriseTimeText = sunriseText,
+                sunsetTimeText = sunsetText,
+                sunriseEpochMillis = sunriseMs,
+                sunsetEpochMillis = sunsetMs,
+                locationName = coords.displayName,
+                latitude = coords.latitude,
+                longitude = coords.longitude,
+                fetchedAtMillis = System.currentTimeMillis(),
+                usedCachedLocationFallback = coords.isCachedFallback
+            )
+            saveCachedSnapshot(
+                context = context,
+                provider = WeatherProviderOption.OPEN_WEATHER_MAP,
+                snapshot = snapshot,
+                useFahrenheit = useFahrenheit,
+                manualLocation = manualLocation.trim()
+            )
+            WeatherUiState.Loaded(snapshot)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            val isTransient = isTransientNetworkThrowable(t)
+            WeatherUiState.Error(
+                message = if (isTransient) {
+                    "No internet connection"
+                } else {
+                    sanitizeErrorMessage(t.localizedMessage, trimmedKey) ?: "Unable to fetch OpenWeather data"
+                },
+                previous = previous,
+                isTransientNetworkError = isTransient
+            )
+        }
+    }
+
+    private fun fetchOrGetCachedOwmDailySummary(
+        apiKey: String,
+        latitude: Double,
+        longitude: Double,
+        unitsParam: String,
+        forceRefresh: Boolean
+    ): CachedOwmDailySummary {
+        val dateKey = LocalDate.now().toString()
+        val locKey = String.format(Locale.US, "%.1f,%.1f", latitude, longitude)
+        val cacheKey = "$dateKey|$locKey|$unitsParam"
+        val matchingCached = cachedOwmDailyEntry?.takeIf { it.cacheKey == cacheKey }?.summary
+        if (!forceRefresh && matchingCached != null &&
+            (matchingCached.maxTempDegrees != null || matchingCached.minTempDegrees != null || matchingCached.rainProbabilityPercent != null)
+        ) {
+            return matchingCached
+        }
+        val fallback = matchingCached ?: CachedOwmDailySummary()
+
+        val urlStr = Uri.Builder()
+            .scheme("https")
+            .authority("api.openweathermap.org")
+            .appendEncodedPath("data/4.0/onecall/timeline/1day")
+            .appendQueryParameter("lat", String.format(Locale.US, "%.5f", latitude))
+            .appendQueryParameter("lon", String.format(Locale.US, "%.5f", longitude))
+            .appendQueryParameter("cnt", "1")
+            .appendQueryParameter("units", unitsParam)
+            .appendQueryParameter("appid", apiKey)
+            .build()
+            .toString()
+
+        return try {
+            val response = httpGet(urlStr, connectTimeoutMs = 7_000, readTimeoutMs = 7_000)
+            if (response.code !in 200..299) {
+                return fallback
+            }
+            val parsed = LauncherJson.decodeFromString<OwmOneCallDailyResponse>(response.body)
+            val today = parsed.data.firstOrNull() ?: return fallback
+            val result = CachedOwmDailySummary(
+                maxTempDegrees = today.temp?.max?.takeIf { it.isFinite() },
+                minTempDegrees = today.temp?.min?.takeIf { it.isFinite() },
+                rainProbabilityPercent = today.pop
+                    ?.takeIf { it.isFinite() }
+                    ?.let { (it * 100.0).roundToInt().coerceIn(0, 100) }
+            )
+            if (result.maxTempDegrees != null || result.minTempDegrees != null || result.rainProbabilityPercent != null) {
+                cachedOwmDailyEntry = CachedOwmDailyEntry(cacheKey = cacheKey, summary = result)
+            }
+            result
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            fallback
+        }
+    }
+
+    private fun mapWmoWeatherCode(code: Int?): Pair<String, String?> = when (code) {
+        0 -> "Clear sky" to "CLEAR"
+        1 -> "Mostly clear" to "MOSTLY_CLEAR"
+        2 -> "Partly cloudy" to "PARTLY_CLOUDY"
+        3 -> "Overcast" to "CLOUDY"
+        45 -> "Fog" to "FOG"
+        48 -> "Rime fog" to "FOG"
+        51 -> "Light drizzle" to "DRIZZLE"
+        53 -> "Drizzle" to "DRIZZLE"
+        55 -> "Heavy drizzle" to "DRIZZLE"
+        56, 57 -> "Freezing drizzle" to "ICE"
+        61 -> "Light rain" to "RAIN"
+        63 -> "Rain" to "RAIN"
+        65 -> "Heavy rain" to "RAIN"
+        66, 67 -> "Freezing rain" to "ICE"
+        71 -> "Light snow" to "SNOW"
+        73 -> "Snow" to "SNOW"
+        75 -> "Heavy snow" to "SNOW"
+        77 -> "Snow grains" to "SNOW"
+        80 -> "Light showers" to "SHOWER"
+        81 -> "Rain showers" to "SHOWER"
+        82 -> "Heavy showers" to "SHOWER"
+        85, 86 -> "Snow showers" to "SNOW"
+        95 -> "Thunderstorm" to "THUNDERSTORM"
+        96, 99 -> "Thunderstorm & hail" to "THUNDERSTORM"
+        else -> "Current weather" to null
+    }
+
+    private fun mapOwmConditionType(id: Int?, main: String?): String? = when {
+        id == null -> main?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        id in 200..299 -> "THUNDERSTORM"
+        id in 300..399 -> "DRIZZLE"
+        id in 500..599 -> "RAIN"
+        id in 600..699 -> "SNOW"
+        id in 771..781 -> "WIND"
+        id in 700..799 -> "FOG"
+        id == 800 -> "CLEAR"
+        id in 801..802 -> "PARTLY_CLOUDY"
+        id in 803..804 -> "CLOUDY"
+        else -> main?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
     }
 
     private fun fetchOrGetCachedSunTimes(
@@ -864,7 +1391,10 @@ object WeatherRepository {
     }
 
     private fun fetchIconBitmap(iconBaseUri: String, darkVariant: Boolean = false): ImageBitmap? {
-        val urlStr = buildIconUrl(iconBaseUri, darkVariant)
+        return fetchDirectIconBitmap(buildIconUrl(iconBaseUri, darkVariant))
+    }
+
+    private fun fetchDirectIconBitmap(urlStr: String): ImageBitmap? {
         iconCache.get(urlStr)?.let { return it }
         var conn: HttpURLConnection? = null
         return try {

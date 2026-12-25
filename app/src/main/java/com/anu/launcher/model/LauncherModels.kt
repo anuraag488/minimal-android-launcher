@@ -141,7 +141,9 @@ data class LauncherSettings(
     val lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
     val darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
     val showWeatherWidget: Boolean = true,
+    val weatherProvider: WeatherProviderOption = WeatherProviderOption.GOOGLE,
     val weatherApiKey: String = "",
+    val openWeatherApiKey: String = "",
     val weatherUseFahrenheit: Boolean = false,
     val weatherManualLocation: String = "",
     val weatherUpdateIntervalMinutes: Int = WeatherConfig.DEFAULT_UPDATE_INTERVAL_MINUTES,
@@ -170,7 +172,11 @@ data class LauncherSettings(
     val enableDebugLogging: Boolean = false
 ) {
     val activeWeatherApiKey: String
-        get() = weatherApiKey
+        get() = when (weatherProvider) {
+            WeatherProviderOption.GOOGLE -> weatherApiKey
+            WeatherProviderOption.OPEN_METEO -> ""
+            WeatherProviderOption.OPEN_WEATHER_MAP -> openWeatherApiKey
+        }
 
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE

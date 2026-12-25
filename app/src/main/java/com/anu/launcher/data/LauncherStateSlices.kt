@@ -30,6 +30,7 @@ import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.BuiltinWidgetType
+import com.anu.launcher.model.WeatherProviderOption
 
 @Immutable
 data class LauncherThemeSlice(
@@ -73,11 +74,13 @@ data class NotificationConfigSlice(
 @Immutable
 data class WeatherEffectsSlice(
     val anyHomeWidgetNeedsWeather: Boolean,
+    val provider: WeatherProviderOption,
     val activeApiKey: String,
     val useFahrenheit: Boolean,
     val manualLocation: String,
     val updateIntervalMinutes: Int,
-    val includeSunTimes: Boolean
+    val includeSunTimes: Boolean,
+    val includeDailySummary: Boolean
 )
 
 @Immutable
@@ -236,11 +239,13 @@ internal fun LauncherState.toWeatherEffectsSlice(): WeatherEffectsSlice {
     }
     return WeatherEffectsSlice(
         anyHomeWidgetNeedsWeather = needsWeather,
+        provider = s.weatherProvider,
         activeApiKey = s.activeWeatherApiKey,
         useFahrenheit = s.weatherUseFahrenheit,
         manualLocation = s.weatherManualLocation,
         updateIntervalMinutes = s.weatherUpdateIntervalMinutes,
-        includeSunTimes = s.weatherShowSunrise || s.weatherShowSunset
+        includeSunTimes = s.weatherShowSunrise || s.weatherShowSunset,
+        includeDailySummary = s.weatherShowHighLow || s.weatherShowPrecipitation
     )
 }
 

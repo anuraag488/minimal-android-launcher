@@ -59,6 +59,7 @@ internal fun LauncherWeatherSyncEffects(
     LaunchedEffect(
         isActivityStarted,
         anyHomeWidgetNeedsWeather,
+        weatherSlice.provider,
         weatherSlice.activeApiKey,
         weatherSlice.manualLocation,
         hasLocationPermission,
@@ -68,7 +69,7 @@ internal fun LauncherWeatherSyncEffects(
         if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsWeather) {
             return@LaunchedEffect
         }
-        if (weatherSlice.activeApiKey.isBlank()) return@LaunchedEffect
+        if (weatherSlice.provider.requiresApiKey && weatherSlice.activeApiKey.isBlank()) return@LaunchedEffect
         if (weatherSlice.manualLocation.isBlank() && !hasLocationPermission) return@LaunchedEffect
 
         when (val currentWeather = ui.weatherState) {
@@ -190,9 +191,11 @@ internal fun LauncherWeatherSyncEffects(
             return@LaunchedEffect
         }
 
+        val provider = weatherSlice.provider
         val activeKey = weatherSlice.activeApiKey
-        val coreConfigKey = "$activeKey|${weatherSlice.useFahrenheit}|${weatherSlice.manualLocation}|$hasLocationPermission"
-        val configKey = "$coreConfigKey|$includeSunTimes"
+        val includeDailySummary = weatherSlice.includeDailySummary
+        val coreConfigKey = "${provider.storageKey}|$activeKey|${weatherSlice.useFahrenheit}|${weatherSlice.manualLocation}|$hasLocationPermission"
+        val configKey = "$coreConfigKey|$includeSunTimes|$includeDailySummary"
         val prevSnapshot = when (val cur = ui.weatherState) {
             is WeatherUiState.Loaded -> cur.snapshot
             is WeatherUiState.Error -> cur.previous
@@ -210,7 +213,7 @@ internal fun LauncherWeatherSyncEffects(
             cachedLocationRecheckCount = 0
         }
 
-        if (activeKey.isBlank()) {
+        if (provider.requiresApiKey && activeKey.isBlank()) {
             ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
             lastHandledWeatherScheduleTick = ui.weatherScheduleTick
             activeWeatherDeferred?.cancel()
@@ -236,6 +239,7 @@ internal fun LauncherWeatherSyncEffects(
         val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch && !inFlightSameConfig) {
             WeatherRepository.loadCachedSnapshot(
                 context = context.applicationContext,
+                provider = provider,
                 useFahrenheit = weatherSlice.useFahrenheit,
                 manualLocation = weatherSlice.manualLocation
             )
@@ -313,12 +317,14 @@ internal fun LauncherWeatherSyncEffects(
                 try {
                     val rawFetched = WeatherRepository.fetchCurrentWeather(
                         context = context.applicationContext,
+                        provider = provider,
                         apiKey = activeKey,
                         useFahrenheit = weatherSlice.useFahrenheit,
                         manualLocation = weatherSlice.manualLocation,
                         previous = effectivePrevious,
                         forceFreshLocation = isManualRefresh || isCachedFallbackRecheck,
-                        includeSunTimes = includeSunTimes
+                        includeSunTimes = includeSunTimes,
+                        includeDailySummary = includeDailySummary
                     )
                     val fetched = if (isManualRefresh && rawFetched is WeatherUiState.Error && rawFetched.isTransientNetworkError) {
                         rawFetched.copy(isTransientNetworkError = false)
