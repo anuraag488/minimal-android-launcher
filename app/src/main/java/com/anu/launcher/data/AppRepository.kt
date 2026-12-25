@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.runQuietly
 import java.io.File
 
 import android.content.ComponentName
@@ -758,7 +759,7 @@ object AppRepository {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return
         invalidateShortcutSearchCache()
-        runCatching {
+        runQuietly {
             launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), Process.myUserHandle())
         }
     }

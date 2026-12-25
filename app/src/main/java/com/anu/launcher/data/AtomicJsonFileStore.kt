@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.runQuietly
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,14 +36,14 @@ object AtomicJsonFileStore {
         FileOutputStream(tempFile).use { fos ->
             fos.write(bytes)
             fos.flush()
-            runCatching { fos.fd.sync() }
+            runQuietly { fos.fd.sync() }
         }
         if (backupFile != null && targetFile.exists() && targetFile.length() > 0L) {
-            runCatching { targetFile.copyTo(backupFile, overwrite = true) }
+            runQuietly { targetFile.copyTo(backupFile, overwrite = true) }
         }
         if (!tempFile.renameTo(targetFile)) {
             tempFile.copyTo(targetFile, overwrite = true)
-            runCatching { tempFile.delete() }
+            runQuietly { tempFile.delete() }
         }
         return targetFile.lastModified()
     }
@@ -168,7 +169,7 @@ internal class SerializedIoQueue(
     fun flush(timeoutMs: Long = 350L) {
         val latch = CountDownLatch(1)
         execute { latch.countDown() }
-        runCatching { latch.await(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS) }
+        runQuietly { latch.await(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS) }
     }
 
     private fun scheduleDrain() {

@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.runQuietly
 
 import android.Manifest
 import android.content.ContentResolver
@@ -585,7 +586,7 @@ object ContactsRepository {
         )
         var bestPhone: String? = null
         var bestScore = 0
-        runCatching {
+        runQuietly {
             resolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 projection,
@@ -939,7 +940,7 @@ object ContactsRepository {
                 ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
                 Uri.encode(cleaned)
             )
-            runCatching {
+            runQuietly {
                 resolver.query(filterUri, projection, null, null, null)?.use { cursor ->
                     val cidCol = cursor.getColumnIndex(ContactsContract.PhoneLookup.CONTACT_ID)
                     val idCol = cursor.getColumnIndex(ContactsContract.PhoneLookup._ID)

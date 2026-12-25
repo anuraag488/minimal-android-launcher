@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(Unit) {
                 withFrameNanos { }
-                runCatching { reportFullyDrawn() }
+                runQuietly { reportFullyDrawn() }
             }
             val themeSlice = stateHolder.themeSlice
             MinimalLauncherTheme(
@@ -464,7 +464,7 @@ class MainActivity : ComponentActivity() {
             AppLockSessionStore.lockAllNow()
         }
         super.onStop()
-        runCatching { appWidgetHost.stopListening() }
+        runQuietly { appWidgetHost.stopListening() }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -501,7 +501,7 @@ class MainActivity : ComponentActivity() {
         LauncherLogger.i(LIFECYCLE_TAG, destroyMsg)
         if (screenOffReceiverRegistered) {
             screenOffReceiverRegistered = false
-            runCatching { unregisterReceiver(screenOffReceiver) }
+            runQuietly { unregisterReceiver(screenOffReceiver) }
         }
         if (isFinishing) {
             WeatherRepository.cancelInFlightFetches()
@@ -554,7 +554,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val clamped = blurRadiusPx.coerceIn(0, 120)
         lastRequestedWindowBlurPx = clamped
-        runCatching {
+        runQuietly {
             val effective = if (windowManager.isCrossWindowBlurEnabled) clamped else 0
             if (effective == lastAppliedWindowBlurPx) return
             lastAppliedWindowBlurPx = effective

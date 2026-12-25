@@ -293,7 +293,7 @@ private fun LauncherPackageAndAppSyncEffects(
                     packageNames.forEach { pkg -> enqueueForProfile(pkg, user, ev) }
                 }
             }.also { cb ->
-                runCatching { launcherApps.registerCallback(cb, SharedMainHandler) }
+                runQuietly { launcherApps.registerCallback(cb, SharedMainHandler) }
             }
         } else {
             null
@@ -301,10 +301,10 @@ private fun LauncherPackageAndAppSyncEffects(
 
         onDispose {
             packageEventSignal.close()
-            runCatching { appCtx.unregisterReceiver(receiver) }
-            runCatching { appCtx.unregisterReceiver(profileReceiver) }
+            runQuietly { appCtx.unregisterReceiver(receiver) }
+            runQuietly { appCtx.unregisterReceiver(profileReceiver) }
             if (launcherApps != null && launcherAppsCallback != null) {
-                runCatching { launcherApps.unregisterCallback(launcherAppsCallback) }
+                runQuietly { launcherApps.unregisterCallback(launcherAppsCallback) }
             }
         }
     }
@@ -534,7 +534,7 @@ private fun LauncherPackageAndAppSyncEffects(
                 contactsObserverTick++
             }
         }
-        runCatching {
+        runQuietly {
             resolver.registerContentObserver(
                 ContactsContract.Contacts.CONTENT_URI,
                 true,
@@ -542,7 +542,7 @@ private fun LauncherPackageAndAppSyncEffects(
             )
         }
         onDispose {
-            runCatching { resolver.unregisterContentObserver(observer) }
+            runQuietly { resolver.unregisterContentObserver(observer) }
         }
     }
 

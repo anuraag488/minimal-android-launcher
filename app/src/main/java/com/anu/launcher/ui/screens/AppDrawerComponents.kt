@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import com.anu.launcher.runQuietly
 
 import androidx.compose.ui.input.pointer.PointerEventPass
 
@@ -309,7 +310,7 @@ internal fun DrawerSearchAndOverflowRow(
                         if (useBuiltInKeyboard && onActivateBuiltInKeyboard != null) {
                             onActivateBuiltInKeyboard()
                         } else {
-                            runCatching { searchFocusRequester.requestFocus() }
+                            runQuietly { searchFocusRequester.requestFocus() }
                         }
                     }
             )

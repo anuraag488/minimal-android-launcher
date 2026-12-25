@@ -178,6 +178,9 @@ data class LauncherSettings(
             WeatherProviderOption.OPEN_WEATHER_MAP -> openWeatherApiKey
         }
 
+    val hasAnyWeatherApiKey: Boolean
+        get() = weatherApiKey.isNotBlank() || openWeatherApiKey.isNotBlank()
+
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
 

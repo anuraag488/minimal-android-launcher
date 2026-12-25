@@ -840,7 +840,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
 
     if (backupConfirmOpen) {
         BackupExportConfirmDialog(
-            hasSavedWeatherKey = launcherState.settings.weatherApiKey.isNotBlank(),
+            hasSavedWeatherKey = launcherState.settings.hasAnyWeatherApiKey,
             onDismiss = { ui.closeDialog<LauncherDialog.BackupExportConfirm>() },
             onExport = { includeApiKeys -> callbacks.onBackupLayout(includeApiKeys) }
         )

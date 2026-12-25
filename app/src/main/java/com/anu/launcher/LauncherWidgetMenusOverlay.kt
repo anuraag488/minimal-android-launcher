@@ -325,7 +325,7 @@ private fun rememberWidgetParentAppAction(
                     subtitle = "Verify identity to open $label",
                     callbacks = callbacks
                 ) {
-                    runCatching { context.startActivity(fallbackLaunchIntent) }
+                    runQuietly { context.startActivity(fallbackLaunchIntent) }
                 }
             }
         }

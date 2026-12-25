@@ -54,7 +54,7 @@ internal object LauncherAppSession {
             val holder = stateHolderInstance ?: LauncherStateHolder(
                 storage = LauncherStorage(appCtx),
                 onDeleteWidgetId = { widgetId ->
-                    runCatching { host.deleteAppWidgetId(widgetId) }
+                    runQuietly { host.deleteAppWidgetId(widgetId) }
                 },
                 loadAsync = true,
                 onInitialStateLoaded = { oneShotLoaded.getAndSet(null)?.invoke() }

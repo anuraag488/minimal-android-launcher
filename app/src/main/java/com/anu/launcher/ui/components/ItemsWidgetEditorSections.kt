@@ -120,7 +120,16 @@ internal fun ContainerEditorDraft.FolderContentsSourceSection(
     notifiedAppKeys: List<String>
 ) {
     val palette = LocalLauncherPalette.current
-    val userFoldersSorted = remember(launcherState, appsByKey, notifiedAppKeys) {
+    val userFoldersSorted = remember(
+        launcherState.folders,
+        launcherState.settings.frequentFolderLimit,
+        launcherState.settings.frequentIncludeApps,
+        launcherState.settings.frequentIncludeShortcuts,
+        launcherState.settings.frequentIncludeContacts,
+        launcherState.settings.frequentIncludeFolders,
+        appsByKey,
+        notifiedAppKeys
+    ) {
         buildList {
             launcherState.resolveFolder(SmartFolders.FREQUENT_ID, appsByKey.keys)?.let { add(it) }
             launcherState.resolveFolder(SmartFolders.NOTIFICATIONS_ID, appsByKey.keys, notifiedAppKeys = notifiedAppKeys)?.let { add(it) }
@@ -346,7 +355,12 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
     cachedContactPhotos: Map<String, ImageBitmap?>
 ) {
     val palette = LocalLauncherPalette.current
-    val manualCandidates = remember(launcherState, allApps) {
+    val manualCandidates = remember(
+        launcherState.folders,
+        launcherState.pinnedShortcuts,
+        launcherState.cachedContacts,
+        allApps
+    ) {
         buildList<Triple<String, String, String>> {
             add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
             add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
@@ -905,7 +919,12 @@ internal fun ContainerEditorDraft.ExclusionsSection(
         }
 
         if (showExcludedItemsPicker) {
-            val excludeCandidates = remember(launcherState, allApps) {
+            val excludeCandidates = remember(
+                launcherState.folders,
+                launcherState.pinnedShortcuts,
+                launcherState.cachedContacts,
+                allApps
+            ) {
                 buildList<Triple<String, String, String>> {
                     add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
                     add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))

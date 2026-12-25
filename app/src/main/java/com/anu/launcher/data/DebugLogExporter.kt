@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.runQuietly
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
@@ -42,7 +43,7 @@ object DebugLogExporter {
         val appContext = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching {
+            runQuietly {
                 val stamp = TIMESTAMP_FORMATTER.format(ZonedDateTime.now())
                 val crashText = buildString {
                     appendLine("Timestamp: $stamp")
@@ -406,7 +407,7 @@ object DebugLogExporter {
             val ring = ArrayDeque<String>(512)
             var totalChars = 0
             val readerThread = Thread({
-                runCatching {
+                runQuietly {
                     process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                         lines.forEach { line ->
                             synchronized(ringLock) {

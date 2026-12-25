@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.runQuietly
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -146,7 +147,7 @@ fun WeatherConfigDialog(
                         WeatherProviderOption.GOOGLE ->
                             "Uses Google Maps Platform Weather API. Enable \"Weather API\" on your Google Cloud project and paste your API key below."
                         WeatherProviderOption.OPEN_METEO ->
-                            "Uses Open-Meteo (api.open-meteo.com) — completely free with no API key required. Uses themed vector weather icons."
+                            "Uses Open-Meteo (api.open-meteo.com) — completely free with no API key required."
                         WeatherProviderOption.OPEN_WEATHER_MAP ->
                             "Uses OpenWeatherMap One Call API 4.0 (1,000 free calls/day with a One Call subscription). Paste your API key below."
                     },
@@ -168,7 +169,7 @@ fun WeatherConfigDialog(
                             .background(palette.primaryContainer.copy(alpha = 0.65f))
                             .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                             .clickable {
-                                runCatching {
+                                runQuietly {
                                     context.startActivity(
                                         Intent(Intent.ACTION_VIEW, Uri.parse(keyLinkUrl))
                                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

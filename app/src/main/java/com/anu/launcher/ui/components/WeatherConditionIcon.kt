@@ -22,7 +22,8 @@ import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -85,7 +86,14 @@ internal fun WeatherConditionIcon(
             !palette.isDark
         }
     }
-    val isNight = resolveIsWeatherNight(snapshot)
+    val isNight = remember(
+        snapshot.isDaytime,
+        snapshot.sunriseEpochMillis,
+        snapshot.sunsetEpochMillis,
+        snapshot.fetchedAtMillis
+    ) {
+        resolveIsWeatherNight(snapshot)
+    }
     val kind = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
         resolveWeatherIconKind(
             conditionType = snapshot.conditionType,
@@ -814,13 +822,15 @@ private fun DrawScope.drawSnowflake(
 
 private fun resolveIsWeatherNight(snapshot: WeatherSnapshot): Boolean {
     snapshot.isDaytime?.let { return !it }
+    val referenceMs = snapshot.fetchedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
     val rise = snapshot.sunriseEpochMillis
     val set = snapshot.sunsetEpochMillis
     if (rise != null && set != null && rise < set) {
-        val now = System.currentTimeMillis()
-        return now < rise || now > set
+        return referenceMs < rise || referenceMs > set
     }
-    val hour = runCatching { LocalTime.now().hour }.getOrDefault(12)
+    val hour = runCatching {
+        Instant.ofEpochMilli(referenceMs).atZone(ZoneId.systemDefault()).hour
+    }.getOrDefault(12)
     return hour !in 6..18
 }
 

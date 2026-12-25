@@ -376,7 +376,7 @@ fun HomeScreen(
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
                 CompositionLocalProvider(LocalIsCurrentHomePage provides (pagerState.currentPage == pageIndex)) {
 
-                val pageCardShape = RoundedCornerShape(24.dp)
+                val pageCardShape = remember { RoundedCornerShape(24.dp) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()

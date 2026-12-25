@@ -369,7 +369,7 @@ internal fun LauncherRoot(
     val requestBackupLayout: () -> Unit = remember(ui, stateHolder, callbacks) {
         {
             val s = stateHolder.state.settings
-            if (s.weatherApiKey.isNotBlank()) {
+            if (s.hasAnyWeatherApiKey) {
                 ui.openDialog(LauncherDialog.BackupExportConfirm)
             } else {
                 callbacks.onBackupLayout(false)

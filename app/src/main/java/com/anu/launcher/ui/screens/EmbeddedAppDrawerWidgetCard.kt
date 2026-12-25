@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import com.anu.launcher.runQuietly
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -68,7 +69,6 @@ import com.anu.launcher.model.DrawerViewType
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.ui.components.AppIconImage
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
@@ -290,7 +290,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 isSearchExpanded = isSearchExpanded,
                 onExpandSearch = {
                     isSearchExpanded = true
-                    runCatching { searchFocusRequester.requestFocus() }
+                    runQuietly { searchFocusRequester.requestFocus() }
                 },
                 onCollapseSearch = {
                     clearSearchFocus()

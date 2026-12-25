@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.runQuietly
 
 import android.content.Context
 import android.os.Process
@@ -444,7 +445,7 @@ object LauncherLogger {
                 appendLine(Log.getStackTraceString(throwable).trimEnd())
             }
         }
-        runCatching {
+        runQuietly {
             writerQueue.execute {
                 if (toErrorLog) {
                     appendWithRotationLocked(
@@ -473,13 +474,13 @@ object LauncherLogger {
         maxFileBytes: Long
     ) {
         synchronized(fileLock) {
-            runCatching {
+            runQuietly {
                 if (activeFile.exists() && activeFile.length() >= maxFileBytes) {
                     if (prevFile.exists()) {
                         prevFile.delete()
                     }
                     if (!activeFile.renameTo(prevFile)) {
-                        runCatching {
+                        runQuietly {
                             activeFile.copyTo(prevFile, overwrite = true)
                             activeFile.delete()
                         }

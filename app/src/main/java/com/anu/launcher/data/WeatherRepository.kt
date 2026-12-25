@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.runQuietly
 
 import kotlin.math.roundToInt
 
@@ -37,6 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import java.io.File
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -49,6 +51,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -359,6 +362,7 @@ object WeatherRepository {
     @Volatile
     private var lastNominatimRequestMs: Long = 0L
 
+    private val legacyIconCleanupDone = AtomicBoolean(false)
     private val forwardGeocodeCache = LruCache<String, ResolvedCoordinates>(24)
     private val reverseGeocodeCache = LruCache<String, String>(24)
 
@@ -367,6 +371,37 @@ object WeatherRepository {
         reverseGeocodeCache.evictAll()
         cachedSunEntry = null
         cachedOwmDailyEntry = null
+    }
+
+    private fun cleanupLegacyIconCachesOnce(appCtx: Context) {
+        if (!legacyIconCleanupDone.compareAndSet(false, true)) return
+        runQuietly {
+            File(appCtx.filesDir, "weather_cached_icon.png").takeIf { it.exists() }?.delete()
+            File(appCtx.filesDir, "weather_cached_icon_dark.png").takeIf { it.exists() }?.delete()
+            File(appCtx.cacheDir, "meteocons_svg_v1").takeIf { it.exists() }?.deleteRecursively()
+            File(appCtx.cacheDir, "meteocons_svg_v2").takeIf { it.exists() }?.deleteRecursively()
+        }
+    }
+
+    private inline fun executeWeatherFetch(
+        apiKeyToRedact: String,
+        previous: WeatherSnapshot?,
+        fallbackErrorMessage: String,
+        block: () -> WeatherUiState
+    ): WeatherUiState = try {
+        block()
+    } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        val isTransient = isTransientNetworkThrowable(t)
+        WeatherUiState.Error(
+            message = if (isTransient) {
+                "No internet connection"
+            } else {
+                sanitizeErrorMessage(t.localizedMessage, apiKeyToRedact) ?: fallbackErrorMessage
+            },
+            previous = previous,
+            isTransientNetworkError = isTransient
+        )
     }
 
     fun cancelInFlightFetches() {
@@ -472,6 +507,7 @@ object WeatherRepository {
         maxAgeMs: Long = CACHED_SNAPSHOT_MAX_AGE_MS
     ): WeatherSnapshot? = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
+        cleanupLegacyIconCachesOnce(appCtx)
         val rawJson = synchronized(snapshotCacheLock) {
             runCatching {
                 appCtx
@@ -747,7 +783,7 @@ object WeatherRepository {
         }
     }
 
-    private suspend fun fetchGoogleWeather(
+    private fun fetchGoogleWeather(
         context: Context,
         coords: ResolvedCoordinates,
         trimmedKey: String,
@@ -771,7 +807,7 @@ object WeatherRepository {
             .build()
             .toString()
 
-        return try {
+        return executeWeatherFetch(trimmedKey, previous, "Unable to fetch weather") {
             val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
             val code = response.code
             val body = response.body
@@ -783,7 +819,7 @@ object WeatherRepository {
                     }.getOrNull(),
                     trimmedKey
                 )
-                return WeatherUiState.Error(
+                return@executeWeatherFetch WeatherUiState.Error(
                     message = apiMsg ?: "Google Weather API error (HTTP $code)",
                     previous = previous,
                     isTransientNetworkError = code == 429 || code in 500..599
@@ -793,7 +829,7 @@ object WeatherRepository {
             val root = LauncherJson.decodeFromString<GoogleCurrentConditionsResponse>(body)
             val degrees = root.temperature?.degrees ?: Double.NaN
             if (!degrees.isFinite()) {
-                return WeatherUiState.Error("Weather data unavailable", previous = previous)
+                return@executeWeatherFetch WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
             val feelsLike = root.feelsLikeTemperature?.degrees?.takeIf { it.isFinite() }
@@ -865,18 +901,6 @@ object WeatherRepository {
                 manualLocation = manualLocation.trim()
             )
             WeatherUiState.Loaded(snapshot)
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            val isTransient = isTransientNetworkThrowable(t)
-            WeatherUiState.Error(
-                message = if (isTransient) {
-                    "No internet connection"
-                } else {
-                    sanitizeErrorMessage(t.localizedMessage, trimmedKey) ?: "Unable to fetch weather"
-                },
-                previous = previous,
-                isTransientNetworkError = isTransient
-            )
         }
     }
 
@@ -908,7 +932,7 @@ object WeatherRepository {
             .build()
             .toString()
 
-        return try {
+        return executeWeatherFetch("", previous, "Unable to fetch Open-Meteo weather") {
             val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
             val code = response.code
             val body = response.body
@@ -920,7 +944,7 @@ object WeatherRepository {
                     }.getOrNull(),
                     ""
                 )
-                return WeatherUiState.Error(
+                return@executeWeatherFetch WeatherUiState.Error(
                     message = apiMsg ?: "Open-Meteo API error (HTTP $code)",
                     previous = previous,
                     isTransientNetworkError = code == 429 || code in 500..599
@@ -929,7 +953,7 @@ object WeatherRepository {
 
             val root = LauncherJson.decodeFromString<OpenMeteoForecastResponse>(body)
             if (root.error) {
-                return WeatherUiState.Error(
+                return@executeWeatherFetch WeatherUiState.Error(
                     message = root.reason?.takeIf { it.isNotBlank() } ?: "Open-Meteo returned an error",
                     previous = previous
                 )
@@ -937,7 +961,7 @@ object WeatherRepository {
             val current = root.current
             val degrees = current?.temperature_2m ?: Double.NaN
             if (!degrees.isFinite()) {
-                return WeatherUiState.Error("Weather data unavailable", previous = previous)
+                return@executeWeatherFetch WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
             val feelsLike = current?.apparent_temperature?.takeIf { it.isFinite() }
@@ -992,22 +1016,10 @@ object WeatherRepository {
                 manualLocation = manualLocation.trim()
             )
             WeatherUiState.Loaded(snapshot)
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            val isTransient = isTransientNetworkThrowable(t)
-            WeatherUiState.Error(
-                message = if (isTransient) {
-                    "No internet connection"
-                } else {
-                    sanitizeErrorMessage(t.localizedMessage, "") ?: "Unable to fetch Open-Meteo weather"
-                },
-                previous = previous,
-                isTransientNetworkError = isTransient
-            )
         }
     }
 
-    private suspend fun fetchOpenWeatherOneCall4(
+    private fun fetchOpenWeatherOneCall4(
         context: Context,
         coords: ResolvedCoordinates,
         trimmedKey: String,
@@ -1031,7 +1043,7 @@ object WeatherRepository {
             .build()
             .toString()
 
-        return try {
+        return executeWeatherFetch(trimmedKey, previous, "Unable to fetch OpenWeather data") {
             val response = httpGet(currentUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
             val code = response.code
             val body = response.body
@@ -1043,7 +1055,7 @@ object WeatherRepository {
                     }.getOrNull(),
                     trimmedKey
                 )
-                return WeatherUiState.Error(
+                return@executeWeatherFetch WeatherUiState.Error(
                     message = apiMsg ?: "OpenWeather One Call 4.0 error (HTTP $code)",
                     previous = previous,
                     isTransientNetworkError = code == 429 || code in 500..599
@@ -1054,7 +1066,7 @@ object WeatherRepository {
             val current = root.data.firstOrNull()
             val degrees = current?.temp ?: Double.NaN
             if (!degrees.isFinite()) {
-                return WeatherUiState.Error("Weather data unavailable", previous = previous)
+                return@executeWeatherFetch WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
             val feelsLike = current?.feels_like?.takeIf { it.isFinite() }
@@ -1133,18 +1145,6 @@ object WeatherRepository {
                 manualLocation = manualLocation.trim()
             )
             WeatherUiState.Loaded(snapshot)
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            val isTransient = isTransientNetworkThrowable(t)
-            WeatherUiState.Error(
-                message = if (isTransient) {
-                    "No internet connection"
-                } else {
-                    sanitizeErrorMessage(t.localizedMessage, trimmedKey) ?: "Unable to fetch OpenWeather data"
-                },
-                previous = previous,
-                isTransientNetworkError = isTransient
-            )
         }
     }
 
@@ -1382,7 +1382,7 @@ object WeatherRepository {
         displayName: String
     ) {
         if (!latitude.isFinite() || !longitude.isFinite()) return
-        runCatching {
+        runQuietly {
             context.applicationContext
                 .getSharedPreferences(LOCATION_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -1517,7 +1517,7 @@ object WeatherRepository {
         } else {
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
-                    runCatching { lm.removeUpdates(this) }
+                    runQuietly { lm.removeUpdates(this) }
                     if (cont.isActive) cont.resume(location)
                 }
 
@@ -1529,13 +1529,13 @@ object WeatherRepository {
                 override fun onProviderDisabled(provider: String) = Unit
             }
             cont.invokeOnCancellation {
-                runCatching { lm.removeUpdates(listener) }
+                runQuietly { lm.removeUpdates(listener) }
             }
             runCatching {
                 @Suppress("DEPRECATION")
                 lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
             }.onFailure {
-                runCatching { lm.removeUpdates(listener) }
+                runQuietly { lm.removeUpdates(listener) }
                 if (cont.isActive) cont.resume(null)
             }
         }

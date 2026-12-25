@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.runQuietly
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -136,7 +137,7 @@ internal fun openPackageAppInfo(context: Context, packageName: String) {
         data = Uri.fromParts("package", packageName, null)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { context.startActivity(intent) }
+    runQuietly { context.startActivity(intent) }
 }
 
 @Composable

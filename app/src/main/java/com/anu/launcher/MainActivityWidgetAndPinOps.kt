@@ -68,7 +68,7 @@ internal fun MainActivity.handleBindWidgetResult(resultCode: Int, data: Intent?)
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         cleanupPendingWidget()
         if (extraWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && extraWidgetId != widgetId) {
-            runCatching { appWidgetHost.deleteAppWidgetId(extraWidgetId) }
+            runQuietly { appWidgetHost.deleteAppWidgetId(extraWidgetId) }
         }
     }
 }
@@ -89,7 +89,7 @@ internal fun MainActivity.handleWidgetConfigureActivityResult(resultCode: Int, d
     if (resultCode == Activity.RESULT_OK && hadPendingMeta && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
         commitWidget(widgetId, heightDp, colSpan, rowSpan, destination, providerComp)
     } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-        runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+        runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
     }
 }
 
@@ -150,7 +150,7 @@ internal fun MainActivity.acceptSystemPinRequest(
                 LauncherLogger.e(MainActivity.ERROR_TAG, "PinItemRequest.accept() failed for widget ${providerInfo.provider}", err)
             }.getOrDefault(false)
             if (!accepted) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
                 showToast("Unable to add widget")
                 return
             }
@@ -325,7 +325,7 @@ internal fun MainActivity.commitWidget(
                 providerComponent = providerComponent
             )
             if (!added) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
             } else {
                 val folderName = stateHolder.state.folders[destination.folderId]?.name ?: "folder"
                 showToast("Widget added to $folderName")
@@ -338,7 +338,7 @@ internal fun MainActivity.commitWidget(
                 providerComponent = providerComponent
             )
             if (!rebound) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
             } else {
                 showToast("Widget restored")
             }
@@ -351,7 +351,7 @@ internal fun MainActivity.commitWidget(
                 providerComponent = providerComponent
             )
             if (!rebound) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
             } else {
                 showToast("Folder widget restored")
             }
@@ -381,7 +381,7 @@ internal fun MainActivity.commitWidget(
                 iconBase64 = iconBase64
             )
             if (!commitPinnedShortcut(popupSc, destination.pinDestination, itemKind = "Popup widget")) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
             }
         }
         is WidgetDestination.RebindPopupWidgetShortcut -> {
@@ -391,7 +391,7 @@ internal fun MainActivity.commitWidget(
                 providerComponent = providerComponent
             )
             if (!rebound) {
-                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
             } else {
                 showToast("Popup widget restored")
             }
@@ -436,7 +436,7 @@ internal fun MainActivity.cleanupPendingWidget() {
     val widgetId = pendingWidgetId
     clearPendingReferences()
     if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-        runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+        runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
     }
 }
 

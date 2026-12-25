@@ -159,7 +159,7 @@ internal fun LauncherWeatherSyncEffects(
         onDispose {
             SharedMainHandler.removeCallbacks(retryRunnable)
             if (registered) {
-                runCatching { cm.unregisterNetworkCallback(networkCallback) }
+                runQuietly { cm.unregisterNetworkCallback(networkCallback) }
             }
         }
     }
@@ -401,7 +401,7 @@ internal fun LauncherCalendarSyncEffects(
         onDispose {
             SharedMainHandler.removeCallbacks(bumpRunnable)
             if (registered) {
-                runCatching { resolver.unregisterContentObserver(observer) }
+                runQuietly { resolver.unregisterContentObserver(observer) }
             }
         }
     }

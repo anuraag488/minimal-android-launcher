@@ -1,4 +1,5 @@
 package com.anu.launcher.service
+import com.anu.launcher.runQuietly
 
 import android.content.pm.LauncherApps
 import android.os.UserManager
@@ -266,7 +267,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val keys = mediaSessions.keys.toList()
         keys.forEach { k ->
             mediaSessions.remove(k)?.let { handle ->
-                runCatching { handle.controller.unregisterCallback(handle.callback) }
+                runQuietly { handle.controller.unregisterCallback(handle.callback) }
             }
         }
     }
@@ -288,7 +289,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     internal fun seekMedia(key: String, positionMs: Long) {
         val handle = mediaSessions[key] ?: return
-        runCatching {
+        runQuietly {
             handle.controller.transportControls.seekTo(positionMs.coerceAtLeast(0L))
         }
         scheduleMediaKeyUpdate(key, 160L)
@@ -371,7 +372,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingMediaKeys.remove(key)
         pendingDeltas[key] = PendingNotifDelta.Removed
         mediaSessions.remove(key)?.let { handle ->
-            runCatching { handle.controller.unregisterCallback(handle.callback) }
+            runQuietly { handle.controller.unregisterCallback(handle.callback) }
         }
         scheduleIncrementalFlush(35L)
     }
@@ -504,7 +505,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         keysToCancel.forEach { k ->
-            runCatching { cancelNotification(k) }
+            runQuietly { cancelNotification(k) }
             rawActiveByKey.remove(k)
             parsedByKey.remove(k)
             unregisterMediaSession(k)
@@ -559,7 +560,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
 
         keysToCancel.forEach { k ->
-            runCatching { cancelNotification(k) }
+            runQuietly { cancelNotification(k) }
             rawActiveByKey.remove(k)
             parsedByKey.remove(k)
             unregisterMediaSession(k)
@@ -580,7 +581,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     internal fun unregisterMediaSession(key: String) {
         mediaSessions.remove(key)?.let { handle ->
-            runCatching { handle.controller.unregisterCallback(handle.callback) }
+            runQuietly { handle.controller.unregisterCallback(handle.callback) }
         }
     }
 

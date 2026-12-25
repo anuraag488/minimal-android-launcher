@@ -527,6 +527,7 @@ internal fun prepareRestoredState(
                 (rs.swipeDownHomeTarget.isBlank() || rs.swipeDownHomeTarget !in cleanedPinnedShortcuts)
             rs.copy(
                 weatherApiKey = rs.weatherApiKey.ifBlank { currentState.settings.weatherApiKey },
+                openWeatherApiKey = rs.openWeatherApiKey.ifBlank { currentState.settings.openWeatherApiKey },
                 doubleTapHomeAction = if (dtDropped) HomeGestureAction.NONE else rs.doubleTapHomeAction,
                 doubleTapHomeTarget = if (dtDropped) "" else rs.doubleTapHomeTarget,
                 swipeUpHomeAction = if (suDropped) HomeGestureAction.NONE else rs.swipeUpHomeAction,

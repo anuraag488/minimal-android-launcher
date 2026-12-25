@@ -415,7 +415,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     LauncherCommand.RequestNotificationAccess ->
                         LauncherSystemIntentHelper.openNotificationAccessSettings(this@LauncherSettingsActivity, ::showToast)
                     LauncherCommand.RequestBackupLayout -> {
-                        if (stateHolder.state.settings.weatherApiKey.isNotBlank()) {
+                        if (stateHolder.state.settings.hasAnyWeatherApiKey) {
                             showBackupExportConfirm = true
                         } else {
                             startBackupExport(includeApiKeys = false)
@@ -751,7 +751,7 @@ class LauncherSettingsActivity : ComponentActivity() {
 
             if (showBackupExportConfirm) {
                 BackupExportConfirmDialog(
-                    hasSavedWeatherKey = launcherState.settings.weatherApiKey.isNotBlank(),
+                    hasSavedWeatherKey = launcherState.settings.hasAnyWeatherApiKey,
                     onDismiss = { showBackupExportConfirm = false },
                     onExport = { withKeys -> startBackupExport(includeApiKeys = withKeys) }
                 )
@@ -1006,7 +1006,7 @@ class LauncherSettingsActivity : ComponentActivity() {
             openThemeEditor: Boolean = false
         ) {
             val intent = createIntent(context, initialSection, openThemeEditor)
-            runCatching { context.startActivity(intent) }
+            runQuietly { context.startActivity(intent) }
         }
     }
 }

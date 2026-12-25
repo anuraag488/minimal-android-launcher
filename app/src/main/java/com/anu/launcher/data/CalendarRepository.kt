@@ -29,6 +29,7 @@ object CalendarRepository {
     private const val TAG = "CalendarRepository"
     private const val LOOKAHEAD_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
     private const val ALL_DAY_LOOKBACK_MS = 24L * 60L * 60L * 1000L
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
     private data class LocaleFormatters(
         val localeTag: String,
@@ -113,7 +114,6 @@ object CalendarRepository {
         val results = mutableListOf<UpcomingCalendarEvent>()
         val seenKeys = HashSet<Pair<Long, Long>>()
         val seenContentKeys = HashSet<String>()
-        val whitespaceRegex = Regex("\\s+")
 
         runCatching {
             context.contentResolver.query(
@@ -152,7 +152,7 @@ object CalendarRepository {
                     if (!seenKeys.add(dedupKey)) continue
 
                     val title = if (idxTitle >= 0) cursor.getString(idxTitle)?.trim().orEmpty() else ""
-                    val normalizedTitle = title.replace(whitespaceRegex, " ").lowercase(Locale.ROOT)
+                    val normalizedTitle = title.replace(WHITESPACE_REGEX, " ").lowercase(Locale.ROOT)
                     if (normalizedTitle.isNotEmpty()) {
                         val contentKey = if (allDay) {
                             val startUtcDay = Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()

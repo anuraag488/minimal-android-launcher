@@ -102,7 +102,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
                     subtitle = "Verify identity to open $label",
                     callbacks = callbacks
                 ) {
-                    runCatching { context.startActivity(launchIntent) }
+                    runQuietly { context.startActivity(launchIntent) }
                 }
             } else if (showNotInstalledToast) {
                 callbacks.onShowToast("App not installed")

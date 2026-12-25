@@ -5,18 +5,13 @@ import com.anu.launcher.model.KeyColorToneRef
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.model.SurfaceColorOverride
-import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeColorRole
-import com.anu.launcher.model.ThemeContrastOption
-import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeAdjustments
-import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.model.SavedThemePreset
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemePresetConfig
 import com.anu.launcher.model.ThemeRoleSeedAdjustment
-import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeToneSlot
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
@@ -1232,7 +1227,10 @@ fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean =
     val defaults = LauncherSettings()
     update { current ->
         val nextSettings = if (keepWeatherApiKeys) {
-            defaults.copy(weatherApiKey = current.settings.weatherApiKey)
+            defaults.copy(
+                weatherApiKey = current.settings.weatherApiKey,
+                openWeatherApiKey = current.settings.openWeatherApiKey
+            )
         } else {
             defaults
         }

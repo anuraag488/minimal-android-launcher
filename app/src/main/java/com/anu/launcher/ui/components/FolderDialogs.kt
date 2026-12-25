@@ -530,7 +530,7 @@ fun FolderSettingsDialog(
                     text = when {
                         isNotifFolder -> "Sort Notifications apps by"
                         isOtherFolder -> "Sort Other apps by"
-                        else -> "Sort Most Used items by"
+                        else -> "Sort Frequent items by"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary
@@ -539,7 +539,7 @@ fun FolderSettingsDialog(
                     text = when {
                         isNotifFolder -> "Order apps by latest notification time or alphabetically"
                         isOtherFolder -> "Order uncategorized apps alphabetically or by most used"
-                        else -> "Follow global folder sort (A–Z or Usage), or pin a specific order for Most Used"
+                        else -> "Follow global folder sort (A–Z or Usage), or pin a specific order for Frequent"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted

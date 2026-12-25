@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.runQuietly
 
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.focusRequester
@@ -704,7 +705,7 @@ internal fun NotificationInlineDirectReply(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(replyAction) {
-        runCatching { focusRequester.requestFocus() }
+        runQuietly { focusRequester.requestFocus() }
         keyboardController?.show()
     }
 

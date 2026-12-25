@@ -1409,7 +1409,7 @@ fun BackupExportConfirmDialog(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = if (hasSavedWeatherKey) {
-                    "You have a saved Google Weather API key. Choose whether to include it in this backup file."
+                    "You have saved Weather API key(s). Choose whether to include them in this backup file."
                 } else {
                     "Choose whether to include Weather API keys in this backup file."
                 },

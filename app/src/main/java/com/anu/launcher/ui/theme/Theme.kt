@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.theme
+import com.anu.launcher.runQuietly
 
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -721,13 +722,13 @@ private fun rememberWallpaperColorState(
                 }
             }
             if (wm != null) {
-                runCatching {
+                runQuietly {
                     wm.addOnColorsChangedListener(listener, SharedMainHandler)
                 }
             }
             onDispose {
                 if (wm != null) {
-                    runCatching { wm.removeOnColorsChangedListener(listener) }
+                    runQuietly { wm.removeOnColorsChangedListener(listener) }
                 }
             }
         } else {

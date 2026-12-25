@@ -1,4 +1,5 @@
 package com.anu.launcher.service
+import com.anu.launcher.runQuietly
 
 import android.app.Notification
 import android.app.PendingIntent
@@ -273,7 +274,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                         LauncherLogger.i(LauncherNotificationListenerService.TAG, "Rule action: autoCopyOtp pkg=${sbn.packageName}")
                         val appCtx = applicationContext
                         mainHandler.post {
-                            runCatching {
+                            runQuietly {
                                 val cm = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val clip = ClipData.newPlainText("OTP Code", code).apply {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -371,7 +372,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                 LauncherLogger.i(LauncherNotificationListenerService.TAG, "Rule action: autoDismiss pkg=${sbn.packageName} clearable=${sbn.isClearable}")
                 if (sbn.isClearable) {
                     pendingCancelKeys[sbn.key] = nowRuleMs
-                    runCatching { cancelNotification(sbn.key) }
+                    runQuietly { cancelNotification(sbn.key) }
                 }
                 val historyItem = if (!skipHistory && !(hideOngoingForHistory && (isOngoing || !sbn.isClearable))) {
                     val (chId, chName) = resolveChannelInfo(sbn)
@@ -557,7 +558,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
     }
     if (existing != null) {
         mediaSessions.remove(sbnKey)
-        runCatching { existing.controller.unregisterCallback(existing.callback) }
+        runQuietly { existing.controller.unregisterCallback(existing.callback) }
     }
     return runCatching {
         val controller = MediaController(applicationContext, token)
@@ -580,7 +581,7 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
         mediaSessions[sbnKey] = created
         if (isServiceDestroyed || NotificationHub.activeService !== this) {
             if (mediaSessions.remove(sbnKey, created)) {
-                runCatching { controller.unregisterCallback(callback) }
+                runQuietly { controller.unregisterCallback(callback) }
             }
             return@runCatching null
         }

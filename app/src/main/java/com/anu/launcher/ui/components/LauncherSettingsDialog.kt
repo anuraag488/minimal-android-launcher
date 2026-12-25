@@ -422,7 +422,13 @@ fun LauncherSettingsScreen(
         (if (hasLockAccessibility) 1 else 0) +
         (if (hasContactsPermission) 1 else 0)
     val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
-    val summaries = remember(launcherState, appsByKey, enabledPermissionsCount) {
+    val summaries = remember(
+        launcherState.settings,
+        launcherState.notificationRules,
+        launcherState.pinnedShortcuts,
+        appsByKey,
+        enabledPermissionsCount
+    ) {
         buildLauncherSettingsSummaries(
             launcherState = launcherState,
             appsByKey = appsByKey,
@@ -520,7 +526,7 @@ fun LauncherSettingsScreen(
 
         if (showResetAllSettingsConfirm) {
             val currentSettings = stateHolder.state.settings
-            val hasWeatherKeys = currentSettings.weatherApiKey.isNotBlank()
+            val hasWeatherKeys = currentSettings.hasAnyWeatherApiKey
             ResetAllSettingsConfirmDialog(
                 hasWeatherKeys = hasWeatherKeys,
                 keepWeatherKeysOnReset = keepWeatherKeysOnReset,
@@ -970,7 +976,7 @@ private fun ResetAllSettingsConfirmDialog(
                 Spacer(modifier = Modifier.height(10.dp))
                 SettingToggleRow(
                     title = "Keep saved Weather API keys",
-                    subtitle = "Preserve your Google Weather API key",
+                    subtitle = "Preserve your saved Weather API key(s)",
                     checked = keepWeatherKeysOnReset,
                     onCheckedChange = onKeepWeatherKeysChange
                 )

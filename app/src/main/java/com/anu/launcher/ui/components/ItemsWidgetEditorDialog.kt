@@ -259,7 +259,7 @@ fun ItemsWidgetEditorDialog(
                     if (ItemsWidgetSource.FOLDERS in selectedSources) {
                         SettingToggleRow(
                             title = "Include smart folders",
-                            subtitle = "Show enabled smart folders (Most Used, Notifications, Other) alongside your folders",
+                            subtitle = "Show enabled smart folders (Frequent, Notifications, Other) alongside your folders",
                             checked = includeSmartFolders,
                             onCheckedChange = { includeSmartFolders = it }
                         )
