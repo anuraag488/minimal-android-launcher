@@ -258,9 +258,6 @@ private fun WeatherSidePane(
     val rippleShape = remember(cardCornerRadius) {
         RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
     }
-    val eventRowShape = remember(cardCornerRadius) {
-        RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp))
-    }
 
     Column(
         modifier = modifier
@@ -881,7 +878,12 @@ private fun CalendarSidePane(
 ) {
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
-    val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
+    val rippleShape = remember(cardCornerRadius) {
+        RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
+    }
+    val eventRowShape = remember(cardCornerRadius) {
+        RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp))
+    }
     var todayDate by remember { mutableStateOf(LocalDate.now()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(isLauncherStarted, todayDate) {
