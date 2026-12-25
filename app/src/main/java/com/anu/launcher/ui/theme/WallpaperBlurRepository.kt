@@ -196,7 +196,7 @@ object WallpaperBlurRepository {
             } ?: return@withContext null
 
             val rendered = runCatching {
-                renderCenterCroppedWallpaper(drawable, 360, 260).asImageBitmap()
+                renderCenterCroppedWallpaper(drawable, 360, 260)?.asImageBitmap()
             }.getOrNull() ?: return@withContext null
 
             cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, rendered)
