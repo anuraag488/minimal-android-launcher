@@ -212,6 +212,7 @@ enum class ItemsWidgetSortMode(
     MOST_USED("most_used", "Most Used"),
     NAME_ASC("name_asc", "A–Z"),
     NAME_DESC("name_desc", "Z–A"),
+    FAVOURITES_THEN_AZ("favourites_then_az", "Fav + A–Z"),
     CUSTOM("custom", "Custom")
 }
 

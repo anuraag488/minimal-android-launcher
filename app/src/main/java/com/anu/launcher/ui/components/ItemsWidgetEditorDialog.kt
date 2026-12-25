@@ -467,6 +467,13 @@ fun ItemsWidgetEditorDialog(
                             color = palette.textMuted
                         )
                     }
+                    if (sortMode == ItemsWidgetSortMode.FAVOURITES_THEN_AZ) {
+                        Text(
+                            text = "Keeps Favourites first in your exact custom order, then sorts all remaining items (Frequent, Newly Installed, etc.) A–Z.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
 
                     if (sortMode == ItemsWidgetSortMode.CUSTOM) {
                         CustomSortOrderSection(

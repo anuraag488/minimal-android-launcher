@@ -608,12 +608,12 @@ internal fun ItemsWidgetCard(
                                                 tileBoundsHolder.rootPosition = coords.positionInRoot()
                                                 onPositionedTile(coords.boundsInRoot())
                                             }
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(shape)
                                             .then(
                                                 if (isDropHighlighted) {
                                                     Modifier
                                                         .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                                        .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                                        .border(1.5.dp, palette.primary, shape)
                                                 } else {
                                                     Modifier
                                                 }
@@ -754,12 +754,12 @@ private fun ItemsWidgetAppLibraryFolderTile(
                 tileBoundsHolder.rootPosition = coords.positionInRoot()
                 onPositionedTile(coords.boundsInRoot())
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isDropHighlighted) {
                     Modifier
                         .background(palette.primaryContainer.copy(alpha = 0.72f))
-                        .border(1.5.dp, palette.primary, RoundedCornerShape(16.dp))
+                        .border(1.5.dp, palette.primary, MaterialTheme.shapes.medium)
                 } else {
                     Modifier
                 }

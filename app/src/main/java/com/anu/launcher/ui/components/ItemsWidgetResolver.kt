@@ -492,6 +492,34 @@ internal fun resolveItemsWidgetTiles(
         }
         ItemsWidgetSortMode.NAME_ASC -> result.sortedBy { it.label.lowercase() }
         ItemsWidgetSortMode.NAME_DESC -> result.sortedByDescending { it.label.lowercase() }
+        ItemsWidgetSortMode.FAVOURITES_THEN_AZ -> {
+            val pinnedTokens = state.orderedPinnedDrawerItemTokens()
+            val pinnedRank = HashMap<String, Int>(pinnedTokens.size)
+            pinnedTokens.forEachIndexed { idx, token ->
+                val ak = DrawerPinnedItemKeys.appKeyFrom(token)
+                val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
+                val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
+                val key = when {
+                    ak != null -> "app:$ak"
+                    sid != null -> "shortcut:$sid"
+                    lk != null -> "contact:$lk"
+                    else -> null
+                }
+                if (key != null) pinnedRank.putIfAbsent(key, idx)
+            }
+            val favourites = ArrayList<ItemsWidgetTile>()
+            val others = ArrayList<ItemsWidgetTile>()
+            for (tile in result) {
+                if (tile.uniqueKey in pinnedRank) favourites.add(tile) else others.add(tile)
+            }
+            favourites.sortBy { pinnedRank[it.uniqueKey] ?: Int.MAX_VALUE }
+            val limitedOthers = if (applyMaxLimit && container.maxItems > 0 && !useSourceSplit) {
+                others.take((container.maxItems - favourites.size).coerceAtLeast(0))
+            } else {
+                others
+            }
+            favourites + limitedOthers.sortedBy { it.label.lowercase() }
+        }
         ItemsWidgetSortMode.MOST_USED -> {
             result.sortedWith(
                 compareByDescending<ItemsWidgetTile> { tile ->
