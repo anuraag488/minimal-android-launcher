@@ -702,6 +702,9 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.transitionDurationMs != themeDefaults.transitionDurationMs ||
             settings.themeFontStyle != themeDefaults.themeFontStyle ||
             settings.themeTextScalePercent != themeDefaults.themeTextScalePercent ||
+            settings.themePrimaryTextOpacityPercent != themeDefaults.themePrimaryTextOpacityPercent ||
+            settings.themeSecondaryTextOpacityPercent != themeDefaults.themeSecondaryTextOpacityPercent ||
+            settings.homeTextOpacityPercent != themeDefaults.homeTextOpacityPercent ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
             settings.blurBehindFolder != themeDefaults.blurBehindFolder ||

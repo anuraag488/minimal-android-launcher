@@ -592,7 +592,10 @@ internal fun buildPaletteFromColorScheme(
     preferWallpaperGlassTint: Boolean = true,
     selectedWallpaperSwatchIndex: Int = 0,
     extractedWallpaperColors: List<Color>,
-    colorOverrides: ThemeColorOverrides = ThemeColorOverrides()
+    colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
+    primaryTextOpacityPercent: Int? = null,
+    secondaryTextOpacityPercent: Int? = null,
+    homeTextOpacityPercent: Int? = null
 ): LauncherPalette {
     val contrastBoost = when (contrast) {
         ThemeContrastOption.STANDARD -> 0f
@@ -865,7 +868,13 @@ internal fun buildPaletteFromColorScheme(
             keyNeutralVariantSeed = neutralVariantKeySeed,
             keyErrorSeed = scheme.error
         ).let { baseGlass ->
-            if (colorOverrides.isEmpty) baseGlass else applySlotToneOverridesToPalette(baseGlass, colorOverrides)
+            val withSlots = if (colorOverrides.isEmpty) baseGlass else applySlotToneOverridesToPalette(baseGlass, colorOverrides)
+            applyGlobalTextOpacities(
+                palette = withSlots,
+                primaryTextOpacityPercent = primaryTextOpacityPercent,
+                secondaryTextOpacityPercent = secondaryTextOpacityPercent,
+                homeTextOpacityPercent = homeTextOpacityPercent
+            )
         }
     }
 
@@ -995,8 +1004,60 @@ internal fun buildPaletteFromColorScheme(
         keyNeutralVariantSeed = neutralVariantKeySeed,
         keyErrorSeed = scheme.error
     ).let { baseTonal ->
-        if (colorOverrides.isEmpty) baseTonal else applySlotToneOverridesToPalette(baseTonal, colorOverrides)
+        val withSlots = if (colorOverrides.isEmpty) baseTonal else applySlotToneOverridesToPalette(baseTonal, colorOverrides)
+        applyGlobalTextOpacities(
+            palette = withSlots,
+            primaryTextOpacityPercent = primaryTextOpacityPercent,
+            secondaryTextOpacityPercent = secondaryTextOpacityPercent,
+            homeTextOpacityPercent = homeTextOpacityPercent
+        )
     }
+}
+
+private fun applyGlobalTextOpacities(
+    palette: LauncherPalette,
+    primaryTextOpacityPercent: Int?,
+    secondaryTextOpacityPercent: Int?,
+    homeTextOpacityPercent: Int?
+): LauncherPalette {
+    if (
+        primaryTextOpacityPercent == null &&
+        secondaryTextOpacityPercent == null &&
+        homeTextOpacityPercent == null
+    ) {
+        return palette
+    }
+    var out = palette
+    primaryTextOpacityPercent?.let { pct ->
+        val a = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ) / 100f
+        out = out.copy(textPrimary = out.textPrimary.copy(alpha = a))
+    }
+    secondaryTextOpacityPercent?.let { pct ->
+        val secA = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ) / 100f
+        out = out.copy(
+            textSecondary = out.textSecondary.copy(alpha = secA),
+            textMuted = out.textMuted.copy(alpha = (secA * 0.85f).coerceIn(0.08f, 1f)),
+            textHint = out.textHint.copy(alpha = (secA * 0.65f).coerceIn(0.06f, 1f))
+        )
+    }
+    homeTextOpacityPercent?.let { pct ->
+        val homeA = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ) / 100f
+        out = out.copy(
+            homeTextPrimary = out.homeTextPrimary.copy(alpha = homeA),
+            homeTextMuted = out.homeTextMuted.copy(alpha = (homeA * 0.78f).coerceIn(0.08f, 1f)),
+            homeTextShadow = out.homeTextShadow.copy(alpha = (out.homeTextShadow.alpha * homeA).coerceIn(0f, 1f))
+        )
+    }
+    return out
 }
 
 private val tonalPaletteCacheLock = Any()
@@ -1285,6 +1346,110 @@ internal fun LauncherPalette.withSurfaceOverride(
                 primary = acc,
                 onPrimary = onAcc,
                 pillBackground = pillBg
+            )
+        }
+    }
+    override.backgroundOpacityPercent?.let { pct ->
+        val bgAlpha = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
+        ) / 100f
+        fun scaledAlpha(ratio: Float): Float = when {
+            bgAlpha <= 0.001f -> 0f
+            bgAlpha >= 0.999f -> 1f
+            else -> (bgAlpha * ratio).coerceIn(0f, 1f)
+        }
+        val baseCardRgb = if (out.cardSurface == Color.Transparent) out.cardSurfaceSubtle else out.cardSurface
+        out = when (target) {
+            LauncherSurfaceTarget.APP_DRAWER -> out.copy(
+                drawerBackground = out.drawerBackground.copy(alpha = bgAlpha),
+                cardSurface = baseCardRgb.copy(alpha = bgAlpha),
+                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = scaledAlpha(0.88f)),
+                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(0.95f))
+            )
+            LauncherSurfaceTarget.DOCK -> out.copy(
+                cardSurface = baseCardRgb.copy(alpha = bgAlpha),
+                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = bgAlpha),
+                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(1.06f))
+            )
+            LauncherSurfaceTarget.FOLDER -> out.copy(
+                dialogSurface = out.dialogSurface.copy(alpha = bgAlpha),
+                folderIconSurface = out.folderIconSurface.copy(alpha = bgAlpha),
+                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = scaledAlpha(0.88f)),
+                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(0.95f))
+            )
+            LauncherSurfaceTarget.WEATHER_CALENDAR,
+            LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
+                cardSurface = baseCardRgb.copy(alpha = bgAlpha),
+                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = bgAlpha),
+                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(1.06f))
+            )
+            LauncherSurfaceTarget.NOTIFICATIONS -> out.copy(
+                cardSurface = baseCardRgb.copy(alpha = bgAlpha),
+                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = bgAlpha),
+                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(1.08f)),
+                mediaRowSurface = out.mediaRowSurface.copy(alpha = scaledAlpha(1.12f))
+            )
+            LauncherSurfaceTarget.MENUS_AND_SHEETS,
+            LauncherSurfaceTarget.AZ_PAD,
+            LauncherSurfaceTarget.PAGES_OVERVIEW -> out.copy(
+                dialogSurface = out.dialogSurface.copy(alpha = bgAlpha),
+                cardSurfaceSubtle = out.cardSurfaceSubtle.copy(alpha = scaledAlpha(0.88f)),
+                cardSurfaceElevated = out.cardSurfaceElevated.copy(alpha = scaledAlpha(0.95f))
+            )
+        }
+    }
+    override.textOpacityPercent?.let { pct ->
+        val a = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ) / 100f
+        out = if (override.secondaryText == null && override.secondaryTextOpacityPercent == null) {
+            out.copy(
+                textPrimary = out.textPrimary.copy(alpha = a),
+                textSecondary = out.textSecondary.copy(alpha = (a * 0.88f).coerceIn(0.08f, 1f)),
+                textMuted = out.textMuted.copy(alpha = (a * 0.72f).coerceIn(0.06f, 1f)),
+                textHint = out.textHint.copy(alpha = (a * 0.54f).coerceIn(0.05f, 1f))
+            )
+        } else {
+            out.copy(textPrimary = out.textPrimary.copy(alpha = a))
+        }
+    }
+    override.secondaryTextOpacityPercent?.let { pct ->
+        val a = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ) / 100f
+        out = out.copy(
+            textSecondary = out.textSecondary.copy(alpha = a),
+            textMuted = out.textMuted.copy(alpha = (a * 0.85f).coerceIn(0.08f, 1f)),
+            textHint = out.textHint.copy(alpha = (a * 0.65f).coerceIn(0.06f, 1f))
+        )
+    }
+    override.accentTextOpacityPercent?.let { pct ->
+        val a = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ) / 100f
+        out = when (target) {
+            LauncherSurfaceTarget.WEATHER_CALENDAR,
+            LauncherSurfaceTarget.FOLDER,
+            LauncherSurfaceTarget.APP_DRAWER,
+            LauncherSurfaceTarget.MENUS_AND_SHEETS,
+            LauncherSurfaceTarget.PAGES_OVERVIEW -> out.copy(
+                primary = out.primary.copy(alpha = a),
+                secondary = out.secondary.copy(alpha = a),
+                tertiary = out.tertiary.copy(alpha = a),
+                onPrimaryContainer = out.onPrimaryContainer.copy(alpha = a)
+            )
+            LauncherSurfaceTarget.NOTIFICATIONS,
+            LauncherSurfaceTarget.DOCK,
+            LauncherSurfaceTarget.AZ_PAD -> out.copy(
+                primary = out.primary.copy(alpha = a),
+                onPrimaryContainer = out.onPrimaryContainer.copy(alpha = a)
+            )
+            LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
+                primary = out.primary.copy(alpha = a)
             )
         }
     }

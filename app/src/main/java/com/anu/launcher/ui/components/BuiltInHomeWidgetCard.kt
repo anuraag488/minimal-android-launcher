@@ -279,11 +279,16 @@ private fun StandaloneWeatherCalendarCard(
     ).dp
     val wcOverride = LocalSurfaceColorOverrides.current.weatherCalendar
     val contentPalette = remember(palette, behavior.showWidgetBorders, wcOverride) {
-        resolveBuiltinWidgetContentPalette(
-            palette = palette.withSurfaceOverride(LauncherSurfaceTarget.WEATHER_CALENDAR, wcOverride),
-            hideOuterBackground = true,
-            showWidgetBorders = behavior.showWidgetBorders
-        )
+        val overridden = palette.withSurfaceOverride(LauncherSurfaceTarget.WEATHER_CALENDAR, wcOverride)
+        if (wcOverride.backgroundOpacityPercent != null) {
+            overridden
+        } else {
+            resolveBuiltinWidgetContentPalette(
+                palette = overridden,
+                hideOuterBackground = true,
+                showWidgetBorders = behavior.showWidgetBorders
+            )
+        }
     }
 
     ProvideSurfaceTextScale(LauncherSurfaceTarget.WEATHER_CALENDAR) {
@@ -415,7 +420,11 @@ private fun StandaloneNotificationsCard(
             NotificationWidgetConfig.MAX_CARD_PADDING_DP
         ).dp
     }
-    val outerNotifSurfaceColor = if (palette.isTransparentTheme && notifSurfaceOverride.background == null) {
+    val outerNotifSurfaceColor = if (
+        palette.isTransparentTheme &&
+        notifSurfaceOverride.background == null &&
+        notifSurfaceOverride.backgroundOpacityPercent == null
+    ) {
         palette.cardSurfaceSubtle
     } else {
         palette.cardSurface
@@ -425,12 +434,16 @@ private fun StandaloneNotificationsCard(
         behavior.showWidgetBorders &&
         !palette.isTransparentTheme &&
         outerNotifSurfaceColor.alpha > 0.02f
-    val cardPalette = remember(palette, effectiveHideOuterBackground, behavior.showWidgetBorders) {
-        resolveBuiltinWidgetContentPalette(
-            palette = palette,
-            hideOuterBackground = effectiveHideOuterBackground,
-            showWidgetBorders = behavior.showWidgetBorders
-        )
+    val cardPalette = remember(palette, effectiveHideOuterBackground, behavior.showWidgetBorders, notifSurfaceOverride.backgroundOpacityPercent) {
+        if (notifSurfaceOverride.backgroundOpacityPercent != null) {
+            palette
+        } else {
+            resolveBuiltinWidgetContentPalette(
+                palette = palette,
+                hideOuterBackground = effectiveHideOuterBackground,
+                showWidgetBorders = behavior.showWidgetBorders
+            )
+        }
     }
     val outerCardHasFrame = !isResizing && !effectiveHideOuterBackground && (
         showFrostedFrame ||
@@ -736,11 +749,16 @@ private fun StandaloneItemsWidgetCard(
     ).dp
     val itemsOverride = LocalSurfaceColorOverrides.current.itemsWidget
     val contentPalette = remember(palette, behavior.showWidgetBorders, itemsOverride) {
-        resolveBuiltinWidgetContentPalette(
-            palette = palette.withSurfaceOverride(LauncherSurfaceTarget.ITEMS_WIDGET, itemsOverride),
-            hideOuterBackground = true,
-            showWidgetBorders = behavior.showWidgetBorders
-        )
+        val overridden = palette.withSurfaceOverride(LauncherSurfaceTarget.ITEMS_WIDGET, itemsOverride)
+        if (itemsOverride.backgroundOpacityPercent != null) {
+            overridden
+        } else {
+            resolveBuiltinWidgetContentPalette(
+                palette = overridden,
+                hideOuterBackground = true,
+                showWidgetBorders = behavior.showWidgetBorders
+            )
+        }
     }
 
     ProvideSurfaceTextScale(LauncherSurfaceTarget.ITEMS_WIDGET) {
@@ -789,7 +807,11 @@ private fun StandaloneDockWidgetCard(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val dockSurfaceColor = if (palette.isTransparentTheme && dockOverride.background == null) {
+    val dockSurfaceColor = if (
+        palette.isTransparentTheme &&
+        dockOverride.background == null &&
+        dockOverride.backgroundOpacityPercent == null
+    ) {
         palette.cardSurfaceSubtle
     } else {
         palette.cardSurface

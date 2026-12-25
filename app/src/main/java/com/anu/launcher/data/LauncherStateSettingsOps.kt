@@ -627,6 +627,9 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             transitionDurationMs = defaults.transitionDurationMs,
             themeFontStyle = defaults.themeFontStyle,
             themeTextScalePercent = defaults.themeTextScalePercent,
+            themePrimaryTextOpacityPercent = defaults.themePrimaryTextOpacityPercent,
+            themeSecondaryTextOpacityPercent = defaults.themeSecondaryTextOpacityPercent,
+            homeTextOpacityPercent = defaults.homeTextOpacityPercent,
             surfaceOpacityPercent = defaults.surfaceOpacityPercent,
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
             blurBehindFolder = defaults.blurBehindFolder,
@@ -723,6 +726,66 @@ fun LauncherStateHolder.updateSurfaceTextScalePercent(
     updateSettings(debounceSaveMs = debounceSaveMs) {
         val cur = surfaceColorOverrides.forTarget(target)
         copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(textScalePercent = clean)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceBackgroundOpacity(
+    target: LauncherSurfaceTarget,
+    opacityPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = opacityPercent?.coerceIn(
+        com.anu.launcher.model.ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
+        com.anu.launcher.model.ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(backgroundOpacityPercent = clean)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceTextOpacity(
+    target: LauncherSurfaceTarget,
+    opacityPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = opacityPercent?.coerceIn(
+        com.anu.launcher.model.ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        com.anu.launcher.model.ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(textOpacityPercent = clean)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceSecondaryTextOpacity(
+    target: LauncherSurfaceTarget,
+    opacityPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = opacityPercent?.coerceIn(
+        com.anu.launcher.model.ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        com.anu.launcher.model.ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(secondaryTextOpacityPercent = clean)))
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceAccentTextOpacity(
+    target: LauncherSurfaceTarget,
+    opacityPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = opacityPercent?.coerceIn(
+        com.anu.launcher.model.ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        com.anu.launcher.model.ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val cur = surfaceColorOverrides.forTarget(target)
+        copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(accentTextOpacityPercent = clean)))
     }
 }
 

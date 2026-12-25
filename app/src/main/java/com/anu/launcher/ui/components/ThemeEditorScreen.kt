@@ -52,9 +52,13 @@ import com.anu.launcher.data.clearAllSurfaceColorOverrides
 import com.anu.launcher.data.clearThemeColorOverrides
 import com.anu.launcher.data.resetSurfaceColorOverride
 import com.anu.launcher.data.resetThemeKeyColorRole
+import com.anu.launcher.data.updateSurfaceAccentTextOpacity
 import com.anu.launcher.data.updateSurfaceAccentTextTone
+import com.anu.launcher.data.updateSurfaceBackgroundOpacity
 import com.anu.launcher.data.updateSurfaceBackgroundTone
+import com.anu.launcher.data.updateSurfaceSecondaryTextOpacity
 import com.anu.launcher.data.updateSurfaceSecondaryTextTone
+import com.anu.launcher.data.updateSurfaceTextOpacity
 import com.anu.launcher.data.updateSurfaceTextScalePercent
 import com.anu.launcher.data.updateSurfaceTextTone
 import com.anu.launcher.data.updateThemeSlotTone
@@ -147,7 +151,10 @@ fun ThemeEditorScreen(
     val keyOverrides = settings.themeColorOverrides
     val hasCustomGlobalText = settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
         settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
-        settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+        settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP ||
+        settings.themePrimaryTextOpacityPercent != null ||
+        settings.themeSecondaryTextOpacityPercent != null ||
+        settings.homeTextOpacityPercent != null
 
     var activeTab by rememberSaveable { mutableStateOf(ThemeEditorTab.KEY_COLORS) }
     var expandedKeyRole by remember { mutableStateOf<ThemeColorRole?>(ThemeColorRole.PRIMARY) }
@@ -217,10 +224,13 @@ fun ThemeEditorScreen(
                             copy(
                                 themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
                                 themeFontStyle = ThemeFontStyleOption.SYSTEM,
-                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
+                                themePrimaryTextOpacityPercent = null,
+                                themeSecondaryTextOpacityPercent = null,
+                                homeTextOpacityPercent = null
                             )
                         }
-                        onShowToast("Reset all theme colors & text sizes")
+                        onShowToast("Reset all theme colors, opacity & text sizes")
                     }
                 ) {
                     Text("Reset all", style = MaterialTheme.typography.labelMedium, color = uiPalette.danger)
@@ -303,6 +313,18 @@ fun ThemeEditorScreen(
                         },
                         onSetSurfaceTextScale = { target, pct, debounceMs ->
                             stateHolder.updateSurfaceTextScalePercent(target, pct, debounceSaveMs = debounceMs)
+                        },
+                        onSetSurfaceBgOpacity = { target, pct, debounceMs ->
+                            stateHolder.updateSurfaceBackgroundOpacity(target, pct, debounceSaveMs = debounceMs)
+                        },
+                        onSetSurfaceTextOpacity = { target, pct, debounceMs ->
+                            stateHolder.updateSurfaceTextOpacity(target, pct, debounceSaveMs = debounceMs)
+                        },
+                        onSetSurfaceSecondaryTextOpacity = { target, pct, debounceMs ->
+                            stateHolder.updateSurfaceSecondaryTextOpacity(target, pct, debounceSaveMs = debounceMs)
+                        },
+                        onSetSurfaceAccentTextOpacity = { target, pct, debounceMs ->
+                            stateHolder.updateSurfaceAccentTextOpacity(target, pct, debounceSaveMs = debounceMs)
                         },
                         onResetSurface = { target ->
                             stateHolder.resetSurfaceColorOverride(target)
@@ -469,7 +491,11 @@ private fun ThemeEditorHomePreviewCanvas(
 
             // Row 2: Notifications Widget Preview
             ProvideSurfaceTextScale(LauncherSurfaceTarget.NOTIFICATIONS) {
-                val outerNotifBg = if (notifPal.isTransparentTheme && surfaceOverrides.notifications.background == null) {
+                val outerNotifBg = if (
+                    notifPal.isTransparentTheme &&
+                    surfaceOverrides.notifications.background == null &&
+                    surfaceOverrides.notifications.backgroundOpacityPercent == null
+                ) {
                     notifPal.cardSurfaceSubtle
                 } else {
                     notifPal.cardSurface
@@ -588,7 +614,11 @@ private fun ThemeEditorHomePreviewCanvas(
                     }
                 }
 
-                val dockBg = if (dockPal.isTransparentTheme && surfaceOverrides.dock.background == null) {
+                val dockBg = if (
+                    dockPal.isTransparentTheme &&
+                    surfaceOverrides.dock.background == null &&
+                    surfaceOverrides.dock.backgroundOpacityPercent == null
+                ) {
                     dockPal.cardSurfaceSubtle
                 } else {
                     dockPal.cardSurface
@@ -861,6 +891,10 @@ private fun ThemeEditorSurfacesTab(
     onSetSurfaceSecondaryText: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
     onSetSurfaceAccentText: (LauncherSurfaceTarget, KeyColorToneRef?, Long) -> Unit,
     onSetSurfaceTextScale: (LauncherSurfaceTarget, Int?, Long) -> Unit,
+    onSetSurfaceBgOpacity: (LauncherSurfaceTarget, Int?, Long) -> Unit,
+    onSetSurfaceTextOpacity: (LauncherSurfaceTarget, Int?, Long) -> Unit,
+    onSetSurfaceSecondaryTextOpacity: (LauncherSurfaceTarget, Int?, Long) -> Unit,
+    onSetSurfaceAccentTextOpacity: (LauncherSurfaceTarget, Int?, Long) -> Unit,
     onResetSurface: (LauncherSurfaceTarget) -> Unit,
     onClearAllSurfaces: () -> Unit
 ) {
@@ -873,7 +907,7 @@ private fun ThemeEditorSurfacesTab(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "Customize background, primary/secondary/accent text colors & text size per surface",
+            text = "Customize background & text colors, opacity & text size per surface",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
             modifier = Modifier.weight(1f)
@@ -890,10 +924,14 @@ private fun ThemeEditorSurfacesTab(
         val liveSurfacePal = remember(homePreviewPalette, target, ov) {
             homePreviewPalette.withSurfaceOverride(target, ov)
         }
-        val liveBg = liveBackgroundForSurface(liveSurfacePal, target).copy(alpha = 1f)
-        val liveTxt = liveSurfacePal.textPrimary.copy(alpha = 1f)
-        val liveSecTxt = liveSurfacePal.textSecondary.copy(alpha = 1f)
-        val liveAccTxt = liveSurfacePal.primary.copy(alpha = 1f)
+        val liveBgRaw = liveBackgroundForSurface(liveSurfacePal, target)
+        val liveBg = liveBgRaw.copy(alpha = 1f)
+        val liveTxtRaw = liveSurfacePal.textPrimary
+        val liveTxt = liveTxtRaw.copy(alpha = 1f)
+        val liveSecTxtRaw = liveSurfacePal.textSecondary
+        val liveSecTxt = liveSecTxtRaw.copy(alpha = 1f)
+        val liveAccTxtRaw = liveSurfacePal.primary
+        val liveAccTxt = liveAccTxtRaw.copy(alpha = 1f)
         val isExpanded = expandedSurface == target
         val cardShape = MaterialTheme.shapes.medium
         val availableChannels = remember(target) {
@@ -925,12 +963,13 @@ private fun ThemeEditorSurfacesTab(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Multi-color badge: surface background with "Aa" in Primary Text
+                // Multi-color badge: surface background (with live opacity) + "Aa" in Primary Text (with live opacity)
                 Box(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(liveBg)
+                        .background(palette.cardSurfaceElevated)
+                        .background(liveBgRaw)
                         .border(1.5.dp, palette.borderStrong, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -938,7 +977,7 @@ private fun ThemeEditorSurfacesTab(
                         text = "Aa",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = liveTxt
+                        color = liveTxtRaw
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -950,11 +989,39 @@ private fun ThemeEditorSurfacesTab(
                         color = palette.textPrimary
                     )
                     val summaryLine = buildList {
-                        ov.background?.let { add("BG ${it.keyRole.shortLabel} T${it.tone}") }
-                        ov.text?.let { add("Pri ${it.keyRole.shortLabel} T${it.tone}") }
-                        ov.secondaryText?.let { add("Sec ${it.keyRole.shortLabel} T${it.tone}") }
-                        ov.accentText?.let { add("Acc ${it.keyRole.shortLabel} T${it.tone}") }
-                        ov.textScalePercent?.let { add("$it%") }
+                        when {
+                            ov.background != null && ov.backgroundOpacityPercent != null ->
+                                add("BG ${ov.background.keyRole.shortLabel} T${ov.background.tone} ${ov.backgroundOpacityPercent}%")
+                            ov.background != null ->
+                                add("BG ${ov.background.keyRole.shortLabel} T${ov.background.tone}")
+                            ov.backgroundOpacityPercent != null ->
+                                add("BG ${ov.backgroundOpacityPercent}%")
+                        }
+                        when {
+                            ov.text != null && ov.textOpacityPercent != null ->
+                                add("Pri ${ov.text.keyRole.shortLabel} T${ov.text.tone} ${ov.textOpacityPercent}%")
+                            ov.text != null ->
+                                add("Pri ${ov.text.keyRole.shortLabel} T${ov.text.tone}")
+                            ov.textOpacityPercent != null ->
+                                add("Pri ${ov.textOpacityPercent}%")
+                        }
+                        when {
+                            ov.secondaryText != null && ov.secondaryTextOpacityPercent != null ->
+                                add("Sec ${ov.secondaryText.keyRole.shortLabel} T${ov.secondaryText.tone} ${ov.secondaryTextOpacityPercent}%")
+                            ov.secondaryText != null ->
+                                add("Sec ${ov.secondaryText.keyRole.shortLabel} T${ov.secondaryText.tone}")
+                            ov.secondaryTextOpacityPercent != null ->
+                                add("Sec ${ov.secondaryTextOpacityPercent}%")
+                        }
+                        when {
+                            ov.accentText != null && ov.accentTextOpacityPercent != null ->
+                                add("Acc ${ov.accentText.keyRole.shortLabel} T${ov.accentText.tone} ${ov.accentTextOpacityPercent}%")
+                            ov.accentText != null ->
+                                add("Acc ${ov.accentText.keyRole.shortLabel} T${ov.accentText.tone}")
+                            ov.accentTextOpacityPercent != null ->
+                                add("Acc ${ov.accentTextOpacityPercent}%")
+                        }
+                        ov.textScalePercent?.let { add("Size $it%") }
                     }.joinToString(" • ").ifEmpty { "Auto (${target.subtitle})" }
                     Text(
                         text = summaryLine,
@@ -1140,6 +1207,51 @@ private fun ThemeEditorSurfacesTab(
                         }
                     )
 
+                    // Channel-specific Opacity slider (works independently of custom color tone)
+                    val channelOpacity = when (activeChannel) {
+                        SurfaceChannelTab.BACKGROUND -> ov.backgroundOpacityPercent
+                        SurfaceChannelTab.PRIMARY_TEXT -> ov.textOpacityPercent
+                        SurfaceChannelTab.SECONDARY_TEXT -> ov.secondaryTextOpacityPercent
+                        SurfaceChannelTab.ACCENT_TEXT -> ov.accentTextOpacityPercent
+                    }
+                    val liveChannelAlphaPct = when (activeChannel) {
+                        SurfaceChannelTab.BACKGROUND -> (liveBgRaw.alpha * 100f).roundToInt().coerceIn(0, 100)
+                        SurfaceChannelTab.PRIMARY_TEXT -> (liveTxtRaw.alpha * 100f).roundToInt().coerceIn(10, 100)
+                        SurfaceChannelTab.SECONDARY_TEXT -> (liveSecTxtRaw.alpha * 100f).roundToInt().coerceIn(10, 100)
+                        SurfaceChannelTab.ACCENT_TEXT -> (liveAccTxtRaw.alpha * 100f).roundToInt().coerceIn(10, 100)
+                    }
+                    val opacityMin = if (activeChannel == SurfaceChannelTab.BACKGROUND) {
+                        ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT
+                    } else {
+                        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT
+                    }
+                    val opacityTitle = when (activeChannel) {
+                        SurfaceChannelTab.BACKGROUND -> "Background opacity"
+                        SurfaceChannelTab.PRIMARY_TEXT -> "Primary text opacity"
+                        SurfaceChannelTab.SECONDARY_TEXT -> "Secondary & muted text opacity"
+                        SurfaceChannelTab.ACCENT_TEXT -> "Accent text & icon opacity"
+                    }
+                    val opacitySubtitle = when {
+                        channelOpacity == null -> "Auto (~$liveChannelAlphaPct%)"
+                        activeChannel == SurfaceChannelTab.BACKGROUND && channelOpacity == 0 -> "Completely transparent (0%)"
+                        else -> "Custom opacity for ${target.label}"
+                    }
+                    OptionalOpacitySliderRow(
+                        title = opacityTitle,
+                        subtitle = opacitySubtitle,
+                        opacityPercent = channelOpacity,
+                        fallbackPercent = liveChannelAlphaPct,
+                        minPercent = opacityMin,
+                        onChange = { nextPct, debounceMs ->
+                            when (activeChannel) {
+                                SurfaceChannelTab.BACKGROUND -> onSetSurfaceBgOpacity(target, nextPct, debounceMs)
+                                SurfaceChannelTab.PRIMARY_TEXT -> onSetSurfaceTextOpacity(target, nextPct, debounceMs)
+                                SurfaceChannelTab.SECONDARY_TEXT -> onSetSurfaceSecondaryTextOpacity(target, nextPct, debounceMs)
+                                SurfaceChannelTab.ACCENT_TEXT -> onSetSurfaceAccentTextOpacity(target, nextPct, debounceMs)
+                            }
+                        }
+                    )
+
                     HorizontalDivider(color = palette.divider)
 
                     // Per-surface text size slider
@@ -1195,7 +1307,10 @@ private fun ThemeEditorTextTab(
             if (
                 settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||
                 settings.themeFontStyle != ThemeFontStyleOption.SYSTEM ||
-                settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                settings.iconLabelSizeSp != IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP ||
+                settings.themePrimaryTextOpacityPercent != null ||
+                settings.themeSecondaryTextOpacityPercent != null ||
+                settings.homeTextOpacityPercent != null
             ) {
                 TextButton(
                     onClick = {
@@ -1203,7 +1318,10 @@ private fun ThemeEditorTextTab(
                             copy(
                                 themeTextScalePercent = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
                                 themeFontStyle = ThemeFontStyleOption.SYSTEM,
-                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP
+                                iconLabelSizeSp = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
+                                themePrimaryTextOpacityPercent = null,
+                                themeSecondaryTextOpacityPercent = null,
+                                homeTextOpacityPercent = null
                             )
                         }
                         onShowToast("Global text settings reset")
@@ -1259,6 +1377,52 @@ private fun ThemeEditorTextTab(
             selectedFontStyle = settings.themeFontStyle,
             onSelectFontStyle = { stateHolder.updateSettings { copy(themeFontStyle = it) } }
         )
+
+        HorizontalDivider(color = palette.divider)
+
+        val homePreviewPalette = LocalHomePreviewPalette.current
+        OptionalOpacitySliderRow(
+            title = "Primary text opacity",
+            subtitle = if (settings.themePrimaryTextOpacityPercent == null) "Auto (100%)" else "Titles, labels & main text across surfaces",
+            opacityPercent = settings.themePrimaryTextOpacityPercent,
+            fallbackPercent = (homePreviewPalette.textPrimary.alpha * 100f).roundToInt().coerceIn(10, 100),
+            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            onChange = { nextPct, debounceMs ->
+                stateHolder.updateSettings(debounceSaveMs = debounceMs) {
+                    copy(themePrimaryTextOpacityPercent = nextPct)
+                }
+            }
+        )
+
+        OptionalOpacitySliderRow(
+            title = "Secondary & muted text opacity",
+            subtitle = if (settings.themeSecondaryTextOpacityPercent == null) {
+                "Auto (~${(homePreviewPalette.textSecondary.alpha * 100f).roundToInt()}%)"
+            } else {
+                "Subtitles, timestamps, hints & body metadata"
+            },
+            opacityPercent = settings.themeSecondaryTextOpacityPercent,
+            fallbackPercent = (homePreviewPalette.textSecondary.alpha * 100f).roundToInt().coerceIn(10, 100),
+            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            onChange = { nextPct, debounceMs ->
+                stateHolder.updateSettings(debounceSaveMs = debounceMs) {
+                    copy(themeSecondaryTextOpacityPercent = nextPct)
+                }
+            }
+        )
+
+        OptionalOpacitySliderRow(
+            title = "Home wallpaper text opacity",
+            subtitle = if (settings.homeTextOpacityPercent == null) "Auto (100%)" else "Icon labels & hints over Home wallpaper",
+            opacityPercent = settings.homeTextOpacityPercent,
+            fallbackPercent = (homePreviewPalette.homeTextPrimary.alpha * 100f).roundToInt().coerceIn(10, 100),
+            minPercent = ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+            onChange = { nextPct, debounceMs ->
+                stateHolder.updateSettings(debounceSaveMs = debounceMs) {
+                    copy(homeTextOpacityPercent = nextPct)
+                }
+            }
+        )
     }
 
     // Per-surface text size cards
@@ -1298,6 +1462,47 @@ private fun ThemeEditorTextTab(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun OptionalOpacitySliderRow(
+    title: String,
+    subtitle: String,
+    opacityPercent: Int?,
+    fallbackPercent: Int,
+    minPercent: Int,
+    onChange: (Int?, Long) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val effectiveVal = (opacityPercent ?: fallbackPercent).coerceIn(
+        minPercent,
+        ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (opacityPercent != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { onChange(null, 0L) }) {
+                    Text("Reset to Auto", style = MaterialTheme.typography.labelSmall, color = palette.primary)
+                }
+            }
+        }
+        SettingSliderRow(
+            title = title,
+            subtitle = subtitle,
+            value = effectiveVal,
+            min = minPercent,
+            max = ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT,
+            step = ThemeAppearanceConfig.OPACITY_OVERRIDE_STEP_PERCENT,
+            valueSuffix = "%",
+            valueFormatter = { v -> if (opacityPercent == null) "Auto" else "$v%" },
+            onValueChange = { next ->
+                onChange(next, LauncherStateHolder.SLIDER_SAVE_DEBOUNCE_MS)
+            }
+        )
     }
 }
 

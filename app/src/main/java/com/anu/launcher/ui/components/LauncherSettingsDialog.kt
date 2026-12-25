@@ -114,7 +114,7 @@ private data class SettingsSearchEntry(
 )
 
 private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
-    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key color tones, per-surface colors & text sizes)", "theme editor key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color secondary accent text size font scale"),
+    SettingsSearchEntry(LauncherSettingsSection.THEME, "Theme Editor (key color tones, per-surface colors, opacity & text sizes)", "theme editor key colors tone primary secondary tertiary neutral variant error app drawer dock folder weather calendar notification background text color secondary accent opacity transparency alpha text size font scale"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Brightness mode & AMOLED dark", "system light dark amoled oled black smoked glass"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Surface style (Solid, Translucent, Frosted Glass)", "solid opaque translucent transparent frosted smoked glass opacity frost"),
     SettingsSearchEntry(LauncherSettingsSection.THEME, "Blur (card wallpaper blur & Home popup blur)", "widget blur backdrop blur folder app drawer built-in widgets vibrancy saturation frost grain wallpaper permission"),

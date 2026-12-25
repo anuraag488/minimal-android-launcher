@@ -220,6 +220,18 @@ fun Modifier.frostedGlassSurface(
             )
     }
 
+    if (surfaceColor.alpha <= 0.005f) {
+        return this
+            .clip(shape)
+            .then(
+                if (effectiveBorderWidth > 0.dp) {
+                    Modifier.border(effectiveBorderWidth, palette.borderSubtle, shape)
+                } else {
+                    Modifier
+                }
+            )
+    }
+
     val brushes = resolveGlassSurfaceBrushes(
         palette = palette,
         surfaceColor = surfaceColor,
@@ -277,7 +289,8 @@ private fun resolveGlassSurfaceBrushes(
     )
     glassSurfaceBrushCache.get(key)?.let { return it }
 
-    val sheenBoost = if (elevatedSheen) 1.35f else 1.0f
+    val fadeFactor = (surfaceColor.alpha / 0.25f).coerceIn(0f, 1f)
+    val sheenBoost = (if (elevatedSheen) 1.35f else 1.0f) * fadeFactor
     val topOverlay = palette.glassSpecularTop.copy(
         alpha = (palette.glassSpecularTop.alpha * sheenBoost).coerceAtMost(0.72f)
     )
@@ -285,13 +298,13 @@ private fun resolveGlassSurfaceBrushes(
         surfaceColor,
         palette.glassSpecularBottom.copy(alpha = 1f),
         if (palette.isDark) 0.16f else 0.10f
-    ).copy(alpha = (surfaceColor.alpha - if (palette.isDark) 0.02f else 0.04f).coerceAtLeast(0.12f))
+    ).copy(alpha = (surfaceColor.alpha - (if (palette.isDark) 0.02f else 0.04f) * fadeFactor).coerceAtLeast(0f))
 
     val created = GlassSurfaceBrushes(
         baseFill = Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to ColorMath.compositeOver(topOverlay, surfaceColor).copy(
-                    alpha = (surfaceColor.alpha + if (elevatedSheen) 0.09f else 0.05f).coerceAtMost(0.94f)
+                    alpha = (surfaceColor.alpha + (if (elevatedSheen) 0.09f else 0.05f) * fadeFactor).coerceAtMost(0.96f)
                 ),
                 0.42f to surfaceColor,
                 1.0f to bottomTint
@@ -299,9 +312,9 @@ private fun resolveGlassSurfaceBrushes(
         ),
         diagonalGlint = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (palette.isDark) (if (elevatedSheen) 0.09f else 0.05f) else (if (elevatedSheen) 0.24f else 0.14f)),
+                Color.White.copy(alpha = (if (palette.isDark) (if (elevatedSheen) 0.09f else 0.05f) else (if (elevatedSheen) 0.24f else 0.14f)) * fadeFactor),
                 Color.Transparent,
-                palette.primary.copy(alpha = if (palette.isDark) 0.045f else 0.035f)
+                palette.primary.copy(alpha = (if (palette.isDark) 0.045f else 0.035f) * fadeFactor)
             ),
             start = Offset.Zero,
             end = Offset(900f, 1100f)

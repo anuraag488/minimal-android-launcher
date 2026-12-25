@@ -242,6 +242,9 @@ fun MinimalLauncherTheme(
     transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
     themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    themePrimaryTextOpacityPercent: Int? = null,
+    themeSecondaryTextOpacityPercent: Int? = null,
+    homeTextOpacityPercent: Int? = null,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
@@ -364,7 +367,10 @@ fun MinimalLauncherTheme(
         preferWallpaperGlassTint,
         wallpaperSwatchIndex,
         extractedSwatches,
-        colorOverrides
+        colorOverrides,
+        themePrimaryTextOpacityPercent,
+        themeSecondaryTextOpacityPercent,
+        homeTextOpacityPercent
     ) {
         buildPaletteFromColorScheme(
             scheme = colorScheme,
@@ -378,7 +384,10 @@ fun MinimalLauncherTheme(
             preferWallpaperGlassTint = preferWallpaperGlassTint,
             selectedWallpaperSwatchIndex = wallpaperSwatchIndex,
             extractedWallpaperColors = extractedSwatches,
-            colorOverrides = colorOverrides
+            colorOverrides = colorOverrides,
+            primaryTextOpacityPercent = themePrimaryTextOpacityPercent,
+            secondaryTextOpacityPercent = themeSecondaryTextOpacityPercent,
+            homeTextOpacityPercent = homeTextOpacityPercent
         )
     }
     val palette = remember(homePalette, solidWindowBackground) {

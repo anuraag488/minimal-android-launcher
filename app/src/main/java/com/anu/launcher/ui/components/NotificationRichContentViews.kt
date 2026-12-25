@@ -691,7 +691,7 @@ private fun MessageBubbleBody(
             Text(
                 text = message.text,
                 style = MaterialTheme.typography.bodySmall.scaledBy(bubbleBodyScale),
-                color = textColor.copy(alpha = 0.94f)
+                color = textColor.copy(alpha = (textColor.alpha * 0.94f).coerceIn(0f, 1f))
             )
         }
 
@@ -700,7 +700,7 @@ private fun MessageBubbleBody(
             Text(
                 text = timestampText,
                 style = MaterialTheme.typography.labelSmall.scaledBy(bubbleHeaderScale),
-                color = textColor.copy(alpha = 0.56f)
+                color = textColor.copy(alpha = (textColor.alpha * 0.60f).coerceIn(0f, 1f))
             )
         }
     }

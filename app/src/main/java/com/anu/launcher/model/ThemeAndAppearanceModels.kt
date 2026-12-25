@@ -135,6 +135,12 @@ object ThemeAppearanceConfig {
     const val MIN_SURFACE_TEXT_SCALE_PERCENT = 75
     const val MAX_SURFACE_TEXT_SCALE_PERCENT = 140
     const val SURFACE_TEXT_SCALE_STEP_PERCENT = 5
+
+    const val MIN_SURFACE_OVERRIDE_OPACITY_PERCENT = 0
+    const val MAX_SURFACE_OVERRIDE_OPACITY_PERCENT = 100
+    const val MIN_TEXT_OPACITY_PERCENT = 10
+    const val MAX_TEXT_OPACITY_PERCENT = 100
+    const val OPACITY_OVERRIDE_STEP_PERCENT = 5
 }
 
 @Serializable
@@ -259,14 +265,22 @@ data class SurfaceColorOverride(
     val text: KeyColorToneRef? = null,
     val secondaryText: KeyColorToneRef? = null,
     val accentText: KeyColorToneRef? = null,
-    val textScalePercent: Int? = null
+    val textScalePercent: Int? = null,
+    val backgroundOpacityPercent: Int? = null,
+    val textOpacityPercent: Int? = null,
+    val secondaryTextOpacityPercent: Int? = null,
+    val accentTextOpacityPercent: Int? = null
 ) {
     val overrideCount: Int
         get() = (if (background != null) 1 else 0) +
             (if (text != null) 1 else 0) +
             (if (secondaryText != null) 1 else 0) +
             (if (accentText != null) 1 else 0) +
-            (if (textScalePercent != null && textScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) 1 else 0)
+            (if (textScalePercent != null && textScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT) 1 else 0) +
+            (if (backgroundOpacityPercent != null) 1 else 0) +
+            (if (textOpacityPercent != null) 1 else 0) +
+            (if (secondaryTextOpacityPercent != null) 1 else 0) +
+            (if (accentTextOpacityPercent != null) 1 else 0)
 
     val isEmpty: Boolean get() = overrideCount == 0
 }

@@ -354,6 +354,9 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
     transitionDurationMs = transitionDurationMs.coerceIn(ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS, ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS),
     themeTextScalePercent = themeTextScalePercent.coerceIn(ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT, ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT),
+    themePrimaryTextOpacityPercent = themePrimaryTextOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT),
+    themeSecondaryTextOpacityPercent = themeSecondaryTextOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT),
+    homeTextOpacityPercent = homeTextOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT),
     surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT),
     glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP),
     widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP),
@@ -382,7 +385,23 @@ private fun SurfaceColorOverride.sanitized(): SurfaceColorOverride = copy(
             ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
             ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
         )
-        ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT }
+        ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT },
+    backgroundOpacityPercent = backgroundOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
+    ),
+    textOpacityPercent = textOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    ),
+    secondaryTextOpacityPercent = secondaryTextOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    ),
+    accentTextOpacityPercent = accentTextOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    )
 )
 
 private fun LauncherSurfaceColorOverrides.sanitized(): LauncherSurfaceColorOverrides = copy(
