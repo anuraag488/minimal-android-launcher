@@ -116,7 +116,7 @@ internal fun WeatherCalendarCombinedCard(
                 elevatedSheen = false
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        contentAlignment = Alignment.TopStart
+        contentAlignment = Alignment.CenterStart
     ) {
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 
@@ -139,7 +139,7 @@ internal fun WeatherCalendarCombinedCard(
                                 strokeWidth = 1.dp.toPx()
                             )
                         },
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Left side (50%): Weather (Google Weather API)
                     WeatherSidePane(

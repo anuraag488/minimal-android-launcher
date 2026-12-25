@@ -295,7 +295,7 @@ private fun StandaloneWeatherCalendarCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padDp),
-                contentAlignment = Alignment.TopCenter
+                contentAlignment = Alignment.Center
             ) {
                 val wcShowBorder = wcOverride.borderOpacityPercent != 0 &&
                     (behavior.showWidgetBorders || wcOverride.border != null || (wcOverride.borderOpacityPercent ?: 0) > 0)

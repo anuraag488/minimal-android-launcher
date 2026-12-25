@@ -588,6 +588,7 @@ internal fun buildPaletteFromColorScheme(
     isAmoled: Boolean,
     isTransparentTheme: Boolean = false,
     homeUsesDarkText: Boolean,
+    wallpaperIsBright: Boolean = homeUsesDarkText,
     surfaceOpacityPercent: Int,
     contrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
     surfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
@@ -642,6 +643,7 @@ internal fun buildPaletteFromColorScheme(
 
     val neutralKeySeed = if (scheme.surfaceContainer == Color.Black) scheme.surfaceContainerHigh else scheme.surfaceContainer
     val neutralVariantKeySeed = scheme.onSurfaceVariant
+    val wallpaperPolarityMismatch = (isDark && wallpaperIsBright) || (!isDark && !wallpaperIsBright)
 
     if (isTransparentTheme) {
         val glassTintColor = if (preferWallpaperGlassTint) {
@@ -674,10 +676,16 @@ internal fun buildPaletteFromColorScheme(
             ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
             ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
         ) / 100f
-        // Smooth perceptually balanced frost curve so 0% is ultra-clear and 100% stays luminous glass
+        // Smooth perceptually balanced frost curve so 0% is ultra-clear and 100% stays luminous glass;
+        // add an adaptive opacity lift when glass theme polarity opposes wallpaper brightness
         val easedFrost = ColorMath.smoothstep(rawFrost) * 0.78f + rawFrost * 0.22f
+        val glassMismatchLift = if (wallpaperPolarityMismatch && surfaceOpacityPercent > 0) {
+            (0.24f * (0.45f + 0.55f * easedFrost)).coerceIn(0f, 0.24f)
+        } else {
+            0f
+        }
         fun glassAlpha(minA: Float, maxA: Float): Float =
-            (minA + (maxA - minA) * easedFrost + contrastBoost * 0.65f).coerceIn(0f, 0.92f)
+            (minA + (maxA - minA) * easedFrost + contrastBoost * 0.65f + glassMismatchLift).coerceIn(0f, 0.92f)
 
         val drawerGlassAlpha = if (isDark) glassAlpha(0.28f, 0.72f) else glassAlpha(0.38f, 0.78f)
         val dialogGlassAlpha = if (isDark) glassAlpha(0.46f, 0.84f) else glassAlpha(0.56f, 0.88f)
@@ -688,9 +696,16 @@ internal fun buildPaletteFromColorScheme(
         val accentGlassAlpha = if (isDark) glassAlpha(0.46f, 0.82f) else glassAlpha(0.60f, 0.88f)
         val semanticGlassAlpha = if (isDark) glassAlpha(0.42f, 0.76f) else glassAlpha(0.56f, 0.84f)
 
+        val assumedWallpaper = when {
+            isDark && wallpaperIsBright -> Color(0xFFCBD5E1)
+            isDark && isAmoled -> Color(0xFF090B10)
+            isDark -> Color(0xFF1A202C)
+            !isDark && !wallpaperIsBright -> Color(0xFF334155)
+            else -> Color(0xFFDCE3EE)
+        }
         val effectiveBackdrop = ColorMath.compositeOver(
             glassAnchor.copy(alpha = cardElevGlassAlpha.coerceAtLeast(0.42f)),
-            if (isDark) (if (isAmoled) Color(0xFF090B10) else Color(0xFF1A202C)) else Color(0xFFDCE3EE)
+            assumedWallpaper
         )
 
         fun buildGlassAccentRoles(
@@ -749,22 +764,25 @@ internal fun buildPaletteFromColorScheme(
         )
 
         val glassContrastMix = (contrastBoost * 3.5f).coerceIn(0f, 1f)
-        val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
-        val textSecondary = if (isDark) {
-            ColorMath.mixOklab(Color(0xFFE2E8F0), Color(0xFFF8FAFC), glassContrastMix).copy(alpha = 1f)
+        val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF090F1C)
+        val rawGlassSecondary = if (isDark) {
+            ColorMath.mixOklab(Color(0xFFE8EFF8), Color(0xFFF8FAFC), glassContrastMix).copy(alpha = 1f)
         } else {
-            ColorMath.mixOklab(Color(0xFF1E293B), Color(0xFF0B1120), glassContrastMix).copy(alpha = 1f)
+            ColorMath.mixOklab(Color(0xFF162235), Color(0xFF090F1C), glassContrastMix).copy(alpha = 1f)
         }
-        val textMuted = if (isDark) {
-            ColorMath.mixOklab(Color(0xFFCBD5E1), Color(0xFFE2E8F0), glassContrastMix).copy(alpha = 1f)
+        val rawGlassMuted = if (isDark) {
+            ColorMath.mixOklab(Color(0xFFD4DFEC), Color(0xFFE8EFF8), glassContrastMix).copy(alpha = 1f)
         } else {
-            ColorMath.mixOklab(Color(0xFF334155), Color(0xFF1E293B), glassContrastMix).copy(alpha = 1f)
+            ColorMath.mixOklab(Color(0xFF27364B), Color(0xFF162235), glassContrastMix).copy(alpha = 1f)
         }
-        val textHint = if (isDark) {
-            ColorMath.mixOklab(Color(0xFF94A3B8), Color(0xFFCBD5E1), glassContrastMix).copy(alpha = 1f)
+        val rawGlassHint = if (isDark) {
+            ColorMath.mixOklab(Color(0xFFB8C7D9), Color(0xFFD4DFEC), glassContrastMix).copy(alpha = 1f)
         } else {
-            ColorMath.mixOklab(Color(0xFF475569), Color(0xFF334155), glassContrastMix).copy(alpha = 1f)
+            ColorMath.mixOklab(Color(0xFF38485E), Color(0xFF27364B), glassContrastMix).copy(alpha = 1f)
         }
+        val textSecondary = ColorMath.ensureContrast(rawGlassSecondary, effectiveBackdrop, minContrastRatio, preferLighter = isDark).copy(alpha = 1f)
+        val textMuted = ColorMath.ensureContrast(rawGlassMuted, effectiveBackdrop, minContrastRatio, preferLighter = isDark).copy(alpha = 1f)
+        val textHint = ColorMath.ensureContrast(rawGlassHint, effectiveBackdrop, minContrastRatio, preferLighter = isDark).copy(alpha = 1f)
 
         val specularTop = if (isDark) {
             val baseSheen = if (isAmoled) 0.08f else 0.14f
@@ -903,12 +921,24 @@ internal fun buildPaletteFromColorScheme(
     val surfaceSubtle = if (isAmoled) scheme.surfaceContainerLow else scheme.surfaceContainer
     val onSurf = scheme.onSurface
 
-    val cardAlpha = scaleSurfaceAlpha(if (isAmoled) 0.86f else if (isDark) 0.78f else 0.90f, surfaceOpacityPercent, minAlpha = 0f)
-    val elevAlpha = scaleSurfaceAlpha(if (isAmoled) 0.92f else if (isDark) 0.88f else 0.96f, surfaceOpacityPercent, minAlpha = 0.28f)
-    val subtleAlpha = scaleSurfaceAlpha(if (isAmoled) 0.82f else if (isDark) 0.66f else 0.86f, surfaceOpacityPercent, minAlpha = 0.22f)
-    val drawerAlpha = scaleSurfaceAlpha(if (isAmoled) 0.97f else if (isDark) 0.93f else 0.95f, surfaceOpacityPercent, minAlpha = 0.64f)
+    val tonalMismatchLift = if (
+        wallpaperPolarityMismatch &&
+        surfaceOpacityPercent > 0 &&
+        surfaceOpacityPercent < ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    ) {
+        0.16f
+    } else {
+        0f
+    }
+    fun liftMismatchAlpha(alpha: Float): Float =
+        if (alpha <= 0.001f || alpha >= 0.999f) alpha else (alpha + tonalMismatchLift).coerceAtMost(0.96f)
+
+    val cardAlpha = liftMismatchAlpha(scaleSurfaceAlpha(if (isAmoled) 0.86f else if (isDark) 0.78f else 0.90f, surfaceOpacityPercent, minAlpha = 0f))
+    val elevAlpha = liftMismatchAlpha(scaleSurfaceAlpha(if (isAmoled) 0.92f else if (isDark) 0.88f else 0.96f, surfaceOpacityPercent, minAlpha = 0.28f))
+    val subtleAlpha = liftMismatchAlpha(scaleSurfaceAlpha(if (isAmoled) 0.82f else if (isDark) 0.66f else 0.86f, surfaceOpacityPercent, minAlpha = 0.22f))
+    val drawerAlpha = liftMismatchAlpha(scaleSurfaceAlpha(if (isAmoled) 0.97f else if (isDark) 0.93f else 0.95f, surfaceOpacityPercent, minAlpha = 0.64f))
     val dialogAlpha = scaleSurfaceAlpha(if (isAmoled) 0.99f else if (isDark) 0.97f else 0.99f, surfaceOpacityPercent, minAlpha = 0.88f)
-    val folderAlpha = scaleSurfaceAlpha(if (isAmoled) 0.76f else if (isDark) 0.60f else 0.84f, surfaceOpacityPercent, minAlpha = 0.20f)
+    val folderAlpha = liftMismatchAlpha(scaleSurfaceAlpha(if (isAmoled) 0.76f else if (isDark) 0.60f else 0.84f, surfaceOpacityPercent, minAlpha = 0.20f))
 
     val mediaBase = ColorMath.mixOklab(surfaceElev, scheme.primaryContainer, if (isDark) 0.40f else 0.50f)
 
@@ -954,21 +984,46 @@ internal fun buildPaletteFromColorScheme(
     val tonalOnDangerPill = ColorMath.bestOnColor(tonalDangerPillFill)
     val opaqueOnSurf = onSurf.copy(alpha = 1f)
     val opaqueOnSurfVariant = scheme.onSurfaceVariant.copy(alpha = 1f)
-    val opaqueSurfaceRef = surfaceElev.copy(alpha = 1f)
-    val tonalTextSecondary = ColorMath.mixOklab(
+    // Worst-case card surface for contrast: lightest card in Dark mode, darkest card in Light mode
+    val worstSurfaceRef = if (isDark) surfaceElev.copy(alpha = 1f) else surfaceSubtle.copy(alpha = 1f)
+    val tonalTextPrimary = ColorMath.ensureContrast(
+        foreground = opaqueOnSurf,
+        background = worstSurfaceRef,
+        minRatio = maxOf(minContrastRatio, 7.0f),
+        preferLighter = isDark
+    ).copy(alpha = 1f)
+    val rawTonalSecondary = ColorMath.mixOklab(
         opaqueOnSurfVariant,
-        opaqueOnSurf,
+        tonalTextPrimary,
         (contrastBoost * 2.5f).coerceIn(0f, 0.55f)
     ).copy(alpha = 1f)
-    val tonalTextMuted = ColorMath.mixOklab(
+    val rawTonalMuted = ColorMath.mixOklab(
         opaqueOnSurfVariant,
-        opaqueSurfaceRef,
-        (0.18f - contrastBoost * 0.9f).coerceIn(0f, 0.22f)
+        worstSurfaceRef,
+        (0.12f - contrastBoost * 0.7f).coerceIn(0f, 0.14f)
     ).copy(alpha = 1f)
-    val tonalTextHint = ColorMath.mixOklab(
+    val rawTonalHint = ColorMath.mixOklab(
         opaqueOnSurfVariant,
-        opaqueSurfaceRef,
-        (0.34f - contrastBoost * 1.1f).coerceIn(0.10f, 0.36f)
+        worstSurfaceRef,
+        (0.22f - contrastBoost * 1.0f).coerceIn(0.04f, 0.24f)
+    ).copy(alpha = 1f)
+    val tonalTextSecondary = ColorMath.ensureContrast(
+        foreground = rawTonalSecondary,
+        background = worstSurfaceRef,
+        minRatio = maxOf(minContrastRatio, 5.2f),
+        preferLighter = isDark
+    ).copy(alpha = 1f)
+    val tonalTextMuted = ColorMath.ensureContrast(
+        foreground = rawTonalMuted,
+        background = worstSurfaceRef,
+        minRatio = maxOf(minContrastRatio, 4.7f),
+        preferLighter = isDark
+    ).copy(alpha = 1f)
+    val tonalTextHint = ColorMath.ensureContrast(
+        foreground = rawTonalHint,
+        background = worstSurfaceRef,
+        minRatio = minContrastRatio,
+        preferLighter = isDark
     ).copy(alpha = 1f)
     return LauncherPalette(
         isDark = isDark,
@@ -1012,7 +1067,7 @@ internal fun buildPaletteFromColorScheme(
         mediaRowSurface = mediaBase.copy(alpha = elevAlpha),
         outgoingBubbleSurface = scheme.primaryContainer.copy(alpha = if (isDark) 0.84f else 0.95f),
         outgoingBubbleBorder = scheme.primary.copy(alpha = (0.48f + contrastBoost).coerceAtMost(0.82f)),
-        textPrimary = opaqueOnSurf,
+        textPrimary = tonalTextPrimary,
         textSecondary = tonalTextSecondary,
         textMuted = tonalTextMuted,
         textHint = tonalTextHint,
@@ -1440,10 +1495,30 @@ internal fun LauncherPalette.withSurfaceOverride(
         }
         // Auto-protect ink & border legibility if user changed background without setting custom text tones
         if (override.text == null && ColorMath.contrastRatio(out.textPrimary, bg) < 4.5f) {
-            val autoInk = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 92 else 10).copy(alpha = 1f)
-            val autoSec = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 82 else 24).copy(alpha = 1f)
-            val autoMuted = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 72 else 36).copy(alpha = 1f)
-            val autoHint = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 62 else 46).copy(alpha = 1f)
+            val autoInk = ColorMath.ensureContrast(
+                resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 92 else 10).copy(alpha = 1f),
+                bg,
+                minRatio = 7.0f,
+                preferLighter = bgIsDark
+            ).copy(alpha = 1f)
+            val autoSec = ColorMath.ensureContrast(
+                resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 82 else 24).copy(alpha = 1f),
+                bg,
+                minRatio = 5.2f,
+                preferLighter = bgIsDark
+            ).copy(alpha = 1f)
+            val autoMuted = ColorMath.ensureContrast(
+                resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 72 else 36).copy(alpha = 1f),
+                bg,
+                minRatio = 4.7f,
+                preferLighter = bgIsDark
+            ).copy(alpha = 1f)
+            val autoHint = ColorMath.ensureContrast(
+                resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 62 else 46).copy(alpha = 1f),
+                bg,
+                minRatio = 4.5f,
+                preferLighter = bgIsDark
+            ).copy(alpha = 1f)
             out = out.copy(
                 textPrimary = autoInk,
                 textSecondary = if (override.secondaryText == null) autoSec else out.textSecondary,
