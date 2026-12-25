@@ -313,7 +313,7 @@ fun WeatherConfigDialog(
                         WeatherIconStyle.COLOR_AUTO -> "Auto: Google dark icons on dark cards + subtle contrast halo & darkening on light cards"
                         WeatherIconStyle.COLOR_ENHANCED -> "Halo: standard Google color icons with automatic dark halo & darkening on light cards"
                         WeatherIconStyle.TONAL_PLATE -> "Plate: unmodified full-color Google icons inside a subtle contrast-balanced circular badge"
-                        WeatherIconStyle.THEMED_VECTOR -> "Themed: crisp local vector icons tinted directly with your active theme palette"
+                        WeatherIconStyle.THEMED_VECTOR -> "Themed: two-tone theme-adaptive vector icons with crisp contrast in Light & Dark modes"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
