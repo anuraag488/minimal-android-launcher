@@ -122,6 +122,27 @@ val LocalSurfaceColorOverrides = staticCompositionLocalOf { LauncherSurfaceColor
 val LocalBaseFontScale = staticCompositionLocalOf { 1f }
 val LocalWallpaperIsBright = staticCompositionLocalOf { false }
 
+fun resolveSurfaceCornerRadiusDp(
+    target: LauncherSurfaceTarget,
+    fallbackDp: Int,
+    overrides: LauncherSurfaceColorOverrides
+): Int = (overrides.forTarget(target).cornerRadiusDp ?: fallbackDp).coerceIn(
+    NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+    NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+)
+
+@Composable
+fun rememberSurfaceCornerRadiusDp(
+    target: LauncherSurfaceTarget,
+    fallbackDp: Int = LocalLauncherCornerRadiusDp.current
+): Int {
+    val overrideDp = LocalSurfaceColorOverrides.current.forTarget(target).cornerRadiusDp
+    return (overrideDp ?: fallbackDp).coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+}
+
 /**
  * Applies a per-surface text size scale relative to [LocalBaseFontScale] so nested overlays
  * (menus inside folders, sheets inside widgets) never double-scale.
@@ -208,12 +229,14 @@ fun Modifier.frostedGlassSurface(
         borderWidth
     }
 
+    val hasSubtleBorder = effectiveBorderWidth > 0.dp && palette.borderSubtle.alpha > 0.005f
+
     if (!palette.isTransparentTheme) {
         return this
             .clip(shape)
             .background(surfaceColor)
             .then(
-                if (effectiveBorderWidth > 0.dp) {
+                if (hasSubtleBorder) {
                     Modifier.border(effectiveBorderWidth, palette.borderSubtle, shape)
                 } else {
                     Modifier
@@ -225,7 +248,7 @@ fun Modifier.frostedGlassSurface(
         return this
             .clip(shape)
             .then(
-                if (effectiveBorderWidth > 0.dp) {
+                if (hasSubtleBorder) {
                     Modifier.border(effectiveBorderWidth, palette.borderSubtle, shape)
                 } else {
                     Modifier
@@ -238,13 +261,18 @@ fun Modifier.frostedGlassSurface(
         surfaceColor = surfaceColor,
         elevatedSheen = elevatedSheen
     )
+    val hasGlassRim = effectiveBorderWidth > 0.dp && (
+        palette.glassRimTop.alpha > 0.005f ||
+            palette.glassRimMid.alpha > 0.005f ||
+            palette.glassRimBottom.alpha > 0.005f
+        )
 
     return this
         .clip(shape)
         .background(brushes.baseFill)
         .background(brushes.diagonalGlint)
         .then(
-            if (effectiveBorderWidth > 0.dp) {
+            if (hasGlassRim) {
                 Modifier.border(effectiveBorderWidth, brushes.rim, shape)
             } else {
                 Modifier

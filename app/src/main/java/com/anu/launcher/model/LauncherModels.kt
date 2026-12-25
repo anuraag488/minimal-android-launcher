@@ -207,11 +207,17 @@ data class LauncherSettings(
         themeAdjustmentsFor(isDark).homeTextOpacityPercent
             ?: if (!hasSplitThemeProfiles()) homeTextOpacityPercent else null
 
+    fun resolvedHomeTextColorMode(isDark: Boolean): HomeTextColorMode =
+        themeAdjustmentsFor(isDark).homeTextColorMode
+
+    fun resolvedHomeTextShadowStrengthPercent(isDark: Boolean): Int? =
+        themeAdjustmentsFor(isDark).homeTextShadowStrengthPercent
+
     val totalCustomThemeAdjustmentsCount: Int
         get() = if (hasSplitThemeProfiles()) {
             lightThemeAdjustments.overrideCount +
                 darkThemeAdjustments.overrideCount +
-                surfaceColorOverrides.textScaleOverrideCount
+                surfaceColorOverrides.sharedMetricsOverrideCount
         } else {
             themeColorOverrides.overrideCount +
                 surfaceColorOverrides.overrideCount +
@@ -219,6 +225,90 @@ data class LauncherSettings(
                 (if (themeSecondaryTextOpacityPercent != null) 1 else 0) +
                 (if (homeTextOpacityPercent != null) 1 else 0)
         }
+
+    fun toThemePresetConfig(): ThemePresetConfig = ThemePresetConfig(
+        themeMode = themeMode,
+        transparentSurfaces = transparentSurfaces,
+        useAmoledInDarkMode = useAmoledInDarkMode,
+        themeAccent = themeAccent,
+        themeSchemeStyle = themeSchemeStyle,
+        customAccentColorArgb = customAccentColorArgb,
+        wallpaperSwatchIndex = wallpaperSwatchIndex,
+        themeContrast = themeContrast,
+        themeSurfaceTint = themeSurfaceTint,
+        themeMotionStyle = themeMotionStyle,
+        transitionDurationMs = transitionDurationMs,
+        themeFontStyle = themeFontStyle,
+        themeTextScalePercent = themeTextScalePercent,
+        iconLabelSizeSp = iconLabelSizeSp,
+        surfaceOpacityPercent = surfaceOpacityPercent,
+        glassBlurRadiusDp = glassBlurRadiusDp,
+        widgetBlurEnabled = widgetBlurEnabled,
+        widgetBlurRadiusDp = widgetBlurRadiusDp,
+        widgetBlurVibrancyPercent = widgetBlurVibrancyPercent,
+        widgetBlurGrainEnabled = widgetBlurGrainEnabled,
+        cardCornerRadiusDp = cardCornerRadiusDp,
+        showWidgetBorders = showWidgetBorders,
+        lightThemeAdjustments = lightThemeAdjustments,
+        darkThemeAdjustments = darkThemeAdjustments,
+        sharedSurfaceMetrics = surfaceColorOverrides.onlyTextScales()
+    )
+
+    fun withAppliedThemePreset(config: ThemePresetConfig): LauncherSettings = copy(
+        themeMode = config.themeMode,
+        transparentSurfaces = config.transparentSurfaces,
+        useAmoledInDarkMode = config.useAmoledInDarkMode,
+        themeAccent = config.themeAccent,
+        themeSchemeStyle = config.themeSchemeStyle,
+        customAccentColorArgb = config.customAccentColorArgb or (0xFF shl 24),
+        wallpaperSwatchIndex = config.wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
+        themeContrast = config.themeContrast,
+        themeSurfaceTint = config.themeSurfaceTint,
+        themeMotionStyle = config.themeMotionStyle,
+        transitionDurationMs = config.transitionDurationMs.coerceIn(
+            ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
+            ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS
+        ),
+        themeFontStyle = config.themeFontStyle,
+        themeTextScalePercent = config.themeTextScalePercent.coerceIn(
+            ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
+            ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT
+        ),
+        iconLabelSizeSp = config.iconLabelSizeSp.coerceIn(
+            IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+            IconAppearanceConfig.MAX_LABEL_SIZE_SP
+        ),
+        surfaceOpacityPercent = config.surfaceOpacityPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+        ),
+        glassBlurRadiusDp = config.glassBlurRadiusDp.coerceIn(
+            ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+            ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
+        ),
+        widgetBlurEnabled = config.widgetBlurEnabled,
+        widgetBlurRadiusDp = config.widgetBlurRadiusDp.coerceIn(
+            ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+            ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
+        ),
+        widgetBlurVibrancyPercent = config.widgetBlurVibrancyPercent.coerceIn(
+            ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+            ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+        ),
+        widgetBlurGrainEnabled = config.widgetBlurGrainEnabled,
+        cardCornerRadiusDp = config.cardCornerRadiusDp.coerceIn(
+            NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+            NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+        ),
+        showWidgetBorders = config.showWidgetBorders,
+        themePrimaryTextOpacityPercent = null,
+        themeSecondaryTextOpacityPercent = null,
+        homeTextOpacityPercent = null,
+        themeColorOverrides = ThemeColorOverrides(),
+        surfaceColorOverrides = config.sharedSurfaceMetrics.onlyTextScales(),
+        lightThemeAdjustments = config.lightThemeAdjustments,
+        darkThemeAdjustments = config.darkThemeAdjustments
+    )
 }
 
 @Immutable
@@ -261,7 +351,8 @@ data class LauncherState(
     val cachedContacts: Map<String, CachedContact> = emptyMap(),
     val contactDefaultActions: Map<String, ContactDefaultAction> = emptyMap(),
     val rememberedAppLabels: Map<String, String> = emptyMap(),
-    val notificationRules: List<NotificationRule> = emptyList()
+    val notificationRules: List<NotificationRule> = emptyList(),
+    val savedThemePresets: List<SavedThemePreset> = emptyList()
 ) {
     val subColumns: Int get() = settings.subColumns
     val subRows: Int get() = settings.subRows

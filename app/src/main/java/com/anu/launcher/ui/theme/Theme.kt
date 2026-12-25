@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anu.launcher.model.HomeTextColorMode
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.IconShapeOption
@@ -329,10 +330,12 @@ fun rememberLauncherHomePaletteForMode(
     primaryTextOpacityPercent: Int? = null,
     secondaryTextOpacityPercent: Int? = null,
     homeTextOpacityPercent: Int? = null,
+    homeTextColorMode: HomeTextColorMode = HomeTextColorMode.AUTO,
+    homeTextShadowStrengthPercent: Int? = null,
     wallpaperTick: Int = 0,
     themeRefreshTick: Int = 0
 ): LauncherPalette {
-    val colorScheme = rememberLauncherColorSchemeForMode(
+    val baseColorScheme = rememberLauncherColorSchemeForMode(
         isDark = isDark,
         useAmoledInDarkMode = useAmoledInDarkMode,
         isTransparentTheme = transparentSurfaces,
@@ -346,11 +349,19 @@ fun rememberLauncherHomePaletteForMode(
         wallpaperTick = wallpaperTick,
         themeRefreshTick = themeRefreshTick
     )
+    val tuned = remember(baseColorScheme, colorOverrides.seedAdjustments, isDark, themeContrast) {
+        applyRoleSeedAdjustmentsToColorScheme(
+            scheme = baseColorScheme,
+            colorOverrides = colorOverrides,
+            isDark = isDark,
+            contrast = themeContrast
+        )
+    }
     val isAmoled = isDark && useAmoledInDarkMode
     val homeUsesDarkText = !isDark && wallpaperIsBright
     val preferWallpaperGlassTint = themeAccent == ThemeAccentOption.WALLPAPER
     return remember(
-        colorScheme,
+        tuned,
         isDark,
         isAmoled,
         transparentSurfaces,
@@ -364,10 +375,12 @@ fun rememberLauncherHomePaletteForMode(
         colorOverrides,
         primaryTextOpacityPercent,
         secondaryTextOpacityPercent,
-        homeTextOpacityPercent
+        homeTextOpacityPercent,
+        homeTextColorMode,
+        homeTextShadowStrengthPercent
     ) {
         buildPaletteFromColorScheme(
-            scheme = colorScheme,
+            scheme = tuned.scheme,
             isDark = isDark,
             isAmoled = isAmoled,
             isTransparentTheme = transparentSurfaces,
@@ -381,7 +394,12 @@ fun rememberLauncherHomePaletteForMode(
             colorOverrides = colorOverrides,
             primaryTextOpacityPercent = primaryTextOpacityPercent,
             secondaryTextOpacityPercent = secondaryTextOpacityPercent,
-            homeTextOpacityPercent = homeTextOpacityPercent
+            homeTextOpacityPercent = homeTextOpacityPercent,
+            homeTextColorMode = homeTextColorMode,
+            homeTextShadowStrengthPercent = homeTextShadowStrengthPercent,
+            keyPrimarySeedOverride = tuned.primarySeed,
+            keySecondarySeedOverride = tuned.secondarySeed,
+            keyTertiarySeedOverride = tuned.tertiarySeed
         )
     }
 }
@@ -474,8 +492,10 @@ fun MinimalLauncherTheme(
         ?: if (!hasSplitProfiles) themeSecondaryTextOpacityPercent else null
     val effectiveHomeTextOpacityPercent = activeModeAdjustments.homeTextOpacityPercent
         ?: if (!hasSplitProfiles) homeTextOpacityPercent else null
+    val effectiveHomeTextColorMode = activeModeAdjustments.homeTextColorMode
+    val effectiveHomeTextShadowStrengthPercent = activeModeAdjustments.homeTextShadowStrengthPercent
 
-    val colorScheme = rememberLauncherColorSchemeForMode(
+    val baseColorScheme = rememberLauncherColorSchemeForMode(
         isDark = isDark,
         useAmoledInDarkMode = useAmoledInDarkMode,
         isTransparentTheme = isTransparentTheme,
@@ -489,10 +509,19 @@ fun MinimalLauncherTheme(
         wallpaperTick = wallpaperTick,
         themeRefreshTick = themeRefreshTick
     )
+    val tunedScheme = remember(baseColorScheme, activeColorOverrides.seedAdjustments, isDark, themeContrast) {
+        applyRoleSeedAdjustmentsToColorScheme(
+            scheme = baseColorScheme,
+            colorOverrides = activeColorOverrides,
+            isDark = isDark,
+            contrast = themeContrast
+        )
+    }
+    val colorScheme = tunedScheme.scheme
 
     val preferWallpaperGlassTint = themeAccent == ThemeAccentOption.WALLPAPER
     val homePalette = remember(
-        colorScheme,
+        tunedScheme,
         isDark,
         isAmoled,
         isTransparentTheme,
@@ -506,7 +535,9 @@ fun MinimalLauncherTheme(
         activeColorOverrides,
         effectivePrimaryTextOpacityPercent,
         effectiveSecondaryTextOpacityPercent,
-        effectiveHomeTextOpacityPercent
+        effectiveHomeTextOpacityPercent,
+        effectiveHomeTextColorMode,
+        effectiveHomeTextShadowStrengthPercent
     ) {
         buildPaletteFromColorScheme(
             scheme = colorScheme,
@@ -523,7 +554,12 @@ fun MinimalLauncherTheme(
             colorOverrides = activeColorOverrides,
             primaryTextOpacityPercent = effectivePrimaryTextOpacityPercent,
             secondaryTextOpacityPercent = effectiveSecondaryTextOpacityPercent,
-            homeTextOpacityPercent = effectiveHomeTextOpacityPercent
+            homeTextOpacityPercent = effectiveHomeTextOpacityPercent,
+            homeTextColorMode = effectiveHomeTextColorMode,
+            homeTextShadowStrengthPercent = effectiveHomeTextShadowStrengthPercent,
+            keyPrimarySeedOverride = tunedScheme.primarySeed,
+            keySecondarySeedOverride = tunedScheme.secondarySeed,
+            keyTertiarySeedOverride = tunedScheme.tertiarySeed
         )
     }
     val palette = remember(homePalette, solidWindowBackground) {

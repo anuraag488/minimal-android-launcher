@@ -60,6 +60,7 @@ import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
+import com.anu.launcher.ui.theme.rememberSurfaceCornerRadiusDp
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
@@ -267,17 +268,14 @@ private fun StandaloneWeatherCalendarCard(
 ) {
     val palette = LocalLauncherPalette.current
     val behavior = LocalNotificationWidgetBehavior.current
-    val safeRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
+    val wcOverride = LocalSurfaceColorOverrides.current.weatherCalendar
+    val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.WEATHER_CALENDAR, cornerRadiusDp)
     val outerRadius = safeRadiusDp.dp
     val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
     val padDp = outerPaddingDp.coerceIn(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val wcOverride = LocalSurfaceColorOverrides.current.weatherCalendar
     val contentPalette = remember(palette, behavior.showWidgetBorders, wcOverride) {
         val overridden = palette.withSurfaceOverride(LauncherSurfaceTarget.WEATHER_CALENDAR, wcOverride)
         if (wcOverride.backgroundOpacityPercent != null) {
@@ -396,10 +394,7 @@ private fun StandaloneNotificationsCard(
     val groupedSlots = resolvedState.groupedSlots
     val truncatedCount = resolvedState.truncatedCount
 
-    val safeRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
+    val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.NOTIFICATIONS, cornerRadiusDp)
     val outerRadius = safeRadiusDp.dp
     val innerRadius = (safeRadiusDp * 0.72f).roundToInt().coerceIn(0, safeRadiusDp).dp
     val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
@@ -429,11 +424,14 @@ private fun StandaloneNotificationsCard(
     } else {
         palette.cardSurface
     }
-    val showFrostedFrame = !effectiveHideOuterBackground && palette.isTransparentTheme && behavior.showWidgetBorders
+    val notifBorderForcedOff = notifSurfaceOverride.borderOpacityPercent == 0
+    val notifBorderForcedOn = notifSurfaceOverride.border != null || (notifSurfaceOverride.borderOpacityPercent ?: 0) > 0
+    val effectiveNotifBorder = !notifBorderForcedOff && (behavior.showWidgetBorders || notifBorderForcedOn)
+    val showFrostedFrame = !effectiveHideOuterBackground && palette.isTransparentTheme && effectiveNotifBorder
     val showWidgetBorder = !effectiveHideOuterBackground &&
-        behavior.showWidgetBorders &&
+        effectiveNotifBorder &&
         !palette.isTransparentTheme &&
-        outerNotifSurfaceColor.alpha > 0.02f
+        (outerNotifSurfaceColor.alpha > 0.02f || notifBorderForcedOn)
     val cardPalette = remember(palette, effectiveHideOuterBackground, behavior.showWidgetBorders, notifSurfaceOverride.backgroundOpacityPercent) {
         if (notifSurfaceOverride.backgroundOpacityPercent != null) {
             palette
@@ -738,16 +736,13 @@ private fun StandaloneItemsWidgetCard(
     val behavior = LocalNotificationWidgetBehavior.current
     val bridge = LocalBuiltinWidgetBridge.current
     val container = item.itemsConfig ?: remember(item.id) { defaultItemsWidgetConfig(item.id) }
-    val safeRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
+    val itemsOverride = LocalSurfaceColorOverrides.current.itemsWidget
+    val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.ITEMS_WIDGET, cornerRadiusDp)
     val outerRadius = safeRadiusDp.dp
     val padDp = outerPaddingDp.coerceIn(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
-    val itemsOverride = LocalSurfaceColorOverrides.current.itemsWidget
     val contentPalette = remember(palette, behavior.showWidgetBorders, itemsOverride) {
         val overridden = palette.withSurfaceOverride(LauncherSurfaceTarget.ITEMS_WIDGET, itemsOverride)
         if (itemsOverride.backgroundOpacityPercent != null) {
@@ -798,10 +793,7 @@ private fun StandaloneDockWidgetCard(
     val behavior = LocalNotificationWidgetBehavior.current
     val bridge = LocalBuiltinWidgetBridge.current
     val showBg = bridge.launcherState.settings.dockShowBackground
-    val safeRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
+    val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.DOCK, cornerRadiusDp)
     val outerShape = remember(safeRadiusDp) { RoundedCornerShape(safeRadiusDp.dp) }
     val padDp = outerPaddingDp.coerceIn(
         LayoutSpacingConfig.MIN_WIDGET_PADDING_DP,
@@ -816,6 +808,9 @@ private fun StandaloneDockWidgetCard(
     } else {
         palette.cardSurface
     }
+    val dockBorderForcedOff = dockOverride.borderOpacityPercent == 0
+    val dockBorderForcedOn = dockOverride.border != null || (dockOverride.borderOpacityPercent ?: 0) > 0
+    val dockShowBorder = !dockBorderForcedOff && (behavior.showWidgetBorders || dockBorderForcedOn)
     val dockOuterBlurred = showBg && LocalWallpaperBlurRenderState.current.current != null
     val bgMod = if (!showBg) {
         Modifier
@@ -826,7 +821,7 @@ private fun StandaloneDockWidgetCard(
                 palette = palette,
                 shape = outerShape,
                 surfaceColor = dockSurfaceColor,
-                borderWidth = if (behavior.showWidgetBorders) 1.dp else 0.dp,
+                borderWidth = if (dockShowBorder) 1.dp else 0.dp,
                 elevatedSheen = false
             )
             .padding(horizontal = 8.dp, vertical = 4.dp)

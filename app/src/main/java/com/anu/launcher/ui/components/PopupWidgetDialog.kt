@@ -82,7 +82,9 @@ fun PopupWidgetDialog(
         LocalWindowInfo.current.containerSize.height.toDp()
     }
     val maxDialogHeight = (windowHeightDp * 0.85f).coerceIn(240.dp, 680.dp)
-    val cardShape = MaterialTheme.shapes.extraLarge
+    val cardShape = menuOverride.cornerRadiusDp?.let {
+        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.extraLarge
 
     Dialog(
         onDismissRequest = onDismiss,

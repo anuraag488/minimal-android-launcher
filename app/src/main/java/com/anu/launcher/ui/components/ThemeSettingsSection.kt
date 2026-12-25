@@ -136,12 +136,12 @@ internal fun ThemeAndSystemBarsSettingsSection(
         Spacer(modifier = Modifier.height(8.dp))
         val lightCount = settings.lightThemeAdjustments.overrideCount
         val darkCount = settings.darkThemeAdjustments.overrideCount
-        val textScaleCount = settings.surfaceColorOverrides.textScaleOverrideCount
+        val sharedCount = settings.surfaceColorOverrides.sharedMetricsOverrideCount
         val editorBadge = buildList {
             if (lightCount > 0) add("Light $lightCount")
             if (darkCount > 0) add("Dark $darkCount")
-            if (textScaleCount > 0) add("Text $textScaleCount")
-        }.joinToString(" • ").ifEmpty { "Light & Dark Colors, Opacity & Text" }
+            if (sharedCount > 0) add("Layout $sharedCount")
+        }.joinToString(" • ").ifEmpty { "Light & Dark Colors, Borders, Opacity & Text" }
         ActionMenuRow(
             iconRes = R.drawable.ic_edit,
             label = "Open Theme Editor ($editorBadge)",

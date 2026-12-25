@@ -441,7 +441,16 @@ fun AppDrawerOverlay(
             .statusBarsPadding()
             .imePadding()
     ) {
-        val sheetShape = RoundedCornerShape(0.dp)
+        val sheetCornerDp = drawerSurfaceOverride.cornerRadiusDp?.coerceIn(0, 32) ?: 0
+        val sheetShape = remember(sheetCornerDp) {
+            if (sheetCornerDp > 0) {
+                RoundedCornerShape(topStart = sheetCornerDp.dp, topEnd = sheetCornerDp.dp)
+            } else {
+                RoundedCornerShape(0.dp)
+            }
+        }
+        val drawerHasExplicitBorder = drawerSurfaceOverride.border != null ||
+            (drawerSurfaceOverride.borderOpacityPercent ?: 0) > 0
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -450,7 +459,7 @@ fun AppDrawerOverlay(
                     palette = palette,
                     shape = sheetShape,
                     surfaceColor = palette.drawerBackground,
-                    borderWidth = 0.dp,
+                    borderWidth = if (drawerHasExplicitBorder) 1.dp else 0.dp,
                     elevatedSheen = false
                 )
                 .onGloballyPositioned { coords -> actions.onRegisterTopY(coords.positionInRoot().y) }

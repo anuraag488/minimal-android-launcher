@@ -1,4 +1,6 @@
 package com.anu.launcher.model
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 import androidx.compose.runtime.Immutable
@@ -141,6 +143,42 @@ object ThemeAppearanceConfig {
     const val MIN_TEXT_OPACITY_PERCENT = 10
     const val MAX_TEXT_OPACITY_PERCENT = 100
     const val OPACITY_OVERRIDE_STEP_PERCENT = 5
+
+    const val MIN_BORDER_OPACITY_PERCENT = 0
+    const val MAX_BORDER_OPACITY_PERCENT = 100
+
+    const val MIN_HOME_TEXT_SHADOW_PERCENT = 0
+    const val MAX_HOME_TEXT_SHADOW_PERCENT = 100
+    const val HOME_TEXT_SHADOW_STEP_PERCENT = 10
+
+    const val MIN_SEED_HUE_DEGREES = 0
+    const val MAX_SEED_HUE_DEGREES = 355
+    const val SEED_HUE_STEP_DEGREES = 5
+    const val DEFAULT_SEED_CHROMA_PERCENT = 100
+    const val MIN_SEED_CHROMA_PERCENT = 0
+    const val MAX_SEED_CHROMA_PERCENT = 200
+    const val SEED_CHROMA_STEP_PERCENT = 10
+
+    const val MAX_SAVED_THEME_PRESETS = 24
+    const val MAX_THEME_PRESET_NAME_LENGTH = 40
+    const val THEME_PRESET_JSON_FORMAT = "anu_launcher_theme_preset"
+    const val THEME_PRESET_JSON_VERSION = 1
+}
+
+@Serializable
+enum class HomeTextColorMode(
+    val storageKey: String,
+    val label: String
+) {
+    AUTO("auto", "Auto"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
+
+    fun inverted(): HomeTextColorMode = when (this) {
+        AUTO -> AUTO
+        LIGHT -> DARK
+        DARK -> LIGHT
+    }
 }
 
 @Serializable
@@ -155,7 +193,10 @@ enum class ThemeColorRole(
     TERTIARY("tertiary", "Tertiary", "Tertiary", "Tertiary, onTertiary & tertiaryContainer tones"),
     NEUTRAL("neutral", "Neutral", "Neutral", "Surface, elevated card & primary text tones"),
     NEUTRAL_VARIANT("neutralVariant", "Neutral Variant", "Variant", "Borders, dividers & muted text tones"),
-    ERROR("error", "Error", "Error", "Error, onError & errorContainer tones")
+    ERROR("error", "Error", "Error", "Error, onError & errorContainer tones");
+
+    val supportsSeedTuning: Boolean
+        get() = this == PRIMARY || this == SECONDARY || this == TERTIARY
 }
 
 @Serializable
@@ -201,16 +242,39 @@ enum class ThemeToneSlot(
 
 @Immutable
 @Serializable
-data class ThemeColorOverrides(
-    val slotTones: Map<ThemeToneSlot, Int> = emptyMap()
+data class ThemeRoleSeedAdjustment(
+    val hueDegrees: Int? = null,
+    val chromaPercent: Int? = null
 ) {
-    val overrideCount: Int get() = slotTones.size
-    val isEmpty: Boolean get() = slotTones.isEmpty()
+    val overrideCount: Int
+        get() = (if (hueDegrees != null) 1 else 0) +
+            (if (chromaPercent != null && chromaPercent != ThemeAppearanceConfig.DEFAULT_SEED_CHROMA_PERCENT) 1 else 0)
+
+    val isEmpty: Boolean get() = overrideCount == 0
+}
+
+@Immutable
+@Serializable
+data class ThemeColorOverrides(
+    val slotTones: Map<ThemeToneSlot, Int> = emptyMap(),
+    val seedAdjustments: Map<ThemeColorRole, ThemeRoleSeedAdjustment> = emptyMap()
+) {
+    val overrideCount: Int
+        get() = slotTones.size + seedAdjustments.values.sumOf { it.overrideCount }
+
+    val isEmpty: Boolean
+        get() = slotTones.isEmpty() && seedAdjustments.values.all { it.isEmpty }
+
+    val hasSeedAdjustments: Boolean
+        get() = seedAdjustments.values.any { !it.isEmpty }
 
     fun toneFor(slot: ThemeToneSlot): Int? = slotTones[slot]
 
+    fun seedFor(role: ThemeColorRole): ThemeRoleSeedAdjustment =
+        seedAdjustments[role] ?: ThemeRoleSeedAdjustment()
+
     fun countForRole(role: ThemeColorRole): Int =
-        slotTones.keys.count { it.keyRole == role }
+        slotTones.keys.count { it.keyRole == role } + seedFor(role).overrideCount
 
     fun withSlotTone(slot: ThemeToneSlot, tone: Int?): ThemeColorOverrides {
         val next = LinkedHashMap(slotTones)
@@ -222,9 +286,31 @@ data class ThemeColorOverrides(
         return copy(slotTones = next)
     }
 
+    fun withRoleSeedAdjustment(role: ThemeColorRole, adjustment: ThemeRoleSeedAdjustment): ThemeColorOverrides {
+        if (!role.supportsSeedTuning) return this
+        val clean = ThemeRoleSeedAdjustment(
+            hueDegrees = adjustment.hueDegrees?.let { ((it % 360) + 360) % 360 },
+            chromaPercent = adjustment.chromaPercent
+                ?.coerceIn(ThemeAppearanceConfig.MIN_SEED_CHROMA_PERCENT, ThemeAppearanceConfig.MAX_SEED_CHROMA_PERCENT)
+                ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_SEED_CHROMA_PERCENT }
+        )
+        val next = LinkedHashMap(seedAdjustments)
+        if (clean.isEmpty) {
+            next.remove(role)
+        } else {
+            next[role] = clean
+        }
+        return copy(seedAdjustments = next)
+    }
+
     fun resetRole(role: ThemeColorRole): ThemeColorOverrides {
-        val next = slotTones.filterKeys { it.keyRole != role }
-        return if (next.size == slotTones.size) this else copy(slotTones = next)
+        val nextTones = slotTones.filterKeys { it.keyRole != role }
+        val nextSeeds = seedAdjustments - role
+        return if (nextTones.size == slotTones.size && nextSeeds.size == seedAdjustments.size) {
+            this
+        } else {
+            copy(slotTones = nextTones, seedAdjustments = nextSeeds)
+        }
     }
 
     fun invertedTones(): ThemeColorOverrides = copy(
@@ -281,45 +367,61 @@ data class SurfaceColorOverride(
     val text: KeyColorToneRef? = null,
     val secondaryText: KeyColorToneRef? = null,
     val accentText: KeyColorToneRef? = null,
+    val border: KeyColorToneRef? = null,
     val textScalePercent: Int? = null,
+    val cornerRadiusDp: Int? = null,
     val backgroundOpacityPercent: Int? = null,
     val textOpacityPercent: Int? = null,
     val secondaryTextOpacityPercent: Int? = null,
-    val accentTextOpacityPercent: Int? = null
+    val accentTextOpacityPercent: Int? = null,
+    val borderOpacityPercent: Int? = null
 ) {
     val colorAndOpacityOverrideCount: Int
         get() = (if (background != null) 1 else 0) +
             (if (text != null) 1 else 0) +
             (if (secondaryText != null) 1 else 0) +
             (if (accentText != null) 1 else 0) +
+            (if (border != null) 1 else 0) +
             (if (backgroundOpacityPercent != null) 1 else 0) +
             (if (textOpacityPercent != null) 1 else 0) +
             (if (secondaryTextOpacityPercent != null) 1 else 0) +
-            (if (accentTextOpacityPercent != null) 1 else 0)
+            (if (accentTextOpacityPercent != null) 1 else 0) +
+            (if (borderOpacityPercent != null) 1 else 0)
 
     val hasTextScaleOverride: Boolean
         get() = textScalePercent != null && textScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT
 
+    val hasCornerRadiusOverride: Boolean
+        get() = cornerRadiusDp != null
+
     val overrideCount: Int
-        get() = colorAndOpacityOverrideCount + (if (hasTextScaleOverride) 1 else 0)
+        get() = colorAndOpacityOverrideCount +
+            (if (hasTextScaleOverride) 1 else 0) +
+            (if (hasCornerRadiusOverride) 1 else 0)
 
     val isEmpty: Boolean get() = overrideCount == 0
 
     fun withoutTextScale(): SurfaceColorOverride =
-        if (textScalePercent == null) this else copy(textScalePercent = null)
+        if (textScalePercent == null && cornerRadiusDp == null) this else copy(textScalePercent = null, cornerRadiusDp = null)
 
-    fun onlyTextScale(): SurfaceColorOverride =
-        SurfaceColorOverride(textScalePercent = textScalePercent?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT })
+    fun onlyTextScale(): SurfaceColorOverride = SurfaceColorOverride(
+        textScalePercent = textScalePercent?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT },
+        cornerRadiusDp = cornerRadiusDp
+    )
 
-    fun mergedWithTextScale(sharedTextScalePercent: Int?): SurfaceColorOverride =
-        copy(textScalePercent = sharedTextScalePercent ?: textScalePercent)
+    fun mergedWithSharedMetrics(shared: SurfaceColorOverride): SurfaceColorOverride = copy(
+        textScalePercent = shared.textScalePercent ?: textScalePercent,
+        cornerRadiusDp = shared.cornerRadiusDp ?: cornerRadiusDp
+    )
 
     fun invertedTones(): SurfaceColorOverride = copy(
         background = background?.inverted(),
         text = text?.inverted(),
         secondaryText = secondaryText?.inverted(),
         accentText = accentText?.inverted(),
-        textScalePercent = null
+        border = border?.inverted(),
+        textScalePercent = null,
+        cornerRadiusDp = null
     )
 }
 
@@ -383,6 +485,20 @@ data class LauncherSurfaceColorOverrides(
             (if (azPad.hasTextScaleOverride) 1 else 0) +
             (if (pagesOverview.hasTextScaleOverride) 1 else 0)
 
+    val cornerRadiusOverrideCount: Int
+        get() = (if (appDrawer.hasCornerRadiusOverride) 1 else 0) +
+            (if (dock.hasCornerRadiusOverride) 1 else 0) +
+            (if (folder.hasCornerRadiusOverride) 1 else 0) +
+            (if (weatherCalendar.hasCornerRadiusOverride) 1 else 0) +
+            (if (notifications.hasCornerRadiusOverride) 1 else 0) +
+            (if (itemsWidget.hasCornerRadiusOverride) 1 else 0) +
+            (if (menusAndSheets.hasCornerRadiusOverride) 1 else 0) +
+            (if (azPad.hasCornerRadiusOverride) 1 else 0) +
+            (if (pagesOverview.hasCornerRadiusOverride) 1 else 0)
+
+    val sharedMetricsOverrideCount: Int
+        get() = textScaleOverrideCount + cornerRadiusOverrideCount
+
     fun withTarget(target: LauncherSurfaceTarget, value: SurfaceColorOverride): LauncherSurfaceColorOverrides = when (target) {
         LauncherSurfaceTarget.APP_DRAWER -> copy(appDrawer = value)
         LauncherSurfaceTarget.DOCK -> copy(dock = value)
@@ -420,15 +536,15 @@ data class LauncherSurfaceColorOverrides(
     )
 
     fun mergedWithSharedTextScales(shared: LauncherSurfaceColorOverrides): LauncherSurfaceColorOverrides = copy(
-        appDrawer = appDrawer.mergedWithTextScale(shared.appDrawer.textScalePercent),
-        dock = dock.mergedWithTextScale(shared.dock.textScalePercent),
-        folder = folder.mergedWithTextScale(shared.folder.textScalePercent),
-        weatherCalendar = weatherCalendar.mergedWithTextScale(shared.weatherCalendar.textScalePercent),
-        notifications = notifications.mergedWithTextScale(shared.notifications.textScalePercent),
-        itemsWidget = itemsWidget.mergedWithTextScale(shared.itemsWidget.textScalePercent),
-        menusAndSheets = menusAndSheets.mergedWithTextScale(shared.menusAndSheets.textScalePercent),
-        azPad = azPad.mergedWithTextScale(shared.azPad.textScalePercent),
-        pagesOverview = pagesOverview.mergedWithTextScale(shared.pagesOverview.textScalePercent)
+        appDrawer = appDrawer.mergedWithSharedMetrics(shared.appDrawer),
+        dock = dock.mergedWithSharedMetrics(shared.dock),
+        folder = folder.mergedWithSharedMetrics(shared.folder),
+        weatherCalendar = weatherCalendar.mergedWithSharedMetrics(shared.weatherCalendar),
+        notifications = notifications.mergedWithSharedMetrics(shared.notifications),
+        itemsWidget = itemsWidget.mergedWithSharedMetrics(shared.itemsWidget),
+        menusAndSheets = menusAndSheets.mergedWithSharedMetrics(shared.menusAndSheets),
+        azPad = azPad.mergedWithSharedMetrics(shared.azPad),
+        pagesOverview = pagesOverview.mergedWithSharedMetrics(shared.pagesOverview)
     )
 
     fun invertedTones(): LauncherSurfaceColorOverrides = copy(
@@ -452,7 +568,9 @@ data class ThemeModeAdjustments(
     val surfaceOpacityPercent: Int? = null,
     val primaryTextOpacityPercent: Int? = null,
     val secondaryTextOpacityPercent: Int? = null,
-    val homeTextOpacityPercent: Int? = null
+    val homeTextOpacityPercent: Int? = null,
+    val homeTextColorMode: HomeTextColorMode = HomeTextColorMode.AUTO,
+    val homeTextShadowStrengthPercent: Int? = null
 ) {
     val overrideCount: Int
         get() = colorOverrides.overrideCount +
@@ -460,15 +578,69 @@ data class ThemeModeAdjustments(
             (if (surfaceOpacityPercent != null) 1 else 0) +
             (if (primaryTextOpacityPercent != null) 1 else 0) +
             (if (secondaryTextOpacityPercent != null) 1 else 0) +
-            (if (homeTextOpacityPercent != null) 1 else 0)
+            (if (homeTextOpacityPercent != null) 1 else 0) +
+            (if (homeTextColorMode != HomeTextColorMode.AUTO) 1 else 0) +
+            (if (homeTextShadowStrengthPercent != null) 1 else 0)
 
     val isEmpty: Boolean get() = overrideCount == 0
 
     fun invertedForOppositeMode(): ThemeModeAdjustments = copy(
         colorOverrides = colorOverrides.invertedTones(),
-        surfaceColorOverrides = surfaceColorOverrides.invertedTones()
+        surfaceColorOverrides = surfaceColorOverrides.invertedTones(),
+        homeTextColorMode = homeTextColorMode.inverted()
     )
 }
+
+@Immutable
+@Serializable
+data class ThemePresetConfig(
+    val themeMode: ThemeModeOption = ThemeModeOption.DARK,
+    val transparentSurfaces: Boolean = false,
+    val useAmoledInDarkMode: Boolean = false,
+    val themeAccent: ThemeAccentOption = ThemeAccentOption.COBALT,
+    val themeSchemeStyle: ThemeSchemeStyleOption = ThemeSchemeStyleOption.TONAL_SPOT,
+    val customAccentColorArgb: Int = ThemeAppearanceConfig.DEFAULT_CUSTOM_ACCENT_COLOR_ARGB,
+    val wallpaperSwatchIndex: Int = 0,
+    val themeContrast: ThemeContrastOption = ThemeContrastOption.STANDARD,
+    val themeSurfaceTint: ThemeSurfaceTintOption = ThemeSurfaceTintOption.SUBTLE,
+    val themeMotionStyle: ThemeMotionStyleOption = ThemeMotionStyleOption.EXPRESSIVE,
+    val transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
+    val themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
+    val themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
+    val iconLabelSizeSp: Int = IconAppearanceConfig.DEFAULT_LABEL_SIZE_SP,
+    val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+    val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
+    val widgetBlurEnabled: Boolean = false,
+    val widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
+    val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
+    val widgetBlurGrainEnabled: Boolean = true,
+    val cardCornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
+    val showWidgetBorders: Boolean = true,
+    val lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
+    val darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
+    val sharedSurfaceMetrics: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides()
+)
+
+@Immutable
+@Serializable
+data class SavedThemePreset(
+    val id: String,
+    val name: String,
+    val createdAtMillis: Long = 0L,
+    val config: ThemePresetConfig
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ThemePresetExchangeEnvelope(
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val format: String = ThemeAppearanceConfig.THEME_PRESET_JSON_FORMAT,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val version: Int = ThemeAppearanceConfig.THEME_PRESET_JSON_VERSION,
+    val name: String = "Imported Theme",
+    val exportedAtMillis: Long = 0L,
+    val theme: ThemePresetConfig
+)
 
 @Serializable
 enum class IconShapeOption(

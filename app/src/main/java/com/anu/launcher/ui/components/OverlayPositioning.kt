@@ -210,7 +210,9 @@ internal fun LauncherBottomSheetDialog(
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
     }
     val density = LocalDensity.current
-    val sheetShape = MaterialTheme.shapes.extraLarge
+    val sheetShape = menuOverride.cornerRadiusDp?.let {
+        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.extraLarge
 
     val transitions = LocalLauncherTransitions.current
     val initialProgress = if (transitions.enabled) 0f else 1f
@@ -319,7 +321,9 @@ internal fun AnchoredFrostedPopupCard(
     val palette = remember(basePalette, menuOverride) {
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
     }
-    val popupShape = MaterialTheme.shapes.large
+    val popupShape = menuOverride.cornerRadiusDp?.let {
+        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.large
     val scrollState = rememberScrollState()
     AnchoredOverlayBox(
         anchorRect = anchorRect,

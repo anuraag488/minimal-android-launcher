@@ -126,8 +126,16 @@ object WallpaperBlurRepository {
     @Volatile
     private var cachedCrop: CachedWallpaperCrop? = null
 
+    private data class CachedPreviewThumbnail(
+        val key: String,
+        val imageBitmap: ImageBitmap
+    )
+
     @Volatile
     private var cachedBackdrop: CachedBlurredBackdrop? = null
+
+    @Volatile
+    private var cachedPreviewThumb: CachedPreviewThumbnail? = null
 
     @Volatile
     private var cachedGrainBrush: ShaderBrush? = null
@@ -142,6 +150,58 @@ object WallpaperBlurRepository {
             }
         }
         cachedBackdrop = null
+        cachedPreviewThumb = null
+    }
+
+    /**
+     * Loads a compact center-cropped preview thumbnail of the user's current static wallpaper
+     * for the Theme Editor preview canvas, returning null cleanly when permission is missing
+     * or a live wallpaper is active.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun loadWallpaperPreviewThumbnail(context: Context): ImageBitmap? {
+        val appCtx = context.applicationContext
+        return withContext(Dispatchers.IO) {
+            val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
+                ?: return@withContext null
+            val isLive = runCatching { wm.wallpaperInfo != null }.getOrDefault(false)
+            if (isLive || !hasWallpaperReadAccess(appCtx)) {
+                cachedPreviewThumb = null
+                return@withContext null
+            }
+            val wallpaperId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
+            val thumbKey = "thumb:$wallpaperId:${cacheGeneration.get()}"
+            cachedPreviewThumb?.takeIf { it.key == thumbKey }?.let { return@withContext it.imageBitmap }
+
+            val fromCrop = synchronized(cropLock) {
+                cachedCrop?.takeIf { !it.bitmap.isRecycled }?.bitmap?.let { bmp ->
+                    runCatching {
+                        val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                        copy?.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
+            if (fromCrop != null) {
+                cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, fromCrop)
+                return@withContext fromCrop
+            }
+
+            val drawable = try {
+                wm.drawable
+            } catch (_: SecurityException) {
+                return@withContext null
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                return@withContext null
+            } ?: return@withContext null
+
+            val rendered = runCatching {
+                renderCenterCroppedWallpaper(drawable, 360, 260).asImageBitmap()
+            }.getOrNull() ?: return@withContext null
+
+            cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, rendered)
+            rendered
+        }
     }
 
     /**

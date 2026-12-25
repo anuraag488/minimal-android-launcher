@@ -1245,7 +1245,9 @@ fun ConfirmDeleteItemDialog(
     val palette = remember(basePalette, menuOverride) {
         basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
     }
-    val dialogShape = MaterialTheme.shapes.extraLarge
+    val dialogShape = menuOverride.cornerRadiusDp?.let {
+        RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.extraLarge
     val previewShape = MaterialTheme.shapes.medium
     Dialog(
         onDismissRequest = onDismiss,

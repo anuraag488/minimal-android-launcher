@@ -5,9 +5,18 @@ import com.anu.launcher.model.KeyColorToneRef
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.model.SurfaceColorOverride
+import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeColorRole
+import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeAdjustments
+import com.anu.launcher.model.ThemeSchemeStyleOption
+import com.anu.launcher.model.SavedThemePreset
+import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.ThemePresetConfig
+import com.anu.launcher.model.ThemeRoleSeedAdjustment
+import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ThemeToneSlot
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
@@ -16,6 +25,7 @@ import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeGestureSlot
+import com.anu.launcher.model.HomeTextColorMode
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
@@ -673,6 +683,58 @@ fun LauncherStateHolder.updateThemeSlotTone(
     }
 }
 
+fun LauncherStateHolder.updateThemeRoleSeedHue(
+    isDark: Boolean,
+    role: ThemeColorRole,
+    hueDegrees: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    if (!role.supportsSeedTuning) return
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        updateModeAdjustments(isDark) {
+            val cur = colorOverrides.seedFor(role)
+            copy(
+                colorOverrides = colorOverrides.withRoleSeedAdjustment(
+                    role,
+                    cur.copy(hueDegrees = hueDegrees)
+                )
+            )
+        }
+    }
+}
+
+fun LauncherStateHolder.updateThemeRoleSeedChroma(
+    isDark: Boolean,
+    role: ThemeColorRole,
+    chromaPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    if (!role.supportsSeedTuning) return
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        updateModeAdjustments(isDark) {
+            val cur = colorOverrides.seedFor(role)
+            copy(
+                colorOverrides = colorOverrides.withRoleSeedAdjustment(
+                    role,
+                    cur.copy(chromaPercent = chromaPercent)
+                )
+            )
+        }
+    }
+}
+
+fun LauncherStateHolder.resetThemeRoleSeed(
+    isDark: Boolean,
+    role: ThemeColorRole
+) {
+    if (!role.supportsSeedTuning) return
+    updateSettings {
+        updateModeAdjustments(isDark) {
+            copy(colorOverrides = colorOverrides.withRoleSeedAdjustment(role, ThemeRoleSeedAdjustment()))
+        }
+    }
+}
+
 fun LauncherStateHolder.resetThemeKeyColorRole(
     isDark: Boolean,
     role: ThemeColorRole
@@ -745,6 +807,54 @@ fun LauncherStateHolder.updateSurfaceAccentTextTone(
             val cur = surfaceColorOverrides.forTarget(target).withoutTextScale()
             copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(accentText = ref)))
         }
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceBorderTone(
+    isDark: Boolean,
+    target: LauncherSurfaceTarget,
+    ref: KeyColorToneRef?,
+    debounceSaveMs: Long = 0L
+) {
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        updateModeAdjustments(isDark) {
+            val cur = surfaceColorOverrides.forTarget(target).withoutTextScale()
+            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(border = ref)))
+        }
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceBorderOpacity(
+    isDark: Boolean,
+    target: LauncherSurfaceTarget,
+    opacityPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = opacityPercent?.coerceIn(
+        com.anu.launcher.model.ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT,
+        com.anu.launcher.model.ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        updateModeAdjustments(isDark) {
+            val cur = surfaceColorOverrides.forTarget(target).withoutTextScale()
+            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(borderOpacityPercent = clean)))
+        }
+    }
+}
+
+fun LauncherStateHolder.updateSurfaceCornerRadiusDp(
+    target: LauncherSurfaceTarget,
+    cornerRadiusDp: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = cornerRadiusDp?.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val shared = surfaceColorOverrides.onlyTextScales()
+        val cur = shared.forTarget(target)
+        copy(surfaceColorOverrides = shared.withTarget(target, cur.copy(cornerRadiusDp = clean)))
     }
 }
 
@@ -902,6 +1012,33 @@ fun LauncherStateHolder.updateModeHomeTextOpacity(
     }
 }
 
+fun LauncherStateHolder.updateModeHomeTextColorMode(
+    isDark: Boolean,
+    mode: HomeTextColorMode
+) {
+    updateSettings {
+        updateModeAdjustments(isDark) {
+            copy(homeTextColorMode = mode)
+        }
+    }
+}
+
+fun LauncherStateHolder.updateModeHomeTextShadowStrength(
+    isDark: Boolean,
+    strengthPercent: Int?,
+    debounceSaveMs: Long = 0L
+) {
+    val clean = strengthPercent?.coerceIn(
+        com.anu.launcher.model.ThemeAppearanceConfig.MIN_HOME_TEXT_SHADOW_PERCENT,
+        com.anu.launcher.model.ThemeAppearanceConfig.MAX_HOME_TEXT_SHADOW_PERCENT
+    )
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        updateModeAdjustments(isDark) {
+            copy(homeTextShadowStrengthPercent = clean)
+        }
+    }
+}
+
 fun LauncherStateHolder.resetSurfaceColorOverride(
     isDark: Boolean,
     target: LauncherSurfaceTarget
@@ -937,6 +1074,152 @@ fun LauncherStateHolder.mirrorThemeAdjustmentsToOppositeMode(fromDark: Boolean) 
             copy(darkThemeAdjustments = inverted)
         }
     }
+}
+
+fun LauncherStateHolder.copySurfaceStyleToTargets(
+    isDark: Boolean,
+    source: LauncherSurfaceTarget,
+    destinations: Set<LauncherSurfaceTarget>,
+    includeTextScale: Boolean = false,
+    includeCornerRadius: Boolean = false
+) {
+    val cleanDestinations = destinations.filterTo(LinkedHashSet()) { it != source }
+    if (cleanDestinations.isEmpty()) return
+    updateSettings {
+        val srcOverride = themeAdjustmentsFor(isDark)
+            .surfaceColorOverrides
+            .forTarget(source)
+            .withoutTextScale()
+        val withModeUpdated = updateModeAdjustments(isDark) {
+            var nextSurfaces = surfaceColorOverrides
+            cleanDestinations.forEach { dest ->
+                val adapted = srcOverride.copy(
+                    secondaryText = if (dest.supportsSecondaryText) srcOverride.secondaryText else null,
+                    secondaryTextOpacityPercent = if (dest.supportsSecondaryText) srcOverride.secondaryTextOpacityPercent else null,
+                    accentText = if (dest.supportsAccentText) srcOverride.accentText else null,
+                    accentTextOpacityPercent = if (dest.supportsAccentText) srcOverride.accentTextOpacityPercent else null,
+                    textScalePercent = null,
+                    cornerRadiusDp = null
+                )
+                nextSurfaces = nextSurfaces.withTarget(dest, adapted)
+            }
+            copy(surfaceColorOverrides = nextSurfaces)
+        }
+        if (includeTextScale || includeCornerRadius) {
+            val shared = withModeUpdated.surfaceColorOverrides.onlyTextScales()
+            val srcShared = shared.forTarget(source)
+            var nextShared = shared
+            cleanDestinations.forEach { dest ->
+                val cur = nextShared.forTarget(dest)
+                nextShared = nextShared.withTarget(
+                    dest,
+                    cur.copy(
+                        textScalePercent = if (includeTextScale) srcShared.textScalePercent else cur.textScalePercent,
+                        cornerRadiusDp = if (includeCornerRadius) srcShared.cornerRadiusDp else cur.cornerRadiusDp
+                    )
+                )
+            }
+            withModeUpdated.copy(surfaceColorOverrides = nextShared)
+        } else {
+            withModeUpdated
+        }
+    }
+}
+
+fun LauncherStateHolder.applyThemeEditorSnapshot(config: ThemePresetConfig) {
+    val clean = config.sanitized()
+    updateSettings { withAppliedThemePreset(clean) }
+}
+
+fun LauncherStateHolder.applyThemePresetConfig(config: ThemePresetConfig) {
+    val clean = config.sanitized()
+    updateSettings { withAppliedThemePreset(clean) }
+}
+
+fun LauncherStateHolder.saveCurrentThemeAsPreset(
+    name: String,
+    overwriteId: String? = null
+): SavedThemePreset {
+    val cleanName = name.trim()
+        .take(ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH)
+        .ifBlank { "Custom Theme" }
+    val preset = SavedThemePreset(
+        id = overwriteId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+        name = cleanName,
+        createdAtMillis = System.currentTimeMillis(),
+        config = state.settings.toThemePresetConfig().sanitized()
+    )
+    update { current ->
+        val existingIdx = current.savedThemePresets.indexOfFirst { it.id == preset.id }
+        val next = if (existingIdx >= 0) {
+            current.savedThemePresets.mapIndexed { idx, p -> if (idx == existingIdx) preset else p }
+        } else {
+            (listOf(preset) + current.savedThemePresets).take(ThemeAppearanceConfig.MAX_SAVED_THEME_PRESETS)
+        }
+        current.copy(savedThemePresets = next)
+    }
+    return preset
+}
+
+fun LauncherStateHolder.renameThemePreset(
+    presetId: String,
+    newName: String
+) {
+    val cleanName = newName.trim()
+        .take(ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH)
+    if (cleanName.isEmpty()) return
+    update { current ->
+        current.copy(
+            savedThemePresets = current.savedThemePresets.map { p ->
+                if (p.id == presetId) p.copy(name = cleanName) else p
+            }
+        )
+    }
+}
+
+fun LauncherStateHolder.deleteThemePreset(presetId: String) {
+    update { current ->
+        current.copy(
+            savedThemePresets = current.savedThemePresets.filterNot { it.id == presetId }
+        )
+    }
+}
+
+fun LauncherStateHolder.importThemePreset(
+    name: String,
+    config: ThemePresetConfig,
+    applyImmediately: Boolean,
+    saveAsPreset: Boolean
+): SavedThemePreset? {
+    val cleanConfig = config.sanitized()
+    val cleanName = name.trim()
+        .take(ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH)
+        .ifBlank { "Imported Theme" }
+    val saved = if (saveAsPreset) {
+        SavedThemePreset(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            createdAtMillis = System.currentTimeMillis(),
+            config = cleanConfig
+        )
+    } else {
+        null
+    }
+    update { current ->
+        var next = current
+        if (applyImmediately) {
+            next = next.copy(settings = next.settings.withAppliedThemePreset(cleanConfig))
+        }
+        if (saved != null) {
+            next = next.copy(
+                savedThemePresets = (listOf(saved) + next.savedThemePresets)
+                    .distinctBy { it.id }
+                    .take(ThemeAppearanceConfig.MAX_SAVED_THEME_PRESETS)
+            )
+        }
+        next
+    }
+    return saved
 }
 
 fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean = true) {

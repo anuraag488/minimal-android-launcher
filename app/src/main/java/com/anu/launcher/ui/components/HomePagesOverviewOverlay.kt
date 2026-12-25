@@ -99,7 +99,9 @@ fun HomePagesOverviewOverlay(
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             // Top bar
-            val topBarShape = MaterialTheme.shapes.large
+            val topBarShape = pagesOverride.cornerRadiusDp?.let {
+                RoundedCornerShape(it.coerceIn(0, 32).dp)
+            } ?: MaterialTheme.shapes.large
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -243,7 +245,10 @@ private fun PageOverviewCard(
     onRemove: (() -> Unit)?
 ) {
     val palette = LocalLauncherPalette.current
-    val cardShape = MaterialTheme.shapes.large
+    val pagesOverride = LocalSurfaceColorOverrides.current.pagesOverview
+    val cardShape = pagesOverride.cornerRadiusDp?.let {
+        RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.large
 
     Column(
         modifier = Modifier

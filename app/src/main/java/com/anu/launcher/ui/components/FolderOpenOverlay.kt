@@ -454,7 +454,9 @@ fun FolderOpenOverlay(
     }
     val folderPopupHeightFraction = if (effectiveRows >= 6) 0.84f else 0.74f
 
-    val folderPopupShape = MaterialTheme.shapes.extraLarge
+    val folderPopupShape = folderSurfaceOverride.cornerRadiusDp?.let {
+        RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.extraLarge
     AnchoredOverlayBox(
         anchorRect = anchorRect,
         isPointerStillDown = heldFolderTileKey != null || inFolderDragToken != null,

@@ -10,11 +10,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
+import com.anu.launcher.model.HomeTextColorMode
 import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.model.SurfaceColorOverride
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeColorRole
 import com.anu.launcher.model.ThemeContrastOption
+import com.anu.launcher.model.ThemeRoleSeedAdjustment
 import com.anu.launcher.model.ThemeToneSlot
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.materialkolor.Contrast
@@ -595,7 +597,12 @@ internal fun buildPaletteFromColorScheme(
     colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     primaryTextOpacityPercent: Int? = null,
     secondaryTextOpacityPercent: Int? = null,
-    homeTextOpacityPercent: Int? = null
+    homeTextOpacityPercent: Int? = null,
+    homeTextColorMode: HomeTextColorMode = HomeTextColorMode.AUTO,
+    homeTextShadowStrengthPercent: Int? = null,
+    keyPrimarySeedOverride: Color? = null,
+    keySecondarySeedOverride: Color? = null,
+    keyTertiarySeedOverride: Color? = null
 ): LauncherPalette {
     val contrastBoost = when (contrast) {
         ThemeContrastOption.STANDARD -> 0f
@@ -607,20 +614,24 @@ internal fun buildPaletteFromColorScheme(
         ThemeContrastOption.MEDIUM -> 5.6f
         ThemeContrastOption.HIGH -> 7.0f
     }
-    val useDarkHomeInk = !isDark && homeUsesDarkText
+    val useDarkHomeInk = when (homeTextColorMode) {
+        HomeTextColorMode.AUTO -> !isDark && homeUsesDarkText
+        HomeTextColorMode.LIGHT -> false
+        HomeTextColorMode.DARK -> true
+    }
     val homeScrimTop = when {
+        useDarkHomeInk -> Color(0x22FFFFFF)
         isDark -> Color(0x52000000)
-        homeUsesDarkText -> Color(0x22FFFFFF)
         else -> Color(0x36000000)
     }
     val homeScrimCenter = when {
+        useDarkHomeInk -> Color(0x06FFFFFF)
         isDark -> Color(0x16000000)
-        homeUsesDarkText -> Color(0x06FFFFFF)
         else -> Color(0x10000000)
     }
     val homeScrimBottom = when {
+        useDarkHomeInk -> Color(0x1CFFFFFF)
         isDark -> Color(0x48000000)
-        homeUsesDarkText -> Color(0x1CFFFFFF)
         else -> Color(0x2E000000)
     }
     val homeTextPrimary = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
@@ -784,7 +795,7 @@ internal fun buildPaletteFromColorScheme(
         return LauncherPalette(
             isDark = isDark,
             isTransparentTheme = true,
-            homeUsesDarkText = homeUsesDarkText,
+            homeUsesDarkText = useDarkHomeInk,
             extractedWallpaperColors = extractedWallpaperColors,
             primary = primaryRoles.main,
             onPrimary = primaryRoles.onMain,
@@ -861,9 +872,9 @@ internal fun buildPaletteFromColorScheme(
             glassRimTop = rimTop,
             glassRimMid = rimMid,
             glassRimBottom = rimBottom,
-            keyPrimarySeed = scheme.primary,
-            keySecondarySeed = scheme.secondary,
-            keyTertiarySeed = scheme.tertiary,
+            keyPrimarySeed = keyPrimarySeedOverride ?: scheme.primary,
+            keySecondarySeed = keySecondarySeedOverride ?: scheme.secondary,
+            keyTertiarySeed = keyTertiarySeedOverride ?: scheme.tertiary,
             keyNeutralSeed = neutralKeySeed,
             keyNeutralVariantSeed = neutralVariantKeySeed,
             keyErrorSeed = scheme.error
@@ -873,7 +884,8 @@ internal fun buildPaletteFromColorScheme(
                 palette = withSlots,
                 primaryTextOpacityPercent = primaryTextOpacityPercent,
                 secondaryTextOpacityPercent = secondaryTextOpacityPercent,
-                homeTextOpacityPercent = homeTextOpacityPercent
+                homeTextOpacityPercent = homeTextOpacityPercent,
+                homeTextShadowStrengthPercent = homeTextShadowStrengthPercent
             )
         }
     }
@@ -997,9 +1009,9 @@ internal fun buildPaletteFromColorScheme(
         folderIconBorder = scheme.onSurfaceVariant.copy(alpha = (borderSubtleAlpha + 0.12f).coerceAtMost(0.54f)),
         pillBackground = scheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
         contrastLevel = contrast,
-        keyPrimarySeed = scheme.primary,
-        keySecondarySeed = scheme.secondary,
-        keyTertiarySeed = scheme.tertiary,
+        keyPrimarySeed = keyPrimarySeedOverride ?: scheme.primary,
+        keySecondarySeed = keySecondarySeedOverride ?: scheme.secondary,
+        keyTertiarySeed = keyTertiarySeedOverride ?: scheme.tertiary,
         keyNeutralSeed = neutralKeySeed,
         keyNeutralVariantSeed = neutralVariantKeySeed,
         keyErrorSeed = scheme.error
@@ -1009,7 +1021,8 @@ internal fun buildPaletteFromColorScheme(
             palette = withSlots,
             primaryTextOpacityPercent = primaryTextOpacityPercent,
             secondaryTextOpacityPercent = secondaryTextOpacityPercent,
-            homeTextOpacityPercent = homeTextOpacityPercent
+            homeTextOpacityPercent = homeTextOpacityPercent,
+            homeTextShadowStrengthPercent = homeTextShadowStrengthPercent
         )
     }
 }
@@ -1018,12 +1031,14 @@ private fun applyGlobalTextOpacities(
     palette: LauncherPalette,
     primaryTextOpacityPercent: Int?,
     secondaryTextOpacityPercent: Int?,
-    homeTextOpacityPercent: Int?
+    homeTextOpacityPercent: Int?,
+    homeTextShadowStrengthPercent: Int?
 ): LauncherPalette {
     if (
         primaryTextOpacityPercent == null &&
         secondaryTextOpacityPercent == null &&
-        homeTextOpacityPercent == null
+        homeTextOpacityPercent == null &&
+        homeTextShadowStrengthPercent == null
     ) {
         return palette
     }
@@ -1046,15 +1061,26 @@ private fun applyGlobalTextOpacities(
             textHint = out.textHint.copy(alpha = (secA * 0.65f).coerceIn(0.06f, 1f))
         )
     }
-    homeTextOpacityPercent?.let { pct ->
-        val homeA = pct.coerceIn(
+    val homeAlphaFactor = homeTextOpacityPercent?.let { pct ->
+        pct.coerceIn(
             ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
             ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
         ) / 100f
+    } ?: 1f
+    if (homeTextOpacityPercent != null) {
         out = out.copy(
-            homeTextPrimary = out.homeTextPrimary.copy(alpha = homeA),
-            homeTextMuted = out.homeTextMuted.copy(alpha = (homeA * 0.78f).coerceIn(0.08f, 1f)),
-            homeTextShadow = out.homeTextShadow.copy(alpha = (out.homeTextShadow.alpha * homeA).coerceIn(0f, 1f))
+            homeTextPrimary = out.homeTextPrimary.copy(alpha = homeAlphaFactor),
+            homeTextMuted = out.homeTextMuted.copy(alpha = (homeAlphaFactor * 0.78f).coerceIn(0.08f, 1f)),
+            homeTextShadow = out.homeTextShadow.copy(alpha = (out.homeTextShadow.alpha * homeAlphaFactor).coerceIn(0f, 1f))
+        )
+    }
+    homeTextShadowStrengthPercent?.let { pct ->
+        val shadowA = (pct.coerceIn(
+            ThemeAppearanceConfig.MIN_HOME_TEXT_SHADOW_PERCENT,
+            ThemeAppearanceConfig.MAX_HOME_TEXT_SHADOW_PERCENT
+        ) / 100f) * homeAlphaFactor
+        out = out.copy(
+            homeTextShadow = if (shadowA <= 0.001f) Color.Transparent else out.homeTextShadow.copy(alpha = shadowA.coerceIn(0f, 1f))
         )
     }
     return out
@@ -1062,6 +1088,132 @@ private fun applyGlobalTextOpacities(
 
 private val tonalPaletteCacheLock = Any()
 private val tonalPaletteCache = LruCache<Int, TonalPalette>(32)
+
+internal data class TunedColorSchemeResult(
+    val scheme: ColorScheme,
+    val primarySeed: Color,
+    val secondarySeed: Color,
+    val tertiarySeed: Color
+)
+
+internal fun resolveAdjustedRoleSeedColor(
+    baseSeed: Color,
+    adjustment: ThemeRoleSeedAdjustment
+): Color {
+    if (adjustment.isEmpty) return baseSeed
+    val baseLch = ColorMath.toOklch(baseSeed.copy(alpha = 1f))
+    val targetHue = (adjustment.hueDegrees?.toFloat() ?: baseLch.h).let { ((it % 360f) + 360f) % 360f }
+    val chromaPct = (adjustment.chromaPercent ?: ThemeAppearanceConfig.DEFAULT_SEED_CHROMA_PERCENT)
+        .coerceIn(ThemeAppearanceConfig.MIN_SEED_CHROMA_PERCENT, ThemeAppearanceConfig.MAX_SEED_CHROMA_PERCENT)
+    if (chromaPct == 0) {
+        return ColorMath.fromOklch(l = 0.55f, c = 0f, h = 0f)
+    }
+    val baseChroma = if (baseLch.c < 0.025f) 0.14f else baseLch.c
+    val targetChroma = (baseChroma * (chromaPct / 100f)).coerceIn(0f, 0.32f)
+    return ColorMath.fromOklch(l = 0.56f, c = targetChroma, h = targetHue)
+}
+
+internal fun applyRoleSeedAdjustmentsToColorScheme(
+    scheme: ColorScheme,
+    colorOverrides: ThemeColorOverrides,
+    isDark: Boolean,
+    contrast: ThemeContrastOption
+): TunedColorSchemeResult {
+    if (!colorOverrides.hasSeedAdjustments) {
+        return TunedColorSchemeResult(
+            scheme = scheme,
+            primarySeed = scheme.primary,
+            secondarySeed = scheme.secondary,
+            tertiarySeed = scheme.tertiary
+        )
+    }
+
+    data class RoleQuad(
+        val seed: Color,
+        val main: Color,
+        val onMain: Color,
+        val container: Color,
+        val onContainer: Color
+    )
+
+    fun buildQuad(baseSeed: Color, adj: ThemeRoleSeedAdjustment): RoleQuad {
+        val tunedSeed = resolveAdjustedRoleSeedColor(baseSeed, adj)
+        val tp = cachedTonalPalette(tunedSeed)
+        val (mainT, onMainT, contT, onContT) = when {
+            isDark && contrast == ThemeContrastOption.HIGH -> listOf(92, 8, 42, 98)
+            isDark && contrast == ThemeContrastOption.MEDIUM -> listOf(86, 14, 36, 94)
+            isDark -> listOf(80, 20, 30, 90)
+            contrast == ThemeContrastOption.HIGH -> listOf(26, 100, 80, 4)
+            contrast == ThemeContrastOption.MEDIUM -> listOf(34, 100, 86, 8)
+            else -> listOf(40, 100, 90, 10)
+        }
+        val minRatio = when (contrast) {
+            ThemeContrastOption.HIGH -> 7.0f
+            ThemeContrastOption.MEDIUM -> 5.6f
+            ThemeContrastOption.STANDARD -> 4.5f
+        }
+        val main = tp.toneColor(mainT)
+        val onMain = ColorMath.ensureContrast(
+            foreground = tp.toneColor(onMainT),
+            background = main,
+            minRatio = minRatio,
+            preferLighter = !isDark
+        )
+        val container = tp.toneColor(contT)
+        val onContainer = ColorMath.ensureContrast(
+            foreground = tp.toneColor(onContT),
+            background = container,
+            minRatio = minRatio,
+            preferLighter = isDark
+        )
+        return RoleQuad(tunedSeed, main, onMain, container, onContainer)
+    }
+
+    var out = scheme
+    var priSeed = scheme.primary
+    var secSeed = scheme.secondary
+    var terSeed = scheme.tertiary
+
+    val priAdj = colorOverrides.seedFor(ThemeColorRole.PRIMARY)
+    if (!priAdj.isEmpty) {
+        val q = buildQuad(scheme.primary, priAdj)
+        priSeed = q.seed
+        out = out.copy(
+            primary = q.main,
+            onPrimary = q.onMain,
+            primaryContainer = q.container,
+            onPrimaryContainer = q.onContainer
+        )
+    }
+    val secAdj = colorOverrides.seedFor(ThemeColorRole.SECONDARY)
+    if (!secAdj.isEmpty) {
+        val q = buildQuad(scheme.secondary, secAdj)
+        secSeed = q.seed
+        out = out.copy(
+            secondary = q.main,
+            onSecondary = q.onMain,
+            secondaryContainer = q.container,
+            onSecondaryContainer = q.onContainer
+        )
+    }
+    val terAdj = colorOverrides.seedFor(ThemeColorRole.TERTIARY)
+    if (!terAdj.isEmpty) {
+        val q = buildQuad(scheme.tertiary, terAdj)
+        terSeed = q.seed
+        out = out.copy(
+            tertiary = q.main,
+            onTertiary = q.onMain,
+            tertiaryContainer = q.container,
+            onTertiaryContainer = q.onContainer
+        )
+    }
+    return TunedColorSchemeResult(
+        scheme = out,
+        primarySeed = priSeed,
+        secondarySeed = secSeed,
+        tertiarySeed = terSeed
+    )
+}
 
 private fun cachedTonalPalette(seed: Color): TonalPalette {
     val key = seed.toArgb() or (0xFF shl 24)
@@ -1450,6 +1602,42 @@ internal fun LauncherPalette.withSurfaceOverride(
             )
             LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
                 primary = out.primary.copy(alpha = a)
+            )
+        }
+    }
+    override.border?.let { bRef ->
+        val bCol = resolveKeyColorTone(bRef.keyRole, bRef.tone)
+        out = out.copy(
+            borderSubtle = bCol.copy(alpha = out.borderSubtle.alpha.coerceAtLeast(0.32f)),
+            borderStrong = bCol.copy(alpha = out.borderStrong.alpha.coerceAtLeast(0.52f)),
+            folderIconBorder = bCol.copy(alpha = out.folderIconBorder.alpha.coerceAtLeast(0.38f)),
+            glassRimTop = bCol.copy(alpha = out.glassRimTop.alpha.coerceAtLeast(0.42f)),
+            glassRimMid = bCol.copy(alpha = out.glassRimMid.alpha.coerceAtLeast(0.28f)),
+            glassRimBottom = bCol.copy(alpha = out.glassRimBottom.alpha.coerceAtLeast(0.20f))
+        )
+    }
+    override.borderOpacityPercent?.let { pct ->
+        val a = pct.coerceIn(
+            ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT,
+            ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT
+        ) / 100f
+        out = if (a <= 0.001f) {
+            out.copy(
+                borderSubtle = Color.Transparent,
+                borderStrong = Color.Transparent,
+                folderIconBorder = Color.Transparent,
+                glassRimTop = Color.Transparent,
+                glassRimMid = Color.Transparent,
+                glassRimBottom = Color.Transparent
+            )
+        } else {
+            out.copy(
+                borderSubtle = out.borderSubtle.copy(alpha = a),
+                borderStrong = out.borderStrong.copy(alpha = (a * 1.15f).coerceAtMost(1f)),
+                folderIconBorder = out.folderIconBorder.copy(alpha = a),
+                glassRimTop = out.glassRimTop.copy(alpha = a),
+                glassRimMid = out.glassRimMid.copy(alpha = (a * 0.72f).coerceIn(0f, 1f)),
+                glassRimBottom = out.glassRimBottom.copy(alpha = (a * 0.55f).coerceIn(0f, 1f))
             )
         }
     }

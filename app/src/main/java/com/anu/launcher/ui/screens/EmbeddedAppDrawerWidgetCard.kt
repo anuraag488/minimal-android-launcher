@@ -84,6 +84,7 @@ import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
+import com.anu.launcher.ui.theme.rememberSurfaceCornerRadiusDp
 import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
@@ -118,10 +119,8 @@ internal fun EmbeddedAppDrawerWidgetCard(
     val scope = rememberCoroutineScope()
     val state = bridge.launcherState
 
-    val safeRadiusDp = cornerRadiusDp.coerceIn(
-        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
-        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
-    )
+    val drawerSurfaceOverride = LocalSurfaceColorOverrides.current.appDrawer
+    val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER, cornerRadiusDp)
     val outerRadius = safeRadiusDp.dp
     val outerShape = remember(outerRadius) { RoundedCornerShape(outerRadius) }
     val padDp = outerPaddingDp.coerceIn(
@@ -129,8 +128,6 @@ internal fun EmbeddedAppDrawerWidgetCard(
         LayoutSpacingConfig.MAX_WIDGET_PADDING_DP
     ).dp
     val sectionHeaderCornerRadius = (safeRadiusDp * 0.54f).roundToInt().dp
-
-    val drawerSurfaceOverride = LocalSurfaceColorOverrides.current.appDrawer
     val cardPalette = remember(palette, drawerSurfaceOverride) {
         palette.withSurfaceOverride(LauncherSurfaceTarget.APP_DRAWER, drawerSurfaceOverride)
     }
@@ -372,7 +369,10 @@ internal fun EmbeddedAppDrawerWidgetCard(
                     palette = cardPalette,
                     shape = outerShape,
                     surfaceColor = cardPalette.drawerBackground,
-                    borderWidth = if (behavior.showWidgetBorders) 1.dp else 0.dp,
+                    borderWidth = if (
+                        drawerSurfaceOverride.borderOpacityPercent != 0 &&
+                        (behavior.showWidgetBorders || drawerSurfaceOverride.border != null || (drawerSurfaceOverride.borderOpacityPercent ?: 0) > 0)
+                    ) 1.dp else 0.dp,
                     elevatedSheen = false
                 )
                 .combinedClickable(

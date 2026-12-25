@@ -41,10 +41,13 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.SurfaceColorOverride
+import com.anu.launcher.model.SavedThemePreset
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeModeAdjustments
 import com.anu.launcher.model.ThemeModeOption
+import com.anu.launcher.model.ThemePresetConfig
+import com.anu.launcher.model.ThemeRoleSeedAdjustment
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.CalendarWidgetConfig
 import com.anu.launcher.service.AppLockConfig
@@ -419,7 +422,64 @@ private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSe
 private fun ThemeColorOverrides.sanitized(): ThemeColorOverrides = ThemeColorOverrides(
     slotTones = slotTones.mapValues { (_, t) ->
         t.coerceIn(ThemeAppearanceConfig.MIN_KEY_TONE, ThemeAppearanceConfig.MAX_KEY_TONE)
-    }
+    },
+    seedAdjustments = seedAdjustments
+        .filterKeys { it.supportsSeedTuning }
+        .mapValues { (_, adj) ->
+            ThemeRoleSeedAdjustment(
+                hueDegrees = adj.hueDegrees?.let { ((it % 360) + 360) % 360 },
+                chromaPercent = adj.chromaPercent
+                    ?.coerceIn(ThemeAppearanceConfig.MIN_SEED_CHROMA_PERCENT, ThemeAppearanceConfig.MAX_SEED_CHROMA_PERCENT)
+                    ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_SEED_CHROMA_PERCENT }
+            )
+        }
+        .filterValues { !it.isEmpty }
+)
+
+internal fun ThemePresetConfig.sanitized(): ThemePresetConfig = copy(
+    customAccentColorArgb = customAccentColorArgb or (0xFF shl 24),
+    wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
+    transitionDurationMs = transitionDurationMs.coerceIn(
+        ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS,
+        ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS
+    ),
+    themeTextScalePercent = themeTextScalePercent.coerceIn(
+        ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT
+    ),
+    iconLabelSizeSp = iconLabelSizeSp.coerceIn(
+        IconAppearanceConfig.MIN_LABEL_SIZE_SP,
+        IconAppearanceConfig.MAX_LABEL_SIZE_SP
+    ),
+    surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(
+        ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT
+    ),
+    glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(
+        ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP,
+        ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP
+    ),
+    widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(
+        ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP,
+        ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP
+    ),
+    widgetBlurVibrancyPercent = widgetBlurVibrancyPercent.coerceIn(
+        ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT,
+        ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT
+    ),
+    cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    ),
+    lightThemeAdjustments = lightThemeAdjustments.sanitized(),
+    darkThemeAdjustments = darkThemeAdjustments.sanitized(),
+    sharedSurfaceMetrics = sharedSurfaceMetrics.onlyTextScales().sanitized()
+)
+
+internal fun SavedThemePreset.sanitized(): SavedThemePreset = copy(
+    id = id.ifBlank { UUID.randomUUID().toString() },
+    name = name.trim().take(ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH).ifBlank { "Custom Theme" },
+    config = config.sanitized()
 )
 
 private fun ThemeModeAdjustments.sanitized(): ThemeModeAdjustments = copy(
@@ -440,6 +500,10 @@ private fun ThemeModeAdjustments.sanitized(): ThemeModeAdjustments = copy(
     homeTextOpacityPercent = homeTextOpacityPercent?.coerceIn(
         ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    ),
+    homeTextShadowStrengthPercent = homeTextShadowStrengthPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_HOME_TEXT_SHADOW_PERCENT,
+        ThemeAppearanceConfig.MAX_HOME_TEXT_SHADOW_PERCENT
     )
 )
 
@@ -451,12 +515,17 @@ private fun SurfaceColorOverride.sanitized(): SurfaceColorOverride = copy(
     text = text?.sanitized(),
     secondaryText = secondaryText?.sanitized(),
     accentText = accentText?.sanitized(),
+    border = border?.sanitized(),
     textScalePercent = textScalePercent
         ?.coerceIn(
             ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
             ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
         )
         ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT },
+    cornerRadiusDp = cornerRadiusDp?.coerceIn(
+        NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+        NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+    ),
     backgroundOpacityPercent = backgroundOpacityPercent?.coerceIn(
         ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
@@ -472,6 +541,10 @@ private fun SurfaceColorOverride.sanitized(): SurfaceColorOverride = copy(
     accentTextOpacityPercent = accentTextOpacityPercent?.coerceIn(
         ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+    ),
+    borderOpacityPercent = borderOpacityPercent?.coerceIn(
+        ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT
     )
 )
 
@@ -730,6 +803,10 @@ private fun LauncherState.sanitized(): LauncherState {
         cachedContacts = contactsMap,
         contactDefaultActions = contactDefaultActions.filterKeys { it.isNotBlank() },
         rememberedAppLabels = rememberedAppLabels.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() },
-        notificationRules = notificationRules.map { it.sanitized() }
+        notificationRules = notificationRules.map { it.sanitized() },
+        savedThemePresets = savedThemePresets
+            .map { it.sanitized() }
+            .distinctBy { it.id }
+            .take(ThemeAppearanceConfig.MAX_SAVED_THEME_PRESETS)
     )
 }

@@ -283,11 +283,14 @@ internal fun DrawerAzPadOverlay(
     )
     val showPillBelow = anchorButtonRect != null &&
         anchorButtonRect.top < (statusTopPx + with(density) { 240.dp.toPx() })
-    val padShape = MaterialTheme.shapes.large
+    val padShape = azPadOverride.cornerRadiusDp?.let {
+        RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.large
     val readHoveredLabel: () -> String? = hoveredLabelProvider ?: { hoveredLabel }
 
     val padSurfaceColor = palette.dialogSurface
-    val padBorderColor = palette.primary.copy(alpha = 0.45f)
+    val hasCustomAzBorder = azPadOverride.border != null || azPadOverride.borderOpacityPercent != null
+    val padBorderColor = if (hasCustomAzBorder) palette.borderSubtle else palette.primary.copy(alpha = 0.45f)
     val padCellActiveBg = palette.cardSurfaceSubtle
     val padCellTextColor = palette.textPrimary
     val padCellInactiveTextColor = palette.textHint.copy(alpha = 0.32f)
@@ -369,7 +372,11 @@ internal fun DrawerAzPadOverlay(
                                     elevatedSheen = true
                                 )
                                 .then(
-                                    if (palette.isTransparentTheme) Modifier else Modifier.border(1.dp, padBorderColor, padShape)
+                                    if (palette.isTransparentTheme || padBorderColor.alpha <= 0.005f) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(1.dp, padBorderColor, padShape)
+                                    }
                                 )
                                 .onGloballyPositioned { coords ->
                                     boundsHolder.padRect = coords.boundsInRoot()
