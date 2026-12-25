@@ -954,7 +954,7 @@ private fun ImportThemeJsonDialog(
                                     Text(
                                         text = presetSummaryLine(decodedConfig),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.onPrimaryContainer.copy(alpha = 0.85f),
+                                        color = palette.onPrimaryContainer,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

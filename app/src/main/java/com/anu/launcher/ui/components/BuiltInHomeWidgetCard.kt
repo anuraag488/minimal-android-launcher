@@ -889,7 +889,7 @@ private fun StandaloneEmptyWidgetCard(
             Text(
                 text = "Empty",
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.primary.copy(alpha = 0.8f)
+                color = palette.primary
             )
         }
     }

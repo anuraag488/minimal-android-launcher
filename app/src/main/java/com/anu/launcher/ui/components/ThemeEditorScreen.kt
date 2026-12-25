@@ -1653,7 +1653,7 @@ private fun ThemeEditorTextTab(
         OptionalOpacitySliderRow(
             title = "Secondary & muted text opacity",
             subtitle = if (modeSecondaryTextOpacity == null) {
-                "Auto (~${(editingPreviewPalette.textSecondary.alpha * 100f).roundToInt()}%)"
+                "Auto (100%)"
             } else {
                 "Subtitles, timestamps & hints in $modeLabel mode"
             },

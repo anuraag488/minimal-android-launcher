@@ -691,16 +691,19 @@ private fun MessageBubbleBody(
             Text(
                 text = message.text,
                 style = MaterialTheme.typography.bodySmall.scaledBy(bubbleBodyScale),
-                color = textColor.copy(alpha = (textColor.alpha * 0.94f).coerceIn(0f, 1f))
+                color = textColor
             )
         }
 
         if (!timestampText.isNullOrEmpty()) {
             Spacer(modifier = Modifier.height(2.dp))
+            val bubbleBackdrop = (if (alignEnd) palette.outgoingBubbleSurface else palette.cardSurfaceElevated).copy(alpha = 1f)
+            val timestampColor = ColorMath.mixOklab(textColor.copy(alpha = 1f), bubbleBackdrop, 0.30f)
+                .copy(alpha = textColor.alpha)
             Text(
                 text = timestampText,
                 style = MaterialTheme.typography.labelSmall.scaledBy(bubbleHeaderScale),
-                color = textColor.copy(alpha = (textColor.alpha * 0.60f).coerceIn(0f, 1f))
+                color = timestampColor
             )
         }
     }

@@ -270,7 +270,7 @@ fun ContactPickerDialog(
                         Text(
                             text = "Save a new contact and place it here",
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.onPrimaryContainer.copy(alpha = 0.8f)
+                            color = palette.onPrimaryContainer
                         )
                     }
                 }

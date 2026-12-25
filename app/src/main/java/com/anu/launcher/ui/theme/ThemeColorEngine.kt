@@ -635,7 +635,7 @@ internal fun buildPaletteFromColorScheme(
         else -> Color(0x2E000000)
     }
     val homeTextPrimary = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
-    val homeTextMuted = if (useDarkHomeInk) Color(0xA60B1120) else Color(0xC2FFFFFF)
+    val homeTextMuted = if (useDarkHomeInk) Color(0xFF334155) else Color(0xFFE2E8F0)
     val homeTextShadow = if (useDarkHomeInk) Color(0x66FFFFFF) else Color(0xB8000000)
     val homeDotActive = if (useDarkHomeInk) Color(0xFF0B1120) else Color.White
     val homeDotInactive = if (useDarkHomeInk) Color(0x520B1120) else Color(0x6EFFFFFF)
@@ -748,21 +748,22 @@ internal fun buildPaletteFromColorScheme(
             minRatio = minContrastRatio
         )
 
+        val glassContrastMix = (contrastBoost * 3.5f).coerceIn(0f, 1f)
         val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0B1120)
         val textSecondary = if (isDark) {
-            Color(0xFFE5ECF6).copy(alpha = (0.90f + contrastBoost * 0.5f).coerceAtMost(1f))
+            ColorMath.mixOklab(Color(0xFFE2E8F0), Color(0xFFF8FAFC), glassContrastMix).copy(alpha = 1f)
         } else {
-            Color(0xFF1E293B).copy(alpha = (0.92f + contrastBoost * 0.4f).coerceAtMost(1f))
+            ColorMath.mixOklab(Color(0xFF1E293B), Color(0xFF0B1120), glassContrastMix).copy(alpha = 1f)
         }
         val textMuted = if (isDark) {
-            Color(0xFFCBD5E1).copy(alpha = (0.82f + contrastBoost * 0.7f).coerceAtMost(0.96f))
+            ColorMath.mixOklab(Color(0xFFCBD5E1), Color(0xFFE2E8F0), glassContrastMix).copy(alpha = 1f)
         } else {
-            Color(0xFF334155).copy(alpha = (0.82f + contrastBoost * 0.7f).coerceAtMost(0.96f))
+            ColorMath.mixOklab(Color(0xFF334155), Color(0xFF1E293B), glassContrastMix).copy(alpha = 1f)
         }
         val textHint = if (isDark) {
-            Color(0xFF94A3B8).copy(alpha = (0.76f + contrastBoost * 0.7f).coerceAtMost(0.92f))
+            ColorMath.mixOklab(Color(0xFF94A3B8), Color(0xFFCBD5E1), glassContrastMix).copy(alpha = 1f)
         } else {
-            Color(0xFF475569).copy(alpha = (0.74f + contrastBoost * 0.7f).coerceAtMost(0.90f))
+            ColorMath.mixOklab(Color(0xFF475569), Color(0xFF334155), glassContrastMix).copy(alpha = 1f)
         }
 
         val specularTop = if (isDark) {
@@ -951,10 +952,28 @@ internal fun buildPaletteFromColorScheme(
     val tonalDangerPillFill = TonalPalette.from(scheme.error).toneColor(40)
     val tonalDangerPillBg = tonalDangerPillFill.copy(alpha = 0.88f)
     val tonalOnDangerPill = ColorMath.bestOnColor(tonalDangerPillFill)
+    val opaqueOnSurf = onSurf.copy(alpha = 1f)
+    val opaqueOnSurfVariant = scheme.onSurfaceVariant.copy(alpha = 1f)
+    val opaqueSurfaceRef = surfaceElev.copy(alpha = 1f)
+    val tonalTextSecondary = ColorMath.mixOklab(
+        opaqueOnSurfVariant,
+        opaqueOnSurf,
+        (contrastBoost * 2.5f).coerceIn(0f, 0.55f)
+    ).copy(alpha = 1f)
+    val tonalTextMuted = ColorMath.mixOklab(
+        opaqueOnSurfVariant,
+        opaqueSurfaceRef,
+        (0.18f - contrastBoost * 0.9f).coerceIn(0f, 0.22f)
+    ).copy(alpha = 1f)
+    val tonalTextHint = ColorMath.mixOklab(
+        opaqueOnSurfVariant,
+        opaqueSurfaceRef,
+        (0.34f - contrastBoost * 1.1f).coerceIn(0.10f, 0.36f)
+    ).copy(alpha = 1f)
     return LauncherPalette(
         isDark = isDark,
         isTransparentTheme = false,
-        homeUsesDarkText = homeUsesDarkText,
+        homeUsesDarkText = useDarkHomeInk,
         extractedWallpaperColors = extractedWallpaperColors,
         primary = scheme.primary,
         onPrimary = scheme.onPrimary,
@@ -993,10 +1012,10 @@ internal fun buildPaletteFromColorScheme(
         mediaRowSurface = mediaBase.copy(alpha = elevAlpha),
         outgoingBubbleSurface = scheme.primaryContainer.copy(alpha = if (isDark) 0.84f else 0.95f),
         outgoingBubbleBorder = scheme.primary.copy(alpha = (0.48f + contrastBoost).coerceAtMost(0.82f)),
-        textPrimary = onSurf,
-        textSecondary = scheme.onSurfaceVariant.copy(alpha = (0.94f + contrastBoost * 0.3f).coerceAtMost(1f)),
-        textMuted = scheme.onSurfaceVariant.copy(alpha = (0.76f + contrastBoost * 0.8f).coerceAtMost(0.95f)),
-        textHint = onSurf.copy(alpha = (0.50f + contrastBoost * 0.85f).coerceAtMost(0.74f)),
+        textPrimary = opaqueOnSurf,
+        textSecondary = tonalTextSecondary,
+        textMuted = tonalTextMuted,
+        textHint = tonalTextHint,
         homeTextPrimary = homeTextPrimary,
         homeTextMuted = homeTextMuted,
         homeTextShadow = homeTextShadow,
@@ -1057,8 +1076,8 @@ private fun applyGlobalTextOpacities(
         ) / 100f
         out = out.copy(
             textSecondary = out.textSecondary.copy(alpha = secA),
-            textMuted = out.textMuted.copy(alpha = (secA * 0.85f).coerceIn(0.08f, 1f)),
-            textHint = out.textHint.copy(alpha = (secA * 0.65f).coerceIn(0.06f, 1f))
+            textMuted = out.textMuted.copy(alpha = secA),
+            textHint = out.textHint.copy(alpha = secA)
         )
     }
     val homeAlphaFactor = homeTextOpacityPercent?.let { pct ->
@@ -1070,7 +1089,7 @@ private fun applyGlobalTextOpacities(
     if (homeTextOpacityPercent != null) {
         out = out.copy(
             homeTextPrimary = out.homeTextPrimary.copy(alpha = homeAlphaFactor),
-            homeTextMuted = out.homeTextMuted.copy(alpha = (homeAlphaFactor * 0.78f).coerceIn(0.08f, 1f)),
+            homeTextMuted = out.homeTextMuted.copy(alpha = homeAlphaFactor),
             homeTextShadow = out.homeTextShadow.copy(alpha = (out.homeTextShadow.alpha * homeAlphaFactor).coerceIn(0f, 1f))
         )
     }
@@ -1326,10 +1345,11 @@ private fun applySlotToneOverridesToPalette(
         )
     }
     tones[ThemeToneSlot.NEUTRAL_ON_SURFACE]?.let { t ->
-        val txt = toneColorOf(ThemeColorRole.NEUTRAL, t)
+        val txt = toneColorOf(ThemeColorRole.NEUTRAL, t).copy(alpha = 1f)
+        val hintTone = if (t >= 50) (t - 26).coerceAtLeast(10) else (t + 28).coerceAtMost(90)
         out = out.copy(
             textPrimary = txt,
-            textHint = txt.copy(alpha = out.textHint.alpha)
+            textHint = toneColorOf(ThemeColorRole.NEUTRAL, hintTone).copy(alpha = 1f)
         )
     }
 
@@ -1343,10 +1363,13 @@ private fun applySlotToneOverridesToPalette(
         )
     }
     tones[ThemeToneSlot.NEUTRAL_VARIANT_ON_SURFACE]?.let { t ->
-        val muted = toneColorOf(ThemeColorRole.NEUTRAL_VARIANT, t)
+        val sec = toneColorOf(ThemeColorRole.NEUTRAL_VARIANT, t).copy(alpha = 1f)
+        val mutedTone = if (t >= 50) (t - 10).coerceAtLeast(10) else (t + 10).coerceAtMost(90)
+        val hintTone = if (t >= 50) (t - 20).coerceAtLeast(10) else (t + 20).coerceAtMost(90)
         out = out.copy(
-            textSecondary = muted.copy(alpha = 0.94f),
-            textMuted = muted.copy(alpha = 0.82f)
+            textSecondary = sec,
+            textMuted = toneColorOf(ThemeColorRole.NEUTRAL_VARIANT, mutedTone).copy(alpha = 1f),
+            textHint = toneColorOf(ThemeColorRole.NEUTRAL_VARIANT, hintTone).copy(alpha = 1f)
         )
     }
 
@@ -1417,12 +1440,15 @@ internal fun LauncherPalette.withSurfaceOverride(
         }
         // Auto-protect ink & border legibility if user changed background without setting custom text tones
         if (override.text == null && ColorMath.contrastRatio(out.textPrimary, bg) < 4.5f) {
-            val autoInk = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 92 else 10)
+            val autoInk = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 92 else 10).copy(alpha = 1f)
+            val autoSec = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 82 else 24).copy(alpha = 1f)
+            val autoMuted = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 72 else 36).copy(alpha = 1f)
+            val autoHint = resolveKeyColorTone(bgRef.keyRole, if (bgIsDark) 62 else 46).copy(alpha = 1f)
             out = out.copy(
                 textPrimary = autoInk,
-                textSecondary = if (override.secondaryText == null) autoInk.copy(alpha = 0.88f) else out.textSecondary,
-                textMuted = if (override.secondaryText == null) autoInk.copy(alpha = 0.72f) else out.textMuted,
-                textHint = if (override.secondaryText == null) autoInk.copy(alpha = 0.54f) else out.textHint,
+                textSecondary = if (override.secondaryText == null) autoSec else out.textSecondary,
+                textMuted = if (override.secondaryText == null) autoMuted else out.textMuted,
+                textHint = if (override.secondaryText == null) autoHint else out.textHint,
                 borderSubtle = autoInk.copy(alpha = if (bgIsDark) 0.22f else 0.16f),
                 borderStrong = autoInk.copy(alpha = if (bgIsDark) 0.42f else 0.32f),
                 divider = autoInk.copy(alpha = if (bgIsDark) 0.16f else 0.12f),
@@ -1431,24 +1457,31 @@ internal fun LauncherPalette.withSurfaceOverride(
         }
     }
     override.text?.let { txtRef ->
-        val txt = resolveKeyColorTone(txtRef.keyRole, txtRef.tone)
+        val txt = resolveKeyColorTone(txtRef.keyRole, txtRef.tone).copy(alpha = 1f)
         out = if (override.secondaryText == null) {
+            val lightInk = txtRef.tone >= 50
+            val secTone = if (lightInk) (txtRef.tone - 10).coerceAtLeast(10) else (txtRef.tone + 12).coerceAtMost(90)
+            val mutedTone = if (lightInk) (txtRef.tone - 20).coerceAtLeast(10) else (txtRef.tone + 24).coerceAtMost(90)
+            val hintTone = if (lightInk) (txtRef.tone - 30).coerceAtLeast(10) else (txtRef.tone + 34).coerceAtMost(90)
             out.copy(
                 textPrimary = txt,
-                textSecondary = txt.copy(alpha = 0.88f),
-                textMuted = txt.copy(alpha = 0.72f),
-                textHint = txt.copy(alpha = 0.54f)
+                textSecondary = resolveKeyColorTone(txtRef.keyRole, secTone).copy(alpha = 1f),
+                textMuted = resolveKeyColorTone(txtRef.keyRole, mutedTone).copy(alpha = 1f),
+                textHint = resolveKeyColorTone(txtRef.keyRole, hintTone).copy(alpha = 1f)
             )
         } else {
             out.copy(textPrimary = txt)
         }
     }
     override.secondaryText?.let { secRef ->
-        val sec = resolveKeyColorTone(secRef.keyRole, secRef.tone)
+        val sec = resolveKeyColorTone(secRef.keyRole, secRef.tone).copy(alpha = 1f)
+        val lightSec = secRef.tone >= 50
+        val mutedTone = if (lightSec) (secRef.tone - 10).coerceAtLeast(10) else (secRef.tone + 10).coerceAtMost(90)
+        val hintTone = if (lightSec) (secRef.tone - 20).coerceAtLeast(10) else (secRef.tone + 20).coerceAtMost(90)
         out = out.copy(
             textSecondary = sec,
-            textMuted = sec.copy(alpha = 0.84f),
-            textHint = sec.copy(alpha = 0.64f)
+            textMuted = resolveKeyColorTone(secRef.keyRole, mutedTone).copy(alpha = 1f),
+            textHint = resolveKeyColorTone(secRef.keyRole, hintTone).copy(alpha = 1f)
         )
     }
     override.accentText?.let { accRef ->
@@ -1559,9 +1592,9 @@ internal fun LauncherPalette.withSurfaceOverride(
         out = if (override.secondaryText == null && override.secondaryTextOpacityPercent == null) {
             out.copy(
                 textPrimary = out.textPrimary.copy(alpha = a),
-                textSecondary = out.textSecondary.copy(alpha = (a * 0.88f).coerceIn(0.08f, 1f)),
-                textMuted = out.textMuted.copy(alpha = (a * 0.72f).coerceIn(0.06f, 1f)),
-                textHint = out.textHint.copy(alpha = (a * 0.54f).coerceIn(0.05f, 1f))
+                textSecondary = out.textSecondary.copy(alpha = a),
+                textMuted = out.textMuted.copy(alpha = a),
+                textHint = out.textHint.copy(alpha = a)
             )
         } else {
             out.copy(textPrimary = out.textPrimary.copy(alpha = a))
@@ -1574,8 +1607,8 @@ internal fun LauncherPalette.withSurfaceOverride(
         ) / 100f
         out = out.copy(
             textSecondary = out.textSecondary.copy(alpha = a),
-            textMuted = out.textMuted.copy(alpha = (a * 0.85f).coerceIn(0.08f, 1f)),
-            textHint = out.textHint.copy(alpha = (a * 0.65f).coerceIn(0.06f, 1f))
+            textMuted = out.textMuted.copy(alpha = a),
+            textHint = out.textHint.copy(alpha = a)
         )
     }
     override.accentTextOpacityPercent?.let { pct ->

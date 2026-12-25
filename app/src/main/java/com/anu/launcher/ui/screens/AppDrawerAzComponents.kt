@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.LauncherSurfaceTarget
+import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
@@ -293,7 +294,11 @@ internal fun DrawerAzPadOverlay(
     val padBorderColor = if (hasCustomAzBorder) palette.borderSubtle else palette.primary.copy(alpha = 0.45f)
     val padCellActiveBg = palette.cardSurfaceSubtle
     val padCellTextColor = palette.textPrimary
-    val padCellInactiveTextColor = palette.textHint.copy(alpha = 0.32f)
+    val padCellInactiveTextColor = ColorMath.mixOklab(
+        palette.textHint.copy(alpha = 1f),
+        palette.dialogSurface.copy(alpha = 1f),
+        0.55f
+    ).copy(alpha = 1f)
     val padIdlePillTextColor = palette.textSecondary
 
     LaunchedEffect(rows, boundsHolder) {

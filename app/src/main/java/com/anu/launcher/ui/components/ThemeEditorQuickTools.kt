@@ -599,7 +599,7 @@ internal fun CopySurfaceStyleDialog(
                                         Text(
                                             text = note,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (isChecked) palette.onPrimaryContainer.copy(alpha = 0.8f) else palette.textMuted,
+                                            color = if (isChecked) palette.onPrimaryContainer else palette.textMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

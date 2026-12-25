@@ -255,7 +255,12 @@ private fun WeatherSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val rippleShape = RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
+    val rippleShape = remember(cardCornerRadius) {
+        RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
+    }
+    val eventRowShape = remember(cardCornerRadius) {
+        RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp))
+    }
 
     Column(
         modifier = modifier
@@ -575,7 +580,7 @@ private fun WeatherSidePane(
                     Text(
                         text = weatherState.message,
                         style = MaterialTheme.typography.labelSmall,
-                        color = palette.danger.copy(alpha = 0.9f),
+                        color = palette.danger,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -947,7 +952,7 @@ private fun CalendarSidePane(
             )
         }
 
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         when {
             !hasCalendarPermission -> {
@@ -997,7 +1002,7 @@ private fun CalendarSidePane(
 
             else -> {
                 val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     activeEvents.forEach { event ->
                         key("${event.eventId}_${event.beginMillis}") {
                             val scheduleText = remember(event, compact, is24Hour, todayDate, minuteBucket) {
@@ -1023,11 +1028,11 @@ private fun CalendarSidePane(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape((cardCornerRadius * 0.55f).coerceIn(0.dp, 12.dp)))
+                                    .clip(eventRowShape)
                                     .clickable { onOpenEvent(event) }
                                     .padding(
-                                        horizontal = if (compact) 6.dp else 8.dp,
-                                        vertical = if (compact) 4.dp else 5.dp
+                                        horizontal = if (compact) 5.dp else 7.dp,
+                                        vertical = if (compact) 1.5.dp else 2.dp
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
