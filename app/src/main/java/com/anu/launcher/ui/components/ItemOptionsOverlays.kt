@@ -44,6 +44,7 @@ fun PinnedShortcutOptionsOverlay(
     parentAppIcon: ImageBitmap?,
     parentAppLabel: String? = null,
     onOpenParentApp: (() -> Unit)? = null,
+    onOpenInStore: (() -> Unit)? = null,
     iconShape: IconShapeOption,
     isOnHomeContext: Boolean,
     isInDrawerContext: Boolean = false,
@@ -178,6 +179,12 @@ fun PinnedShortcutOptionsOverlay(
                         ActionMenuRow(R.drawable.ic_apps, "Open $parentAppLabel") {
                             onDismiss()
                             onOpenParentApp()
+                        }
+                    }
+                    if (onOpenInStore != null) {
+                        ActionMenuRow(R.drawable.ic_store, "Open in store") {
+                            onDismiss()
+                            onOpenInStore()
                         }
                     }
                     if (!isEditLocked) {

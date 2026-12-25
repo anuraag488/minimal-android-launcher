@@ -78,6 +78,7 @@ fun AppLongPressMenuOverlay(
     onRemoveFromCurrentFolder: (() -> Unit)?,
     onAddToFolder: (String) -> Unit,
     onAppInfo: () -> Unit,
+    onOpenInStore: (() -> Unit)? = null,
     onUninstall: () -> Unit,
     isPinnedInDrawer: Boolean = false,
     onTogglePinInDrawer: (() -> Unit)? = null,
@@ -204,6 +205,7 @@ fun AppLongPressMenuOverlay(
                         onPickFolderForApp = { pickingFolder = true },
                         onShowWidgets = { showingWidgets = true },
                         onAppInfo = onAppInfo,
+                        onOpenInStore = onOpenInStore,
                         onUninstall = onUninstall,
                         onTogglePinInDrawer = onTogglePinInDrawer,
                         onReorderPinnedItems = onReorderPinnedItems,
@@ -445,6 +447,7 @@ private fun AppLongPressMainActionsSection(
     onPickFolderForApp: () -> Unit,
     onShowWidgets: () -> Unit,
     onAppInfo: () -> Unit,
+    onOpenInStore: (() -> Unit)? = null,
     onUninstall: () -> Unit,
     onTogglePinInDrawer: (() -> Unit)?,
     onReorderPinnedItems: (() -> Unit)?,
@@ -523,6 +526,19 @@ private fun AppLongPressMainActionsSection(
                 }
             )
         )
+        if (onOpenInStore != null) {
+            add(
+                QuickIconActionSpec(
+                    iconRes = R.drawable.ic_store,
+                    label = "Store",
+                    tint = palette.textPrimary,
+                    onClick = {
+                        onOpenInStore()
+                        onDismiss()
+                    }
+                )
+            )
+        }
         add(
             QuickIconActionSpec(
                 iconRes = R.drawable.ic_delete,

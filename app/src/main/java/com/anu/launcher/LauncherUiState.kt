@@ -157,6 +157,7 @@ internal class LauncherAppCallbacks(
     val onDismissSystemPinRequest: () -> Unit,
     val onAcceptSystemPinRequest: (LauncherApps.PinItemRequest, PinDestination) -> Unit,
     val onOpenAppInfo: (AppInfo) -> Unit,
+    val onOpenInStore: (AppInfo) -> Unit = {},
     val onUninstallApp: (AppInfo) -> Unit
 )
 
@@ -224,6 +225,7 @@ internal class LauncherActivityCallbacks(
     val onDismissSystemPinRequest get() = apps.onDismissSystemPinRequest
     val onAcceptSystemPinRequest get() = apps.onAcceptSystemPinRequest
     val onOpenAppInfo get() = apps.onOpenAppInfo
+    val onOpenInStore get() = apps.onOpenInStore
     val onUninstallApp get() = apps.onUninstallApp
 
     val onRequestLocationPermission get() = contactsAndFeeds.onRequestLocationPermission

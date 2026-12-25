@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -105,6 +106,7 @@ internal fun WeatherCalendarCombinedCard(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .wallpaperBlurBackdrop(shape = combinedShape)
             .frostedGlassSurface(
                 palette = palette,
@@ -126,6 +128,7 @@ internal fun WeatherCalendarCombinedCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .drawBehind {
                             val x = size.width * 0.5f
                             val inset = 3.dp.toPx()

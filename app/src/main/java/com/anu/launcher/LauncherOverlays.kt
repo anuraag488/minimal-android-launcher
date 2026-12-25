@@ -331,6 +331,7 @@ private fun LauncherAppMenuOverlay(
         },
         currentPageIndex = currentPageIndex,
         onAppInfo = { callbacks.onOpenAppInfo(target.app) },
+        onOpenInStore = { callbacks.onOpenInStore(target.app) },
         onUninstall = { callbacks.onUninstallApp(target.app) },
         isPinnedInDrawer = launcherState.isAppPinnedInDrawer(target.app.key),
         onTogglePinInDrawer = {
@@ -807,6 +808,9 @@ private fun LauncherShortcutMenuOverlay(
                     stateHolder.recordAppLaunch(app.key)
                     callbacks.onLaunchApp(app)
                 }
+            },
+            onOpenInStore = parentApp?.let { app ->
+                { callbacks.onOpenInStore(app) }
             },
             iconShape = launcherState.settings.iconShape,
             isOnHomeContext = target.homeItemId != null,

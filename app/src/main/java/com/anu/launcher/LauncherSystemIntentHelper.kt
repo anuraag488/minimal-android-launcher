@@ -82,6 +82,56 @@ internal object LauncherSystemIntentHelper {
         runCatching { context.startActivity(intent) }
     }
 
+    fun openInAppStore(
+        context: Context,
+        app: AppInfo,
+        onShowToast: (String) -> Unit
+    ) {
+        val pkg = app.packageName.trim()
+        if (pkg.isEmpty()) return
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pm = context.packageManager
+        val marketHandlers = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    marketIntent,
+                    android.content.pm.PackageManager.ResolveInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(marketIntent, 0)
+            }
+        }.getOrDefault(emptyList())
+
+        val launchedMarket = when {
+            marketHandlers.size > 1 -> runCatching {
+                val chooser = Intent.createChooser(marketIntent, "Open ${app.label} in store").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+                true
+            }.getOrDefault(false)
+            marketHandlers.size == 1 -> runCatching {
+                context.startActivity(marketIntent)
+                true
+            }.getOrDefault(false)
+            else -> false
+        }
+        if (launchedMarket) return
+
+        val webIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(webIntent) }.isFailure) {
+            onShowToast("No app store or browser available")
+        }
+    }
+
     fun uninstallApp(
         context: Context,
         app: AppInfo,

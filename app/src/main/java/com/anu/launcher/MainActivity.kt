@@ -337,6 +337,7 @@ class MainActivity : ComponentActivity() {
                             onDismissSystemPinRequest = { pendingSystemPinRequest = null },
                             onAcceptSystemPinRequest = this@MainActivity::acceptSystemPinRequest,
                             onOpenAppInfo = { LauncherSystemIntentHelper.openAppInfo(this@MainActivity, it) },
+                            onOpenInStore = { LauncherSystemIntentHelper.openInAppStore(this@MainActivity, it, ::showToast) },
                             onUninstallApp = { LauncherSystemIntentHelper.uninstallApp(this@MainActivity, it, ::showToast) }
                         ),
                         contactsAndFeeds = LauncherContactAndFeedCallbacks(

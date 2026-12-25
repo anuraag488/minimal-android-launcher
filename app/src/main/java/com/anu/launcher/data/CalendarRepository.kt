@@ -112,6 +112,8 @@ object CalendarRepository {
         val todayLocal = Instant.ofEpochMilli(nowMillis).atZone(localZone).toLocalDate()
         val results = mutableListOf<UpcomingCalendarEvent>()
         val seenKeys = HashSet<Pair<Long, Long>>()
+        val seenContentKeys = HashSet<String>()
+        val whitespaceRegex = Regex("\\s+")
 
         runCatching {
             context.contentResolver.query(
@@ -150,6 +152,16 @@ object CalendarRepository {
                     if (!seenKeys.add(dedupKey)) continue
 
                     val title = if (idxTitle >= 0) cursor.getString(idxTitle)?.trim().orEmpty() else ""
+                    val normalizedTitle = title.replace(whitespaceRegex, " ").lowercase(Locale.ROOT)
+                    if (normalizedTitle.isNotEmpty()) {
+                        val contentKey = if (allDay) {
+                            val startUtcDay = Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                            "allday|$normalizedTitle|$startUtcDay"
+                        } else {
+                            "timed|$normalizedTitle|${begin / 60_000L}|${end / 60_000L}"
+                        }
+                        if (!seenContentKeys.add(contentKey)) continue
+                    }
                     val color = if (idxColor >= 0) cursor.getInt(idxColor) else 0xFF3B82F6.toInt()
 
                     results.add(
