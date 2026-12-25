@@ -1,40 +1,22 @@
 package com.anu.launcher.ui.components
 
-import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
-import android.os.Build
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.ui.theme.ColorMath
@@ -44,13 +26,7 @@ import java.time.LocalTime
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
-
-private data class WeatherIconLuminanceStats(
-    val avgLuminance: Float,
-    val brightPixelRatio: Float
-)
 
 private enum class WeatherIconKind {
     CLEAR_DAY,
@@ -69,7 +45,7 @@ private enum class WeatherIconKind {
 }
 
 @Immutable
-private data class WeatherTwoToneColors(
+private data class WeatherVectorPalette(
     val sunFill: Color,
     val sunRay: Color,
     val moonFill: Color,
@@ -85,12 +61,11 @@ private data class WeatherTwoToneColors(
 )
 
 /**
- * Renders the weather condition icon using the selected [WeatherIconStyle]:
- * - [WeatherIconStyle.COLOR_AUTO]: Google's `_dark.png` on dark cards + luminance-aware light-card halo/darkening.
- * - [WeatherIconStyle.COLOR_ENHANCED]: Standard provider color icon + automatic light-card halo/darkening.
- * - [WeatherIconStyle.THEMED_VECTOR]: Local two-tone theme-adaptive Compose Canvas vectors (zero network).
- * - [WeatherIconStyle.METEOCONS_FILL] / [WeatherIconStyle.METEOCONS_FLAT] / [WeatherIconStyle.METEOCONS_LINE] /
- *   [WeatherIconStyle.METEOCONS_MONOCHROME]: Official Meteocons static SVGs cached on disk and rasterized via AndroidSVG.
+ * Renders crisp, offline Compose Canvas weather icons in two distinct styles:
+ * - [WeatherIconStyle.COLOR_VECTOR] ("Vector"): classic recognizable weather colors with
+ *   automatic Light/Dark card contrast.
+ * - [WeatherIconStyle.THEMED_VECTOR] ("Themed"): two-tone vectors derived strictly from the
+ *   active launcher theme palette (`primary`, `tertiary`, `textPrimary`, `textSecondary`).
  */
 @Composable
 internal fun WeatherConditionIcon(
@@ -111,194 +86,6 @@ internal fun WeatherConditionIcon(
         }
     }
     val isNight = resolveIsWeatherNight(snapshot)
-
-    // Meteocons styles (Fill, Flat, Line, Monochrome)
-    val meteoconsStyle = iconStyle.meteoconsCdnStyle
-    if (meteoconsStyle != null) {
-        val context = LocalContext.current
-        val density = LocalDensity.current
-        val targetPx = remember(size, density) {
-            with(density) { (size.toPx() * 1.5f).roundToInt().coerceIn(72, 256) }
-        }
-        val slugs = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
-            MeteoconsIconStore.resolveSlugs(
-                conditionType = snapshot.conditionType,
-                conditionText = snapshot.conditionText,
-                isNight = isNight
-            )
-        }
-        var meteoconsBitmap by remember(meteoconsStyle, slugs, targetPx) {
-            mutableStateOf(
-                MeteoconsIconStore.getCachedBitmap(meteoconsStyle, slugs.primarySlug, targetPx)
-                    ?: MeteoconsIconStore.getCachedBitmap(meteoconsStyle, slugs.fallbackSlug, targetPx)
-            )
-        }
-        LaunchedEffect(meteoconsStyle, slugs, targetPx, snapshot.fetchedAtMillis) {
-            if (meteoconsBitmap == null) {
-                meteoconsBitmap = MeteoconsIconStore.loadBitmap(
-                    context = context,
-                    cdnStyle = meteoconsStyle,
-                    slugs = slugs,
-                    sizePx = targetPx
-                )
-            }
-        }
-        val loaded = meteoconsBitmap
-        if (loaded != null) {
-            if (iconStyle == WeatherIconStyle.METEOCONS_MONOCHROME) {
-                val monoTint = remember(palette.textPrimary) { ColorFilter.tint(palette.textPrimary) }
-                Image(
-                    bitmap = loaded,
-                    contentDescription = snapshot.conditionText,
-                    colorFilter = monoTint,
-                    modifier = modifier.size(size)
-                )
-            } else {
-                ContrastAwareWeatherBitmap(
-                    bitmap = loaded,
-                    contentDescription = snapshot.conditionText,
-                    isLightSurface = isLightSurface,
-                    size = size,
-                    modifier = modifier
-                )
-            }
-            return
-        }
-        // Instant local two-tone vector fallback while SVG fetches or when offline
-        RenderTwoToneWeatherFallback(
-            snapshot = snapshot,
-            isNight = isNight,
-            palette = palette,
-            effectiveSurface = effectiveSurface,
-            isLightSurface = isLightSurface,
-            size = size,
-            modifier = modifier
-        )
-        return
-    }
-
-    val chosenBitmap: ImageBitmap? = when (iconStyle) {
-        WeatherIconStyle.THEMED_VECTOR -> null
-        WeatherIconStyle.COLOR_AUTO -> if (!isLightSurface) {
-            snapshot.darkIconBitmap ?: snapshot.iconBitmap
-        } else {
-            snapshot.iconBitmap
-        }
-        WeatherIconStyle.COLOR_ENHANCED -> snapshot.iconBitmap
-        else -> null
-    }
-
-    if (chosenBitmap == null) {
-        RenderTwoToneWeatherFallback(
-            snapshot = snapshot,
-            isNight = isNight,
-            palette = palette,
-            effectiveSurface = effectiveSurface,
-            isLightSurface = isLightSurface,
-            size = size,
-            modifier = modifier
-        )
-        return
-    }
-
-    ContrastAwareWeatherBitmap(
-        bitmap = chosenBitmap,
-        contentDescription = snapshot.conditionText,
-        isLightSurface = isLightSurface,
-        size = size,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun ContrastAwareWeatherBitmap(
-    bitmap: ImageBitmap,
-    contentDescription: String,
-    isLightSurface: Boolean,
-    size: Dp,
-    modifier: Modifier = Modifier
-) {
-    val stats = remember(bitmap) { analyzeIconLuminance(bitmap) }
-    val needsStrongLightContrast = isLightSurface &&
-        (stats.brightPixelRatio >= 0.22f || stats.avgLuminance >= 0.52f)
-    val needsSubtleLightShadow = isLightSurface &&
-        !needsStrongLightContrast &&
-        (stats.brightPixelRatio >= 0.08f || stats.avgLuminance >= 0.34f)
-
-    if (!needsStrongLightContrast && !needsSubtleLightShadow) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = contentDescription,
-            modifier = modifier.size(size)
-        )
-        return
-    }
-
-    val lightSurfaceEnhancementFilter = remember(needsStrongLightContrast) {
-        if (!needsStrongLightContrast) null else buildLightModeIconColorFilter()
-    }
-    val haloTint = remember { ColorFilter.tint(Color(0xFF0F172A).copy(alpha = 0.24f)) }
-    val dropShadowTint = remember { ColorFilter.tint(Color(0xFF0F172A).copy(alpha = 0.28f)) }
-    val subtleShadowTint = remember { ColorFilter.tint(Color(0xFF0F172A).copy(alpha = 0.18f)) }
-
-    Box(
-        modifier = modifier.size(size),
-        contentAlignment = Alignment.Center
-    ) {
-        if (needsStrongLightContrast) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                colorFilter = haloTint,
-                modifier = Modifier
-                    .size(size)
-                    .offset(x = (-0.65).dp, y = (-0.5).dp)
-            )
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                colorFilter = haloTint,
-                modifier = Modifier
-                    .size(size)
-                    .offset(x = 0.65.dp, y = (-0.5).dp)
-            )
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                colorFilter = dropShadowTint,
-                modifier = Modifier
-                    .size(size)
-                    .offset(x = 0.dp, y = 0.95.dp)
-            )
-        } else {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                colorFilter = subtleShadowTint,
-                modifier = Modifier
-                    .size(size)
-                    .offset(x = 0.dp, y = 0.75.dp)
-            )
-        }
-        Image(
-            bitmap = bitmap,
-            contentDescription = contentDescription,
-            colorFilter = lightSurfaceEnhancementFilter,
-            modifier = Modifier.size(size)
-        )
-    }
-}
-
-@Composable
-private fun RenderTwoToneWeatherFallback(
-    snapshot: WeatherSnapshot,
-    isNight: Boolean,
-    palette: LauncherPalette,
-    effectiveSurface: Color,
-    isLightSurface: Boolean,
-    size: Dp,
-    modifier: Modifier = Modifier
-) {
     val kind = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
         resolveWeatherIconKind(
             conditionType = snapshot.conditionType,
@@ -306,109 +93,100 @@ private fun RenderTwoToneWeatherFallback(
             isNight = isNight
         )
     }
-    val twoToneColors = remember(
+    val vectorColors = remember(
+        iconStyle,
         isLightSurface,
         effectiveSurface,
         palette.primary,
-        palette.warning,
+        palette.tertiary,
         palette.textPrimary,
         palette.textSecondary
     ) {
-        resolveWeatherTwoToneColors(
-            palette = palette,
-            effectiveSurface = effectiveSurface,
-            isLightSurface = isLightSurface
-        )
+        when (iconStyle) {
+            WeatherIconStyle.COLOR_VECTOR -> resolveClassicColorVectorPalette(
+                effectiveSurface = effectiveSurface,
+                isLightSurface = isLightSurface
+            )
+            WeatherIconStyle.THEMED_VECTOR -> resolveThemedVectorPalette(
+                palette = palette,
+                effectiveSurface = effectiveSurface,
+                isLightSurface = isLightSurface
+            )
+        }
     }
-    TwoToneWeatherVectorIcon(
+    WeatherVectorCanvasIcon(
         kind = kind,
-        colors = twoToneColors,
+        colors = vectorColors,
         contentDesc = snapshot.conditionText,
         size = size,
         modifier = modifier
     )
 }
 
-private fun resolveWeatherTwoToneColors(
-    palette: LauncherPalette,
+/**
+ * Classic full-color weather palette: golden sun & lightning, indigo/gold moon, crisp sky-blue
+ * rain/snow, and sculpted clouds with automatic dark slate outlines on light cards.
+ */
+private fun resolveClassicColorVectorPalette(
     effectiveSurface: Color,
     isLightSurface: Boolean
-): WeatherTwoToneColors {
-    val primaryOpaque = palette.primary.copy(alpha = 1f)
-    val warningOpaque = palette.warning.copy(alpha = 1f)
-    val textSecOpaque = palette.textSecondary.copy(alpha = 1f)
-
-    val sunBase = ColorMath.mixOklab(
-        if (isLightSurface) Color(0xFFD97706) else Color(0xFFFBBF24),
-        warningOpaque,
-        0.40f
-    )
+): WeatherVectorPalette {
     val sunFill = ColorMath.ensureContrast(
-        foreground = sunBase,
+        foreground = if (isLightSurface) Color(0xFFD97706) else Color(0xFFFBBF24),
         background = effectiveSurface,
         minRatio = if (isLightSurface) 3.2f else 5.0f,
         preferLighter = !isLightSurface
     ).copy(alpha = 1f)
     val sunRay = ColorMath.ensureContrast(
-        foreground = ColorMath.mixOklab(sunFill, if (isLightSurface) Color(0xFFB45309) else Color(0xFFFDE68A), 0.25f),
+        foreground = if (isLightSurface) Color(0xFFB45309) else Color(0xFFFDE047),
         background = effectiveSurface,
-        minRatio = if (isLightSurface) 3.5f else 5.0f,
+        minRatio = if (isLightSurface) 3.8f else 5.5f,
         preferLighter = !isLightSurface
     ).copy(alpha = 1f)
-
-    val moonBase = if (isLightSurface) {
-        ColorMath.mixOklab(primaryOpaque, Color(0xFF4338CA), 0.35f)
-    } else {
-        ColorMath.mixOklab(primaryOpaque, Color(0xFFFDE68A), 0.38f)
-    }
     val moonFill = ColorMath.ensureContrast(
-        foreground = moonBase,
+        foreground = if (isLightSurface) Color(0xFF4338CA) else Color(0xFFFDE68A),
         background = effectiveSurface,
-        minRatio = 4.2f,
+        minRatio = 4.5f,
         preferLighter = !isLightSurface
     ).copy(alpha = 1f)
-    val starFill = if (isLightSurface) sunFill else ColorMath.mixOklab(sunFill, Color.White, 0.30f).copy(alpha = 1f)
-
-    val cloudFill = if (isLightSurface) {
-        ColorMath.mixOklab(Color(0xFFDDE5F0), primaryOpaque, 0.14f).copy(alpha = 1f)
-    } else {
-        ColorMath.mixOklab(Color(0xFFE6EEF8), primaryOpaque, 0.10f).copy(alpha = 1f)
-    }
+    val starFill = ColorMath.ensureContrast(
+        foreground = if (isLightSurface) Color(0xFFD97706) else Color(0xFFFEF08A),
+        background = effectiveSurface,
+        minRatio = if (isLightSurface) 3.2f else 5.5f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+    val cloudFill = if (isLightSurface) Color(0xFFE4EEF8) else Color(0xFFF1F5F9)
     val cloudStroke = if (isLightSurface) {
         ColorMath.ensureContrast(
-            foreground = ColorMath.mixOklab(textSecOpaque, primaryOpaque, 0.12f),
+            foreground = Color(0xFF475569),
             background = effectiveSurface,
-            minRatio = 5.0f,
+            minRatio = 5.2f,
             preferLighter = false
         ).copy(alpha = 1f)
     } else {
-        Color(0xFFF8FAFC)
+        Color(0xFFFFFFFF)
     }
     val cloudBackFill = if (isLightSurface) {
         ColorMath.ensureContrast(
-            foreground = ColorMath.mixOklab(Color(0xFF64748B), primaryOpaque, 0.18f),
+            foreground = Color(0xFF64748B),
             background = effectiveSurface,
-            minRatio = 3.6f,
+            minRatio = 3.8f,
             preferLighter = false
         ).copy(alpha = 1f)
     } else {
-        ColorMath.mixOklab(Color(0xFF94A3B8), primaryOpaque, 0.18f).copy(alpha = 1f)
+        Color(0xFF94A3B8)
     }
-    val stormCloudFill = if (isLightSurface) {
-        ColorMath.mixOklab(Color(0xFF94A3B8), primaryOpaque, 0.20f).copy(alpha = 1f)
-    } else {
-        ColorMath.mixOklab(Color(0xFFCBD5E1), primaryOpaque, 0.18f).copy(alpha = 1f)
-    }
+    val stormCloudFill = if (isLightSurface) Color(0xFF94A3B8) else Color(0xFFCBD5E1)
     val precipAccent = ColorMath.ensureContrast(
-        foreground = primaryOpaque,
+        foreground = if (isLightSurface) Color(0xFF2563EB) else Color(0xFF60A5FA),
         background = effectiveSurface,
-        minRatio = 4.0f,
+        minRatio = 4.2f,
         preferLighter = !isLightSurface
     ).copy(alpha = 1f)
     val mistSecondary = ColorMath.ensureContrast(
-        foreground = ColorMath.mixOklab(textSecOpaque, primaryOpaque, 0.20f),
+        foreground = if (isLightSurface) Color(0xFF475569) else Color(0xFFCBD5E1),
         background = effectiveSurface,
-        minRatio = 4.2f,
+        minRatio = 4.5f,
         preferLighter = !isLightSurface
     ).copy(alpha = 1f)
     val lightningFill = ColorMath.ensureContrast(
@@ -418,7 +196,7 @@ private fun resolveWeatherTwoToneColors(
         preferLighter = !isLightSurface
     ).copy(alpha = 1f)
 
-    return WeatherTwoToneColors(
+    return WeatherVectorPalette(
         sunFill = sunFill,
         sunRay = sunRay,
         moonFill = moonFill,
@@ -434,10 +212,87 @@ private fun resolveWeatherTwoToneColors(
     )
 }
 
+/**
+ * Pure theme-adaptive two-tone palette derived strictly from the active [LauncherPalette] roles
+ * so monochrome, AMOLED, and wallpaper-accented themes stay completely cohesive.
+ */
+private fun resolveThemedVectorPalette(
+    palette: LauncherPalette,
+    effectiveSurface: Color,
+    isLightSurface: Boolean
+): WeatherVectorPalette {
+    val primaryOpaque = palette.primary.copy(alpha = 1f)
+    val tertiaryOpaque = palette.tertiary.copy(alpha = 1f)
+    val textPriOpaque = palette.textPrimary.copy(alpha = 1f)
+    val textSecOpaque = palette.textSecondary.copy(alpha = 1f)
+
+    val accentWarm = ColorMath.ensureContrast(
+        foreground = tertiaryOpaque,
+        background = effectiveSurface,
+        minRatio = 4.0f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+    val accentWarmRay = ColorMath.ensureContrast(
+        foreground = ColorMath.mixOklab(accentWarm, textPriOpaque, 0.18f),
+        background = effectiveSurface,
+        minRatio = 4.2f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+    val accentPrimary = ColorMath.ensureContrast(
+        foreground = primaryOpaque,
+        background = effectiveSurface,
+        minRatio = 4.2f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+    val cloudStroke = ColorMath.ensureContrast(
+        foreground = textPriOpaque,
+        background = effectiveSurface,
+        minRatio = 5.5f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+    val cloudFill = if (isLightSurface) {
+        ColorMath.mixOklab(effectiveSurface, accentPrimary, 0.16f).copy(alpha = 1f)
+    } else {
+        ColorMath.mixOklab(textPriOpaque, accentPrimary, 0.14f).copy(alpha = 1f)
+    }
+    val cloudBackFill = ColorMath.ensureContrast(
+        foreground = ColorMath.mixOklab(textSecOpaque, accentPrimary, 0.22f),
+        background = effectiveSurface,
+        minRatio = 3.6f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+    val stormCloudFill = if (isLightSurface) {
+        ColorMath.mixOklab(effectiveSurface, textSecOpaque, 0.36f).copy(alpha = 1f)
+    } else {
+        ColorMath.mixOklab(textSecOpaque, accentPrimary, 0.20f).copy(alpha = 1f)
+    }
+    val mistSecondary = ColorMath.ensureContrast(
+        foreground = textSecOpaque,
+        background = effectiveSurface,
+        minRatio = 4.5f,
+        preferLighter = !isLightSurface
+    ).copy(alpha = 1f)
+
+    return WeatherVectorPalette(
+        sunFill = accentWarm,
+        sunRay = accentWarmRay,
+        moonFill = accentPrimary,
+        starFill = accentWarm,
+        cloudFill = cloudFill,
+        cloudStroke = cloudStroke,
+        cloudBackFill = cloudBackFill,
+        stormCloudFill = stormCloudFill,
+        precipAccent = accentPrimary,
+        mistSecondary = mistSecondary,
+        lightningFill = accentWarm,
+        isLightSurface = isLightSurface
+    )
+}
+
 @Composable
-private fun TwoToneWeatherVectorIcon(
+private fun WeatherVectorCanvasIcon(
     kind: WeatherIconKind,
-    colors: WeatherTwoToneColors,
+    colors: WeatherVectorPalette,
     contentDesc: String,
     size: Dp,
     modifier: Modifier = Modifier
@@ -955,61 +810,6 @@ private fun DrawScope.drawSnowflake(
     drawLine(color = color, start = Offset(cx, cy - r), end = Offset(cx, cy + r), strokeWidth = strokeWidth, cap = StrokeCap.Round)
     drawLine(color = color, start = Offset(cx - dx, cy - dy), end = Offset(cx + dx, cy + dy), strokeWidth = strokeWidth, cap = StrokeCap.Round)
     drawLine(color = color, start = Offset(cx - dx, cy + dy), end = Offset(cx + dx, cy - dy), strokeWidth = strokeWidth, cap = StrokeCap.Round)
-}
-
-private fun buildLightModeIconColorFilter(): ColorFilter {
-    val saturation = ColorMatrix().apply { setToSaturation(1.16f) }
-    val darken = ColorMatrix(
-        floatArrayOf(
-            0.86f, 0f, 0f, 0f, -6f,
-            0f, 0.86f, 0f, 0f, -6f,
-            0f, 0f, 0.88f, 0f, -4f,
-            0f, 0f, 0f, 1f, 0f
-        )
-    )
-    darken.timesAssign(saturation)
-    return ColorFilter.colorMatrix(darken)
-}
-
-private fun analyzeIconLuminance(imageBitmap: ImageBitmap): WeatherIconLuminanceStats {
-    val fallback = WeatherIconLuminanceStats(avgLuminance = 0.65f, brightPixelRatio = 0.40f)
-    val androidBmp = runCatching { imageBitmap.asAndroidBitmap() }.getOrNull() ?: return fallback
-    if (androidBmp.isRecycled) return fallback
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && androidBmp.config == Bitmap.Config.HARDWARE) {
-        return fallback
-    }
-    val w = androidBmp.width
-    val h = androidBmp.height
-    if (w <= 0 || h <= 0) return fallback
-
-    val stepX = (w / 16).coerceAtLeast(1)
-    val stepY = (h / 16).coerceAtLeast(1)
-    var visibleCount = 0
-    var brightCount = 0
-    var lumSum = 0.0
-
-    var y = 0
-    while (y < h) {
-        var x = 0
-        while (x < w) {
-            val px = androidBmp.getPixel(x, y)
-            if (AndroidColor.alpha(px) >= 64) {
-                val lum = ColorMath.wcagLuminance(Color(px or (0xFF shl 24)))
-                lumSum += lum
-                visibleCount++
-                if (lum >= 0.62f) {
-                    brightCount++
-                }
-            }
-            x += stepX
-        }
-        y += stepY
-    }
-    if (visibleCount == 0) return fallback
-    return WeatherIconLuminanceStats(
-        avgLuminance = (lumSum / visibleCount).toFloat().coerceIn(0f, 1f),
-        brightPixelRatio = (brightCount.toFloat() / visibleCount.toFloat()).coerceIn(0f, 1f)
-    )
 }
 
 private fun resolveIsWeatherNight(snapshot: WeatherSnapshot): Boolean {

@@ -340,7 +340,7 @@ internal fun LauncherWeatherSyncEffects(
                         }
                         ui.weatherState = fetched
                         val weatherResultSummary = when (fetched) {
-                            is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, hasIcon=${fetched.snapshot.iconBitmap != null}, cachedLoc=${fetched.snapshot.usedCachedLocationFallback})"
+                            is WeatherUiState.Loaded -> "Loaded(unit=${fetched.snapshot.unitSymbol}, cond=${fetched.snapshot.conditionType ?: fetched.snapshot.conditionText}, cachedLoc=${fetched.snapshot.usedCachedLocationFallback})"
                             is WeatherUiState.Error -> "Error(${fetched.message})"
                             WeatherUiState.MissingApiKey -> "MissingApiKey"
                             WeatherUiState.NeedsLocation -> "NeedsLocation"

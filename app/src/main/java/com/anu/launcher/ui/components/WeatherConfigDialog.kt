@@ -63,7 +63,7 @@ fun WeatherConfigDialog(
     currentShowWind: Boolean = false,
     currentShowSunrise: Boolean = false,
     currentShowSunset: Boolean = false,
-    currentIconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_AUTO,
+    currentIconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_VECTOR,
     hasLocationPermission: Boolean,
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -310,43 +310,15 @@ fun WeatherConfigDialog(
                 )
                 Text(
                     text = when (iconStyle) {
-                        WeatherIconStyle.COLOR_AUTO -> "Auto: provider icons (dark variant on dark cards + subtle contrast halo on light cards)"
-                        WeatherIconStyle.COLOR_ENHANCED -> "Halo: standard provider color icons with automatic dark halo & darkening on light cards"
-                        WeatherIconStyle.THEMED_VECTOR -> "Themed: local two-tone theme-adaptive vectors with crisp Light & Dark contrast (offline)"
-                        WeatherIconStyle.METEOCONS_FILL -> "Meteocons Fill: rich gradient-filled icons (cached on device, works with all providers)"
-                        WeatherIconStyle.METEOCONS_FLAT -> "Meteocons Flat: clean solid-color icons without gradients (works with all providers)"
-                        WeatherIconStyle.METEOCONS_LINE -> "Meteocons Line: crisp multi-color outline stroke icons (works with all providers)"
-                        WeatherIconStyle.METEOCONS_MONOCHROME -> "Meteocons Mono: single-color icons tinted directly with your active text color"
+                        WeatherIconStyle.COLOR_VECTOR -> "Vector: classic full-color local vector icons with automatic Light & Dark contrast"
+                        WeatherIconStyle.THEMED_VECTOR -> "Themed: two-tone vector icons tinted directly with your active launcher theme palette"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 SettingsSegmentedOptionRow(
-                    options = listOf(
-                        WeatherIconStyle.COLOR_AUTO,
-                        WeatherIconStyle.COLOR_ENHANCED,
-                        WeatherIconStyle.THEMED_VECTOR
-                    ),
-                    selected = iconStyle,
-                    labelOf = { it.label },
-                    onSelect = { iconStyle = it }
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Meteocons",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.textMuted
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                SettingsSegmentedOptionRow(
-                    options = listOf(
-                        WeatherIconStyle.METEOCONS_FILL,
-                        WeatherIconStyle.METEOCONS_FLAT,
-                        WeatherIconStyle.METEOCONS_LINE,
-                        WeatherIconStyle.METEOCONS_MONOCHROME
-                    ),
+                    options = WeatherIconStyle.entries,
                     selected = iconStyle,
                     labelOf = { it.label },
                     onSelect = { iconStyle = it }

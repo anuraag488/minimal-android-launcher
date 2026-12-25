@@ -76,7 +76,7 @@ data class WeatherDisplayOptions(
     val showWind: Boolean = false,
     val showSunrise: Boolean = false,
     val showSunset: Boolean = false,
-    val iconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_AUTO
+    val iconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_VECTOR
 )
 
 val LocalWeatherDisplayOptions = compositionLocalOf { WeatherDisplayOptions() }

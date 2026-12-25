@@ -79,16 +79,10 @@ object NotificationWidgetConfig {
 @Serializable(with = WeatherIconStyleSerializer::class)
 enum class WeatherIconStyle(
     val storageKey: String,
-    val label: String,
-    val meteoconsCdnStyle: String? = null
+    val label: String
 ) {
-    COLOR_AUTO("color_auto", "Auto"),
-    COLOR_ENHANCED("color_enhanced", "Halo"),
-    THEMED_VECTOR("themed_vector", "Themed"),
-    METEOCONS_FILL("meteocons_fill", "Fill", meteoconsCdnStyle = "fill"),
-    METEOCONS_FLAT("meteocons_flat", "Flat", meteoconsCdnStyle = "flat"),
-    METEOCONS_LINE("meteocons_line", "Line", meteoconsCdnStyle = "line"),
-    METEOCONS_MONOCHROME("meteocons_monochrome", "Mono", meteoconsCdnStyle = "monochrome")
+    COLOR_VECTOR("color_vector", "Vector"),
+    THEMED_VECTOR("themed_vector", "Themed")
 }
 
 object WeatherIconStyleSerializer : kotlinx.serialization.KSerializer<WeatherIconStyle> {
@@ -109,9 +103,13 @@ object WeatherIconStyleSerializer : kotlinx.serialization.KSerializer<WeatherIco
         decoder: kotlinx.serialization.encoding.Decoder
     ): WeatherIconStyle {
         val raw = decoder.decodeString()
-        return WeatherIconStyle.entries.firstOrNull {
-            it.name.equals(raw, ignoreCase = true) || it.storageKey.equals(raw, ignoreCase = true)
-        } ?: WeatherIconStyle.COLOR_AUTO
+        return when {
+            raw.equals("THEMED_VECTOR", ignoreCase = true) ||
+                raw.equals("themed_vector", ignoreCase = true) ||
+                raw.equals("METEOCONS_MONOCHROME", ignoreCase = true) ||
+                raw.equals("meteocons_monochrome", ignoreCase = true) -> WeatherIconStyle.THEMED_VECTOR
+            else -> WeatherIconStyle.COLOR_VECTOR
+        }
     }
 }
 
