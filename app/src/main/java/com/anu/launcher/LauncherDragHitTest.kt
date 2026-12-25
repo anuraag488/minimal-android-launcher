@@ -861,7 +861,7 @@ private fun hitTestVisibleFolderBounds(
     for ((key, rect) in drawerTileBounds) {
         val folderId = when {
             key.startsWith("folder:") -> key.removePrefix("folder:")
-            key.startsWith("recent_folder:") -> key.removePrefix("recent_folder:")
+            key.startsWith("frequent_folder:") -> key.removePrefix("frequent_folder:")
             else -> continue
         }
         if (isEligible(folderId, rect)) return HoverTarget.DrawerFolder(folderId)
@@ -905,8 +905,7 @@ private val DRAWER_APP_BOUNDS_PREFIXES = arrayOf(
     "pinned_app:",
     "new_app:",
     "notified_app:",
-    "most_used_app:",
-    "recent_app:"
+    "frequent_app:"
 )
 
 private fun hitTestTopBar(

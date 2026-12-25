@@ -103,19 +103,31 @@ private fun presetSummaryLine(config: ThemePresetConfig): String = buildList {
 }.joinToString(" • ")
 
 private fun previewColorsForConfig(config: ThemePresetConfig): List<Color> {
-    val darkSeed = when (config.themeAccent) {
+    val isLightPreset = config.themeMode == com.anu.launcher.model.ThemeModeOption.LIGHT
+    val baseSeed = when (config.themeAccent) {
         ThemeAccentOption.CUSTOM -> Color(config.customAccentColorArgb or (0xFF shl 24))
-        ThemeAccentOption.MONO -> Color(0xFFE6EAF2)
-        else -> config.themeAccent.darkPrimaryArgb?.let { Color(it) } ?: Color(0xFF6EA8FF)
+        ThemeAccentOption.MONO -> if (isLightPreset) Color(0xFF1A202C) else Color(0xFFE6EAF2)
+        else -> {
+            val argb = if (isLightPreset) config.themeAccent.lightPrimaryArgb else config.themeAccent.darkPrimaryArgb
+            argb?.let { Color(it) } ?: if (isLightPreset) Color(0xFF2563EB) else Color(0xFF6EA8FF)
+        }
     }
-    val darkOverrides = config.darkThemeAdjustments.colorOverrides
-    val pri = resolveAdjustedRoleSeedColor(darkSeed, darkOverrides.seedFor(ThemeColorRole.PRIMARY))
+    val modeOverrides = if (isLightPreset) {
+        config.lightThemeAdjustments.colorOverrides
+    } else {
+        config.darkThemeAdjustments.colorOverrides
+    }
+    val pri = resolveAdjustedRoleSeedColor(baseSeed, modeOverrides.seedFor(ThemeColorRole.PRIMARY))
     val baseLch = ColorMath.toOklch(pri)
-    val defaultSec = ColorMath.fromOklch(0.62f, (baseLch.c * 0.55f).coerceAtLeast(0.04f), (baseLch.h + 30f) % 360f)
-    val defaultTer = ColorMath.fromOklch(0.66f, (baseLch.c * 0.85f).coerceAtLeast(0.06f), (baseLch.h + 90f) % 360f)
-    val sec = resolveAdjustedRoleSeedColor(defaultSec, darkOverrides.seedFor(ThemeColorRole.SECONDARY))
-    val ter = resolveAdjustedRoleSeedColor(defaultTer, darkOverrides.seedFor(ThemeColorRole.TERTIARY))
+    val secL = if (isLightPreset) 0.48f else 0.62f
+    val terL = if (isLightPreset) 0.52f else 0.66f
+    val defaultSec = ColorMath.fromOklch(secL, (baseLch.c * 0.55f).coerceAtLeast(0.04f), (baseLch.h + 30f) % 360f)
+    val defaultTer = ColorMath.fromOklch(terL, (baseLch.c * 0.85f).coerceAtLeast(0.06f), (baseLch.h + 90f) % 360f)
+    val sec = resolveAdjustedRoleSeedColor(defaultSec, modeOverrides.seedFor(ThemeColorRole.SECONDARY))
+    val ter = resolveAdjustedRoleSeedColor(defaultTer, modeOverrides.seedFor(ThemeColorRole.TERTIARY))
     val bg = when {
+        isLightPreset && config.transparentSurfaces -> ColorMath.mixOklab(Color(0xFFE2E8F0), pri, 0.16f)
+        isLightPreset -> ColorMath.mixOklab(Color(0xFFF8FAFC), pri, 0.08f)
         config.useAmoledInDarkMode -> Color(0xFF000000)
         config.transparentSurfaces -> ColorMath.mixOklab(Color(0xFF1E293B), pri, 0.25f)
         else -> ColorMath.mixOklab(Color(0xFF141821), pri, 0.14f)

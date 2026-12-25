@@ -1455,7 +1455,7 @@ fun AppDrawerOverlay(
                                                                 }
                                                             )
                                                         }
-                                                        drawerTileGridItems(items, "recent_", DrawerBoundsSection.RECENT, gridCtx)
+                                                        drawerTileGridItems(items, "frequent_", DrawerBoundsSection.FREQUENT, gridCtx)
                                                     }
                                                 }
 
@@ -1617,7 +1617,7 @@ private enum class DrawerBoundsSection {
     DEFAULT,
     NOTIFIED,
     PINNED,
-    RECENT,
+    FREQUENT,
     NEWLY_INSTALLED
 }
 
@@ -1697,7 +1697,7 @@ private fun LazyGridScope.drawerTileGridItems(
                 bKey = when (boundsSection) {
                     DrawerBoundsSection.NOTIFIED -> "notified_app:${tile.app.key}"
                     DrawerBoundsSection.PINNED -> "pinned_app:${tile.app.key}"
-                    DrawerBoundsSection.RECENT -> "recent_app:${tile.app.key}"
+                    DrawerBoundsSection.FREQUENT -> "frequent_app:${tile.app.key}"
                     DrawerBoundsSection.NEWLY_INSTALLED -> "new_app:${tile.app.key}"
                     DrawerBoundsSection.DEFAULT -> "app:${tile.app.key}"
                 }
@@ -1710,7 +1710,7 @@ private fun LazyGridScope.drawerTileGridItems(
                 payload = DragPayload.DrawerShortcut(tile.shortcut.id)
                 bKey = when (boundsSection) {
                     DrawerBoundsSection.PINNED -> "pinned_sc:${tile.shortcut.id}"
-                    DrawerBoundsSection.RECENT -> "recent_sc:${tile.shortcut.id}"
+                    DrawerBoundsSection.FREQUENT -> "frequent_sc:${tile.shortcut.id}"
                     DrawerBoundsSection.NOTIFIED,
                     DrawerBoundsSection.NEWLY_INSTALLED,
                     DrawerBoundsSection.DEFAULT -> "shortcut:${tile.shortcut.id}"
@@ -1724,7 +1724,7 @@ private fun LazyGridScope.drawerTileGridItems(
                 payload = DragPayload.DrawerContact(tile.contact.lookupKey)
                 bKey = when (boundsSection) {
                     DrawerBoundsSection.PINNED -> "pinned_contact:${tile.contact.lookupKey}"
-                    DrawerBoundsSection.RECENT -> "recent_contact:${tile.contact.lookupKey}"
+                    DrawerBoundsSection.FREQUENT -> "frequent_contact:${tile.contact.lookupKey}"
                     DrawerBoundsSection.NOTIFIED,
                     DrawerBoundsSection.NEWLY_INSTALLED,
                     DrawerBoundsSection.DEFAULT -> "contact:${tile.contact.lookupKey}"
@@ -1737,7 +1737,7 @@ private fun LazyGridScope.drawerTileGridItems(
             is DrawerTile.FolderTile -> {
                 payload = DragPayload.DrawerFolder(tile.folder.id)
                 bKey = when (boundsSection) {
-                    DrawerBoundsSection.RECENT -> "recent_folder:${tile.folder.id}"
+                    DrawerBoundsSection.FREQUENT -> "frequent_folder:${tile.folder.id}"
                     else -> "folder:${tile.folder.id}"
                 }
                 isDragged = false

@@ -99,7 +99,7 @@ internal class LauncherLayoutRegistry {
                 listOf(
                     drawerTileBounds["hidden_folder:${payload.folderId}"],
                     drawerTileBounds["folder:${payload.folderId}"],
-                    drawerTileBounds["recent_folder:${payload.folderId}"]
+                    drawerTileBounds["frequent_folder:${payload.folderId}"]
                 ),
                 touchPos
             ) ?: touchFallback
@@ -108,8 +108,7 @@ internal class LauncherLayoutRegistry {
                     drawerTileBounds["pinned_app:${payload.appKey}"],
                     drawerTileBounds["new_app:${payload.appKey}"],
                     drawerTileBounds["notified_app:${payload.appKey}"],
-                    drawerTileBounds["most_used_app:${payload.appKey}"],
-                    drawerTileBounds["recent_app:${payload.appKey}"],
+                    drawerTileBounds["frequent_app:${payload.appKey}"],
                     drawerTileBounds["app:${payload.appKey}"]
                 ),
                 touchPos
@@ -117,8 +116,7 @@ internal class LauncherLayoutRegistry {
             is DragPayload.DrawerShortcut -> closestDrawerRect(
                 listOf(
                     drawerTileBounds["pinned_sc:${payload.shortcutId}"],
-                    drawerTileBounds["most_used_sc:${payload.shortcutId}"],
-                    drawerTileBounds["recent_sc:${payload.shortcutId}"],
+                    drawerTileBounds["frequent_sc:${payload.shortcutId}"],
                     drawerTileBounds["shortcut:${payload.shortcutId}"]
                 ),
                 touchPos
@@ -126,8 +124,7 @@ internal class LauncherLayoutRegistry {
             is DragPayload.DrawerContact -> closestDrawerRect(
                 listOf(
                     drawerTileBounds["pinned_contact:${payload.lookupKey}"],
-                    drawerTileBounds["most_used_contact:${payload.lookupKey}"],
-                    drawerTileBounds["recent_contact:${payload.lookupKey}"],
+                    drawerTileBounds["frequent_contact:${payload.lookupKey}"],
                     drawerTileBounds["contact:${payload.lookupKey}"]
                 ),
                 touchPos

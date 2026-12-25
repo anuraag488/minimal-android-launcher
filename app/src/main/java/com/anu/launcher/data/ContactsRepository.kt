@@ -370,33 +370,9 @@ object ContactsRepository {
             pickerPhotoCache.get(lookupCacheKey)?.let { return@mapValues it }
             val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
             if (lookupUri != null) {
-                runCatching {
-                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
-                        BitmapFactory.decodeStream(stream, null, boundsOpts)
-                    } ?: return@runCatching null
-                    val rawW = boundsOpts.outWidth
-                    val rawH = boundsOpts.outHeight
-                    if (rawW <= 0 || rawH <= 0) return@runCatching null
-                    val targetDim = sizePx.coerceAtLeast(32)
-                    var sample = 1
-                    while ((minOf(rawW, rawH) / (sample * 2)) >= targetDim) {
-                        sample *= 2
-                    }
-                    val decodeOpts = BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)?.use { stream ->
-                        BitmapFactory.decodeStream(stream, null, decodeOpts)?.let { raw ->
-                            try {
-                                shapeSquarePhoto(raw, targetDim, iconShape).asImageBitmap()
-                            } finally {
-                                raw.recycle()
-                            }
-                        }
-                    }
-                }.getOrNull()?.also { bmp ->
+                decodeSampledShapedPhoto(sizePx, iconShape) {
+                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)
+                }?.also { bmp ->
                     pickerPhotoCache.put(lookupCacheKey, bmp)
                 }
             } else {
@@ -1396,10 +1372,20 @@ object ContactsRepository {
         sizePx: Int,
         iconShape: IconShapeOption
     ): ImageBitmap? {
+        val uri = runCatching { Uri.parse(photoUri) }.getOrNull() ?: return null
+        return decodeSampledShapedPhoto(sizePx, iconShape) {
+            resolver.openInputStream(uri)
+        }
+    }
+
+    private fun decodeSampledShapedPhoto(
+        sizePx: Int,
+        iconShape: IconShapeOption,
+        openStream: () -> java.io.InputStream?
+    ): ImageBitmap? {
         return runCatching {
-            val uri = Uri.parse(photoUri)
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
+            openStream()?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, boundsOpts)
             } ?: return@runCatching null
 
@@ -1417,7 +1403,7 @@ object ContactsRepository {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            resolver.openInputStream(uri)?.use { stream ->
+            openStream()?.use { stream ->
                 val raw = BitmapFactory.decodeStream(stream, null, decodeOpts) ?: return@use null
                 try {
                     shapeSquarePhoto(raw, targetDim, iconShape).asImageBitmap()

@@ -349,7 +349,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 onCreateContact = { dispatch(LauncherCommand.RequestCreateContact) },
                 drawerViewType = state.settings.drawerViewType,
                 onSelectViewType = { viewType -> dispatch(LauncherCommand.SetDrawerViewType(viewType)) },
-                onOpenDrawerSections = { dispatch(LauncherCommand.OpenSettings(LauncherSettingsSection.FLOATING_SEARCH)) },
+                onOpenDrawerSections = { dispatch(LauncherCommand.OpenSettings(LauncherSettingsSection.APP_DRAWER)) },
                 onOpenSettings = { dispatch(LauncherCommand.OpenSettings()) },
                 onBackupLayout = { dispatch(LauncherCommand.RequestBackupLayout) },
                 onRestoreLayout = { dispatch(LauncherCommand.RequestRestoreLayout) }

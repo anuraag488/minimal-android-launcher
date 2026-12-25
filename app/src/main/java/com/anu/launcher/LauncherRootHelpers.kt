@@ -760,7 +760,7 @@ internal fun rememberLauncherNotificationUiState(
             maxVisibleCount = launcherState.settings.notificationMaxVisibleCount,
             autoCollapseWhenEmpty = launcherState.settings.autoCollapseEmptyNotifications,
             groupNotificationsByApp = launcherState.settings.groupNotificationsByApp,
-            stickyContainerHeaders = launcherState.settings.stickyNotificationGroupHeaders,
+            stickyGroupHeaders = launcherState.settings.stickyNotificationGroupHeaders,
             snoozedCount = snoozedEntries.size,
             onRegisterScrollController = { cardId, isScrolled, scrollToTop ->
                 ui.layout.widgetScrollControllers[cardId] = isScrolled to scrollToTop

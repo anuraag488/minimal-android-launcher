@@ -317,9 +317,8 @@ internal fun IconsAppearanceSettingsSection(
 }
 
 @Composable
-internal fun FloatingSearchSettingsSection(
+internal fun AppDrawerSettingsSection(
     stateHolder: LauncherStateHolder,
-    @Suppress("UNUSED_PARAMETER") uiCallbacks: LauncherSettingsUiCallbacks,
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,

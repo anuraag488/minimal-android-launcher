@@ -60,7 +60,7 @@ import androidx.compose.runtime.Stable
 import com.anu.launcher.model.SmartFolders
 
 @Stable
-internal class ContainerEditorDraft(existing: ItemsWidgetConfig?) {
+internal class ItemsWidgetEditorDraft(existing: ItemsWidgetConfig?) {
     var title by mutableStateOf(existing?.title ?: "")
     var enabled by mutableStateOf(existing?.enabled ?: true)
     var selectedSources by mutableStateOf(
@@ -114,7 +114,7 @@ internal class ContainerEditorDraft(existing: ItemsWidgetConfig?) {
 }
 
 @Composable
-internal fun ContainerEditorDraft.FolderContentsSourceSection(
+internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
     launcherState: LauncherState,
     appsByKey: Map<String, AppInfo>,
     notifiedAppKeys: List<String>
@@ -346,7 +346,7 @@ internal fun ContainerEditorDraft.FolderContentsSourceSection(
 }
 
 @Composable
-internal fun ContainerEditorDraft.ManualItemsSourceSection(
+internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
     launcherState: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
@@ -444,7 +444,7 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
                             color = palette.primary,
                             modifier = Modifier.width(22.dp)
                         )
-                        ContainerTokenSmallIcon(
+                        ItemsWidgetTokenSmallIcon(
                             token = tok,
                             launcherState = launcherState,
                             appsByKey = appsByKey,
@@ -543,7 +543,7 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
                             manualTokens = if (it) (manualTokens + tok).distinct() else manualTokens - tok
                         }
                     )
-                    ContainerTokenSmallIcon(
+                    ItemsWidgetTokenSmallIcon(
                         token = tok,
                         launcherState = launcherState,
                         appsByKey = appsByKey,
@@ -572,7 +572,7 @@ internal fun ContainerEditorDraft.ManualItemsSourceSection(
 }
 
 @Composable
-internal fun ContainerEditorDraft.CustomSortOrderSection(
+internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
     existing: ItemsWidgetConfig?,
     launcherState: LauncherState,
     allApps: List<AppInfo>,
@@ -703,7 +703,7 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
                             color = palette.primary,
                             modifier = Modifier.width(24.dp)
                         )
-                        ContainerTokenSmallIcon(
+                        ItemsWidgetTokenSmallIcon(
                             token = tile.uniqueKey,
                             launcherState = launcherState,
                             appsByKey = appsByKey,
@@ -763,14 +763,14 @@ internal fun ContainerEditorDraft.CustomSortOrderSection(
 }
 
 @Composable
-internal fun ContainerEditorDraft.ExclusionsSection(
+internal fun ItemsWidgetEditorDraft.ExclusionsSection(
     launcherState: LauncherState,
     allApps: List<AppInfo>,
     appsByKey: Map<String, AppInfo>,
     appIconByPackage: Map<String, ImageBitmap?>,
     shortcutIcons: Map<String, ImageBitmap?>,
     cachedContactPhotos: Map<String, ImageBitmap?>,
-    otherContainers: List<ItemsWidgetConfig>
+    otherItemsWidgets: List<ItemsWidgetConfig>
 ) {
     val palette = LocalLauncherPalette.current
     Text(
@@ -802,7 +802,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
             onCheckedChange = { excludeFolderItems = it }
         )
 
-        if (otherContainers.isNotEmpty()) {
+        if (otherItemsWidgets.isNotEmpty()) {
             Text(
                 text = "Exclude specific Items widgets",
                 style = MaterialTheme.typography.labelMedium,
@@ -813,7 +813,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                otherContainers.forEach { other ->
+                otherItemsWidgets.forEach { other ->
                     val isEx = other.id in excludedContainerIds
                     Box(
                         modifier = Modifier
@@ -1009,7 +1009,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
                                 }
                             }
                         )
-                        ContainerTokenSmallIcon(
+                        ItemsWidgetTokenSmallIcon(
                             token = tok,
                             launcherState = launcherState,
                             appsByKey = appsByKey,
@@ -1038,7 +1038,7 @@ internal fun ContainerEditorDraft.ExclusionsSection(
 }
 
 @Composable
-internal fun ContainerEditorDraft.SourceSplitSection() {
+internal fun ItemsWidgetEditorDraft.SourceSplitSection() {
     val palette = LocalLauncherPalette.current
     val splitEnabled = sourceMaxItems.isNotEmpty()
     SettingToggleRow(
@@ -1146,7 +1146,7 @@ internal fun ContainerEditorDraft.SourceSplitSection() {
 }
 
 @Composable
-internal fun ContainerTokenSmallIcon(
+internal fun ItemsWidgetTokenSmallIcon(
     token: String,
     launcherState: LauncherState,
     appsByKey: Map<String, AppInfo>,

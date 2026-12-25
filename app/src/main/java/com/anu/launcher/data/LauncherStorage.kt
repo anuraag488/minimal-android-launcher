@@ -396,7 +396,7 @@ private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSe
     if (!lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty) {
         return copy(
             themeColorOverrides = ThemeColorOverrides(),
-            surfaceColorOverrides = surfaceColorOverrides.onlyTextScales(),
+            surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics(),
             themePrimaryTextOpacityPercent = null,
             themeSecondaryTextOpacityPercent = null,
             homeTextOpacityPercent = null
@@ -404,7 +404,7 @@ private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSe
     }
     val migrated = ThemeModeAdjustments(
         colorOverrides = themeColorOverrides.sanitized(),
-        surfaceColorOverrides = surfaceColorOverrides.withoutTextScales().sanitized(),
+        surfaceColorOverrides = surfaceColorOverrides.withoutSharedMetrics().sanitized(),
         primaryTextOpacityPercent = themePrimaryTextOpacityPercent,
         secondaryTextOpacityPercent = themeSecondaryTextOpacityPercent,
         homeTextOpacityPercent = homeTextOpacityPercent
@@ -413,7 +413,7 @@ private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSe
         copy(
             lightThemeAdjustments = migrated,
             themeColorOverrides = ThemeColorOverrides(),
-            surfaceColorOverrides = surfaceColorOverrides.onlyTextScales(),
+            surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics(),
             themePrimaryTextOpacityPercent = null,
             themeSecondaryTextOpacityPercent = null,
             homeTextOpacityPercent = null
@@ -422,7 +422,7 @@ private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSe
         copy(
             darkThemeAdjustments = migrated,
             themeColorOverrides = ThemeColorOverrides(),
-            surfaceColorOverrides = surfaceColorOverrides.onlyTextScales(),
+            surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics(),
             themePrimaryTextOpacityPercent = null,
             themeSecondaryTextOpacityPercent = null,
             homeTextOpacityPercent = null
@@ -484,7 +484,7 @@ internal fun ThemePresetConfig.sanitized(): ThemePresetConfig = copy(
     ),
     lightThemeAdjustments = lightThemeAdjustments.sanitized(),
     darkThemeAdjustments = darkThemeAdjustments.sanitized(),
-    sharedSurfaceMetrics = sharedSurfaceMetrics.onlyTextScales().sanitized()
+    sharedSurfaceMetrics = sharedSurfaceMetrics.onlySharedMetrics().sanitized()
 )
 
 internal fun SavedThemePreset.sanitized(): SavedThemePreset = copy(
@@ -495,7 +495,7 @@ internal fun SavedThemePreset.sanitized(): SavedThemePreset = copy(
 
 private fun ThemeModeAdjustments.sanitized(): ThemeModeAdjustments = copy(
     colorOverrides = colorOverrides.sanitized(),
-    surfaceColorOverrides = surfaceColorOverrides.withoutTextScales().sanitized(),
+    surfaceColorOverrides = surfaceColorOverrides.withoutSharedMetrics().sanitized(),
     surfaceOpacityPercent = surfaceOpacityPercent?.coerceIn(
         ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT,
         ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT

@@ -151,7 +151,7 @@ internal fun LauncherAppDrawerOverlayHost(
             onAddShortcut = { ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget)) },
             onAddContact = { ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget)) },
             onCreateContact = { callbacks.onRequestCreateContact(null) },
-            onOpenDrawerSections = { LauncherSettingsActivity.launch(context, initialSection = LauncherSettingsSection.FLOATING_SEARCH) },
+            onOpenDrawerSections = { LauncherSettingsActivity.launch(context, initialSection = LauncherSettingsSection.APP_DRAWER) },
             onOpenSettings = { LauncherSettingsActivity.launch(context) },
             onBackupLayout = { latestRequestBackupLayout() },
             onRestoreLayout = callbacks.onRestoreLayout,
@@ -199,7 +199,7 @@ internal fun LauncherAppDrawerOverlayHost(
             },
             onFolderClick = { folder ->
                 stateHolder.recordFolderOpen(folder.id)
-                val anchor = ui.layout.drawerTileBounds["folder:${folder.id}"] ?: ui.layout.drawerTileBounds["recent_folder:${folder.id}"]
+                val anchor = ui.layout.drawerTileBounds["folder:${folder.id}"] ?: ui.layout.drawerTileBounds["frequent_folder:${folder.id}"]
                 ui.openFolderTarget = FolderContextTarget(
                     folderId = folder.id,
                     location = FolderLocation.DRAWER,

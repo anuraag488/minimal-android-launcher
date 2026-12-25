@@ -85,7 +85,7 @@ enum class LauncherSettingsSection(val title: String) {
     THEME("Theme & Surfaces"),
     ICONS("Icons, Chips & Badges"),
     HOME("Home Screen"),
-    FLOATING_SEARCH("App Drawer"),
+    APP_DRAWER("App Drawer"),
     FOLDERS("Folders & Smart Lists"),
     NOTIFICATIONS("Notifications & Weather"),
     GESTURES("Gestures"),
@@ -145,12 +145,12 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Home side & vertical margins", "edge padding spacing"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Icon tile & widget padding", "icon gap spacing 0dp edge to edge"),
 
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "App Drawer view type (Grid, App Library)", "drawer view type grid app library large folder cards"),
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "One-handed App Drawer (lower sheet height & expand on scroll)", "one handed reachability lower half pull down sheet height expand scroll full screen"),
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Search bar position, grid columns & A–Z pad", "top bottom search columns alphabet index pad width dim background"),
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "App Drawer sections (Notifications, show, hide & reorder)", "drawer sections notifications favourites frequent frecency newly installed folders apps hide reorder show"),
-    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Reorder favourites & reset sort on Back", "favourites pin order sort name installed updated"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer view type (Grid, App Library)", "drawer view type grid app library large folder cards"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "One-handed App Drawer (lower sheet height & expand on scroll)", "one handed reachability lower half pull down sheet height expand scroll full screen"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search bar position, grid columns & A–Z pad", "top bottom search columns alphabet index pad width dim background"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer sections (Notifications, show, hide & reorder)", "drawer sections notifications favourites frequent frecency newly installed folders apps hide reorder show"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder favourites & reset sort on Back", "favourites pin order sort name installed updated"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Smart folders (Frequent, Notifications, Other)", "frequent frecency most used recent notifications other uncategorized apps folder"),
 
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Folder icon style & App Library columns (2×2, 3×3, App Library)", "folder preview style 3x3 2x2 app library 2 columns 3 columns resize large cards thumbnail"),
@@ -842,25 +842,24 @@ private fun LauncherSettingsSectionsList(
             }
         }
 
-        if (isSectionVisible(LauncherSettingsSection.FLOATING_SEARCH)) {
-            val fsSettings = stateHolder.state.settings
-            val fsBaseSummary = buildString {
-                append("${fsSettings.drawerViewType.label} • ${fsSettings.drawerColumns} cols • ${fsSettings.drawerKeyboardMode.label}")
-                if (fsSettings.drawerOneHandedEnabled) {
-                    append(" • One-handed ${fsSettings.drawerOneHandedHeightPercent}%")
+        if (isSectionVisible(LauncherSettingsSection.APP_DRAWER)) {
+            val drawerSettings = stateHolder.state.settings
+            val drawerBaseSummary = buildString {
+                append("${drawerSettings.drawerViewType.label} • ${drawerSettings.drawerColumns} cols • ${drawerSettings.drawerKeyboardMode.label}")
+                if (drawerSettings.drawerOneHandedEnabled) {
+                    append(" • One-handed ${drawerSettings.drawerOneHandedHeightPercent}%")
                 }
             }
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    sectionOffsetsY[LauncherSettingsSection.FLOATING_SEARCH] = coords.positionInParent().y.roundToInt()
+                    sectionOffsetsY[LauncherSettingsSection.APP_DRAWER] = coords.positionInParent().y.roundToInt()
                 }
             ) {
-                FloatingSearchSettingsSection(
+                AppDrawerSettingsSection(
                     stateHolder = stateHolder,
-                    uiCallbacks = uiCallbacks,
-                    summary = effectiveSummary(LauncherSettingsSection.FLOATING_SEARCH, fsBaseSummary),
-                    expanded = isSectionExpanded(LauncherSettingsSection.FLOATING_SEARCH),
-                    onToggle = { onToggleSection(LauncherSettingsSection.FLOATING_SEARCH) },
+                    summary = effectiveSummary(LauncherSettingsSection.APP_DRAWER, drawerBaseSummary),
+                    expanded = isSectionExpanded(LauncherSettingsSection.APP_DRAWER),
+                    onToggle = { onToggleSection(LauncherSettingsSection.APP_DRAWER) },
                     onDismiss = onDismiss
                 )
             }

@@ -136,8 +136,7 @@ private data class GoogleWeatherDescriptionDto(val text: String? = null)
 @Serializable
 private data class GoogleWeatherConditionDto(
     val description: GoogleWeatherDescriptionDto? = null,
-    val type: String? = null,
-    val iconBaseUri: String? = null
+    val type: String? = null
 )
 
 @Serializable

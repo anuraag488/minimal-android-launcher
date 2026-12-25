@@ -195,7 +195,7 @@ internal fun HomePlacedItem(
                         hasCalendarPermission = data.hasCalendarPermission,
                         upcomingEvents = data.upcomingCalendarEvents,
                         hasContactsPermission = data.hasContactsPermission,
-                        azPadRows = data.floatingSearchAzPadRows,
+                        azPadRows = data.dockAzPadRows,
                         isResizing = isWidgetResizing,
                         showOutlineHighlight = showOtherWidgetGuides && !isWidgetResizing && !isBeingDragged,
                         isOnScrollableHomePage = metrics.effectiveVerticalScroll,

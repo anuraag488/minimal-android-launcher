@@ -401,10 +401,10 @@ data class SurfaceColorOverride(
 
     val isEmpty: Boolean get() = overrideCount == 0
 
-    fun withoutTextScale(): SurfaceColorOverride =
+    fun withoutSharedMetrics(): SurfaceColorOverride =
         if (textScalePercent == null && cornerRadiusDp == null) this else copy(textScalePercent = null, cornerRadiusDp = null)
 
-    fun onlyTextScale(): SurfaceColorOverride = SurfaceColorOverride(
+    fun onlySharedMetrics(): SurfaceColorOverride = SurfaceColorOverride(
         textScalePercent = textScalePercent?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT },
         cornerRadiusDp = cornerRadiusDp
     )
@@ -511,31 +511,31 @@ data class LauncherSurfaceColorOverrides(
         LauncherSurfaceTarget.PAGES_OVERVIEW -> copy(pagesOverview = value)
     }
 
-    fun withoutTextScales(): LauncherSurfaceColorOverrides = copy(
-        appDrawer = appDrawer.withoutTextScale(),
-        dock = dock.withoutTextScale(),
-        folder = folder.withoutTextScale(),
-        weatherCalendar = weatherCalendar.withoutTextScale(),
-        notifications = notifications.withoutTextScale(),
-        itemsWidget = itemsWidget.withoutTextScale(),
-        menusAndSheets = menusAndSheets.withoutTextScale(),
-        azPad = azPad.withoutTextScale(),
-        pagesOverview = pagesOverview.withoutTextScale()
+    fun withoutSharedMetrics(): LauncherSurfaceColorOverrides = copy(
+        appDrawer = appDrawer.withoutSharedMetrics(),
+        dock = dock.withoutSharedMetrics(),
+        folder = folder.withoutSharedMetrics(),
+        weatherCalendar = weatherCalendar.withoutSharedMetrics(),
+        notifications = notifications.withoutSharedMetrics(),
+        itemsWidget = itemsWidget.withoutSharedMetrics(),
+        menusAndSheets = menusAndSheets.withoutSharedMetrics(),
+        azPad = azPad.withoutSharedMetrics(),
+        pagesOverview = pagesOverview.withoutSharedMetrics()
     )
 
-    fun onlyTextScales(): LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(
-        appDrawer = appDrawer.onlyTextScale(),
-        dock = dock.onlyTextScale(),
-        folder = folder.onlyTextScale(),
-        weatherCalendar = weatherCalendar.onlyTextScale(),
-        notifications = notifications.onlyTextScale(),
-        itemsWidget = itemsWidget.onlyTextScale(),
-        menusAndSheets = menusAndSheets.onlyTextScale(),
-        azPad = azPad.onlyTextScale(),
-        pagesOverview = pagesOverview.onlyTextScale()
+    fun onlySharedMetrics(): LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(
+        appDrawer = appDrawer.onlySharedMetrics(),
+        dock = dock.onlySharedMetrics(),
+        folder = folder.onlySharedMetrics(),
+        weatherCalendar = weatherCalendar.onlySharedMetrics(),
+        notifications = notifications.onlySharedMetrics(),
+        itemsWidget = itemsWidget.onlySharedMetrics(),
+        menusAndSheets = menusAndSheets.onlySharedMetrics(),
+        azPad = azPad.onlySharedMetrics(),
+        pagesOverview = pagesOverview.onlySharedMetrics()
     )
 
-    fun mergedWithSharedTextScales(shared: LauncherSurfaceColorOverrides): LauncherSurfaceColorOverrides = copy(
+    fun mergedWithSharedMetrics(shared: LauncherSurfaceColorOverrides): LauncherSurfaceColorOverrides = copy(
         appDrawer = appDrawer.mergedWithSharedMetrics(shared.appDrawer),
         dock = dock.mergedWithSharedMetrics(shared.dock),
         folder = folder.mergedWithSharedMetrics(shared.folder),

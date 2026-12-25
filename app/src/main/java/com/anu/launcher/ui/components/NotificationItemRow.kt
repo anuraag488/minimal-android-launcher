@@ -260,7 +260,8 @@ private fun SwipeableNotificationRowContent(
     var snoozeMenuExpanded by remember(notification.key) { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val isLauncherStarted = LocalIsLauncherStarted.current
+    val is24Hour = remember(context, isLauncherStarted) { DateFormat.is24HourFormat(context) }
     val timeLabel = remember(notification.postTime, is24Hour) {
         CalendarRepository.formatLocalTime(notification.postTime, is24Hour)
     }
@@ -315,6 +316,7 @@ private fun SwipeableNotificationRowContent(
             )
         }
     }
+    val hideRowBorder = highlightArgb == null && palette.borderSubtle.alpha <= 0.005f
     val rowBorderWidth = when {
         highlightArgb != null -> 1.6.dp
         hasAccentColor || notification.isMedia -> 1.25.dp
@@ -364,7 +366,9 @@ private fun SwipeableNotificationRowContent(
                         Modifier
                     }
                 )
-                .border(rowBorderWidth, rowBorder, cardShape)
+                .then(
+                    if (hideRowBorder) Modifier else Modifier.border(rowBorderWidth, rowBorder, cardShape)
+                )
                 .then(
                     if (allowSwipe) {
                         Modifier.pointerInput(notification.key, effectiveLeftAction, effectiveRightAction) {

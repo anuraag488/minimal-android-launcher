@@ -313,7 +313,8 @@ class LauncherSettingsActivity : ComponentActivity() {
         var isLoadingShortcuts by remember { mutableStateOf(false) }
 
         var lastLoadedIconStyle by remember { mutableStateOf<com.anu.launcher.data.IconStyleSlice?>(null) }
-        LaunchedEffect(iconStyle, resumeTick) {
+        LaunchedEffect(showThemeEditor, iconStyle, resumeTick) {
+            if (showThemeEditor) return@LaunchedEffect
             val cached = LauncherAppSession.cachedInstalledApps
             val styleChanged = lastLoadedIconStyle != null && lastLoadedIconStyle != iconStyle
             if (!styleChanged && cached.isNotEmpty() && allApps.isEmpty()) {
@@ -331,7 +332,8 @@ class LauncherSettingsActivity : ComponentActivity() {
                 LauncherAppSession.cachedInstalledApps = loaded
             }
         }
-        LaunchedEffect(launcherState.pinnedShortcuts, iconStyle) {
+        LaunchedEffect(showThemeEditor, showReorderFavourites, launcherState.pinnedShortcuts, iconStyle) {
+            if (showThemeEditor && !showReorderFavourites) return@LaunchedEffect
             shortcutIcons = if (launcherState.pinnedShortcuts.isNotEmpty()) {
                 AppRepository.loadPinnedShortcutIcons(
                     context = applicationContext,

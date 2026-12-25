@@ -96,7 +96,7 @@ internal fun WidgetConfigEditorBottomBar(
 }
 
 @Composable
-internal fun StandaloneAppFilterPickerBlock(
+internal fun NotificationAppFilterPickerBlock(
     title: String,
     subtitle: String,
     expanded: Boolean,

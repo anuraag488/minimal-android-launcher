@@ -200,9 +200,9 @@ data class LauncherSettings(
         val base = if (modeSurface.colorAndOpacityOverrideCount > 0 || hasSplitThemeProfiles()) {
             modeSurface
         } else {
-            surfaceColorOverrides.withoutTextScales()
+            surfaceColorOverrides.withoutSharedMetrics()
         }
-        return base.mergedWithSharedTextScales(surfaceColorOverrides)
+        return base.mergedWithSharedMetrics(surfaceColorOverrides)
     }
 
     fun resolvedSurfaceOpacityPercent(isDark: Boolean): Int =
@@ -264,7 +264,7 @@ data class LauncherSettings(
         showWidgetBorders = showWidgetBorders,
         lightThemeAdjustments = lightThemeAdjustments,
         darkThemeAdjustments = darkThemeAdjustments,
-        sharedSurfaceMetrics = surfaceColorOverrides.onlyTextScales()
+        sharedSurfaceMetrics = surfaceColorOverrides.onlySharedMetrics()
     )
 
     fun withAppliedThemePreset(config: ThemePresetConfig): LauncherSettings = copy(
@@ -318,7 +318,7 @@ data class LauncherSettings(
         themeSecondaryTextOpacityPercent = null,
         homeTextOpacityPercent = null,
         themeColorOverrides = ThemeColorOverrides(),
-        surfaceColorOverrides = config.sharedSurfaceMetrics.onlyTextScales(),
+        surfaceColorOverrides = config.sharedSurfaceMetrics.onlySharedMetrics(),
         lightThemeAdjustments = config.lightThemeAdjustments,
         darkThemeAdjustments = config.darkThemeAdjustments
     )

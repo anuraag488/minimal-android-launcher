@@ -21,7 +21,6 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerSortMode
@@ -123,22 +122,7 @@ data class GestureSettingsSlice(
     val swipeUpHomeAction: HomeGestureAction,
     val swipeUpHomeTarget: String,
     val swipeDownHomeAction: HomeGestureAction,
-    val swipeDownHomeTarget: String,
-    val drawerSwipeDownToClose: Boolean
-)
-
-@Immutable
-data class HomeGridSettingsSlice(
-    val homeColumns: Int,
-    val homeRows: Int,
-    val subGridPositioning: Boolean,
-    val lockLayoutEditing: Boolean,
-    val showPageIndicator: Boolean,
-    val autoRemoveEmptyPages: Boolean,
-    val homeHorizontalMarginDp: Int,
-    val homeVerticalMarginDp: Int,
-    val iconTilePaddingDp: Int,
-    val widgetPaddingDp: Int
+    val swipeDownHomeTarget: String
 )
 
 @Immutable
@@ -182,11 +166,7 @@ data class BuiltinWidgetBridgeSlice(
 )
 
 @Immutable
-data class AppDrawerSettingsSlice(
-    val columns: Int,
-    val searchBarPosition: DrawerSearchBarPosition,
-    val sortMode: DrawerSortMode,
-    val keyboardMode: DrawerKeyboardMode,
+data class AzPadSettingsSlice(
     val azPadDimBackground: Boolean,
     val azPadWidthPercent: Int
 )
@@ -295,24 +275,7 @@ internal fun LauncherState.toGestureSettingsSlice(): GestureSettingsSlice {
         swipeUpHomeAction = s.swipeUpHomeAction,
         swipeUpHomeTarget = s.swipeUpHomeTarget,
         swipeDownHomeAction = s.swipeDownHomeAction,
-        swipeDownHomeTarget = s.swipeDownHomeTarget,
-        drawerSwipeDownToClose = s.drawerSwipeDownToClose
-    )
-}
-
-internal fun LauncherState.toHomeGridSettingsSlice(): HomeGridSettingsSlice {
-    val s = settings
-    return HomeGridSettingsSlice(
-        homeColumns = s.homeColumns,
-        homeRows = s.homeRows,
-        subGridPositioning = s.subGridPositioning,
-        lockLayoutEditing = s.lockLayoutEditing,
-        showPageIndicator = s.showPageIndicator,
-        autoRemoveEmptyPages = s.autoRemoveEmptyPages,
-        homeHorizontalMarginDp = s.homeHorizontalMarginDp,
-        homeVerticalMarginDp = s.homeVerticalMarginDp,
-        iconTilePaddingDp = s.iconTilePaddingDp,
-        widgetPaddingDp = s.widgetPaddingDp
+        swipeDownHomeTarget = s.swipeDownHomeTarget
     )
 }
 
@@ -361,13 +324,9 @@ internal fun LauncherState.toBuiltinWidgetBridgeSlice(
     )
 }
 
-internal fun LauncherState.toAppDrawerSettingsSlice(): AppDrawerSettingsSlice {
+internal fun LauncherState.toAzPadSettingsSlice(): AzPadSettingsSlice {
     val s = settings
-    return AppDrawerSettingsSlice(
-        columns = s.drawerColumns,
-        searchBarPosition = s.drawerSearchBarPosition,
-        sortMode = s.drawerSortMode,
-        keyboardMode = s.drawerKeyboardMode,
+    return AzPadSettingsSlice(
         azPadDimBackground = s.drawerAzPadDimBackground,
         azPadWidthPercent = s.drawerAzPadWidthPercent
     )

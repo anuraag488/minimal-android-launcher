@@ -145,8 +145,7 @@ internal fun LauncherWeatherSyncEffects(
         }
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 if (!online) return
                 SharedMainHandler.removeCallbacks(retryRunnable)
                 SharedMainHandler.postDelayed(retryRunnable, 250L)

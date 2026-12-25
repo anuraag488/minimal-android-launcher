@@ -435,18 +435,7 @@ data class ItemsWidgetConfig(
     val fitToHeight: Boolean = false,
     val horizontalAlignment: ItemsWidgetHorizontalAlignment = ItemsWidgetHorizontalAlignment.START,
     val verticalAlignment: ItemsWidgetVerticalAlignment = ItemsWidgetVerticalAlignment.TOP
-) {
-    val hasAnyExclusion: Boolean
-        get() = excludedContainerIds.isNotEmpty() ||
-            excludedSources.isNotEmpty() ||
-            excludeHomeApps ||
-            excludeFolderItems ||
-            excludedItemTokens.isNotEmpty()
-
-    val hasTypeFilter: Boolean
-        get() = !includeApps || !includeShortcuts || !includeContacts || !includeFolders
-
-}
+)
 
 object NotificationRuleDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFFF59E0B.toInt()

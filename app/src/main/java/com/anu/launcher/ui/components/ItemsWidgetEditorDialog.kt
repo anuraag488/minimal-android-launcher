@@ -65,10 +65,10 @@ fun ItemsWidgetEditorDialog(
     onSave: (ItemsWidgetConfig) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val draft = remember(existing) { ContainerEditorDraft(existing) }
+    val draft = remember(existing) { ItemsWidgetEditorDraft(existing) }
     with(draft) {
         val notifiedAppKeys = LocalNotifiedAppKeys.current
-        val otherContainers = remember(launcherState.pages, existing?.id) {
+        val otherItemsWidgets = remember(launcherState.pages, existing?.id) {
             launcherState.pages
                 .asSequence()
                 .flatMap { it.items.asSequence() }
@@ -496,7 +496,7 @@ fun ItemsWidgetEditorDialog(
                         appIconByPackage = appIconByPackage,
                         shortcutIcons = shortcutIcons,
                         cachedContactPhotos = cachedContactPhotos,
-                        otherContainers = otherContainers
+                        otherItemsWidgets = otherItemsWidgets
                     )
 
                     Text(

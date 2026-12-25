@@ -31,7 +31,7 @@ data class HomeScreenData(
     val hasCalendarPermission: Boolean,
     val upcomingCalendarEvents: List<UpcomingCalendarEvent>,
     val hasContactsPermission: Boolean = false,
-    val floatingSearchAzPadRows: List<List<DrawerAzPadCell>> = emptyList()
+    val dockAzPadRows: List<List<DrawerAzPadCell>> = emptyList()
 )
 
 @Immutable

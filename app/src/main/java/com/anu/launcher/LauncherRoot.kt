@@ -387,7 +387,7 @@ internal fun LauncherRoot(
             page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
         }
     }
-    val floatingSearchAzPadRows = remember(
+    val dockAzPadRows = remember(
         hasDockWidgetOnAnyPage,
         ui.allApps,
         launcherState.folders,
@@ -443,7 +443,7 @@ internal fun LauncherRoot(
     }
 
     val latestCurrentPageIndexForDispatch by rememberUpdatedState(currentPageIndex)
-    val latestHomeGridLockedForDispatch by rememberUpdatedState(stateHolder.homeGridSettingsSlice.lockLayoutEditing)
+    val latestHomeGridLockedForDispatch by rememberUpdatedState(isEditLocked)
     val latestExecuteLauncherActionForDispatch by rememberUpdatedState(executeLauncherAction)
     val latestExecutePinnedShortcutForDispatch by rememberUpdatedState(executePinnedShortcut)
     val latestHandleContactTapForDispatch by rememberUpdatedState(handleContactTap)
@@ -736,7 +736,7 @@ internal fun LauncherRoot(
             onUpdateWindowBackdropBlur = callbacks.onUpdateWindowBackdropBlur
         ) {
         val gestureSettings = stateHolder.gestureSettingsSlice
-        val homeGridLocked = stateHolder.homeGridSettingsSlice.lockLayoutEditing
+        val homeGridLocked = isEditLocked
         val latestGestureSettings by rememberUpdatedState(gestureSettings)
         val latestHomeGridLocked by rememberUpdatedState(homeGridLocked)
         val latestCurrentPageIndex by rememberUpdatedState(currentPageIndex)
@@ -858,7 +858,7 @@ internal fun LauncherRoot(
                 hasCalendarPermission = hasCalendarPermission,
                 upcomingCalendarEvents = ui.upcomingCalendarEvents,
                 hasContactsPermission = hasContactsPermission,
-                floatingSearchAzPadRows = floatingSearchAzPadRows
+                dockAzPadRows = dockAzPadRows
             ),
             drag = HomeScreenDragState(
                 resizingWidgetId = ui.resizingWidgetId,
@@ -910,11 +910,11 @@ internal fun LauncherRoot(
             transparentNavigationBar = launcherState.settings.transparentNavigationBar
         )
 
-        val drawerSettingsSlice = stateHolder.appDrawerSettingsSlice
+        val azPadSettings = stateHolder.azPadSettingsSlice
         LauncherWidgetAzPadOverlayHost(
             ui = ui,
-            dimBackground = drawerSettingsSlice.azPadDimBackground,
-            widthPercent = drawerSettingsSlice.azPadWidthPercent
+            dimBackground = azPadSettings.azPadDimBackground,
+            widthPercent = azPadSettings.azPadWidthPercent
         )
 
         val lastEdgeDirHolder = remember { IntArray(1) { 1 } }

@@ -328,7 +328,7 @@ fun NotificationsWidgetSettingsDialog(
                         color = palette.primary
                     )
 
-                    StandaloneAppFilterPickerBlock(
+                    NotificationAppFilterPickerBlock(
                         title = if (effIncludePackages.isNotEmpty()) {
                             "Include apps (only ${effIncludePackages.size} selected)"
                         } else {
@@ -356,7 +356,7 @@ fun NotificationsWidgetSettingsDialog(
                         }
                     )
 
-                    StandaloneAppFilterPickerBlock(
+                    NotificationAppFilterPickerBlock(
                         title = if (effExcludePackages.isNotEmpty()) {
                             "Exclude apps (${effExcludePackages.size} hidden)"
                         } else {

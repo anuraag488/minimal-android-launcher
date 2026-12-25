@@ -65,7 +65,6 @@ class LauncherStateHolder(
     val appLockSlice: AppLockSlice by derivedStateOf { state.toAppLockSlice() }
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
     val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
-    val homeGridSettingsSlice: HomeGridSettingsSlice by derivedStateOf { state.toHomeGridSettingsSlice() }
     private var cachedHomePlacedPages: List<HomePage>? = null
     private var cachedHomePlacedFolders: Map<String, LauncherFolder>? = null
     private var cachedHomePlacedItems: HomeScreenPlacedItems = HomeScreenPlacedItems()
@@ -85,7 +84,7 @@ class LauncherStateHolder(
         }
         current.toBuiltinWidgetBridgeSlice(homePlaced)
     }
-    val appDrawerSettingsSlice: AppDrawerSettingsSlice by derivedStateOf { state.toAppDrawerSettingsSlice() }
+    val azPadSettingsSlice: AzPadSettingsSlice by derivedStateOf { state.toAzPadSettingsSlice() }
 
     @Volatile
     private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()
@@ -265,7 +264,8 @@ class LauncherStateHolder(
             next.cachedContacts !== previousState.cachedContacts ||
             next.contactDefaultActions !== previousState.contactDefaultActions ||
             next.rememberedAppLabels !== previousState.rememberedAppLabels ||
-            next.notificationRules !== previousState.notificationRules
+            next.notificationRules !== previousState.notificationRules ||
+            next.savedThemePresets !== previousState.savedThemePresets
         state = next
         enqueueSave(
             nextState = next,

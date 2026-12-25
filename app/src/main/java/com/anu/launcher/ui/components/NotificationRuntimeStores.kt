@@ -48,8 +48,6 @@ object NotificationUiRuntimeStore {
     private val cardExpandedMap = mutableStateMapOf<String, Boolean>()
     private val conversationExpandedMap = mutableStateMapOf<String, Boolean>()
 
-    fun ensureInitializedOnMain() = Unit
-
     private fun runOnMain(block: () -> Unit) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             block()
@@ -129,10 +127,6 @@ object NotificationUiRuntimeStore {
 
     private fun keyBelongsToAnyCard(key: String, activeCardIds: Set<String>): Boolean {
         if (key in activeCardIds) return true
-        if (key.startsWith("hub_drawer_")) {
-            val rem = key.removePrefix("hub_drawer_")
-            return rem in activeCardIds || activeCardIds.any { id -> rem.startsWith("${id}_") }
-        }
         return activeCardIds.any { id -> key.startsWith("$id:") }
     }
 
@@ -530,7 +524,7 @@ data class NotificationWidgetBehavior(
     val maxVisibleCount: Int = NotificationWidgetConfig.DEFAULT_MAX_VISIBLE_COUNT,
     val autoCollapseWhenEmpty: Boolean = false,
     val groupNotificationsByApp: Boolean = false,
-    val stickyContainerHeaders: Boolean = true,
+    val stickyGroupHeaders: Boolean = true,
     val snoozedCount: Int = 0,
     val onRegisterScrollController: ((cardId: String, isScrolled: () -> Boolean, scrollToTop: () -> Unit) -> Unit)? = null,
     val onUnregisterScrollController: ((cardId: String) -> Unit)? = null,

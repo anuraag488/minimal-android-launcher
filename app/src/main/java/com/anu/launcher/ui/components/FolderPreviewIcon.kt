@@ -493,7 +493,7 @@ fun FolderPreviewIcon(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_star),
-                        contentDescription = "Most used folder",
+                        contentDescription = "Frequent folder",
                         tint = palette.onTertiary,
                         modifier = Modifier.size(10.dp)
                     )

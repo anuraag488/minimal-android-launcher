@@ -487,9 +487,15 @@ private fun StandaloneNotificationsCard(
         }
         dispatch(LauncherCommand.OpenNotification(notif))
     }
-    LaunchedEffect(notifications, item.id) {
-        NotificationUiRuntimeStore.pruneInactiveConversations(notifications.mapTo(HashSet()) { it.key })
-        NotificationUiRuntimeStore.pruneInactiveAppGroups(item.id, notifications.mapTo(HashSet()) { it.packageName })
+    val activeNotifKeys = remember(notifications) {
+        notifications.mapTo(HashSet(notifications.size)) { it.key }
+    }
+    val activeNotifPackages = remember(notifications) {
+        notifications.mapTo(HashSet(notifications.size)) { it.packageName }
+    }
+    LaunchedEffect(activeNotifKeys, activeNotifPackages, item.id) {
+        NotificationUiRuntimeStore.pruneInactiveConversations(activeNotifKeys)
+        NotificationUiRuntimeStore.pruneInactiveAppGroups(item.id, activeNotifPackages)
     }
     LaunchedEffect(isLauncherStarted, notificationsExpanded, hasNotificationAccess, groupedSlots) {
         if (isLauncherStarted && notificationsExpanded && hasNotificationAccess) {
@@ -517,8 +523,8 @@ private fun StandaloneNotificationsCard(
         onDispose { behavior.onUnregisterScrollController?.invoke(item.id) }
     }
 
-    val hubSwipeDragThresholdPx = with(baseDensity) { 44.dp.toPx() }
-    val hubSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
+    val notifSwipeDragThresholdPx = with(baseDensity) { 44.dp.toPx() }
+    val notifSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
     val latestSwipeUpHome by rememberUpdatedState(behavior.onSwipeUpHome)
     val latestSwipeDownHome by rememberUpdatedState(behavior.onSwipeDownHome)
     val gesturesEnabled = !isResizing &&
@@ -528,8 +534,8 @@ private fun StandaloneNotificationsCard(
     val listBoundarySwipe = rememberBoundaryOverscrollConnection(
         tracker = listTracker,
         enableDown = gesturesEnabled,
-        dragThresholdPx = hubSwipeDragThresholdPx,
-        flingThresholdPx = hubSwipeFlingThresholdPx,
+        dragThresholdPx = notifSwipeDragThresholdPx,
+        flingThresholdPx = notifSwipeFlingThresholdPx,
         isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
         isAtBottom = { !listState.canScrollForward },
         onSwipeDown = { latestSwipeDownHome?.invoke() },
@@ -685,7 +691,7 @@ private fun StandaloneNotificationsCard(
                                 onSelectMenuNotification = { menuNotification = it },
                                 onLongPressCard = onLongPressCard,
                                 embeddedInContainer = !effectiveHideOuterBackground,
-                                groupScrollPastTopPx = if (effectiveBehavior.stickyContainerHeaders) {
+                                groupScrollPastTopPx = if (effectiveBehavior.stickyGroupHeaders) {
                                     { slotKey -> lazyItemScrolledPastPx(listState, slotKey) }
                                 } else {
                                     null
