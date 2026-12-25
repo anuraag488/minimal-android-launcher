@@ -142,6 +142,11 @@ object DrawerLayoutConfig {
     const val MIN_AZ_PAD_WIDTH_PERCENT = 60
     const val MAX_AZ_PAD_WIDTH_PERCENT = 100
     const val AZ_PAD_WIDTH_STEP_PERCENT = 5
+
+    const val DEFAULT_ONE_HANDED_HEIGHT_PERCENT = 65
+    const val MIN_ONE_HANDED_HEIGHT_PERCENT = 45
+    const val MAX_ONE_HANDED_HEIGHT_PERCENT = 85
+    const val ONE_HANDED_HEIGHT_STEP_PERCENT = 5
 }
 
 @Serializable

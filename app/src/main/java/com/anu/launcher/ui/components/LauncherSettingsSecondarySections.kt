@@ -365,6 +365,36 @@ internal fun FloatingSearchSettingsSection(
             )
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingToggleRow(
+            title = "One-handed App Drawer",
+            subtitle = "Open App Drawer in the lower part of the screen with a top handle for easy thumb reach",
+            checked = settings.drawerOneHandedEnabled,
+            onCheckedChange = { stateHolder.updateSettings { copy(drawerOneHandedEnabled = it) } }
+        )
+        if (settings.drawerOneHandedEnabled) {
+            Spacer(modifier = Modifier.height(6.dp))
+            BoundSettingSliderRow(
+                stateHolder = stateHolder,
+                title = "One-handed drawer height",
+                subtitle = "Initial height of the App Drawer sheet before expanding to full screen",
+                value = settings.drawerOneHandedHeightPercent,
+                min = DrawerLayoutConfig.MIN_ONE_HANDED_HEIGHT_PERCENT,
+                max = DrawerLayoutConfig.MAX_ONE_HANDED_HEIGHT_PERCENT,
+                step = DrawerLayoutConfig.ONE_HANDED_HEIGHT_STEP_PERCENT,
+                valueSuffix = "%",
+                debounce = false
+            ) { copy(drawerOneHandedHeightPercent = it) }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingToggleRow(
+                title = "Expand to full screen on scroll",
+                subtitle = "Scrolling through apps automatically expands the drawer to full height (or drag/tap handle manually)",
+                checked = settings.drawerOneHandedExpandOnScroll,
+                onCheckedChange = { stateHolder.updateSettings { copy(drawerOneHandedExpandOnScroll = it) } }
+            )
+        }
+
         SettingsGroupSubheader("Search & Keyboard")
         Text(
             text = "Search keyboard",

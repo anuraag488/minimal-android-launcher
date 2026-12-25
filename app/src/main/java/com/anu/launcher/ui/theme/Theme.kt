@@ -625,8 +625,9 @@ fun MinimalLauncherTheme(
         }
         RippleConfiguration(color = rippleColor)
     }
-    val resolvedColorScheme = remember(colorScheme, palette, activeColorOverrides, solidWindowBackground) {
-        if (palette.isTransparentTheme || !activeColorOverrides.isEmpty || solidWindowBackground) {
+    val hasGlobalTextOpacity = effectivePrimaryTextOpacityPercent != null || effectiveSecondaryTextOpacityPercent != null
+    val resolvedColorScheme = remember(colorScheme, palette, activeColorOverrides, hasGlobalTextOpacity, solidWindowBackground) {
+        if (palette.isTransparentTheme || !activeColorOverrides.isEmpty || hasGlobalTextOpacity || solidWindowBackground) {
             colorScheme.copy(
                 primary = palette.primary,
                 onPrimary = palette.onPrimary,
@@ -823,7 +824,7 @@ private fun rememberWallpaperBlurBackdropState(
             delay(80L)
         }
         val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(
-            context = context,
+            context = appCtx,
             enabled = true,
             blurRadiusDp = widgetBlurRadiusDp,
             vibrancyPercent = widgetBlurVibrancyPercent,

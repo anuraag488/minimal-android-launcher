@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,8 +58,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,6 +86,7 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerViewType
@@ -381,13 +388,28 @@ fun AppDrawerOverlay(
         }
     }
 
+    val oneHandedEnabled = state.settings.drawerOneHandedEnabled
+    val oneHandedExpandOnScroll = state.settings.drawerOneHandedExpandOnScroll
+    val oneHandedBaseFraction = state.settings.drawerOneHandedHeightPercent.coerceIn(
+        DrawerLayoutConfig.MIN_ONE_HANDED_HEIGHT_PERCENT,
+        DrawerLayoutConfig.MAX_ONE_HANDED_HEIGHT_PERCENT
+    ) / 100f
+    var isOneHandedExpanded by remember(oneHandedEnabled) { mutableStateOf(false) }
+    var handleDragFractionDelta by remember { mutableFloatStateOf(0f) }
+
+    val latestOneHandedEnabled by rememberUpdatedState(oneHandedEnabled)
+    val latestOneHandedExpanded by rememberUpdatedState(isOneHandedExpanded)
+    val latestExpandOnScroll by rememberUpdatedState(oneHandedExpandOnScroll)
+    val latestSwipeCloseEnabled by rememberUpdatedState(state.settings.drawerSwipeDownToClose)
+    val latestAnyDragActive by rememberUpdatedState(isAnyDragActive)
+
     val swipeDownToCloseEnabled = state.settings.drawerSwipeDownToClose
     val closeDragThresholdPx = with(density) { 72.dp.toPx() }
     val closeFlingThresholdPx = with(density) { 420.dp.toPx() }
     val boundaryTracker = remember { BoundaryOverscrollTracker() }
     val boundarySwipeConnection = rememberBoundaryOverscrollConnection(
         tracker = boundaryTracker,
-        enableDown = swipeDownToCloseEnabled && !isAnyDragActive,
+        enableDown = (swipeDownToCloseEnabled || (oneHandedEnabled && isOneHandedExpanded)) && !isAnyDragActive,
         enableUp = false,
         dragThresholdPx = closeDragThresholdPx,
         flingThresholdPx = closeFlingThresholdPx,
@@ -396,11 +418,33 @@ fun AppDrawerOverlay(
         },
         isAtBottom = { false },
         onSwipeDown = {
-            clearSearchFocus()
-            actions.onClose()
+            if (latestOneHandedEnabled && latestOneHandedExpanded) {
+                clearSearchFocus()
+                isOneHandedExpanded = false
+            } else if (latestSwipeCloseEnabled) {
+                clearSearchFocus()
+                actions.onClose()
+            }
         },
         onSwipeUp = {}
     )
+    val oneHandedScrollExpandConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (
+                    source == NestedScrollSource.UserInput &&
+                    available.y < -6f &&
+                    latestOneHandedEnabled &&
+                    latestExpandOnScroll &&
+                    !latestOneHandedExpanded &&
+                    !latestAnyDragActive
+                ) {
+                    isOneHandedExpanded = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
     val sectionHeaderCornerRadius = (
@@ -434,14 +478,53 @@ fun AppDrawerOverlay(
         animationSpec = transitions.effectsSpec(0.70f),
         label = "drawer_drag_fade"
     )
-    Box(
+    val targetSheetFraction = when {
+        !oneHandedEnabled || isOneHandedExpanded || drag.isDraggingInOverlay || isSearchFocused || isBuiltInKeyboardVisible -> 1f
+        else -> oneHandedBaseFraction
+    }
+    val animatedSheetFraction by animateFloatAsState(
+        targetValue = targetSheetFraction,
+        animationSpec = transitions.enterSpec(0.85f),
+        label = "drawer_one_handed_fraction"
+    )
+    val effectiveSheetFraction = if (oneHandedEnabled && !drag.isDraggingInOverlay) {
+        (animatedSheetFraction + handleDragFractionDelta).coerceIn(0.32f, 1f)
+    } else {
+        1f
+    }
+    val isPartialSheet = oneHandedEnabled && effectiveSheetFraction < 0.995f
+    val defaultOneHandedCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 32)
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .alpha(drawerDragAlpha)
             .statusBarsPadding()
             .imePadding()
     ) {
-        val sheetCornerDp = drawerSurfaceOverride.cornerRadiusDp?.coerceIn(0, 32) ?: 0
+        val availableHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+        if (isPartialSheet && !drag.isDraggingInOverlay) {
+            val scrimAlpha = ((1f - effectiveSheetFraction) * 1.15f).coerceIn(0.10f, 0.45f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.scrimOverlayLight.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            clearSearchFocus()
+                            actions.onClose()
+                        }
+                    )
+            )
+        }
+
+        val sheetCornerDp = when {
+            drawerSurfaceOverride.cornerRadiusDp != null -> drawerSurfaceOverride.cornerRadiusDp.coerceIn(0, 32)
+            isPartialSheet -> defaultOneHandedCornerDp
+            else -> 0
+        }
         val sheetShape = remember(sheetCornerDp) {
             if (sheetCornerDp > 0) {
                 RoundedCornerShape(topStart = sheetCornerDp.dp, topEnd = sheetCornerDp.dp)
@@ -451,16 +534,23 @@ fun AppDrawerOverlay(
         }
         val drawerHasExplicitBorder = drawerSurfaceOverride.border != null ||
             (drawerSurfaceOverride.borderOpacityPercent ?: 0) > 0
+        val sheetBorderWidth = when {
+            drawerSurfaceOverride.borderOpacityPercent == 0 -> 0.dp
+            drawerHasExplicitBorder || isPartialSheet -> 1.dp
+            else -> 0.dp
+        }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(effectiveSheetFraction)
                 .wallpaperBlurBackdrop(shape = sheetShape, enabled = true, ignoreParentBlur = true)
                 .frostedGlassSurface(
                     palette = palette,
                     shape = sheetShape,
                     surfaceColor = palette.drawerBackground,
-                    borderWidth = if (drawerHasExplicitBorder) 1.dp else 0.dp,
-                    elevatedSheen = false
+                    borderWidth = sheetBorderWidth,
+                    elevatedSheen = isPartialSheet
                 )
                 .onGloballyPositioned { coords -> actions.onRegisterTopY(coords.positionInRoot().y) }
                 .navigationBarsPadding()
@@ -477,6 +567,60 @@ fun AppDrawerOverlay(
                 LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur,
                 LocalOnLaunchContactDynamicAction provides drawerLaunchContactDynamicAction
             ) {
+                if (oneHandedEnabled && !drag.isDraggingInOverlay) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(availableHeightPx, oneHandedBaseFraction) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { _, dragAmount ->
+                                        handleDragFractionDelta = (handleDragFractionDelta - dragAmount / availableHeightPx)
+                                            .coerceIn(-0.65f, 0.65f)
+                                    },
+                                    onDragEnd = {
+                                        val delta = handleDragFractionDelta
+                                        handleDragFractionDelta = 0f
+                                        if (latestOneHandedExpanded) {
+                                            if (delta < -0.28f && latestSwipeCloseEnabled) {
+                                                latestClearSearchFocus()
+                                                actions.onClose()
+                                            } else if (delta < -0.08f) {
+                                                latestClearSearchFocus()
+                                                isOneHandedExpanded = false
+                                            }
+                                        } else {
+                                            if (delta > 0.08f) {
+                                                isOneHandedExpanded = true
+                                            } else if (delta < -0.10f) {
+                                                latestClearSearchFocus()
+                                                actions.onClose()
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        handleDragFractionDelta = 0f
+                                    }
+                                )
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (isOneHandedExpanded) clearSearchFocus()
+                                isOneHandedExpanded = !isOneHandedExpanded
+                            }
+                            .padding(top = 8.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.textMuted.copy(alpha = 0.42f))
+                        )
+                    }
+                }
                 @Composable
                 fun DrawerControlBar(isAtTop: Boolean) {
                     DrawerSearchAndOverflowRow(
@@ -543,7 +687,8 @@ fun AppDrawerOverlay(
 
                 if (drag.isDraggingInOverlay) {
                     val isHoveringHomeStrip = drag.hoverTarget == HoverTarget.TopHomeDropZone
-                    val dropStripShape = RoundedCornerShape(LocalLauncherCornerRadiusDp.current.coerceIn(0, 25).dp)
+                    val dropStripCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 25)
+                    val dropStripShape = remember(dropStripCornerDp) { RoundedCornerShape(dropStripCornerDp.dp) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -686,6 +831,7 @@ fun AppDrawerOverlay(
                                         )
                                     }
                                 }
+                                .nestedScroll(oneHandedScrollExpandConnection)
                                 .nestedScroll(boundarySwipeConnection),
                             contentPadding = PaddingValues(top = 4.dp, bottom = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(vSpacing),
@@ -761,12 +907,13 @@ fun AppDrawerOverlay(
                                 catalog.azResult != null -> {
                                     val az = catalog.azResult
                                     item(span = { GridItemSpan(cols) }, key = "az_banner") {
+                                        val azBannerShape = MaterialTheme.shapes.medium
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(azBannerShape)
                                                 .background(palette.cardSurfaceSubtle)
-                                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                                .border(0.75.dp, palette.borderSubtle, azBannerShape)
                                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween

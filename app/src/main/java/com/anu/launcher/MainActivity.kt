@@ -480,6 +480,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            WallpaperBlurRepository.clearPreviewThumbnailCache()
+        }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             ContactsRepository.clearMemoryCaches()
             WeatherRepository.clearMemoryCaches()

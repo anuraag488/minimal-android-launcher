@@ -319,6 +319,10 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     appLibraryFolderColumns = appLibraryFolderColumns.coerceIn(2, 3),
     compactChipSizePercent = CompactChipConfig.sanitizeSizePercent(compactChipSizePercent),
     compactChipCornerRadiusDp = CompactChipConfig.sanitizeCornerRadiusDp(compactChipCornerRadiusDp),
+    drawerOneHandedHeightPercent = drawerOneHandedHeightPercent.coerceIn(
+        DrawerLayoutConfig.MIN_ONE_HANDED_HEIGHT_PERCENT,
+        DrawerLayoutConfig.MAX_ONE_HANDED_HEIGHT_PERCENT
+    ),
     drawerAzPadWidthPercent = drawerAzPadWidthPercent.coerceIn(DrawerLayoutConfig.MIN_AZ_PAD_WIDTH_PERCENT, DrawerLayoutConfig.MAX_AZ_PAD_WIDTH_PERCENT),
     drawerSectionOrder = DrawerBrowseSection.sanitizeOrder(drawerSectionOrder),
     hiddenDrawerSections = hiddenDrawerSections.distinct(),

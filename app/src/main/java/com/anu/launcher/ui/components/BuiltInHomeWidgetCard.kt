@@ -297,6 +297,8 @@ private fun StandaloneWeatherCalendarCard(
                     .padding(padDp),
                 contentAlignment = Alignment.TopCenter
             ) {
+                val wcShowBorder = wcOverride.borderOpacityPercent != 0 &&
+                    (behavior.showWidgetBorders || wcOverride.border != null || (wcOverride.borderOpacityPercent ?: 0) > 0)
                 if (showWeather || showCalendar) {
                     WeatherCalendarCombinedCard(
                         showWeather = showWeather,
@@ -306,6 +308,7 @@ private fun StandaloneWeatherCalendarCard(
                         upcomingEvents = upcomingEvents,
                         cardCornerRadius = outerRadius,
                         fillHeight = true,
+                        showBorder = wcShowBorder,
                         onLongPress = onLongPressCard
                     )
                 } else {
@@ -317,7 +320,7 @@ private fun StandaloneWeatherCalendarCard(
                                 palette = contentPalette,
                                 shape = outerShape,
                                 surfaceColor = contentPalette.cardSurfaceSubtle,
-                                borderWidth = 0.75.dp,
+                                borderWidth = if (wcShowBorder) 0.75.dp else 0.dp,
                                 elevatedSheen = false
                             )
                             .combinedClickable(onClick = onLongPressCard, onLongClick = onLongPressCard)
@@ -763,6 +766,8 @@ private fun StandaloneItemsWidgetCard(
                     .fillMaxSize()
                     .padding(padDp)
             ) {
+                val itemsShowBorder = itemsOverride.borderOpacityPercent != 0 &&
+                    (behavior.showWidgetBorders || itemsOverride.border != null || (itemsOverride.borderOpacityPercent ?: 0) > 0)
                 ItemsWidgetCard(
                     container = container,
                     bridge = bridge,
@@ -770,7 +775,8 @@ private fun StandaloneItemsWidgetCard(
                     cardId = item.id,
                     onLongPressCard = onLongPressCard,
                     fillContainerHeight = true,
-                    hideWhenEmpty = false
+                    hideWhenEmpty = false,
+                    showBorder = itemsShowBorder
                 )
             }
         }

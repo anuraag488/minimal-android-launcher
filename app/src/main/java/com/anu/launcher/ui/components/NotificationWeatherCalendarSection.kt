@@ -88,6 +88,7 @@ internal fun WeatherCalendarCombinedCard(
     upcomingEvents: List<UpcomingCalendarEvent>,
     cardCornerRadius: Dp = 14.dp,
     fillHeight: Boolean = false,
+    showBorder: Boolean = true,
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -109,7 +110,7 @@ internal fun WeatherCalendarCombinedCard(
                 palette = palette,
                 shape = combinedShape,
                 surfaceColor = palette.cardSurfaceSubtle,
-                borderWidth = 0.75.dp,
+                borderWidth = if (showBorder) 0.75.dp else 0.dp,
                 elevatedSheen = false
             )
             .padding(horizontal = 8.dp, vertical = 6.dp),

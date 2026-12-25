@@ -155,7 +155,8 @@ internal fun ItemsWidgetCard(
     onLongPressCard: () -> Unit,
     preResolvedItems: List<ItemsWidgetTile>? = null,
     fillContainerHeight: Boolean = false,
-    hideWhenEmpty: Boolean = true
+    hideWhenEmpty: Boolean = true,
+    showBorder: Boolean = true
 ) {
     val palette = LocalLauncherPalette.current
     val state = bridge.launcherState
@@ -227,7 +228,7 @@ internal fun ItemsWidgetCard(
             palette = palette,
             shape = shape,
             surfaceColor = palette.cardSurfaceSubtle,
-            borderWidth = 0.75.dp,
+            borderWidth = if (showBorder) 0.75.dp else 0.dp,
             elevatedSheen = false
         )
         .combinedClickable(onClick = {}, onLongClick = onLongPressCard)

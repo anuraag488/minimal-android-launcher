@@ -146,6 +146,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Icon tile & widget padding", "icon gap spacing 0dp edge to edge"),
 
     SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "App Drawer view type (Grid, App Library)", "drawer view type grid app library large folder cards"),
+    SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "One-handed App Drawer (lower sheet height & expand on scroll)", "one handed reachability lower half pull down sheet height expand scroll full screen"),
     SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
     SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "Search bar position, grid columns & A–Z pad", "top bottom search columns alphabet index pad width dim background"),
     SettingsSearchEntry(LauncherSettingsSection.FLOATING_SEARCH, "App Drawer sections (Notifications, show, hide & reorder)", "drawer sections notifications favourites frequent frecency newly installed folders apps hide reorder show"),
@@ -837,7 +838,12 @@ private fun LauncherSettingsSectionsList(
 
         if (isSectionVisible(LauncherSettingsSection.FLOATING_SEARCH)) {
             val fsSettings = stateHolder.state.settings
-            val fsBaseSummary = "${fsSettings.drawerViewType.label} • ${fsSettings.drawerColumns} cols • ${fsSettings.drawerKeyboardMode.label}" 
+            val fsBaseSummary = buildString {
+                append("${fsSettings.drawerViewType.label} • ${fsSettings.drawerColumns} cols • ${fsSettings.drawerKeyboardMode.label}")
+                if (fsSettings.drawerOneHandedEnabled) {
+                    append(" • One-handed ${fsSettings.drawerOneHandedHeightPercent}%")
+                }
+            }
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
                     sectionOffsetsY[LauncherSettingsSection.FLOATING_SEARCH] = coords.positionInParent().y.roundToInt()

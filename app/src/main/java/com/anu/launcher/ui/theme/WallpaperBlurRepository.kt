@@ -153,6 +153,10 @@ object WallpaperBlurRepository {
         cachedPreviewThumb = null
     }
 
+    fun clearPreviewThumbnailCache() {
+        cachedPreviewThumb = null
+    }
+
     /**
      * Loads a compact center-cropped preview thumbnail of the user's current static wallpaper
      * for the Theme Editor preview canvas, returning null cleanly when permission is missing
