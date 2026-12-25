@@ -737,8 +737,7 @@ private fun LauncherSearchAndPickerEffects(
         hasContactsPermission,
         permissionTick,
         resumeTick,
-        iconStyle.iconShape,
-        iconStyle.customIconShape
+        iconStyle.iconShape
     ) {
         if (contactPickerDest != null && hasContactsPermission) {
             ui.isLoadingContacts = true
