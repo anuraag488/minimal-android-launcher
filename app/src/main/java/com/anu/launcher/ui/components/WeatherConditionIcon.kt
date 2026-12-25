@@ -5,19 +5,18 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -30,6 +29,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -43,6 +44,7 @@ import java.time.LocalTime
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private data class WeatherIconLuminanceStats(
@@ -84,14 +86,11 @@ private data class WeatherTwoToneColors(
 
 /**
  * Renders the weather condition icon using the selected [WeatherIconStyle]:
- * - [WeatherIconStyle.COLOR_AUTO] (Option 4): uses Google's `_dark.png` on dark cards and `.png`
- *   with automatic luminance-aware contrast halo + gentle highlight deepening on light cards.
- * - [WeatherIconStyle.COLOR_ENHANCED] (Option 1): uses Google's standard `.png` with automatic
- *   luminance-aware contrast halo + highlight deepening on light cards.
- * - [WeatherIconStyle.TONAL_PLATE] (Option 2): frames the unmodified color icon inside a subtle
- *   theme-harmonized circular tonal plate for crisp contrast without altering icon colors.
- * - [WeatherIconStyle.THEMED_VECTOR] (Option 3, and automatic fallback for Open-Meteo): renders
- *   two-tone theme-adaptive Compose Canvas vector icons with automatic Light/Dark contrast.
+ * - [WeatherIconStyle.COLOR_AUTO]: Google's `_dark.png` on dark cards + luminance-aware light-card halo/darkening.
+ * - [WeatherIconStyle.COLOR_ENHANCED]: Standard provider color icon + automatic light-card halo/darkening.
+ * - [WeatherIconStyle.THEMED_VECTOR]: Local two-tone theme-adaptive Compose Canvas vectors (zero network).
+ * - [WeatherIconStyle.METEOCONS_FILL] / [WeatherIconStyle.METEOCONS_FLAT] / [WeatherIconStyle.METEOCONS_LINE] /
+ *   [WeatherIconStyle.METEOCONS_MONOCHROME]: Official Meteocons static SVGs cached on disk and rasterized via AndroidSVG.
  */
 @Composable
 internal fun WeatherConditionIcon(
@@ -111,88 +110,115 @@ internal fun WeatherConditionIcon(
             !palette.isDark
         }
     }
+    val isNight = resolveIsWeatherNight(snapshot)
 
-    val chosenBitmap: ImageBitmap? = when (iconStyle) {
-        WeatherIconStyle.THEMED_VECTOR -> null
-        WeatherIconStyle.COLOR_AUTO,
-        WeatherIconStyle.TONAL_PLATE -> if (!isLightSurface) {
-            snapshot.darkIconBitmap ?: snapshot.iconBitmap
-        } else {
-            snapshot.iconBitmap
+    // Meteocons styles (Fill, Flat, Line, Monochrome)
+    val meteoconsStyle = iconStyle.meteoconsCdnStyle
+    if (meteoconsStyle != null) {
+        val context = LocalContext.current
+        val density = LocalDensity.current
+        val targetPx = remember(size, density) {
+            with(density) { (size.toPx() * 1.5f).roundToInt().coerceIn(72, 256) }
         }
-        WeatherIconStyle.COLOR_ENHANCED -> snapshot.iconBitmap
-    }
-
-    if (chosenBitmap == null) {
-        val isNight = resolveIsWeatherNight(snapshot)
-        val kind = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
-            resolveWeatherIconKind(
+        val slugs = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
+            MeteoconsIconStore.resolveSlugs(
                 conditionType = snapshot.conditionType,
                 conditionText = snapshot.conditionText,
                 isNight = isNight
             )
         }
-        val twoToneColors = remember(
-            isLightSurface,
-            effectiveSurface,
-            palette.primary,
-            palette.warning,
-            palette.textPrimary,
-            palette.textSecondary
-        ) {
-            resolveWeatherTwoToneColors(
-                palette = palette,
-                effectiveSurface = effectiveSurface,
-                isLightSurface = isLightSurface
+        var meteoconsBitmap by remember(meteoconsStyle, slugs, targetPx) {
+            mutableStateOf(
+                MeteoconsIconStore.getCachedBitmap(meteoconsStyle, slugs.primarySlug, targetPx)
+                    ?: MeteoconsIconStore.getCachedBitmap(meteoconsStyle, slugs.fallbackSlug, targetPx)
             )
         }
-        TwoToneWeatherVectorIcon(
-            kind = kind,
-            colors = twoToneColors,
-            contentDesc = snapshot.conditionText,
+        LaunchedEffect(meteoconsStyle, slugs, targetPx) {
+            if (meteoconsBitmap == null) {
+                meteoconsBitmap = MeteoconsIconStore.loadBitmap(
+                    context = context,
+                    cdnStyle = meteoconsStyle,
+                    slugs = slugs,
+                    sizePx = targetPx
+                )
+            }
+        }
+        val loaded = meteoconsBitmap
+        if (loaded != null) {
+            if (iconStyle == WeatherIconStyle.METEOCONS_MONOCHROME) {
+                val monoTint = remember(palette.textPrimary) { ColorFilter.tint(palette.textPrimary) }
+                Image(
+                    bitmap = loaded,
+                    contentDescription = snapshot.conditionText,
+                    colorFilter = monoTint,
+                    modifier = modifier.size(size)
+                )
+            } else {
+                ContrastAwareWeatherBitmap(
+                    bitmap = loaded,
+                    contentDescription = snapshot.conditionText,
+                    isLightSurface = isLightSurface,
+                    size = size,
+                    modifier = modifier
+                )
+            }
+            return
+        }
+        // Instant local two-tone vector fallback while SVG fetches or when offline
+        RenderTwoToneWeatherFallback(
+            snapshot = snapshot,
+            isNight = isNight,
+            palette = palette,
+            effectiveSurface = effectiveSurface,
+            isLightSurface = isLightSurface,
             size = size,
             modifier = modifier
         )
         return
     }
 
-    if (iconStyle == WeatherIconStyle.TONAL_PLATE) {
-        val plateColor = remember(isLightSurface, effectiveSurface, palette.primary, palette.isTransparentTheme) {
-            if (isLightSurface) {
-                ColorMath.mixOklab(Color(0xFF1E293B), palette.primary.copy(alpha = 1f), 0.16f)
-                    .copy(alpha = if (palette.isTransparentTheme) 0.72f else 0.68f)
-            } else {
-                ColorMath.mixOklab(effectiveSurface, Color.White, 0.09f)
-                    .copy(alpha = if (palette.isTransparentTheme) 0.56f else 0.80f)
-            }
+    val chosenBitmap: ImageBitmap? = when (iconStyle) {
+        WeatherIconStyle.THEMED_VECTOR -> null
+        WeatherIconStyle.COLOR_AUTO -> if (!isLightSurface) {
+            snapshot.darkIconBitmap ?: snapshot.iconBitmap
+        } else {
+            snapshot.iconBitmap
         }
-        val plateBorderColor = remember(isLightSurface, palette.borderSubtle) {
-            if (isLightSurface) {
-                Color(0xFF0F172A).copy(alpha = 0.16f)
-            } else {
-                palette.borderSubtle
-            }
-        }
-        val plateSize = size + 4.dp
-        Box(
+        WeatherIconStyle.COLOR_ENHANCED -> snapshot.iconBitmap
+        else -> null
+    }
+
+    if (chosenBitmap == null) {
+        RenderTwoToneWeatherFallback(
+            snapshot = snapshot,
+            isNight = isNight,
+            palette = palette,
+            effectiveSurface = effectiveSurface,
+            isLightSurface = isLightSurface,
+            size = size,
             modifier = modifier
-                .size(plateSize)
-                .clip(CircleShape)
-                .background(plateColor)
-                .border(0.75.dp, plateBorderColor, CircleShape)
-                .padding(3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                bitmap = chosenBitmap,
-                contentDescription = snapshot.conditionText,
-                modifier = Modifier.size((size - 2.dp).coerceAtLeast(20.dp))
-            )
-        }
+        )
         return
     }
 
-    val stats = remember(chosenBitmap) { analyzeIconLuminance(chosenBitmap) }
+    ContrastAwareWeatherBitmap(
+        bitmap = chosenBitmap,
+        contentDescription = snapshot.conditionText,
+        isLightSurface = isLightSurface,
+        size = size,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ContrastAwareWeatherBitmap(
+    bitmap: ImageBitmap,
+    contentDescription: String,
+    isLightSurface: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val stats = remember(bitmap) { analyzeIconLuminance(bitmap) }
     val needsStrongLightContrast = isLightSurface &&
         (stats.brightPixelRatio >= 0.22f || stats.avgLuminance >= 0.52f)
     val needsSubtleLightShadow = isLightSurface &&
@@ -201,8 +227,8 @@ internal fun WeatherConditionIcon(
 
     if (!needsStrongLightContrast && !needsSubtleLightShadow) {
         Image(
-            bitmap = chosenBitmap,
-            contentDescription = snapshot.conditionText,
+            bitmap = bitmap,
+            contentDescription = contentDescription,
             modifier = modifier.size(size)
         )
         return
@@ -221,7 +247,7 @@ internal fun WeatherConditionIcon(
     ) {
         if (needsStrongLightContrast) {
             Image(
-                bitmap = chosenBitmap,
+                bitmap = bitmap,
                 contentDescription = null,
                 colorFilter = haloTint,
                 modifier = Modifier
@@ -229,7 +255,7 @@ internal fun WeatherConditionIcon(
                     .offset(x = (-0.65).dp, y = (-0.5).dp)
             )
             Image(
-                bitmap = chosenBitmap,
+                bitmap = bitmap,
                 contentDescription = null,
                 colorFilter = haloTint,
                 modifier = Modifier
@@ -237,7 +263,7 @@ internal fun WeatherConditionIcon(
                     .offset(x = 0.65.dp, y = (-0.5).dp)
             )
             Image(
-                bitmap = chosenBitmap,
+                bitmap = bitmap,
                 contentDescription = null,
                 colorFilter = dropShadowTint,
                 modifier = Modifier
@@ -246,7 +272,7 @@ internal fun WeatherConditionIcon(
             )
         } else {
             Image(
-                bitmap = chosenBitmap,
+                bitmap = bitmap,
                 contentDescription = null,
                 colorFilter = subtleShadowTint,
                 modifier = Modifier
@@ -255,12 +281,52 @@ internal fun WeatherConditionIcon(
             )
         }
         Image(
-            bitmap = chosenBitmap,
-            contentDescription = snapshot.conditionText,
+            bitmap = bitmap,
+            contentDescription = contentDescription,
             colorFilter = lightSurfaceEnhancementFilter,
             modifier = Modifier.size(size)
         )
     }
+}
+
+@Composable
+private fun RenderTwoToneWeatherFallback(
+    snapshot: WeatherSnapshot,
+    isNight: Boolean,
+    palette: LauncherPalette,
+    effectiveSurface: Color,
+    isLightSurface: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val kind = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
+        resolveWeatherIconKind(
+            conditionType = snapshot.conditionType,
+            conditionText = snapshot.conditionText,
+            isNight = isNight
+        )
+    }
+    val twoToneColors = remember(
+        isLightSurface,
+        effectiveSurface,
+        palette.primary,
+        palette.warning,
+        palette.textPrimary,
+        palette.textSecondary
+    ) {
+        resolveWeatherTwoToneColors(
+            palette = palette,
+            effectiveSurface = effectiveSurface,
+            isLightSurface = isLightSurface
+        )
+    }
+    TwoToneWeatherVectorIcon(
+        kind = kind,
+        colors = twoToneColors,
+        contentDesc = snapshot.conditionText,
+        size = size,
+        modifier = modifier
+    )
 }
 
 private fun resolveWeatherTwoToneColors(
@@ -669,7 +735,6 @@ private fun TwoToneWeatherVectorIcon(
 
             WeatherIconKind.WIND -> {
                 val strokeW = 1.9f * u
-                // Upper gust curving up-right
                 primaryPath.reset()
                 primaryPath.moveTo(3.2f * u, 9.2f * u)
                 primaryPath.lineTo(14.8f * u, 9.2f * u)
@@ -685,7 +750,6 @@ private fun TwoToneWeatherVectorIcon(
                     style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
-                // Middle primary gust curving up-right
                 secondaryPath.reset()
                 secondaryPath.moveTo(2.6f * u, 13.4f * u)
                 secondaryPath.lineTo(18.0f * u, 13.4f * u)
@@ -701,7 +765,6 @@ private fun TwoToneWeatherVectorIcon(
                     style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
-                // Lower gust curving down-right
                 primaryPath.reset()
                 primaryPath.moveTo(4.6f * u, 17.2f * u)
                 primaryPath.lineTo(14.2f * u, 17.2f * u)

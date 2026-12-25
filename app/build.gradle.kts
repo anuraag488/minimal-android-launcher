@@ -89,6 +89,7 @@ composeCompiler {
 }
 
 dependencies {
+    implementation("com.caverock:androidsvg-aar:1.4")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

@@ -7,3 +7,6 @@
 # Keep launcher entry points and system-bound services/receivers.
 -keep class com.anu.launcher.MainActivity { *; }
 -keep class com.anu.launcher.service.** { *; }
+
+# Keep AndroidSVG reflection hooks for Meteocons SVG rendering
+-keep class com.caverock.androidsvg.** { *; }
