@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.WeatherConfig
+import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -59,6 +60,7 @@ fun WeatherConfigDialog(
     currentShowWind: Boolean = false,
     currentShowSunrise: Boolean = false,
     currentShowSunset: Boolean = false,
+    currentIconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_AUTO,
     hasLocationPermission: Boolean,
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -73,7 +75,8 @@ fun WeatherConfigDialog(
         showPrecipitation: Boolean,
         showWind: Boolean,
         showSunrise: Boolean,
-        showSunset: Boolean
+        showSunset: Boolean,
+        iconStyle: WeatherIconStyle
     ) -> Unit
 ) {
     var googleApiKey by remember(currentApiKey) { mutableStateOf(currentApiKey) }
@@ -87,6 +90,7 @@ fun WeatherConfigDialog(
     var showWind by remember(currentShowWind) { mutableStateOf(currentShowWind) }
     var showSunrise by remember(currentShowSunrise) { mutableStateOf(currentShowSunrise) }
     var showSunset by remember(currentShowSunset) { mutableStateOf(currentShowSunset) }
+    var iconStyle by remember(currentIconStyle) { mutableStateOf(currentIconStyle) }
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
     val weatherApiKeyUrl = "https://console.cloud.google.com/google/maps-hosted/tos" 
@@ -252,6 +256,33 @@ fun WeatherConfigDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
+                    text = "Weather icon style",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = when (iconStyle) {
+                        WeatherIconStyle.COLOR_AUTO -> "Auto: Google dark icons on dark cards + subtle contrast halo & darkening on light cards"
+                        WeatherIconStyle.COLOR_ENHANCED -> "Halo: standard Google color icons with automatic dark halo & darkening on light cards"
+                        WeatherIconStyle.TONAL_PLATE -> "Plate: unmodified full-color Google icons inside a subtle contrast-balanced circular badge"
+                        WeatherIconStyle.THEMED_VECTOR -> "Themed: crisp local vector icons tinted directly with your active theme palette"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsSegmentedOptionRow(
+                    options = WeatherIconStyle.entries,
+                    selected = iconStyle,
+                    labelOf = { it.label },
+                    onSelect = { iconStyle = it }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
                     text = "Show in Weather card",
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.textPrimary
@@ -351,7 +382,8 @@ fun WeatherConfigDialog(
                                 showPrecipitation,
                                 showWind,
                                 showSunrise,
-                                showSunset
+                                showSunset,
+                                iconStyle
                             )
                             onDismiss()
                         }

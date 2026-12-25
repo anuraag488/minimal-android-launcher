@@ -859,10 +859,11 @@ private fun LauncherHomeAndSettingsDialogsHost(
             currentShowWind = launcherState.settings.weatherShowWind,
             currentShowSunrise = launcherState.settings.weatherShowSunrise,
             currentShowSunset = launcherState.settings.weatherShowSunset,
+            currentIconStyle = launcherState.settings.weatherIconStyle,
             hasLocationPermission = hasLocationPermission,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
+            onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
                 stateHolder.setWeatherConfig(
                     apiKey = googleKey,
                     manualLocation = location,
@@ -874,7 +875,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     showPrecipitation = showPrecipitation,
                     showWind = showWind,
                     showSunrise = showSunrise,
-                    showSunset = showSunset
+                    showSunset = showSunset,
+                    iconStyle = iconStyle
                 )
                 ui.weatherRefreshTick++
             }

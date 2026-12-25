@@ -76,6 +76,17 @@ object NotificationWidgetConfig {
     }
 }
 
+@Serializable
+enum class WeatherIconStyle(
+    val storageKey: String,
+    val label: String
+) {
+    COLOR_AUTO("color_auto", "Auto"),
+    COLOR_ENHANCED("color_enhanced", "Halo"),
+    TONAL_PLATE("tonal_plate", "Plate"),
+    THEMED_VECTOR("themed_vector", "Themed")
+}
+
 object WeatherConfig {
     const val DEFAULT_UPDATE_INTERVAL_MINUTES = 60
     const val MIN_UPDATE_INTERVAL_MINUTES = 15

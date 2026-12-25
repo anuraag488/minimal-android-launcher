@@ -69,7 +69,10 @@ data class WeatherSnapshot(
     val minTempDegrees: Double?,
     val unitSymbol: String,
     val conditionText: String,
+    val conditionType: String? = null,
+    val isDaytime: Boolean? = null,
     val iconBitmap: ImageBitmap?,
+    val darkIconBitmap: ImageBitmap? = null,
     val humidityPercent: Int?,
     val rainProbabilityPercent: Int?,
     val windSpeedText: String?,
@@ -107,7 +110,10 @@ private data class CachedWeatherSnapshotPayload(
     val minTempDegrees: Double? = null,
     val unitSymbol: String = "",
     val conditionText: String = "",
+    val conditionType: String? = null,
+    val isDaytime: Boolean? = null,
     val hasIcon: Boolean = false,
+    val hasDarkIcon: Boolean = false,
     val humidityPercent: Int? = null,
     val rainProbabilityPercent: Int? = null,
     val windSpeedText: String? = null,
@@ -161,6 +167,7 @@ private data class GoogleWeatherWindDto(val speed: GoogleWeatherWindSpeedDto? = 
 
 @Serializable
 private data class GoogleCurrentConditionsResponse(
+    val isDaytime: Boolean? = null,
     val temperature: GoogleWeatherDegreesDto? = null,
     val feelsLikeTemperature: GoogleWeatherDegreesDto? = null,
     val weatherCondition: GoogleWeatherConditionDto? = null,
@@ -199,6 +206,7 @@ object WeatherRepository {
     private const val SNAPSHOT_PREFS_NAME = "weather_snapshot_cache"
     private const val KEY_SNAPSHOT_JSON = "snapshot_json"
     private const val CACHED_ICON_FILE_NAME = "weather_cached_icon.png"
+    private const val CACHED_DARK_ICON_FILE_NAME = "weather_cached_icon_dark.png"
     private const val CACHED_SNAPSHOT_MAX_AGE_MS = 24L * 60L * 60L * 1000L // 24 hours
     private const val MAX_HTTP_RESPONSE_BYTES = 512 * 1024
     private const val MAX_ICON_RESPONSE_BYTES = 256 * 1024
@@ -368,29 +376,18 @@ object WeatherRepository {
             val sunsetText = cached.sunsetEpochMillis?.let { formatInstantLocalTime(Instant.ofEpochMilli(it), is24h) }
                 ?: cached.sunsetTimeText?.takeIf { it.isNotBlank() }
 
-            val iconBitmap = if (cached.hasIcon) {
-                synchronized(snapshotCacheLock) {
-                    val iconFile = File(appCtx.filesDir, CACHED_ICON_FILE_NAME)
-                    if (iconFile.isFile) {
-                        runCatching {
-                            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeFile(iconFile.absolutePath, boundsOpts)
-                            val outW = boundsOpts.outWidth
-                            val outH = boundsOpts.outHeight
-                            if (outW <= 0 || outH <= 0) return@runCatching null
-                            var sample = 1
-                            while (outW / sample > MAX_ICON_DIMENSION_PX || outH / sample > MAX_ICON_DIMENSION_PX) {
-                                sample *= 2
-                            }
-                            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-                            BitmapFactory.decodeFile(iconFile.absolutePath, decodeOpts)?.asImageBitmap()
-                        }.getOrNull()
-                    } else {
-                        null
-                    }
+            val (iconBitmap, darkIconBitmap) = synchronized(snapshotCacheLock) {
+                val lightBmp = if (cached.hasIcon) {
+                    loadCachedIconFile(File(appCtx.filesDir, CACHED_ICON_FILE_NAME))
+                } else {
+                    null
                 }
-            } else {
-                null
+                val darkBmp = if (cached.hasDarkIcon) {
+                    loadCachedIconFile(File(appCtx.filesDir, CACHED_DARK_ICON_FILE_NAME))
+                } else {
+                    null
+                }
+                lightBmp to darkBmp
             }
 
             WeatherSnapshot(
@@ -400,7 +397,10 @@ object WeatherRepository {
                 minTempDegrees = cached.minTempDegrees?.takeIf { it.isFinite() },
                 unitSymbol = cached.unitSymbol.ifBlank { if (useFahrenheit) "°F" else "°C" },
                 conditionText = cached.conditionText.ifBlank { "Current weather" },
+                conditionType = cached.conditionType?.takeIf { it.isNotBlank() },
+                isDaytime = cached.isDaytime,
                 iconBitmap = iconBitmap,
+                darkIconBitmap = darkIconBitmap,
                 humidityPercent = cached.humidityPercent,
                 rainProbabilityPercent = cached.rainProbabilityPercent,
                 windSpeedText = cached.windSpeedText?.takeIf { it.isNotBlank() },
@@ -419,6 +419,54 @@ object WeatherRepository {
         }.getOrNull()
     }
 
+    private fun loadCachedIconFile(iconFile: File): ImageBitmap? {
+        if (!iconFile.isFile) return null
+        return runCatching {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(iconFile.absolutePath, boundsOpts)
+            val outW = boundsOpts.outWidth
+            val outH = boundsOpts.outHeight
+            if (outW <= 0 || outH <= 0) return@runCatching null
+            var sample = 1
+            while (outW / sample > MAX_ICON_DIMENSION_PX || outH / sample > MAX_ICON_DIMENSION_PX) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(iconFile.absolutePath, decodeOpts)?.asImageBitmap()
+        }.getOrNull()
+    }
+
+    private fun saveCachedIconFile(appCtx: Context, fileName: String, imageBitmap: ImageBitmap?): Boolean {
+        val iconFile = File(appCtx.filesDir, fileName)
+        val iconTmp = File(appCtx.filesDir, "$fileName.tmp")
+        val bmp = imageBitmap?.let { runCatching { it.asAndroidBitmap() }.getOrNull() }
+        if (bmp == null || bmp.isRecycled) {
+            try {
+                if (iconFile.exists()) iconFile.delete()
+            } catch (_: Throwable) {
+            }
+            return false
+        }
+        val compressed = try {
+            FileOutputStream(iconTmp).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                fos.flush()
+            }
+            if (!iconTmp.renameTo(iconFile)) {
+                iconTmp.copyTo(iconFile, overwrite = true)
+                iconTmp.delete()
+            }
+            true
+        } catch (_: Throwable) {
+            try {
+                iconTmp.delete()
+            } catch (_: Throwable) {
+            }
+            false
+        }
+        return compressed
+    }
+
     private fun saveCachedSnapshot(
         context: Context,
         snapshot: WeatherSnapshot,
@@ -431,30 +479,8 @@ object WeatherRepository {
         val appCtx = context.applicationContext
         synchronized(snapshotCacheLock) {
             runCatching {
-                val iconFile = File(appCtx.filesDir, CACHED_ICON_FILE_NAME)
-                val iconTmp = File(appCtx.filesDir, "$CACHED_ICON_FILE_NAME.tmp")
-                var savedIcon = false
-                val bmp = snapshot.iconBitmap?.let { runCatching { it.asAndroidBitmap() }.getOrNull() }
-                if (bmp != null && !bmp.isRecycled) {
-                    val compressed = runCatching {
-                        FileOutputStream(iconTmp).use { fos ->
-                            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
-                            fos.flush()
-                        }
-                        if (!iconTmp.renameTo(iconFile)) {
-                            iconTmp.copyTo(iconFile, overwrite = true)
-                            runCatching { iconTmp.delete() }
-                        }
-                        true
-                    }.getOrDefault(false)
-                    if (compressed) {
-                        savedIcon = true
-                    } else {
-                        runCatching { iconTmp.delete() }
-                    }
-                } else {
-                    runCatching { if (iconFile.exists()) iconFile.delete() }
-                }
+                val savedIcon = saveCachedIconFile(appCtx, CACHED_ICON_FILE_NAME, snapshot.iconBitmap)
+                val savedDarkIcon = saveCachedIconFile(appCtx, CACHED_DARK_ICON_FILE_NAME, snapshot.darkIconBitmap)
 
                 val payload = CachedWeatherSnapshotPayload(
                     providerKey = "google",
@@ -466,7 +492,10 @@ object WeatherRepository {
                     minTempDegrees = snapshot.minTempDegrees?.takeIf { it.isFinite() },
                     unitSymbol = snapshot.unitSymbol,
                     conditionText = snapshot.conditionText,
+                    conditionType = snapshot.conditionType,
+                    isDaytime = snapshot.isDaytime,
                     hasIcon = savedIcon,
+                    hasDarkIcon = savedDarkIcon,
                     humidityPercent = snapshot.humidityPercent,
                     rainProbabilityPercent = snapshot.rainProbabilityPercent,
                     windSpeedText = snapshot.windSpeedText,
@@ -671,6 +700,8 @@ object WeatherRepository {
                     ?.replaceFirstChar { it.uppercase() }
                     .orEmpty()
             }
+            val conditionType = condObj?.type?.trim()?.takeIf { it.isNotEmpty() }
+            val isDaytime = root.isDaytime
             val iconBaseUri = condObj?.iconBaseUri?.trim().orEmpty()
             val humidity = root.relativeHumidity?.takeIf { it in 0..100 }
             val rainProb = root.precipitation?.probability?.percent?.takeIf { it in 0..100 }
@@ -686,10 +717,13 @@ object WeatherRepository {
                 "${speed.roundToInt()} $windUnit"
             }
 
-            // Fetch condition icon & optional sunrise/sunset in parallel
-            val (iconBitmap, sunEvents) = coroutineScope {
+            // Fetch light + dark condition icons & optional sunrise/sunset in parallel
+            val (iconBitmap, darkIconBitmap, sunEvents) = coroutineScope {
                 val iconDeferred = async {
-                    if (iconBaseUri.isNotEmpty()) fetchIconBitmap(iconBaseUri) else null
+                    if (iconBaseUri.isNotEmpty()) fetchIconBitmap(iconBaseUri, darkVariant = false) else null
+                }
+                val darkIconDeferred = async {
+                    if (iconBaseUri.isNotEmpty()) fetchIconBitmap(iconBaseUri, darkVariant = true) else null
                 }
                 val sunDeferred = async {
                     if (includeSunTimes) {
@@ -704,7 +738,7 @@ object WeatherRepository {
                         CachedSunEvents()
                     }
                 }
-                iconDeferred.await() to sunDeferred.await()
+                Triple(iconDeferred.await(), darkIconDeferred.await(), sunDeferred.await())
             }
 
             val canReusePrevSun = includeSunTimes && isSameWeatherDayAndLocation(previous, coords)
@@ -715,7 +749,10 @@ object WeatherRepository {
                 minTempDegrees = minTemp,
                 unitSymbol = unitSymbol,
                 conditionText = condText.ifEmpty { "Current weather" },
+                conditionType = conditionType,
+                isDaytime = isDaytime,
                 iconBitmap = iconBitmap,
+                darkIconBitmap = darkIconBitmap,
                 humidityPercent = humidity,
                 rainProbabilityPercent = rainProb,
                 windSpeedText = windSpeedText,
@@ -818,12 +855,16 @@ object WeatherRepository {
         }.getOrNull()
     }
 
-    private fun fetchIconBitmap(iconBaseUri: String): ImageBitmap? {
-        val urlStr = if (iconBaseUri.endsWith(".png", ignoreCase = true)) {
-            iconBaseUri
-        } else {
-            "$iconBaseUri.png"
-        }
+    private fun buildIconUrl(iconBaseUri: String, darkVariant: Boolean): String {
+        val stripped = iconBaseUri
+            .removeSuffix(".png")
+            .removeSuffix(".PNG")
+            .removeSuffix("_dark")
+        return if (darkVariant) "${stripped}_dark.png" else "$stripped.png"
+    }
+
+    private fun fetchIconBitmap(iconBaseUri: String, darkVariant: Boolean = false): ImageBitmap? {
+        val urlStr = buildIconUrl(iconBaseUri, darkVariant)
         iconCache.get(urlStr)?.let { return it }
         var conn: HttpURLConnection? = null
         return try {

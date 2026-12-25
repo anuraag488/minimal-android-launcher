@@ -273,7 +273,8 @@ fun LauncherStateHolder.setWeatherConfig(
     showPrecipitation: Boolean = state.settings.weatherShowPrecipitation,
     showWind: Boolean = state.settings.weatherShowWind,
     showSunrise: Boolean = state.settings.weatherShowSunrise,
-    showSunset: Boolean = state.settings.weatherShowSunset
+    showSunset: Boolean = state.settings.weatherShowSunset,
+    iconStyle: com.anu.launcher.model.WeatherIconStyle = state.settings.weatherIconStyle
 ) {
     val clampedInterval = updateIntervalMinutes.coerceIn(
         WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
@@ -291,7 +292,8 @@ fun LauncherStateHolder.setWeatherConfig(
             weatherShowPrecipitation = showPrecipitation,
             weatherShowWind = showWind,
             weatherShowSunrise = showSunrise,
-            weatherShowSunset = showSunset
+            weatherShowSunset = showSunset,
+            weatherIconStyle = iconStyle
         )
     }
 }

@@ -152,6 +152,7 @@ data class LauncherSettings(
     val weatherShowWind: Boolean = false,
     val weatherShowSunrise: Boolean = false,
     val weatherShowSunset: Boolean = false,
+    val weatherIconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_AUTO,
     val showCalendarWidget: Boolean = true,
     val calendarEventCount: Int = CalendarWidgetConfig.DEFAULT_EVENT_COUNT,
     val doubleTapHomeAction: HomeGestureAction = HomeGestureAction.LOCK_SCREEN,

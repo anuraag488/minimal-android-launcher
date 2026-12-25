@@ -570,12 +570,13 @@ class LauncherSettingsActivity : ComponentActivity() {
                     currentShowWind = launcherState.settings.weatherShowWind,
                     currentShowSunrise = launcherState.settings.weatherShowSunrise,
                     currentShowSunset = launcherState.settings.weatherShowSunset,
+                    currentIconStyle = launcherState.settings.weatherIconStyle,
                     hasLocationPermission = hasLocationPermission,
                     onDismiss = { showWeatherConfig = false },
                     onRequestLocationPermission = {
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     },
-                    onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset ->
+                    onSave = { googleKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
                         stateHolder.setWeatherConfig(
                             apiKey = googleKey,
                             manualLocation = location,
@@ -587,7 +588,8 @@ class LauncherSettingsActivity : ComponentActivity() {
                             showPrecipitation = showPrecipitation,
                             showWind = showWind,
                             showSunrise = showSunrise,
-                            showSunset = showSunset
+                            showSunset = showSunset,
+                            iconStyle = iconStyle
                         )
                         showToast("Weather settings saved")
                     }

@@ -5,7 +5,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Immutable
 import android.text.format.DateFormat
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -59,6 +58,7 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.data.WeatherUiState
+import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -75,7 +75,8 @@ data class WeatherDisplayOptions(
     val showPrecipitation: Boolean = false,
     val showWind: Boolean = false,
     val showSunrise: Boolean = false,
-    val showSunset: Boolean = false
+    val showSunset: Boolean = false,
+    val iconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_AUTO
 )
 
 val LocalWeatherDisplayOptions = compositionLocalOf { WeatherDisplayOptions() }
@@ -646,20 +647,11 @@ private fun WeatherLoadedContent(
             Spacer(modifier = Modifier.height(4.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (snapshot.iconBitmap != null) {
-                    Image(
-                        bitmap = snapshot.iconBitmap,
-                        contentDescription = snapshot.conditionText,
-                        modifier = Modifier.size(30.dp)
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_weather),
-                        contentDescription = snapshot.conditionText,
-                        tint = palette.tertiary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                WeatherConditionIcon(
+                    snapshot = snapshot,
+                    iconStyle = options.iconStyle,
+                    size = 30.dp
+                )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = tempDisplay,
@@ -782,20 +774,11 @@ private fun WeatherLoadedContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (snapshot.iconBitmap != null) {
-                Image(
-                    bitmap = snapshot.iconBitmap,
-                    contentDescription = snapshot.conditionText,
-                    modifier = Modifier.size(32.dp)
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_weather),
-                    contentDescription = snapshot.conditionText,
-                    tint = palette.tertiary,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+            WeatherConditionIcon(
+                snapshot = snapshot,
+                iconStyle = options.iconStyle,
+                size = 32.dp
+            )
 
             Spacer(modifier = Modifier.width(8.dp))
 

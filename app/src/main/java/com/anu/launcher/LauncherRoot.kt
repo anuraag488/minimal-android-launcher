@@ -323,7 +323,8 @@ internal fun LauncherRoot(
         launcherState.settings.weatherShowPrecipitation,
         launcherState.settings.weatherShowWind,
         launcherState.settings.weatherShowSunrise,
-        launcherState.settings.weatherShowSunset
+        launcherState.settings.weatherShowSunset,
+        launcherState.settings.weatherIconStyle
     ) {
         WeatherDisplayOptions(
             showFeelsLike = launcherState.settings.weatherShowFeelsLike,
@@ -332,7 +333,8 @@ internal fun LauncherRoot(
             showPrecipitation = launcherState.settings.weatherShowPrecipitation,
             showWind = launcherState.settings.weatherShowWind,
             showSunrise = launcherState.settings.weatherShowSunrise,
-            showSunset = launcherState.settings.weatherShowSunset
+            showSunset = launcherState.settings.weatherShowSunset,
+            iconStyle = launcherState.settings.weatherIconStyle
         )
     }
 
