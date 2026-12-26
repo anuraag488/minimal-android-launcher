@@ -75,6 +75,33 @@ internal fun WeatherConditionIcon(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
+    val isNight = remember(
+        snapshot.isDaytime,
+        snapshot.sunriseEpochMillis,
+        snapshot.sunsetEpochMillis,
+        snapshot.fetchedAtMillis
+    ) {
+        resolveIsWeatherNight(snapshot)
+    }
+    WeatherConditionIcon(
+        conditionType = snapshot.conditionType,
+        conditionText = snapshot.conditionText,
+        isNight = isNight,
+        iconStyle = iconStyle,
+        size = size,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun WeatherConditionIcon(
+    conditionType: String?,
+    conditionText: String,
+    isNight: Boolean,
+    iconStyle: WeatherIconStyle,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
     val palette = LocalLauncherPalette.current
     val effectiveSurface = remember(palette.cardSurfaceSubtle, palette.dialogSurface) {
         ColorMath.compositeOver(palette.cardSurfaceSubtle, palette.dialogSurface.copy(alpha = 1f))
@@ -86,18 +113,10 @@ internal fun WeatherConditionIcon(
             !palette.isDark
         }
     }
-    val isNight = remember(
-        snapshot.isDaytime,
-        snapshot.sunriseEpochMillis,
-        snapshot.sunsetEpochMillis,
-        snapshot.fetchedAtMillis
-    ) {
-        resolveIsWeatherNight(snapshot)
-    }
-    val kind = remember(snapshot.conditionType, snapshot.conditionText, isNight) {
+    val kind = remember(conditionType, conditionText, isNight) {
         resolveWeatherIconKind(
-            conditionType = snapshot.conditionType,
-            conditionText = snapshot.conditionText,
+            conditionType = conditionType,
+            conditionText = conditionText,
             isNight = isNight
         )
     }
@@ -125,7 +144,7 @@ internal fun WeatherConditionIcon(
     WeatherVectorCanvasIcon(
         kind = kind,
         colors = vectorColors,
-        contentDesc = snapshot.conditionText,
+        contentDesc = conditionText,
         size = size,
         modifier = modifier
     )

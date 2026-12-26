@@ -625,13 +625,17 @@ internal fun LauncherRoot(
                 LauncherCommand.ConfigureWeather -> ui.openDialog(LauncherDialog.WeatherConfig)
                 LauncherCommand.RequestLocationPermission -> callbacks.onRequestLocationPermission()
                 LauncherCommand.OpenWeatherDetails -> {
-                    val loc = when (val ws = ui.weatherState) {
-                        is WeatherUiState.Loaded -> ws.snapshot.locationName
-                        is WeatherUiState.Loading -> ws.previous?.locationName
-                        is WeatherUiState.Error -> ws.previous?.locationName
-                        else -> null
+                    val hasSnapshot = when (val ws = ui.weatherState) {
+                        is WeatherUiState.Loaded -> true
+                        is WeatherUiState.Loading -> ws.previous != null
+                        is WeatherUiState.Error -> ws.previous != null
+                        else -> false
                     }
-                    callbacks.onOpenWeatherDetails(loc)
+                    if (hasSnapshot) {
+                        ui.openDialog(LauncherDialog.WeatherForecast)
+                    } else {
+                        ui.openDialog(LauncherDialog.WeatherConfig)
+                    }
                 }
                 LauncherCommand.RequestCalendarPermission -> callbacks.onRequestCalendarPermission()
                 is LauncherCommand.OpenCalendarEvent -> callbacks.onOpenCalendarEvent(cmd.event)

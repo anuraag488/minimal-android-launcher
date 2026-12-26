@@ -367,6 +367,7 @@ object WeatherRepository {
         reverseGeocodeCache.evictAll()
         cachedSunEntry = null
         cachedOwmDailyEntry = null
+        WeatherForecastRepository.clearMemoryCache()
     }
 
     private inline fun executeWeatherFetch(
@@ -417,7 +418,7 @@ object WeatherRepository {
         RegexOption.IGNORE_CASE
     )
 
-    private fun sanitizeErrorMessage(raw: String?, apiKey: String): String? {
+    internal fun sanitizeErrorMessage(raw: String?, apiKey: String): String? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
         var cleaned = SECRET_QUERY_PARAM_REGEX.replace(text, "$1<redacted>")
@@ -427,7 +428,7 @@ object WeatherRepository {
         return cleaned.takeIf { it.isNotBlank() }
     }
 
-    private data class HttpResponse(
+    internal data class HttpResponse(
         val code: Int,
         val body: String
     )
@@ -446,7 +447,7 @@ object WeatherRepository {
         return out.toByteArray()
     }
 
-    private fun httpGet(
+    internal fun httpGet(
         urlStr: String,
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
@@ -613,7 +614,7 @@ object WeatherRepository {
         }.getOrDefault(true)
     }
 
-    private fun isTransientNetworkThrowable(t: Throwable): Boolean {
+    internal fun isTransientNetworkThrowable(t: Throwable): Boolean {
         var cur: Throwable? = t
         repeat(4) {
             when (cur) {
@@ -1192,7 +1193,7 @@ object WeatherRepository {
         }
     }
 
-    private fun mapWmoWeatherCode(code: Int?): Pair<String, String?> = when (code) {
+    internal fun mapWmoWeatherCode(code: Int?): Pair<String, String?> = when (code) {
         0 -> "Clear sky" to "CLEAR"
         1 -> "Mostly clear" to "MOSTLY_CLEAR"
         2 -> "Partly cloudy" to "PARTLY_CLOUDY"
@@ -1220,7 +1221,7 @@ object WeatherRepository {
         else -> "Current weather" to null
     }
 
-    private fun mapOwmConditionType(id: Int?, main: String?): String? = when {
+    internal fun mapOwmConditionType(id: Int?, main: String?): String? = when {
         id == null -> main?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
         id in 200..299 -> "THUNDERSTORM"
         id in 300..399 -> "DRIZZLE"
@@ -1289,7 +1290,7 @@ object WeatherRepository {
         }
     }
 
-    private fun parseIsoInstant(iso: String?): Instant? {
+    internal fun parseIsoInstant(iso: String?): Instant? {
         val raw = iso?.trim().orEmpty()
         if (raw.isEmpty()) return null
         return runCatching { Instant.parse(raw) }.getOrNull()

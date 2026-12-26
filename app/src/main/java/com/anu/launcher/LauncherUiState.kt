@@ -95,6 +95,7 @@ internal sealed interface LauncherDialog {
     data object HomeAddItemPicker : LauncherDialog
     data object BackupExportConfirm : LauncherDialog
     data object WeatherConfig : LauncherDialog
+    data object WeatherForecast : LauncherDialog
     data object NotificationRules : LauncherDialog
     data class NotificationRuleEditor(val seed: RuleEditorSheetSeed) : LauncherDialog
     data object WeatherCalendarSectionSettings : LauncherDialog

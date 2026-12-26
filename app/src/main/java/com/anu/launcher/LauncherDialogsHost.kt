@@ -46,7 +46,9 @@ import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
 import androidx.compose.foundation.layout.padding
+import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.ui.components.WeatherConfigDialog
+import com.anu.launcher.ui.components.WeatherForecastSheetDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -642,7 +644,8 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     it is LauncherDialog.RemovePageConfirm ||
                     it is LauncherDialog.ReorderPinnedDrawer ||
                     it is LauncherDialog.BackupExportConfirm ||
-                    it is LauncherDialog.WeatherConfig
+                    it is LauncherDialog.WeatherConfig ||
+                    it is LauncherDialog.WeatherForecast
             }
         }
     }
@@ -653,6 +656,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
     val backupConfirmOpen = ui.hasDialog<LauncherDialog.BackupExportConfirm>()
     val weatherConfigOpen = ui.hasDialog<LauncherDialog.WeatherConfig>()
+    val weatherForecastOpen = ui.hasDialog<LauncherDialog.WeatherForecast>()
     val launcherState = stateHolder.state
 
     if (homeMenuOpen) {
@@ -888,6 +892,33 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 ui.weatherRefreshTick++
             }
         )
+    }
+
+    if (weatherForecastOpen) {
+        val activeSnapshot = when (val ws = ui.weatherState) {
+            is WeatherUiState.Loaded -> ws.snapshot
+            is WeatherUiState.Loading -> ws.previous
+            is WeatherUiState.Error -> ws.previous
+            else -> null
+        }
+        if (activeSnapshot == null) {
+            LaunchedEffect(Unit) { ui.closeDialog<LauncherDialog.WeatherForecast>() }
+        } else {
+            WeatherForecastSheetDialog(
+                snapshot = activeSnapshot,
+                provider = launcherState.settings.weatherProvider,
+                apiKey = launcherState.settings.activeWeatherApiKey,
+                useFahrenheit = launcherState.settings.weatherUseFahrenheit,
+                iconStyle = launcherState.settings.weatherIconStyle,
+                onRefreshCurrent = { ui.weatherRefreshTick++ },
+                onOpenSettings = {
+                    ui.closeDialog<LauncherDialog.WeatherForecast>()
+                    ui.openDialog(LauncherDialog.WeatherConfig)
+                },
+                onOpenWebForecast = { callbacks.onOpenWeatherDetails(activeSnapshot.locationName) },
+                onDismiss = { ui.closeDialog<LauncherDialog.WeatherForecast>() }
+            )
+        }
     }
 }
 
