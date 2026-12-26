@@ -417,7 +417,9 @@ internal fun LauncherPopupWidgetDialogHost(
     ui.activePopupWidgetShortcutId?.let { scId ->
         val popupSc = launcherState.pinnedShortcuts[scId]
         if (popupSc == null || !LauncherBuiltinShortcuts.isPopupWidget(popupSc)) {
-            ui.activePopupWidgetShortcutId = null
+            androidx.compose.runtime.LaunchedEffect(scId) {
+                ui.activePopupWidgetShortcutId = null
+            }
         } else {
             val widgetPkg = remember(popupSc.popupWidgetId, popupSc.popupWidgetProvider) {
                 val liveInfo = if (popupSc.popupWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {

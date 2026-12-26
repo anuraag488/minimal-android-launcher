@@ -279,9 +279,9 @@ internal fun EmbeddedAppDrawerWidgetCard(
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
 
     ProvideSurfaceTextScale(LauncherSurfaceTarget.APP_DRAWER) {
+    com.anu.launcher.ui.theme.ProvideSurfacePalette(cardPalette) {
     CompositionLocalProvider(
-        LocalParentHasWallpaperBlur provides drawerWidgetBlurred,
-        LocalLauncherPalette provides cardPalette
+        LocalParentHasWallpaperBlur provides drawerWidgetBlurred
     ) {
         @Composable
         fun EmbeddedControlBar(isAtTop: Boolean) {
@@ -744,6 +744,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 EmbeddedControlBar(isAtTop = false)
             }
         }
+    }
     }
     }
 }

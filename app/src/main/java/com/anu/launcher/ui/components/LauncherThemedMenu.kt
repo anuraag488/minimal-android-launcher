@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -177,7 +176,7 @@ fun LauncherPopupMenu(
                     .padding(vertical = 6.dp)
             ) {
                 ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                    CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                    com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
                         content()
                     }
                 }

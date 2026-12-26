@@ -618,35 +618,7 @@ fun MinimalLauncherTheme(
         RippleConfiguration(color = rippleColor)
     }
     val resolvedColorScheme = remember(colorScheme, palette) {
-        colorScheme.copy(
-            primary = palette.primary,
-            onPrimary = palette.onPrimary,
-            primaryContainer = palette.primaryContainer,
-            onPrimaryContainer = palette.onPrimaryContainer,
-            secondary = palette.secondary,
-            onSecondary = palette.onSecondary,
-            secondaryContainer = palette.secondaryContainer,
-            onSecondaryContainer = palette.onSecondaryContainer,
-            tertiary = palette.tertiary,
-            onTertiary = palette.onTertiary,
-            tertiaryContainer = palette.tertiaryContainer,
-            onTertiaryContainer = palette.onTertiaryContainer,
-            error = palette.danger,
-            onError = palette.onDanger,
-            errorContainer = palette.errorContainer,
-            onErrorContainer = palette.onErrorContainer,
-            background = palette.dialogSurface.copy(alpha = 1f),
-            surface = palette.dialogSurface.copy(alpha = 1f),
-            surfaceContainerLow = palette.cardSurfaceSubtle.copy(alpha = 1f),
-            surfaceContainer = palette.cardSurfaceSubtle.copy(alpha = 1f),
-            surfaceContainerHigh = palette.cardSurfaceElevated.copy(alpha = 1f),
-            surfaceContainerHighest = palette.cardSurfaceElevated.copy(alpha = 1f),
-            onBackground = palette.textPrimary,
-            onSurface = palette.textPrimary,
-            onSurfaceVariant = palette.textSecondary,
-            outline = palette.borderStrong,
-            outlineVariant = palette.borderSubtle
-        )
+        colorScheme.withLauncherPalette(palette)
     }
 
     CompositionLocalProvider(
@@ -672,6 +644,64 @@ fun MinimalLauncherTheme(
         ) {
             ProvideTextStyle(value = rootFontTextStyle, content = content)
         }
+    }
+}
+
+internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorScheme = copy(
+    primary = palette.primary,
+    onPrimary = palette.onPrimary,
+    primaryContainer = palette.primaryContainer,
+    onPrimaryContainer = palette.onPrimaryContainer,
+    secondary = palette.secondary,
+    onSecondary = palette.onSecondary,
+    secondaryContainer = palette.secondaryContainer,
+    onSecondaryContainer = palette.onSecondaryContainer,
+    tertiary = palette.tertiary,
+    onTertiary = palette.onTertiary,
+    tertiaryContainer = palette.tertiaryContainer,
+    onTertiaryContainer = palette.onTertiaryContainer,
+    error = palette.danger,
+    onError = palette.onDanger,
+    errorContainer = palette.errorContainer,
+    onErrorContainer = palette.onErrorContainer,
+    background = palette.dialogSurface.copy(alpha = 1f),
+    surface = palette.dialogSurface.copy(alpha = 1f),
+    surfaceContainerLow = palette.cardSurfaceSubtle.copy(alpha = 1f),
+    surfaceContainer = palette.cardSurfaceSubtle.copy(alpha = 1f),
+    surfaceContainerHigh = palette.cardSurfaceElevated.copy(alpha = 1f),
+    surfaceContainerHighest = palette.cardSurfaceElevated.copy(alpha = 1f),
+    onBackground = palette.textPrimary,
+    onSurface = palette.textPrimary,
+    onSurfaceVariant = palette.textSecondary,
+    outline = palette.borderStrong,
+    outlineVariant = palette.borderSubtle
+)
+
+/**
+ * Provides an overridden surface [palette] to both [LocalLauncherPalette] and
+ * [androidx.compose.material3.MaterialTheme.colorScheme] so Material 3 controls
+ * (OutlinedTextField, Checkbox, Button, TextButton) honor per-surface theme overrides.
+ */
+@Composable
+fun ProvideSurfacePalette(
+    palette: LauncherPalette,
+    content: @Composable () -> Unit
+) {
+    if (palette == LocalLauncherPalette.current) {
+        content()
+        return
+    }
+    val baseScheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val surfaceScheme = remember(baseScheme, palette) {
+        baseScheme.withLauncherPalette(palette)
+    }
+    CompositionLocalProvider(LocalLauncherPalette provides palette) {
+        androidx.compose.material3.MaterialTheme(
+            colorScheme = surfaceScheme,
+            shapes = androidx.compose.material3.MaterialTheme.shapes,
+            typography = androidx.compose.material3.MaterialTheme.typography,
+            content = content
+        )
     }
 }
 

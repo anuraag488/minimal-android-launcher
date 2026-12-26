@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,13 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlin.math.roundToInt
 
+private data class DragChromeSnapshot(
+    val payload: DragPayload,
+    val hasEnteredDragMode: Boolean,
+    val isOverHomeCanvas: Boolean,
+    val isDraggingOutOfFolder: Boolean
+)
+
 @Composable
 internal fun BoxScope.LauncherDragChromeOverlay(
     ui: LauncherUiState,
@@ -63,7 +71,19 @@ internal fun BoxScope.LauncherDragChromeOverlay(
 ) {
     val palette = LocalLauncherPalette.current
     val transitions = LocalLauncherTransitions.current
-    val drag = ui.activeDrag ?: return
+    val dragSnapshot by remember(ui) {
+        derivedStateOf {
+            ui.activeDrag?.let {
+                DragChromeSnapshot(
+                    payload = it.payload,
+                    hasEnteredDragMode = it.hasEnteredDragMode,
+                    isOverHomeCanvas = it.isOverHomeCanvas,
+                    isDraggingOutOfFolder = it.isDraggingOutOfFolder
+                )
+            }
+        }
+    }
+    val drag = dragSnapshot ?: return
 
     val isDrawerToHomeDrag = drag.isOverHomeCanvas && drag.payload.isDrawerOrSearchOrigin
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas
@@ -259,11 +279,12 @@ internal fun BoxScope.LauncherDragChromeOverlay(
             modifier = Modifier
                 .onSizeChanged { previewSize = it }
                 .offset {
+                    val pos = ui.activeDrag?.currentPosition ?: return@offset IntOffset.Zero
                     val halfW = if (previewSize.width > 0) previewSize.width * 0.5f else 84f
                     val h = if (previewSize.height > 0) previewSize.height.toFloat() else 120f
                     IntOffset(
-                        x = (drag.currentPosition.x - halfW).roundToInt(),
-                        y = (drag.currentPosition.y - h - thumbLiftPx).roundToInt().coerceAtLeast(8)
+                        x = (pos.x - halfW).roundToInt(),
+                        y = (pos.y - h - thumbLiftPx).roundToInt().coerceAtLeast(8)
                     )
                 }
         )

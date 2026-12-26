@@ -94,11 +94,17 @@ internal fun LauncherInWindowOverlays(
 ) {
     val transitions = LocalLauncherTransitions.current
     val liveFolderTarget = ui.openFolderTarget
+    val isDraggingOutOfFolder = remember(ui) {
+        androidx.compose.runtime.derivedStateOf { ui.activeDrag?.isDraggingOutOfFolder == true }
+    }.value
+    val hasEnteredDragMode = remember(ui) {
+        androidx.compose.runtime.derivedStateOf { ui.activeDrag?.hasEnteredDragMode == true }
+    }.value
     val lastFolderHolder = remember { arrayOfNulls<FolderContextTarget>(1) }
     val wasDraggingFolderOutHolder = remember { BooleanArray(1) }
     if (liveFolderTarget != null) {
         lastFolderHolder[0] = liveFolderTarget
-        wasDraggingFolderOutHolder[0] = ui.activeDrag?.isDraggingOutOfFolder == true
+        wasDraggingFolderOutHolder[0] = isDraggingOutOfFolder
     }
 
     // In-window Open Folder overlay with smooth exit transition
@@ -145,7 +151,7 @@ internal fun LauncherInWindowOverlays(
     AnimatedVisibility(
         visible = activeMenu != null,
         enter = EnterTransition.None,
-        exit = if (ui.activeDrag?.hasEnteredDragMode == true) ExitTransition.None else transitions.popupExit()
+        exit = if (hasEnteredDragMode) ExitTransition.None else transitions.popupExit()
     ) {
         DisposableEffect(Unit) {
             onDispose {
@@ -226,7 +232,11 @@ private fun LauncherAppMenuOverlay(
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+    val isLongPressHeld = remember(ui) {
+        androidx.compose.runtime.derivedStateOf {
+            ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+        }
+    }.value
     val createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
     val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
     val currentFolder = target.folderId?.let { launcherState.folders[it] }
@@ -402,7 +412,11 @@ private fun LauncherFolderMenuOverlay(
     callbacks: LauncherActivityCallbacks
 ) {
     val launcherState = stateHolder.state
-    val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+    val isLongPressHeld = remember(ui) {
+        androidx.compose.runtime.derivedStateOf {
+            ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+        }
+    }.value
     val folder = launcherState.resolveFolder(
         folderId = target.folderId,
         availableAppKeys = appsByKey.keys,
@@ -569,7 +583,11 @@ private fun LauncherContactMenuOverlay(
     callbacks: LauncherActivityCallbacks
 ) {
     val launcherState = stateHolder.state
-    val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+    val isLongPressHeld = remember(ui) {
+        androidx.compose.runtime.derivedStateOf {
+            ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+        }
+    }.value
     val createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
     val contact = target.contact
     val usageKey = UsageKeys.forContact(contact.lookupKey)
@@ -783,7 +801,11 @@ private fun LauncherShortcutMenuOverlay(
 ) {
     val context = LocalContext.current
     val launcherState = stateHolder.state
-    val isLongPressHeld = ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+    val isLongPressHeld = remember(ui) {
+        androidx.compose.runtime.derivedStateOf {
+            ui.activeDrag != null && ui.activeDrag?.hasEnteredDragMode != true
+        }
+    }.value
     val sc = launcherState.pinnedShortcuts[target.shortcutId]
     if (sc == null) {
         LaunchedEffect(target.shortcutId) { ui.activeContextMenu = null }

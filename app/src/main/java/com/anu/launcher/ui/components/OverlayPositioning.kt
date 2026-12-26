@@ -289,11 +289,10 @@ internal fun LauncherBottomSheetDialog(
                         )
                 ) {
                     ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                        CompositionLocalProvider(
-                            LocalLauncherPalette provides palette,
-                            LocalParentHasWallpaperBlur provides true
-                        ) {
-                            content()
+                        com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
+                            CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
+                                content()
+                            }
                         }
                     }
                 }
@@ -340,7 +339,7 @@ internal fun AnchoredFrostedPopupCard(
             shadowElevation = if (palette.isTransparentTheme) 0.dp else 16.dp
         ) {
             ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
                     Column(
                         modifier = Modifier
                             .wallpaperBlurBackdrop(shape = popupShape, ignoreParentBlur = true)

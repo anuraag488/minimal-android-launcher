@@ -89,13 +89,22 @@ internal fun LauncherFolderOverlayHost(
                     emptyList()
                 }
             }
-            val heldFolderTileKey = when (val p = ui.activeDrag?.payload) {
-                is DragPayload.FolderApp -> "folder_app:${p.folderId}:${p.appKey}"
-                is DragPayload.FolderShortcut -> "folder_sc:${p.folderId}:${p.shortcutId}"
-                is DragPayload.FolderContact -> "folder_contact:${p.folderId}:${p.lookupKey}"
-                is DragPayload.FolderSubfolder -> "folder_sub:${p.parentFolderId}:${p.childFolderId}"
-                else -> null
-            }
+            val heldFolderTileKey = remember(ui) {
+                androidx.compose.runtime.derivedStateOf {
+                    when (val p = ui.activeDrag?.payload) {
+                        is DragPayload.FolderApp -> "folder_app:${p.folderId}:${p.appKey}"
+                        is DragPayload.FolderShortcut -> "folder_sc:${p.folderId}:${p.shortcutId}"
+                        is DragPayload.FolderContact -> "folder_contact:${p.folderId}:${p.lookupKey}"
+                        is DragPayload.FolderSubfolder -> "folder_sub:${p.parentFolderId}:${p.childFolderId}"
+                        else -> null
+                    }
+                }
+            }.value
+            val isDraggingOutOfFolder = remember(ui) {
+                androidx.compose.runtime.derivedStateOf {
+                    ui.activeDrag?.isDraggingOutOfFolder == true
+                }
+            }.value
             val parentFolderName = target.parentFolderId?.let { launcherState.folders[it]?.name }
             FolderOpenOverlay(
                 folder = folder,
@@ -104,7 +113,7 @@ internal fun LauncherFolderOverlayHost(
                 location = target.location,
                 parentFolderName = parentFolderName,
                 onNavigateBackToParent = if (ui.openFolderStack.size > 1) ({ ui.popFolder() }) else null,
-                isDraggingOutOfFolder = ui.activeDrag?.isDraggingOutOfFolder == true,
+                isDraggingOutOfFolder = isDraggingOutOfFolder,
                 heldFolderTileKey = heldFolderTileKey,
                 anchorRect = target.anchorRect,
                 touchPosition = target.touchPosition,

@@ -446,6 +446,9 @@ object WallpaperBlurRepository {
                     RectF(left, top, left + drawnW, top + drawnH),
                     paint
                 )
+            } catch (t: Throwable) {
+                out.recycle()
+                throw t
             } finally {
                 if (safeBmp !== rawBmp) {
                     safeBmp.recycle()
@@ -465,9 +468,15 @@ object WallpaperBlurRepository {
         val left = (targetW - drawnW) / 2
         val top = (targetH - drawnH) / 2
         val prevBounds = Rect(drawable.bounds)
-        drawable.setBounds(left, top, left + drawnW, top + drawnH)
-        drawable.draw(canvas)
-        drawable.bounds = prevBounds
+        try {
+            drawable.setBounds(left, top, left + drawnW, top + drawnH)
+            drawable.draw(canvas)
+        } catch (t: Throwable) {
+            out.recycle()
+            throw t
+        } finally {
+            drawable.bounds = prevBounds
+        }
         return out
     }
 

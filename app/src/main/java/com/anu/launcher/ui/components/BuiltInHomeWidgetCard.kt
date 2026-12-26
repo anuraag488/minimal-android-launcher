@@ -549,10 +549,10 @@ private fun StandaloneNotificationsCard(
             target = LauncherSurfaceTarget.NOTIFICATIONS,
             extraScale = notifExtraScale
         ) {
+        com.anu.launcher.ui.theme.ProvideSurfacePalette(cardPalette) {
         CompositionLocalProvider(
             LocalNotificationTextDensityApplied provides true,
             LocalParentHasWallpaperBlur provides outerCardBlurred,
-            LocalLauncherPalette provides cardPalette,
             LocalNotificationWidgetBehavior provides effectiveBehavior
         ) {
             val outerPad = outerPaddingDp.coerceIn(
@@ -702,6 +702,7 @@ private fun StandaloneNotificationsCard(
                 }
             }
 
+        }
         }
         }
 
