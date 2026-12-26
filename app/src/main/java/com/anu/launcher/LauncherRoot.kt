@@ -43,6 +43,7 @@ import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
