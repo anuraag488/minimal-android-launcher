@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
     private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var permissionTick by mutableIntStateOf(0)
     private var homeButtonPressTick by mutableIntStateOf(0)
+    private var returnToLauncherTick by mutableIntStateOf(0)
+    private var hasStoppedSinceLaunch: Boolean = false
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
     private var lastRequestedWindowBlurPx: Int = 0
@@ -398,7 +400,8 @@ class MainActivity : ComponentActivity() {
                     themeConfigTick = themeConfigTick,
                     isActivityStarted = isActivityStarted,
                     permissionTick = permissionTick,
-                    homeButtonPressTick = homeButtonPressTick
+                    homeButtonPressTick = homeButtonPressTick,
+                    returnToLauncherTick = returnToLauncherTick
                 )
             }
         }
@@ -407,6 +410,18 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
+        if (hasStoppedSinceLaunch) {
+            hasStoppedSinceLaunch = false
+            val awaitingPickerOrPinResult =
+                pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID ||
+                    pendingSystemPinRequest != null ||
+                    pendingCreateContactDestination != null ||
+                    pendingCreatedContactResult != null ||
+                    pendingCreateShortcutPackage.isNotEmpty()
+            if (!awaitingPickerOrPinResult) {
+                returnToLauncherTick++
+            }
+        }
         try { appWidgetHost.startListening() } catch (err: Throwable) {
             if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.e(ERROR_TAG, "appWidgetHost.startListening() failed", err)
@@ -453,6 +468,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         isActivityStarted = false
+        hasStoppedSinceLaunch = true
         stateHolder.flushPendingSave()
         val pm = getSystemService(PowerManager::class.java)
         val km = getSystemService(KeyguardManager::class.java)

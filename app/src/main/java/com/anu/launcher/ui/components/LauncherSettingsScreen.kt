@@ -141,6 +141,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Sub-grid positioning (0.5 cell)", "half cell precision"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Show page indicator", "dots multi page"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Auto-remove empty pages", "delete blank page"),
+    SettingsSearchEntry(LauncherSettingsSection.HOME, "Reset view on returning to launcher", "do not keep view close drawer folder return main home page top scroll"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Vertical scroll per page", "scrollable home page extra rows"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Home side & vertical margins", "edge padding spacing"),
     SettingsSearchEntry(LauncherSettingsSection.HOME, "Icon tile & widget padding", "icon gap spacing 0dp edge to edge"),

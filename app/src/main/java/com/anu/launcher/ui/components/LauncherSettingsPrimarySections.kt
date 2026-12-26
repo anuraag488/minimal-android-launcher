@@ -140,6 +140,15 @@ internal fun HomeGridSettingsSection(
             onCheckedChange = { stateHolder.setAutoRemoveEmptyPages(it) }
         )
 
+        Spacer(modifier = Modifier.height(6.dp))
+
+        SettingToggleRow(
+            title = "Reset view on returning to launcher",
+            subtitle = "Close open drawer, folders & dialogs and return to main Home page & top scroll when coming back from another app",
+            checked = settings.resetViewOnReturnToLauncher,
+            onCheckedChange = { stateHolder.updateSettings { copy(resetViewOnReturnToLauncher = it) } }
+        )
+
         if (homePages.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)

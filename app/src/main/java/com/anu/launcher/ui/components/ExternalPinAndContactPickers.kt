@@ -316,12 +316,14 @@ fun ContactPickerDialog(
                                             }
                                         )
                                     }
-                                    LaunchedEffect(contact.lookupKey, contact.photoUri, iconShape) {
-                                        if (rowPhoto == null && !contact.photoUri.isNullOrBlank()) {
+                                    LaunchedEffect(contact.lookupKey, contact.contactId, contact.photoUri, iconShape) {
+                                        if (rowPhoto == null) {
                                             rowPhoto = ContactsRepository.loadSingleContactPhoto(
                                                 context = rowContext,
-                                                photoUri = contact.photoUri,
-                                                iconShape = iconShape
+                                                photoUri = contact.photoUri.orEmpty(),
+                                                iconShape = iconShape,
+                                                contactId = contact.contactId,
+                                                lookupKey = contact.lookupKey
                                             )
                                         }
                                     }

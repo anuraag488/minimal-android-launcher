@@ -81,15 +81,21 @@ object ContactsRepository {
     suspend fun loadSingleContactPhoto(
         context: Context,
         photoUri: String,
-        iconShape: IconShapeOption = IconShapeOption.SYSTEM
+        iconShape: IconShapeOption = IconShapeOption.SYSTEM,
+        contactId: Long = -1L,
+        lookupKey: String = ""
     ): ImageBitmap? = withContext(Dispatchers.IO) {
-        if (photoUri.isBlank() || !hasContactsPermission(context)) return@withContext null
+        if (!hasContactsPermission(context)) return@withContext null
+        if (photoUri.isBlank() && contactId <= 0L && lookupKey.isBlank()) return@withContext null
         val sizePx = pickerPhotoSizePx(context)
-        val cacheKey = "$photoUri|${iconShape.storageKey}|$sizePx"
-        pickerPhotoCache.get(cacheKey)?.let { return@withContext it }
-        decodeShapedContactPhoto(context.contentResolver, photoUri, sizePx, iconShape)?.also { bmp ->
-            pickerPhotoCache.put(cacheKey, bmp)
-        }
+        loadBestContactPhoto(
+            resolver = context.contentResolver,
+            photoUri = photoUri.takeIf { it.isNotBlank() },
+            contactId = contactId,
+            lookupKey = lookupKey,
+            sizePx = sizePx,
+            iconShape = iconShape
+        )
     }
 
     private val PHONE_CANDIDATE_REGEX = Regex("\\+?(?:\\(\\d{1,4}\\)[\\s.-]?)?\\d(?:[\\s.-]?\\d){6,14}")
@@ -138,7 +144,6 @@ object ContactsRepository {
     }
 
     fun clearMemoryCaches() {
-        pickerPhotoCache.evictAll()
         invalidateSearchCache()
     }
 
@@ -196,9 +201,9 @@ object ContactsRepository {
                     val displayName = rawName.ifEmpty { phone.orEmpty() }
                     if (displayName.isEmpty()) continue
 
-                    val photoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                    val photoUri = (if (photoCol >= 0) cursor.getString(photoCol) else null)
                         ?.takeIf { it.isNotBlank() }
-                        ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
+                        ?: (if (thumbCol >= 0) cursor.getString(thumbCol) else null)?.takeIf { it.isNotBlank() }
 
                     rawList.add(
                         CachedContact(
@@ -329,12 +334,14 @@ object ContactsRepository {
         )
 
         topMatches.map { (_, cached) ->
-            val photo = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                val cacheKey = "$uri|${iconShape.storageKey}|$photoSizePx"
-                pickerPhotoCache.get(cacheKey) ?: decodeShapedContactPhoto(resolver, uri, photoSizePx, iconShape)?.also { bmp ->
-                    pickerPhotoCache.put(cacheKey, bmp)
-                }
-            }
+            val photo = loadBestContactPhoto(
+                resolver = resolver,
+                photoUri = cached.photoUri,
+                contactId = cached.contactId,
+                lookupKey = cached.lookupKey,
+                sizePx = photoSizePx,
+                iconShape = iconShape
+            )
             ContactInfo(
                 lookupKey = cached.lookupKey,
                 contactId = cached.contactId,
@@ -356,30 +363,94 @@ object ContactsRepository {
         val resolver = context.contentResolver
         val sizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 256)
         contacts.mapValues { (_, cached) ->
-            val photoUri = cached.photoUri?.takeIf { it.isNotBlank() }
-            if (photoUri != null) {
-                val uriKey = "$photoUri|${iconShape.storageKey}|$sizePx"
-                pickerPhotoCache.get(uriKey)?.let { return@mapValues it }
-                val decoded = decodeShapedContactPhoto(resolver, photoUri, sizePx, iconShape)
-                if (decoded != null) {
-                    pickerPhotoCache.put(uriKey, decoded)
-                    return@mapValues decoded
-                }
-            }
-            val lookupCacheKey = "lookup:${cached.lookupKey}|${cached.contactId}|${iconShape.storageKey}|$sizePx"
-            pickerPhotoCache.get(lookupCacheKey)?.let { return@mapValues it }
-            val lookupUri = ContactsContract.Contacts.getLookupUri(cached.contactId, cached.lookupKey)
-            if (lookupUri != null) {
-                decodeSampledShapedPhoto(sizePx, iconShape) {
-                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, lookupUri, false)
-                }?.also { bmp ->
-                    pickerPhotoCache.put(lookupCacheKey, bmp)
-                }
-            } else {
-                null
-            }
+            loadBestContactPhoto(
+                resolver = resolver,
+                photoUri = cached.photoUri,
+                contactId = cached.contactId,
+                lookupKey = cached.lookupKey,
+                sizePx = sizePx,
+                iconShape = iconShape
+            )
         }
     }
+
+    private fun loadBestContactPhoto(
+        resolver: ContentResolver,
+        photoUri: String?,
+        contactId: Long,
+        lookupKey: String,
+        sizePx: Int,
+        iconShape: IconShapeOption
+    ): ImageBitmap? {
+        val cleanUri = photoUri?.takeIf { it.isNotBlank() }
+        if (cleanUri != null) {
+            val uriKey = "$cleanUri|${iconShape.storageKey}|$sizePx"
+            pickerPhotoCache.get(uriKey)?.let { return it }
+            decodeShapedContactPhoto(resolver, cleanUri, sizePx, iconShape)?.let { bmp ->
+                pickerPhotoCache.put(uriKey, bmp)
+                return bmp
+            }
+        }
+        val lookupCacheKey = "lookup:$lookupKey|$contactId|${iconShape.storageKey}|$sizePx"
+        pickerPhotoCache.get(lookupCacheKey)?.let { return it }
+
+        val candidateUris = ArrayList<Uri>(2)
+        if (lookupKey.isNotBlank()) {
+            val lookupUri = ContactsContract.Contacts.getLookupUri(contactId.coerceAtLeast(0L), lookupKey)
+            if (lookupUri != null) {
+                val resolved = runCatching { ContactsContract.Contacts.lookupContact(resolver, lookupUri) }.getOrNull()
+                if (resolved != null) candidateUris.add(resolved)
+                if (resolved != lookupUri) candidateUris.add(lookupUri)
+            }
+        }
+        if (contactId > 0L) {
+            val idUri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
+            if (idUri !in candidateUris) candidateUris.add(idUri)
+        }
+        for (targetUri in candidateUris) {
+            for (preferHighRes in booleanArrayOf(true, false)) {
+                val decoded = decodeContactStreamPhoto(sizePx, iconShape) {
+                    ContactsContract.Contacts.openContactPhotoInputStream(resolver, targetUri, preferHighRes)
+                }
+                if (decoded != null) {
+                    pickerPhotoCache.put(lookupCacheKey, decoded)
+                    return decoded
+                }
+            }
+        }
+        return null
+    }
+
+    private fun decodeContactStreamPhoto(
+        sizePx: Int,
+        iconShape: IconShapeOption,
+        openStream: () -> java.io.InputStream?
+    ): ImageBitmap? = runCatching {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openStream()?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        } ?: return@runCatching null
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        if (rawW <= 0 || rawH <= 0) return@runCatching null
+        val targetDim = sizePx.coerceAtLeast(32)
+        var sample = 1
+        while ((minOf(rawW, rawH) / (sample * 2)) >= targetDim) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        openStream()?.use { stream ->
+            val raw = BitmapFactory.decodeStream(stream, null, decodeOpts) ?: return@use null
+            try {
+                shapeSquarePhoto(raw, targetDim, iconShape).asImageBitmap()
+            } finally {
+                raw.recycle()
+            }
+        }
+    }.getOrNull()
 
     suspend fun refreshCachedContacts(
         context: Context,
@@ -410,9 +481,9 @@ object ContactsRepository {
                     val livePhone = loadPrimaryPhoneForContactId(resolver, resolvedId)
                     val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
                     val liveName = rawName.ifEmpty { livePhone.orEmpty().ifEmpty { existing.displayName } }
-                    val livePhotoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                    val livePhotoUri = (if (photoCol >= 0) cursor.getString(photoCol) else null)
                         ?.takeIf { it.isNotBlank() }
-                        ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
+                        ?: (if (thumbCol >= 0) cursor.getString(thumbCol) else null)?.takeIf { it.isNotBlank() }
 
                     CachedContact(
                         lookupKey = storedLookupKey,
@@ -464,9 +535,9 @@ object ContactsRepository {
                 val phone = loadPrimaryPhoneForContactId(resolver, id)
                 val rawName = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
                 val displayName = rawName.ifEmpty { phone.orEmpty().ifEmpty { "Contact" } }
-                val photoUri = (if (thumbCol >= 0) cursor.getString(thumbCol) else null)
+                val photoUri = (if (photoCol >= 0) cursor.getString(photoCol) else null)
                     ?.takeIf { it.isNotBlank() }
-                    ?: (if (photoCol >= 0) cursor.getString(photoCol) else null)?.takeIf { it.isNotBlank() }
+                    ?: (if (thumbCol >= 0) cursor.getString(thumbCol) else null)?.takeIf { it.isNotBlank() }
 
                 invalidateSearchCache()
                 CachedContact(

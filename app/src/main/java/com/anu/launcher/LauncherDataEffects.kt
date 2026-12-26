@@ -571,6 +571,7 @@ private fun LauncherPackageAndAppSyncEffects(
         cachedContacts,
         hasContactsPermission,
         iconStyle.iconShape,
+        resumeTick,
         permissionTick,
         contactsObserverTick
     ) {

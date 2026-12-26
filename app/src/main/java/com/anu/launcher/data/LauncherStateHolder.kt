@@ -116,6 +116,7 @@ class LauncherStateHolder(
                     val queued = synchronized(preLoadUpdatesLock) {
                         if (isStateLoaded) return@withContext
                         state = loaded
+                        LauncherLogger.mirrorDebugToLogcat = loaded.settings.enableDebugLogging
                         lastKnownDiskTimestamp = diskMod
                         isStateLoaded = true
                         if (pendingPreLoadUpdates.isEmpty()) {
@@ -136,6 +137,7 @@ class LauncherStateHolder(
                 }
             }
         } else {
+            LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
             initialLoadReady.complete(Unit)
             onInitialStateLoaded?.invoke(state)
         }
@@ -300,6 +302,7 @@ class LauncherStateHolder(
                 reloaded
             }
             lastKnownDiskTimestamp = loadedMod
+            LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
         }
     }
 

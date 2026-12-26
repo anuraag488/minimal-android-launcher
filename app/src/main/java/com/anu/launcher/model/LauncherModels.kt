@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 data class LauncherSettings(
     val showPageIndicator: Boolean = true,
     val autoRemoveEmptyPages: Boolean = false,
+    val resetViewOnReturnToLauncher: Boolean = false,
     val homeHorizontalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_HORIZONTAL_MARGIN_DP,
     val homeVerticalMarginDp: Int = LayoutSpacingConfig.DEFAULT_HOME_VERTICAL_MARGIN_DP,
     val iconTilePaddingDp: Int = LayoutSpacingConfig.DEFAULT_ICON_TILE_PADDING_DP,

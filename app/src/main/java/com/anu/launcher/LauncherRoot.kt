@@ -116,7 +116,8 @@ internal fun LauncherRoot(
     themeConfigTick: Int = 0,
     isActivityStarted: Boolean,
     permissionTick: Int,
-    homeButtonPressTick: Int = 0
+    homeButtonPressTick: Int = 0,
+    returnToLauncherTick: Int = 0
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -249,6 +250,45 @@ internal fun LauncherRoot(
         focusManager.clearFocus()
         if (!hadOverlay && pagerState.currentPage != launcherState.safePrimaryPageIndex) {
             pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex)
+        }
+    }
+
+    LaunchedEffect(returnToLauncherTick) {
+        if (returnToLauncherTick <= 0 || !stateHolder.state.settings.resetViewOnReturnToLauncher) {
+            return@LaunchedEffect
+        }
+        ui.dismissAllModalOverlays()
+        ui.highlightWidgetBorders = false
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        if (
+            stateHolder.state.settings.resetDrawerSortOnBack &&
+            stateHolder.state.settings.drawerSortMode != DrawerSortMode.SMART
+        ) {
+            stateHolder.updateSettings { copy(drawerSortMode = DrawerSortMode.SMART) }
+        }
+        ui.layout.embeddedDrawerBackHandlers.values.toList().forEach { (canReset, resetAction) ->
+            if (canReset()) resetAction()
+        }
+        val allBuiltinWidgetIds = buildSet {
+            stateHolder.state.pages.forEach { page ->
+                page.items.forEach { item ->
+                    if (item is HomeItem.BuiltinWidget) add(item.id)
+                }
+            }
+        }
+        if (allBuiltinWidgetIds.isNotEmpty()) {
+            NotificationUiRuntimeStore.collapseAllAutoCollapseSections(allBuiltinWidgetIds)
+        }
+        ui.layout.widgetScrollControllers.values.toList().forEach { (isScrolled, scrollToTop) ->
+            if (isScrolled()) scrollToTop()
+        }
+        ui.layout.pageScrollControllers.values.toList().forEach { (isScrolled, scrollToTop) ->
+            if (isScrolled()) scrollToTop()
+        }
+        val primaryIdx = stateHolder.state.safePrimaryPageIndex
+        if (pagerState.currentPage != primaryIdx) {
+            pagerState.scrollToPage(primaryIdx)
         }
     }
 
