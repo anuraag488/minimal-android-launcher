@@ -484,9 +484,9 @@ fun MinimalLauncherTheme(
         val base = if (activeModeAdjustments.surfaceColorOverrides.colorAndOpacityOverrideCount > 0 || hasSplitProfiles) {
             activeModeAdjustments.surfaceColorOverrides
         } else {
-            surfaceColorOverrides.withoutTextScales()
+            surfaceColorOverrides.withoutSharedMetrics()
         }
-        base.mergedWithSharedTextScales(surfaceColorOverrides)
+        base.mergedWithSharedMetrics(surfaceColorOverrides)
     }
     val effectiveSurfaceOpacityPercent = activeModeAdjustments.surfaceOpacityPercent ?: surfaceOpacityPercent
     val effectivePrimaryTextOpacityPercent = activeModeAdjustments.primaryTextOpacityPercent
