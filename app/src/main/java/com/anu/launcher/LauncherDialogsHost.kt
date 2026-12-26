@@ -290,14 +290,15 @@ private fun LauncherContactActionsDialogHost(
         isLoading = false
     }
 
-    LaunchedEffect(contact.lookupKey, contact.contactId, contact.photoUri, iconShape) {
+    LaunchedEffect(contact.lookupKey, contact.contactId, contact.photoUri, contact.primaryPhone, iconShape) {
         if (loadedPhoto == null) {
             loadedPhoto = ContactsRepository.loadSingleContactPhoto(
                 context = context,
                 photoUri = contact.photoUri.orEmpty(),
                 iconShape = iconShape,
                 contactId = contact.contactId,
-                lookupKey = contact.lookupKey
+                lookupKey = contact.lookupKey,
+                primaryPhone = contact.primaryPhone
             )
         }
     }
