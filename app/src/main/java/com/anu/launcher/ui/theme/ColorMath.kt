@@ -86,7 +86,7 @@ internal object ColorMath {
         return if (darkRatio >= lightRatio) darkInk else lightInk
     }
 
-    fun toOklch(color: Color): Oklch {
+    private fun toOklab(color: Color): Triple<Float, Float, Float> {
         val r = srgbToLinear(color.red)
         val g = srgbToLinear(color.green)
         val b = srgbToLinear(color.blue)
@@ -102,12 +102,45 @@ internal object ColorMath {
         val okL = 0.2104542553f * lCbrt + 0.7936177850f * mCbrt - 0.0040720468f * sCbrt
         val okA = 1.9779984951f * lCbrt - 2.4285922050f * mCbrt + 0.4505937099f * sCbrt
         val okB = 0.0259040371f * lCbrt + 0.7827717662f * mCbrt - 0.8086757660f * sCbrt
+        return Triple(okL.coerceIn(0f, 1f), okA, okB)
+    }
 
+    private fun fromOklab(okL: Float, okA: Float, okB: Float, alpha: Float = 1f): Color {
+        val clampedL = okL.coerceIn(0f, 1f)
+        if (clampedL <= 0.0001f) return Color(0f, 0f, 0f, alpha.coerceIn(0f, 1f))
+        if (clampedL >= 0.9999f) return Color(1f, 1f, 1f, alpha.coerceIn(0f, 1f))
+
+        var rgb = oklabToLinearRgb(clampedL, okA, okB)
+        if (!isInSrgbGamut(rgb.first, rgb.second, rgb.third) && (okA != 0f || okB != 0f)) {
+            var lo = 0f
+            var hi = 1f
+            repeat(10) {
+                val mid = (lo + hi) * 0.5f
+                val probe = oklabToLinearRgb(clampedL, okA * mid, okB * mid)
+                if (isInSrgbGamut(probe.first, probe.second, probe.third)) {
+                    lo = mid
+                    rgb = probe
+                } else {
+                    hi = mid
+                }
+            }
+            rgb = oklabToLinearRgb(clampedL, okA * lo, okB * lo)
+        }
+        return Color(
+            red = linearToSrgb(rgb.first),
+            green = linearToSrgb(rgb.second),
+            blue = linearToSrgb(rgb.third),
+            alpha = alpha.coerceIn(0f, 1f)
+        )
+    }
+
+    fun toOklch(color: Color): Oklch {
+        val (okL, okA, okB) = toOklab(color)
         val chroma = sqrt(okA * okA + okB * okB)
         var hueDeg = (atan2(okB.toDouble(), okA.toDouble()) * 180.0 / PI).toFloat()
         if (hueDeg < 0f) hueDeg += 360f
         return Oklch(
-            l = okL.coerceIn(0f, 1f),
+            l = okL,
             c = chroma.coerceAtLeast(0f),
             h = if (chroma < 1e-4f) 0f else hueDeg
         )
@@ -181,22 +214,15 @@ internal object ColorMath {
         if (t <= 0f) return a
         if (t >= 1f) return b
 
-        val aLch = toOklch(a)
-        val bLch = toOklch(b)
-        val aRad = aLch.h * (PI.toFloat() / 180f)
-        val bRad = bLch.h * (PI.toFloat() / 180f)
-
-        val l = aLch.l + (bLch.l - aLch.l) * t
-        val okA = aLch.c * cos(aRad.toDouble()).toFloat() * (1f - t) +
-            bLch.c * cos(bRad.toDouble()).toFloat() * t
-        val okB = aLch.c * sin(aRad.toDouble()).toFloat() * (1f - t) +
-            bLch.c * sin(bRad.toDouble()).toFloat() * t
-        val alpha = a.alpha + (b.alpha - a.alpha) * t
-
-        val c = sqrt(okA * okA + okB * okB)
-        var h = (atan2(okB.toDouble(), okA.toDouble()) * 180.0 / PI).toFloat()
-        if (h < 0f) h += 360f
-        return fromOklch(l, c, h, alpha)
+        val (aL, aA, aB) = toOklab(a)
+        val (bL, bA, bB) = toOklab(b)
+        val inv = 1f - t
+        return fromOklab(
+            okL = aL * inv + bL * t,
+            okA = aA * inv + bA * t,
+            okB = aB * inv + bB * t,
+            alpha = a.alpha * inv + b.alpha * t
+        )
     }
 
     /**

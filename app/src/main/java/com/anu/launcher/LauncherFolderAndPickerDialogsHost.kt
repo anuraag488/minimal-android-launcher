@@ -38,6 +38,8 @@ import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.components.PickFolderForWidgetDialog
 import com.anu.launcher.ui.components.RenameFolderDialog
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -652,6 +654,12 @@ internal fun LauncherItemPickerDialogsHost(
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = palette.divider)
                 Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                ) {
                 LauncherActionType.entries.forEach { action ->
                     Row(
                         modifier = Modifier
@@ -701,6 +709,7 @@ internal fun LauncherItemPickerDialogsHost(
                             )
                         }
                     }
+                }
                 }
             }
         }

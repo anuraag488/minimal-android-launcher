@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -109,10 +110,18 @@ fun WeatherConfigDialog(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_weather),
                         contentDescription = null,
@@ -126,8 +135,26 @@ fun WeatherConfigDialog(
                         color = palette.textPrimary
                     )
                 }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
 
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = "Weather provider",
                     style = MaterialTheme.typography.titleSmall,
@@ -245,7 +272,7 @@ fun WeatherConfigDialog(
                 if (manualLocation.isBlank() && !hasLocationPermission) {
                     Spacer(modifier = Modifier.height(6.dp))
                     TextButton(onClick = onRequestLocationPermission) {
-                        Text("Grant Location permission")
+                        Text("Grant Location permission", color = palette.primary)
                     }
                 }
 
@@ -415,39 +442,48 @@ fun WeatherConfigDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel), color = palette.textSecondary)
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                TextButton(
+                    onClick = {
+                        onSave(
+                            provider,
+                            googleApiKey.trim(),
+                            openWeatherApiKey.trim(),
+                            manualLocation.trim(),
+                            useFahrenheit,
+                            updateIntervalMinutes,
+                            showFeelsLike,
+                            showHighLow,
+                            showHumidity,
+                            showPrecipitation,
+                            showWind,
+                            showSunrise,
+                            showSunset,
+                            iconStyle
+                        )
+                        onDismiss()
+                    }
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                    TextButton(
-                        onClick = {
-                            onSave(
-                                provider,
-                                googleApiKey.trim(),
-                                openWeatherApiKey.trim(),
-                                manualLocation.trim(),
-                                useFahrenheit,
-                                updateIntervalMinutes,
-                                showFeelsLike,
-                                showHighLow,
-                                showHumidity,
-                                showPrecipitation,
-                                showWind,
-                                showSunrise,
-                                showSunset,
-                                iconStyle
-                            )
-                            onDismiss()
-                        }
-                    ) {
-                        Text(stringResource(R.string.save))
-                    }
+                    Text(
+                        text = stringResource(R.string.save),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
                 }
             }
+        }
     }
 }
 

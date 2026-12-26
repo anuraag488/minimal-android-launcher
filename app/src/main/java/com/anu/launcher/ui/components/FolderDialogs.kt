@@ -236,7 +236,6 @@ fun FolderSettingsDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
             Row(
@@ -289,10 +288,16 @@ fun FolderSettingsDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
             // 1. Folder Grid Columns (+/- stepper, 0 = Auto)
             val currentColsForStep = FolderGridConfig.sanitizeColumns(gridCols ?: defaultFolderColumns)
             FolderGridStepperRow(
@@ -572,9 +577,11 @@ fun FolderSettingsDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.divider)
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -590,7 +597,11 @@ fun FolderSettingsDialog(
                     Text("Global Folder settings", color = palette.primary)
                 }
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.done))
+                    Text(
+                        text = stringResource(R.string.done),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
                 }
             }
         }

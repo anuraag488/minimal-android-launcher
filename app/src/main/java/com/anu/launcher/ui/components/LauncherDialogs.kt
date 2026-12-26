@@ -308,332 +308,140 @@ fun HomeBackgroundMenuDialog(
     LauncherBottomSheetDialog(
         onDismiss = onDismiss,
     ) {
+        val menuPalette = LocalLauncherPalette.current
+        val mainSuffix = if (isPrimaryPage && pageCount > 1) " • Main" else ""
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-                val mainSuffix = if (isPrimaryPage && pageCount > 1) " • Main" else ""
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
                     text = "Home Screen (Page ${currentPageIndex + 1} of $pageCount$mainSuffix)",
                     style = MaterialTheme.typography.titleMedium,
-                    color = LocalLauncherPalette.current.textPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    color = menuPalette.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                val menuLauncherIconShape = LocalLauncherIconShape.current
-                val menuIconShape = remember(menuLauncherIconShape) {
-                    iconComposeShape(menuLauncherIconShape)
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cancel),
+                        tint = menuPalette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                val menuPalette = LocalLauncherPalette.current
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable {
-                            onToggleLockLayoutEditing(!isEditLocked)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = menuPalette.divider)
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                HomeMenuToggleRow(
+                    iconRes = R.drawable.ic_lock,
+                    title = "Lock layout editing",
+                    subtitle = if (isEditLocked) "Editing locked • External app pins allowed" else "Prevent accidental moves, resizes & removals",
+                    checked = isEditLocked,
+                    useWarningTint = true,
+                    onCheckedChange = { locked ->
+                        onToggleLockLayoutEditing(locked)
+                        onDismiss()
+                    }
+                )
+
+                if (!isEditLocked) {
+                    ActionMenuRow(R.drawable.ic_add, "Add item") {
+                        onDismiss()
+                        onAddItem()
+                    }
+                    ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
+                        onDismiss()
+                        onAddWidget()
+                    }
+                    ActionMenuRow(R.drawable.ic_folder_add, "Create folder") {
+                        onDismiss()
+                        onAddFolder()
+                    }
+                    if (pageCount < HomeGridConfig.MAX_PAGES) {
+                        ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to left") {
                             onDismiss()
+                            onAddPageLeft()
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(menuIconShape)
-                                .background(if (isEditLocked) menuPalette.warningContainer else menuPalette.cardSurfaceElevated),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lock),
-                                contentDescription = null,
-                                tint = if (isEditLocked) menuPalette.onWarningContainer else menuPalette.textPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Lock layout editing",
-                                color = LocalLauncherPalette.current.textPrimary,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                text = if (isEditLocked) "Editing locked • External app pins allowed" else "Prevent accidental moves, resizes & removals",
-                                color = LocalLauncherPalette.current.textMuted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                        ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to right") {
+                            onDismiss()
+                            onAddPageRight()
                         }
                     }
-                    LauncherSwitch(
-                        checked = isEditLocked,
-                        onCheckedChange = { locked ->
-                            onToggleLockLayoutEditing(locked)
+                    if (!isPrimaryPage && pageCount > 1) {
+                        ActionMenuRow(R.drawable.ic_home, "Set as main Home page") {
+                            onDismiss()
+                            onSetAsPrimaryPage()
+                        }
+                    }
+                    HomeMenuToggleRow(
+                        iconRes = R.drawable.ic_arrow_down,
+                        title = "Vertical scroll on this page",
+                        subtitle = "Scroll down to place more icons & widgets",
+                        checked = isVerticalScrollEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleVerticalScroll(enabled)
                             onDismiss()
                         }
                     )
-                }
-
-                if (!isEditLocked) {
-                ActionMenuRow(R.drawable.ic_add, "Add item") {
-                    onDismiss()
-                    onAddItem()
-                }
-                ActionMenuRow(R.drawable.ic_widgets, "Add widget") {
-                    onDismiss()
-                    onAddWidget()
-                }
-                ActionMenuRow(R.drawable.ic_folder_add, "Create folder") {
-                    onDismiss()
-                    onAddFolder()
-                }
-                if (pageCount < HomeGridConfig.MAX_PAGES) {
-                    ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to left") {
-                        onDismiss()
-                        onAddPageLeft()
-                    }
-                    ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to right") {
-                        onDismiss()
-                        onAddPageRight()
-                    }
-                }
-                if (!isPrimaryPage && pageCount > 1) {
-                    ActionMenuRow(R.drawable.ic_home, "Set as main Home page") {
-                        onDismiss()
-                        onSetAsPrimaryPage()
-                    }
-                }
-                Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable {
-                                onToggleVerticalScroll(!isVerticalScrollEnabled)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(menuIconShape)
-                                    .background(if (isVerticalScrollEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_down),
-                                    contentDescription = null,
-                                    tint = if (isVerticalScrollEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Vertical scroll on this page",
-                                    color = LocalLauncherPalette.current.textPrimary,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = "Scroll down to place more icons & widgets",
-                                    color = LocalLauncherPalette.current.textMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                    HomeMenuToggleRow(
+                        iconRes = R.drawable.ic_resize,
+                        title = "Remove padding on this page",
+                        subtitle = "0dp page margins & widget padding on this page",
+                        checked = isRemovePaddingEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleRemovePadding(enabled)
+                            onDismiss()
                         }
-                        LauncherSwitch(
-                            checked = isVerticalScrollEnabled,
-                            onCheckedChange = { enabled ->
-                                onToggleVerticalScroll(enabled)
-                                onDismiss()
-                            }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable {
-                                onToggleRemovePadding(!isRemovePaddingEnabled)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(menuIconShape)
-                                    .background(if (isRemovePaddingEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_resize),
-                                    contentDescription = null,
-                                    tint = if (isRemovePaddingEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Remove padding on this page",
-                                    color = LocalLauncherPalette.current.textPrimary,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = "0dp page margins & widget padding on this page",
-                                    color = LocalLauncherPalette.current.textMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                    )
+                    HomeMenuToggleRow(
+                        iconRes = R.drawable.ic_widgets,
+                        title = "Allow overlapping",
+                        subtitle = "Overlap widgets & place icons over widgets",
+                        checked = isOverlapEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleAllowOverlapping(enabled)
+                            onDismiss()
                         }
-                        LauncherSwitch(
-                            checked = isRemovePaddingEnabled,
-                            onCheckedChange = { enabled ->
-                                onToggleRemovePadding(enabled)
-                                onDismiss()
-                            }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable {
-                                onToggleAllowOverlapping(!isOverlapEnabled)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(menuIconShape)
-                                    .background(if (isOverlapEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_widgets),
-                                    contentDescription = null,
-                                    tint = if (isOverlapEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Allow overlapping",
-                                    color = LocalLauncherPalette.current.textPrimary,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = "Overlap widgets & place icons over widgets",
-                                    color = LocalLauncherPalette.current.textMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                    )
+                    HomeMenuToggleRow(
+                        iconRes = R.drawable.ic_resize,
+                        title = "Highlight widget borders",
+                        subtitle = "Show dashed outlines on Empty & borderless widgets (press Back to clear)",
+                        checked = isHighlightWidgetBordersEnabled,
+                        onCheckedChange = { enabled ->
+                            onToggleHighlightWidgetBorders(enabled)
+                            onDismiss()
                         }
-                        LauncherSwitch(
-                            checked = isOverlapEnabled,
-                            onCheckedChange = { enabled ->
-                                onToggleAllowOverlapping(enabled)
-                                onDismiss()
-                            }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .clickable {
-                                onToggleHighlightWidgetBorders(!isHighlightWidgetBordersEnabled)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                    )
+                    if (pageCount > 1) {
+                        ActionMenuRow(
+                            iconRes = R.drawable.ic_delete,
+                            label = "Remove this page",
+                            tint = menuPalette.danger
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(menuIconShape)
-                                    .background(if (isHighlightWidgetBordersEnabled) menuPalette.primaryContainer else menuPalette.cardSurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_resize),
-                                    contentDescription = null,
-                                    tint = if (isHighlightWidgetBordersEnabled) menuPalette.onPrimaryContainer else menuPalette.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Highlight widget borders",
-                                    color = LocalLauncherPalette.current.textPrimary,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = "Show dashed outlines on Empty & borderless widgets (press Back to clear)",
-                                    color = LocalLauncherPalette.current.textMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                            onDismiss()
+                            onRemoveCurrentPage()
                         }
-                        LauncherSwitch(
-                            checked = isHighlightWidgetBordersEnabled,
-                            onCheckedChange = { enabled ->
-                                onToggleHighlightWidgetBorders(enabled)
-                                onDismiss()
-                            }
-                        )
                     }
-                if (pageCount > 1) {
-                    ActionMenuRow(
-                        iconRes = R.drawable.ic_delete,
-                        label = "Remove this page",
-                        tint = LocalLauncherPalette.current.danger
-                    ) {
-                        onDismiss()
-                        onRemoveCurrentPage()
-                    }
-                }
                 }
                 HorizontalDivider(
-                    color = LocalLauncherPalette.current.divider,
+                    color = menuPalette.divider,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
                 ActionMenuRow(R.drawable.ic_wallpaper, "Change wallpaper") {
@@ -649,6 +457,77 @@ fun HomeBackgroundMenuDialog(
                     onOpenSettings()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeMenuToggleRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    useWarningTint: Boolean = false,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val iconShape = rememberLauncherIconShape()
+    val containerBg = when {
+        !checked -> palette.cardSurfaceElevated
+        useWarningTint -> palette.warningContainer
+        else -> palette.primaryContainer
+    }
+    val iconTint = when {
+        !checked -> palette.textPrimary
+        useWarningTint -> palette.onWarningContainer
+        else -> palette.onPrimaryContainer
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(iconShape)
+                    .background(containerBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = palette.textPrimary,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = subtitle,
+                    color = palette.textMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        LauncherSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
 
@@ -1365,7 +1244,7 @@ fun ConfirmDeleteItemDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.cancel))
+                            Text(stringResource(R.string.cancel), color = palette.textSecondary)
                         }
                         TextButton(
                             onClick = {

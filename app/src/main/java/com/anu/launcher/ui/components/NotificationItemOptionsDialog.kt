@@ -293,7 +293,7 @@ internal fun NotificationOptionsSheetBase(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
             Row(
@@ -321,6 +321,15 @@ internal fun NotificationOptionsSheetBase(
                 }
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = palette.divider)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
             if (bodyText.isNotEmpty() && !bodyText.equals(titleText, ignoreCase = true)) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -521,6 +530,7 @@ internal fun NotificationOptionsSheetBase(
                         onClick = onDeleteAction
                     )
                 }
+            }
             }
         }
     }
