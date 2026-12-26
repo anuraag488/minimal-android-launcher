@@ -4,7 +4,7 @@ import kotlin.math.roundToInt
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Immutable
-import android.text.format.DateFormat
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -47,7 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -989,7 +989,7 @@ private fun CalendarSidePane(
             }
 
             else -> {
-                val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+                val is24Hour = LocalIs24HourFormat.current
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     activeEvents.forEach { event ->
                         key("${event.eventId}_${event.beginMillis}") {

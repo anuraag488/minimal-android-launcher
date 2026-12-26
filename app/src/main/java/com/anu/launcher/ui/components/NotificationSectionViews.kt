@@ -4,8 +4,6 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
-import android.text.format.DateFormat
-import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.CalendarRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +53,7 @@ import com.anu.launcher.model.LauncherSettings
 import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -733,10 +732,12 @@ internal fun LazyListScope.notificationSectionItems(
 internal sealed interface NotificationDisplaySlot {
     val slotKey: String
 
+    @Immutable
     data class Single(val item: ActiveNotificationItem) : NotificationDisplaySlot {
         override val slotKey: String get() = item.key
     }
 
+    @Immutable
     data class AppGroup(
         val packageName: String,
         val appName: String,
@@ -816,8 +817,7 @@ private fun GroupedAppNotificationCard(
     val clearableKeys = remember(items) {
         items.filter { it.isClearable && !it.isMedia && !it.isOngoing }.map { it.key }
     }
-    val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = LocalIs24HourFormat.current
     val relTime = remember(latest.postTime, is24Hour) {
         if (latest.postTime > 0L) {
             CalendarRepository.formatLocalTime(latest.postTime, is24Hour)

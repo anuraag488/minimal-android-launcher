@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import android.text.format.DateFormat
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,13 +35,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -59,6 +59,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationActionItem
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
@@ -259,9 +260,7 @@ private fun SwipeableNotificationRowContent(
     var replyDraft by remember(notification.key) { mutableStateOf("") }
     var snoozeMenuExpanded by remember(notification.key) { mutableStateOf(false) }
 
-    val context = LocalContext.current
-    val isLauncherStarted = LocalIsLauncherStarted.current
-    val is24Hour = remember(context, isLauncherStarted) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalIs24HourFormat.current
     val timeLabel = remember(notification.postTime, is24Hour) {
         CalendarRepository.formatLocalTime(notification.postTime, is24Hour)
     }
@@ -281,15 +280,14 @@ private fun SwipeableNotificationRowContent(
     val latestRightAction by rememberUpdatedState(effectiveRightAction)
 
     val allowSwipe = effectiveLeftAction != NotificationSwipeAction.OFF || effectiveRightAction != NotificationSwipeAction.OFF
-    val activeSwipeAction = when {
-        offsetX.value > 0f -> effectiveRightAction
-        offsetX.value < 0f -> effectiveLeftAction
-        else -> NotificationSwipeAction.OFF
-    }
-    val swipeProgress = if (allowSwipe) {
-        (abs(offsetX.value) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-    } else {
-        0f
+    val swipeBackdropState by remember(allowSwipe, effectiveLeftAction, effectiveRightAction) {
+        derivedStateOf {
+            if (!allowSwipe) return@derivedStateOf null
+            val x = offsetX.value
+            if (abs(x) <= 12f) return@derivedStateOf null
+            val action = if (x > 0f) effectiveRightAction else effectiveLeftAction
+            if (action == NotificationSwipeAction.OFF) null else (action to (x > 0f))
+        }
     }
 
     val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
@@ -323,29 +321,34 @@ private fun SwipeableNotificationRowContent(
         else -> 0.75.dp
     }
 
-    val swipeBgBaseColor = when (activeSwipeAction) {
-        NotificationSwipeAction.SNOOZE -> palette.warningContainer
-        NotificationSwipeAction.DISMISS -> palette.dangerContainer
-        NotificationSwipeAction.OFF -> Color.Transparent
-    }
+    val snoozeSwipeColor = palette.warningContainer
+    val dismissSwipeColor = palette.dangerContainer
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .onSizeChanged { rowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .clip(cardShape)
-            .background(
-                if (allowSwipe && activeSwipeAction != NotificationSwipeAction.OFF && abs(offsetX.value) > 4f) {
-                    swipeBgBaseColor.copy(alpha = 0.25f + 0.65f * swipeProgress)
-                } else {
-                    Color.Transparent
+            .drawBehind {
+                if (!allowSwipe) return@drawBehind
+                val x = offsetX.value
+                if (abs(x) <= 4f) return@drawBehind
+                val action = if (x > 0f) effectiveRightAction else effectiveLeftAction
+                val bgBase = when (action) {
+                    NotificationSwipeAction.SNOOZE -> snoozeSwipeColor
+                    NotificationSwipeAction.DISMISS -> dismissSwipeColor
+                    NotificationSwipeAction.OFF -> Color.Transparent
                 }
-            )
+                if (bgBase != Color.Transparent) {
+                    val progress = (abs(x) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    drawRect(color = bgBase.copy(alpha = 0.25f + 0.65f * progress))
+                }
+            }
     ) {
-        if (allowSwipe && activeSwipeAction != NotificationSwipeAction.OFF && abs(offsetX.value) > 12f) {
+        swipeBackdropState?.let { (action, isSwipeRight) ->
             NotificationSwipeBackground(
-                activeSwipeAction = activeSwipeAction,
-                isSwipeRight = offsetX.value > 0f,
+                activeSwipeAction = action,
+                isSwipeRight = isSwipeRight,
                 defaultSnoozeMinutes = defaultSnoozeMinutes,
                 modifier = Modifier.matchParentSize()
             )
@@ -354,8 +357,16 @@ private fun SwipeableNotificationRowContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(if (allowSwipe) offsetX.value.roundToInt() else 0, 0) }
-                .alpha(1f - 0.35f * swipeProgress)
+                .graphicsLayer {
+                    val x = if (allowSwipe) offsetX.value else 0f
+                    translationX = x
+                    alpha = if (allowSwipe && abs(x) > 0.5f) {
+                        val progress = (abs(x) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        1f - 0.35f * progress
+                    } else {
+                        1f
+                    }
+                }
                 .wallpaperBlurBackdrop(shape = cardShape)
                 .clip(cardShape)
                 .background(baseRowBackground)

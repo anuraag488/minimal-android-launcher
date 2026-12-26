@@ -21,6 +21,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.anu.launcher.model.AppProfileType
 
+@Immutable
 data class NotificationActionItem(
     val title: String,
     val actionIntent: PendingIntent,
@@ -33,6 +34,7 @@ data class NotificationActionItem(
     val hasRemoteInput: Boolean get() = remoteInputs.isNotEmpty()
 }
 
+@Immutable
 data class NotificationMessageItem(
     val id: String,
     val senderName: String,
@@ -44,11 +46,13 @@ data class NotificationMessageItem(
     val attachmentPreview: ImageBitmap?
 )
 
+@Immutable
 data class NotificationProgressSegment(
     val length: Int,
     val colorArgb: Int? = null
 )
 
+@Immutable
 data class NotificationProgressInfo(
     val progress: Int,
     val max: Int,
@@ -62,11 +66,13 @@ data class NotificationProgressInfo(
         get() = (fraction * 100f).roundToInt().coerceIn(0, 100)
 }
 
+@Immutable
 data class NotificationChronometerInfo(
     val baseWhenMillis: Long,
     val isCountDown: Boolean
 )
 
+@Immutable
 data class NotificationCallInfo(
     val isVideo: Boolean = false,
     val answerIntent: PendingIntent? = null,
@@ -75,6 +81,7 @@ data class NotificationCallInfo(
     val callerName: String? = null
 )
 
+@Immutable
 data class MediaProgressInfo(
     val positionMs: Long,
     val durationMs: Long,

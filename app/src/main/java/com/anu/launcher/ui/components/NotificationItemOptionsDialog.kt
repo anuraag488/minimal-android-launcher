@@ -10,7 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.text.format.DateFormat
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -178,7 +178,7 @@ internal fun NotificationItemOptionsDialog(
     val detectedCode = remember(titleText, bodyText) {
         NotificationRuleEngine.extractOtpCode(titleText, bodyText)
     }
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = LocalIs24HourFormat.current
     val timeLabel = remember(notification.postTime, is24Hour) {
         CalendarRepository.formatLocalTime(notification.postTime, is24Hour)
     }

@@ -121,6 +121,7 @@ val LocalLauncherIconShape = staticCompositionLocalOf { IconShapeOption.SYSTEM }
 val LocalSurfaceColorOverrides = staticCompositionLocalOf { LauncherSurfaceColorOverrides() }
 val LocalBaseFontScale = staticCompositionLocalOf { 1f }
 val LocalWallpaperIsBright = staticCompositionLocalOf { false }
+val LocalIs24HourFormat = staticCompositionLocalOf { false }
 
 fun resolveSurfaceCornerRadiusDp(
     target: LauncherSurfaceTarget,

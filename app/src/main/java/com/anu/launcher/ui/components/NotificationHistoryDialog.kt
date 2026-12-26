@@ -52,7 +52,7 @@ import com.anu.launcher.R
 import com.anu.launcher.data.NotificationHistoryEntry
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import android.text.format.DateFormat
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import com.anu.launcher.data.CalendarRepository
@@ -444,9 +444,8 @@ private fun NotificationHistoryEntryOptionsDialog(
     onDeleteEntry: () -> Unit,
     onCopiedToast: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val palette = LocalLauncherPalette.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = LocalIs24HourFormat.current
     val timeLabel = remember(entry.postTime, is24Hour) {
         if (entry.postTime > 0L) {
             CalendarRepository.formatLocalMonthDayTime(entry.postTime, is24Hour)

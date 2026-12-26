@@ -36,9 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.DrawerKeyboardMode
+import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.rememberSurfaceCornerRadiusDp
 import kotlin.math.roundToInt
-import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 
 private val QWERTY_ROW_1 = listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
 private val QWERTY_ROW_2 = listOf("A", "S", "D", "F", "G", "H", "J", "K", "L")
@@ -77,7 +78,7 @@ internal fun DrawerBuiltInKeyboard(
     val haptic = LocalHapticFeedback.current
     var symbolsMode by remember(mode) { mutableStateOf(false) }
 
-    val cornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val cornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val panelShape = remember(cornerRadiusDp) {
         RoundedCornerShape((cornerRadiusDp * 0.85f).roundToInt().coerceIn(0, 22).dp)
     }
@@ -370,7 +371,7 @@ private fun QwertyCharKey(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
     val shape = remember(kbCornerRadiusDp) {
         RoundedCornerShape((kbCornerRadiusDp * 0.45f).roundToInt().coerceIn(0, 9).dp)
@@ -407,7 +408,7 @@ private fun T9DigitKey(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
     val shape = remember(kbCornerRadiusDp) {
         RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
@@ -469,7 +470,7 @@ private fun KeyboardUtilityKey(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
     val shape = remember(kbCornerRadiusDp) {
         RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
@@ -511,7 +512,7 @@ private fun KeyboardIconKey(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
     val shape = remember(kbCornerRadiusDp) {
         RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)

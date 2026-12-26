@@ -40,6 +40,8 @@ internal class HomeViewportBoundsHolder {
     var rect: Rect? = null
 }
 
+private val DefaultHomeTileClipShape = RoundedCornerShape(16.dp)
+
 private class HomeTilePositionHolder {
     var tileCoords: LayoutCoordinates? = null
 }
@@ -72,7 +74,7 @@ internal fun DraggableHomeTile(
                 scaleX = mergeScale
                 scaleY = mergeScale
             }
-            .clip(if (isMergeHighlighted) CircleShape else RoundedCornerShape(16.dp))
+            .clip(if (isMergeHighlighted) CircleShape else DefaultHomeTileClipShape)
             .then(
                 if (isMergeHighlighted) {
                     Modifier

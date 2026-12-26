@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
-import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -55,7 +54,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +71,7 @@ import com.anu.launcher.service.NotificationChronometerInfo
 import com.anu.launcher.service.NotificationMessageItem
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LauncherPalette
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlinx.coroutines.delay
@@ -322,7 +321,7 @@ internal fun MessagingConversationSection(
         messages.takeLast(COLLAPSED_MESSAGE_LIMIT)
     }
 
-    val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val is24Hour = LocalIs24HourFormat.current
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -503,8 +502,14 @@ private fun IncomingMessageBubbleRow(
     senderAvatarDp: Dp,
     palette: LauncherPalette
 ) {
-    val accent = remember(msg.senderName, palette.isDark, palette.cardSurfaceSubtle, palette.contrastLevel) {
-        val base = senderAccentColor(msg.senderName, palette.isDark)
+    val effectiveBubbleBg = remember(palette.cardSurfaceSubtle, palette.dialogSurface) {
+        ColorMath.compositeOver(palette.cardSurfaceSubtle, palette.dialogSurface.copy(alpha = 1f))
+    }
+    val bubbleIsDark = remember(effectiveBubbleBg) {
+        ColorMath.wcagLuminance(effectiveBubbleBg) < 0.42f
+    }
+    val accent = remember(msg.senderName, bubbleIsDark, effectiveBubbleBg, palette.contrastLevel) {
+        val base = senderAccentColor(msg.senderName, bubbleIsDark)
         val minRatio = when (palette.contrastLevel) {
             ThemeContrastOption.STANDARD -> 4.5f
             ThemeContrastOption.MEDIUM -> 5.6f
@@ -512,9 +517,9 @@ private fun IncomingMessageBubbleRow(
         }
         ColorMath.ensureContrast(
             foreground = base,
-            background = palette.cardSurfaceSubtle,
+            background = effectiveBubbleBg,
             minRatio = minRatio,
-            preferLighter = palette.isDark
+            preferLighter = bubbleIsDark
         )
     }
     val bubbleShape = RoundedCornerShape(

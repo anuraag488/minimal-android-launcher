@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import android.app.WallpaperManager
 import android.os.Build
 import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -576,6 +577,9 @@ fun MinimalLauncherTheme(
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
+    val is24HourFormat = remember(context, resumeTick, themeRefreshTick) {
+        DateFormat.is24HourFormat(context)
+    }
     val effectiveTransitionMs = if (systemReducedMotion) {
         0
     } else {
@@ -666,6 +670,7 @@ fun MinimalLauncherTheme(
         LocalDensity provides rootDensity,
         LocalBaseFontScale provides rootFontScale,
         LocalWallpaperIsBright provides wallpaperIsBright,
+        LocalIs24HourFormat provides is24HourFormat,
         LocalHomePreviewPalette provides homePalette,
         LocalLauncherPalette provides palette,
         LocalSurfaceColorOverrides provides activeSurfaceColorOverrides,
