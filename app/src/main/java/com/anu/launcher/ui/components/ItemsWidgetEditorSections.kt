@@ -89,6 +89,11 @@ internal class ItemsWidgetEditorDraft(existing: ItemsWidgetConfig?) {
     var verticalAlignment by mutableStateOf(existing?.verticalAlignment ?: ItemsWidgetVerticalAlignment.TOP)
     var manualTokens by mutableStateOf(existing?.manualItemTokens ?: emptyList())
     var sortMode by mutableStateOf(existing?.sortMode ?: ItemsWidgetSortMode.SOURCE_ORDER)
+    var sourceSortModes by mutableStateOf(
+        existing?.sourceSortModes
+            ?.filterValues { it != ItemsWidgetSortMode.SOURCE_ORDER && it != ItemsWidgetSortMode.CUSTOM }
+            ?: emptyMap()
+    )
     var customItemOrder by mutableStateOf(existing?.customItemOrder ?: emptyList())
     var excludedContainerIds by mutableStateOf(existing?.excludedContainerIds ?: emptyList())
     var excludedSources by mutableStateOf(existing?.excludedSources ?: emptyList())

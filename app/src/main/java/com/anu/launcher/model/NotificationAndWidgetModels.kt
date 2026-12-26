@@ -249,7 +249,7 @@ enum class ItemsWidgetVerticalAlignment(
     BOTTOM("bottom", "Bottom")
 }
 
-@Serializable
+@Serializable(with = ItemsWidgetSortModeSerializer::class)
 enum class ItemsWidgetSortMode(
     val storageKey: String,
     val label: String
@@ -260,8 +260,42 @@ enum class ItemsWidgetSortMode(
     MOST_USED("most_used", "Most Used"),
     NAME_ASC("name_asc", "A–Z"),
     NAME_DESC("name_desc", "Z–A"),
-    FAVOURITES_THEN_AZ("favourites_then_az", "Fav + A–Z"),
-    CUSTOM("custom", "Custom")
+    CUSTOM("custom", "Custom");
+
+    companion object {
+        val perSourceEntries: List<ItemsWidgetSortMode> = listOf(
+            SOURCE_ORDER,
+            FRECENCY,
+            MOST_RECENT,
+            MOST_USED,
+            NAME_ASC,
+            NAME_DESC
+        )
+    }
+}
+
+object ItemsWidgetSortModeSerializer : kotlinx.serialization.KSerializer<ItemsWidgetSortMode> {
+    override val descriptor: kotlinx.serialization.descriptors.SerialDescriptor =
+        kotlinx.serialization.descriptors.PrimitiveSerialDescriptor(
+            "com.anu.launcher.model.ItemsWidgetSortMode",
+            kotlinx.serialization.descriptors.PrimitiveKind.STRING
+        )
+
+    override fun serialize(
+        encoder: kotlinx.serialization.encoding.Encoder,
+        value: ItemsWidgetSortMode
+    ) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(
+        decoder: kotlinx.serialization.encoding.Decoder
+    ): ItemsWidgetSortMode {
+        val raw = decoder.decodeString().trim()
+        return ItemsWidgetSortMode.entries.firstOrNull {
+            it.name.equals(raw, ignoreCase = true) || it.storageKey.equals(raw, ignoreCase = true)
+        } ?: ItemsWidgetSortMode.SOURCE_ORDER
+    }
 }
 
 object ItemsWidgetDefaults {
@@ -423,6 +457,7 @@ data class ItemsWidgetConfig(
     val chipSizePercent: Int? = null,
     val chipColumns: Int = CompactChipConfig.DEFAULT_COLUMNS,
     val sourceMaxItems: Map<ItemsWidgetSource, Int> = emptyMap(),
+    val sourceSortModes: Map<ItemsWidgetSource, ItemsWidgetSortMode> = emptyMap(),
     val sourceFolderIds: List<String> = emptyList(),
     val autoCollapse: Boolean = false,
     val stripRows: Int = ItemsWidgetDefaults.DEFAULT_STRIP_ROWS,

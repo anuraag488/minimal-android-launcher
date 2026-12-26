@@ -25,6 +25,7 @@ import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.ItemsWidgetDefaults
+import com.anu.launcher.model.ItemsWidgetSortMode
 import com.anu.launcher.model.ItemsWidgetSource
 import com.anu.launcher.model.ItemsWidgetStyle
 import com.anu.launcher.model.KeyColorToneRef
@@ -573,10 +574,12 @@ private fun LauncherSurfaceColorOverrides.sanitized(): LauncherSurfaceColorOverr
 
 private fun ItemsWidgetConfig.sanitized(fallbackId: String): ItemsWidgetConfig {
     val cleanId = id.ifBlank { fallbackId }
+    val cleanSources = sources.distinct().ifEmpty { listOf(ItemsWidgetSource.FREQUENT) }
+    val cleanSourceSet = cleanSources.toSet()
     return copy(
         id = cleanId,
         title = title.ifBlank { "Items" },
-        sources = sources.distinct().ifEmpty { listOf(ItemsWidgetSource.FREQUENT) },
+        sources = cleanSources,
         columns = columns.coerceIn(ItemsWidgetDefaults.MIN_COLUMNS, ItemsWidgetDefaults.MAX_COLUMNS),
         maxItems = maxItems.coerceIn(ItemsWidgetDefaults.MIN_MAX_ITEMS, ItemsWidgetDefaults.MAX_MAX_ITEMS),
         manualItemTokens = manualItemTokens.filter { it.isNotBlank() }.distinct(),
@@ -587,6 +590,9 @@ private fun ItemsWidgetConfig.sanitized(fallbackId: String): ItemsWidgetConfig {
         chipSizePercent = chipSizePercent?.let(CompactChipConfig::sanitizeSizePercent),
         chipColumns = CompactChipConfig.sanitizeColumns(chipColumns),
         sourceMaxItems = sourceMaxItems.mapValues { (_, q) -> q.coerceIn(0, ItemsWidgetDefaults.MAX_MAX_ITEMS) },
+        sourceSortModes = sourceSortModes
+            .filterKeys { it in cleanSourceSet }
+            .filterValues { it != ItemsWidgetSortMode.SOURCE_ORDER && it != ItemsWidgetSortMode.CUSTOM },
         sourceFolderIds = sourceFolderIds.filter { it.isNotBlank() }.distinct(),
         stripRows = stripRows.coerceIn(ItemsWidgetDefaults.MIN_STRIP_ROWS, ItemsWidgetDefaults.MAX_STRIP_ROWS),
         newlyInstalledDays = newlyInstalledDays.coerceIn(NewlyInstalledConfig.MIN_WINDOW_DAYS, NewlyInstalledConfig.MAX_WINDOW_DAYS)

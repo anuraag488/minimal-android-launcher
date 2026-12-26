@@ -29,7 +29,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +41,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
@@ -175,6 +180,10 @@ fun ItemsWidgetEditorDialog(
                                                 totalMax = maxItems
                                             )
                                         }
+                                        if (sourceSortModes.isNotEmpty()) {
+                                            val nextSet = nextSources.toSet()
+                                            sourceSortModes = sourceSortModes.filterKeys { it in nextSet }
+                                        }
                                     }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
@@ -198,58 +207,138 @@ fun ItemsWidgetEditorDialog(
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = "Source order",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary
-                            )
-                            selectedSources.forEachIndexed { idx, src ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${idx + 1}. ${src.label}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textPrimary,
-                                        modifier = Modifier.weight(1f)
+                                        text = "Source order & sort",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textPrimary
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            if (idx > 0) {
-                                                val mut = selectedSources.toMutableList()
-                                                mut.add(idx - 1, mut.removeAt(idx))
-                                                selectedSources = mut
-                                            }
-                                        },
-                                        enabled = idx > 0,
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_arrow_up),
-                                            contentDescription = "Move source up",
-                                            tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                            modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = "Arrange sources and optionally choose a sort order per source",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textMuted
+                                    )
+                                }
+                                if (sourceSortModes.isNotEmpty()) {
+                                    TextButton(onClick = { sourceSortModes = emptyMap() }) {
+                                        Text(
+                                            text = "Reset",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.primary
                                         )
                                     }
-                                    IconButton(
-                                        onClick = {
-                                            if (idx < selectedSources.lastIndex) {
-                                                val mut = selectedSources.toMutableList()
-                                                mut.add(idx + 1, mut.removeAt(idx))
-                                                selectedSources = mut
-                                            }
-                                        },
-                                        enabled = idx < selectedSources.lastIndex,
-                                        modifier = Modifier.size(28.dp)
+                                }
+                            }
+                            selectedSources.forEachIndexed { idx, src ->
+                                key(src) {
+                                    val srcSort = sourceSortModes[src] ?: ItemsWidgetSortMode.SOURCE_ORDER
+                                    val hasCustomSrcSort = srcSort != ItemsWidgetSortMode.SOURCE_ORDER
+                                    var sortMenuExpanded by remember { mutableStateOf(false) }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_arrow_down),
-                                            contentDescription = "Move source down",
-                                            tint = if (idx < selectedSources.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
-                                            modifier = Modifier.size(16.dp)
+                                        Text(
+                                            text = "${idx + 1}. ${src.label}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(if (hasCustomSrcSort) palette.primaryContainer else palette.cardSurfaceElevated)
+                                                    .border(
+                                                        width = if (hasCustomSrcSort) 1.dp else 0.75.dp,
+                                                        color = if (hasCustomSrcSort) palette.primary else palette.borderSubtle,
+                                                        shape = RoundedCornerShape(999.dp)
+                                                    )
+                                                    .clickable { sortMenuExpanded = true }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_sort),
+                                                    contentDescription = "Sort ${src.label}",
+                                                    tint = if (hasCustomSrcSort) palette.onPrimaryContainer else palette.textMuted,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = srcSort.label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (hasCustomSrcSort) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (hasCustomSrcSort) palette.onPrimaryContainer else palette.textSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            LauncherPopupMenu(
+                                                expanded = sortMenuExpanded,
+                                                onDismissRequest = { sortMenuExpanded = false }
+                                            ) {
+                                                ItemsWidgetSortMode.perSourceEntries.forEach { opt ->
+                                                    LauncherPopupMenuItem(
+                                                        text = opt.label,
+                                                        selected = opt == srcSort,
+                                                        onClick = {
+                                                            sortMenuExpanded = false
+                                                            sourceSortModes = if (opt == ItemsWidgetSortMode.SOURCE_ORDER) {
+                                                                sourceSortModes - src
+                                                            } else {
+                                                                sourceSortModes + (src to opt)
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        IconButton(
+                                            onClick = {
+                                                if (idx > 0) {
+                                                    val mut = selectedSources.toMutableList()
+                                                    mut.add(idx - 1, mut.removeAt(idx))
+                                                    selectedSources = mut
+                                                }
+                                            },
+                                            enabled = idx > 0,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_up),
+                                                contentDescription = "Move source up",
+                                                tint = if (idx > 0) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (idx < selectedSources.lastIndex) {
+                                                    val mut = selectedSources.toMutableList()
+                                                    mut.add(idx + 1, mut.removeAt(idx))
+                                                    selectedSources = mut
+                                                }
+                                            },
+                                            enabled = idx < selectedSources.lastIndex,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_arrow_down),
+                                                contentDescription = "Move source down",
+                                                tint = if (idx < selectedSources.lastIndex) palette.textSecondary else palette.textHint.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -460,16 +549,16 @@ fun ItemsWidgetEditorDialog(
                         }
                     }
 
-                    if (sortMode == ItemsWidgetSortMode.FRECENCY) {
+                    if (sortMode == ItemsWidgetSortMode.SOURCE_ORDER && selectedSources.size >= 2) {
                         Text(
-                            text = "Blends recent launches, launch frequency, favourites, newly installed apps & active alerts into one smart ranking.",
+                            text = "Follows your Source order & per-source sort settings above (or pick a global sort here to blend all sources together).",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
                     }
-                    if (sortMode == ItemsWidgetSortMode.FAVOURITES_THEN_AZ) {
+                    if (sortMode == ItemsWidgetSortMode.FRECENCY) {
                         Text(
-                            text = "Keeps Favourites first in your exact custom order, then sorts all remaining items (Frequent, Newly Installed, etc.) A–Z.",
+                            text = "Blends recent launches, launch frequency, favourites, newly installed apps & active alerts into one smart ranking.",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted
                         )
@@ -732,6 +821,14 @@ fun ItemsWidgetEditorDialog(
                                                 }
                                             }
                                         }
+                                    } else {
+                                        emptyMap()
+                                    },
+                                    sourceSortModes = if (selectedSources.size >= 2) {
+                                        val activeSet = selectedSources.toSet()
+                                        sourceSortModes
+                                            .filterKeys { it in activeSet }
+                                            .filterValues { it != ItemsWidgetSortMode.SOURCE_ORDER && it != ItemsWidgetSortMode.CUSTOM }
                                     } else {
                                         emptyMap()
                                     },

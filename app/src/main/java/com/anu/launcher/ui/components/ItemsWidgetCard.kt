@@ -162,7 +162,10 @@ internal fun ItemsWidgetCard(
     val palette = LocalLauncherPalette.current
     val state = bridge.launcherState
     val isLauncherStarted = LocalIsLauncherStarted.current
-    val frecencyRefreshKey = if (container.sortMode == ItemsWidgetSortMode.FRECENCY) isLauncherStarted else false
+    val usesFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
+        (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
+            container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
+    val frecencyRefreshKey = if (usesFrecency) isLauncherStarted else false
     val items = preResolvedItems ?: remember(
         container,
         state.folders,

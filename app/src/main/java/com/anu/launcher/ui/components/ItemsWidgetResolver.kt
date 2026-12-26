@@ -104,6 +104,18 @@ internal fun resolveItemsWidgetTiles(
     val notifiedAppKeys: List<String> = bridge.notifiedAppKeys
 
     val useSourceSplit = applyMaxLimit && container.sources.size >= 2 && container.sourceMaxItems.isNotEmpty()
+    val usePerSourceSort = container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
+        container.sources.size >= 2 &&
+        container.sourceSortModes.isNotEmpty()
+
+    fun effectiveSortForSource(source: ItemsWidgetSource): ItemsWidgetSortMode =
+        if (usePerSourceSort) {
+            container.sourceSortModes[source]
+                ?.takeIf { it != ItemsWidgetSortMode.CUSTOM }
+                ?: ItemsWidgetSortMode.SOURCE_ORDER
+        } else {
+            ItemsWidgetSortMode.SOURCE_ORDER
+        }
 
     fun collectSourceCandidates(source: ItemsWidgetSource): List<ItemsWidgetTile> {
         val localSeen = HashSet<String>()
@@ -150,10 +162,15 @@ internal fun resolveItemsWidgetTiles(
                     appsByKey.keys - excludedAppKeys
                 }
                 val nonAppExclusions = (excludedKeys.size - excludedAppKeys.size).coerceAtLeast(0)
+                val frequentEffectiveSort = if (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER) {
+                    effectiveSortForSource(ItemsWidgetSource.FREQUENT)
+                } else {
+                    container.sortMode
+                }
                 val baseLimit = when {
-                    container.sortMode == ItemsWidgetSortMode.FRECENCY ||
-                        container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
-                        container.sortMode == ItemsWidgetSortMode.MOST_USED -> maxOf(container.maxItems * 2, 48)
+                    frequentEffectiveSort == ItemsWidgetSortMode.FRECENCY ||
+                        frequentEffectiveSort == ItemsWidgetSortMode.MOST_RECENT ||
+                        frequentEffectiveSort == ItemsWidgetSortMode.MOST_USED -> maxOf(container.maxItems * 2, 48)
                     useSourceSplit -> maxOf(container.maxItems, 24) + 12
                     container.sources.size == 1 && container.maxItems > 0 -> container.maxItems
                     container.maxItems > 0 -> container.maxItems + 12
@@ -366,7 +383,9 @@ internal fun resolveItemsWidgetTiles(
 
     val seen = HashSet<String>()
     val result = mutableListOf<ItemsWidgetTile>()
-    val frecencyCtx = if (container.sortMode == ItemsWidgetSortMode.FRECENCY) {
+    val needsFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
+        (usePerSourceSort && container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
+    val frecencyCtx = if (needsFrecency) {
         buildFrecencyContext(
             state = state,
             container = container,
@@ -376,6 +395,51 @@ internal fun resolveItemsWidgetTiles(
     } else {
         null
     }
+
+    fun sortTilesByMode(
+        tiles: List<ItemsWidgetTile>,
+        mode: ItemsWidgetSortMode
+    ): List<ItemsWidgetTile> = when (mode) {
+        ItemsWidgetSortMode.SOURCE_ORDER -> tiles
+        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(tiles, frecencyCtx!!)
+        ItemsWidgetSortMode.MOST_RECENT -> tiles.sortedWith(
+            compareByDescending<ItemsWidgetTile> { tile ->
+                itemsWidgetTileLastLaunchMillis(tile, state)
+            }.thenByDescending { tile ->
+                itemsWidgetTileUsageScore(tile, state, nowMillis)
+            }.thenBy { it.label.lowercase() }
+        )
+        ItemsWidgetSortMode.MOST_USED -> tiles.sortedWith(
+            compareByDescending<ItemsWidgetTile> { tile ->
+                itemsWidgetTileUsageScore(tile, state, nowMillis)
+            }.thenBy { it.label.lowercase() }
+        )
+        ItemsWidgetSortMode.NAME_ASC -> tiles.sortedBy { it.label.lowercase() }
+        ItemsWidgetSortMode.NAME_DESC -> tiles.sortedByDescending { it.label.lowercase() }
+        ItemsWidgetSortMode.CUSTOM -> {
+            if (container.customItemOrder.isEmpty()) {
+                tiles
+            } else {
+                val orderIndex = HashMap<String, Int>(container.customItemOrder.size)
+                container.customItemOrder.forEachIndexed { idx, key ->
+                    orderIndex.putIfAbsent(key, idx)
+                }
+                tiles.withIndex()
+                    .sortedWith(
+                        compareBy<IndexedValue<ItemsWidgetTile>> {
+                            orderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
+                        }.thenBy { it.index }
+                    )
+                    .map { it.value }
+            }
+        }
+    }
+
+    // For Frequent + A-Z/Z-A, pick top frequent items first and alphabetize the selected slice
+    // so the user's most-used apps stay visible rather than being crowded out by old 'A*' entries.
+    fun shouldSortSelectedSliceAlphabetically(source: ItemsWidgetSource, mode: ItemsWidgetSortMode): Boolean =
+        source == ItemsWidgetSource.FREQUENT &&
+            (mode == ItemsWidgetSortMode.NAME_ASC || mode == ItemsWidgetSortMode.NAME_DESC)
 
     if (useSourceSplit) {
         val customOrderIndex = if (
@@ -409,6 +473,8 @@ internal fun resolveItemsWidgetTiles(
 
         // Pass 1: allocate each source up to its configured quota (deduplicated across earlier sources)
         for (source in container.sources) {
+            val srcSort = effectiveSortForSource(source)
+            val sortAfterTake = shouldSortSelectedSliceAlphabetically(source, srcSort)
             val rawCandidates = collectSourceCandidates(source)
             val candidates = when {
                 customOrderIndex != null -> {
@@ -420,7 +486,9 @@ internal fun resolveItemsWidgetTiles(
                         )
                         .map { it.value }
                 }
-                frecencyCtx != null -> sortTilesByFrecency(rawCandidates, frecencyCtx)
+                container.sortMode == ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(rawCandidates, frecencyCtx!!)
+                usePerSourceSort && !sortAfterTake && srcSort != ItemsWidgetSortMode.SOURCE_ORDER ->
+                    sortTilesByMode(rawCandidates, srcSort)
                 else -> rawCandidates
             }
             val quota = (effectiveQuotas[source] ?: 0).coerceAtLeast(0)
@@ -462,89 +530,48 @@ internal fun resolveItemsWidgetTiles(
         }
 
         for (source in container.sources) {
-            selectedBySource[source]?.let { result.addAll(it) }
+            selectedBySource[source]?.let { selected ->
+                val srcSort = effectiveSortForSource(source)
+                if (shouldSortSelectedSliceAlphabetically(source, srcSort)) {
+                    result.addAll(sortTilesByMode(selected, srcSort))
+                } else {
+                    result.addAll(selected)
+                }
+            }
         }
     } else {
         val needsFullCollectBeforeLimit = container.sortMode != ItemsWidgetSortMode.SOURCE_ORDER || !applyMaxLimit
         for (source in container.sources) {
             if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
-            val candidates = collectSourceCandidates(source)
-            for (tile in candidates) {
-                if (seen.add(tile.uniqueKey)) {
-                    result.add(tile)
-                    if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
+            val srcSort = effectiveSortForSource(source)
+            val sortAfterTake = shouldSortSelectedSliceAlphabetically(source, srcSort)
+            val rawCandidates = collectSourceCandidates(source)
+            val candidates = if (usePerSourceSort && !sortAfterTake && srcSort != ItemsWidgetSortMode.SOURCE_ORDER) {
+                sortTilesByMode(rawCandidates, srcSort)
+            } else {
+                rawCandidates
+            }
+            if (sortAfterTake) {
+                val srcSelected = mutableListOf<ItemsWidgetTile>()
+                for (tile in candidates) {
+                    if (seen.add(tile.uniqueKey)) {
+                        srcSelected.add(tile)
+                        if (!needsFullCollectBeforeLimit && container.maxItems > 0 && (result.size + srcSelected.size) >= container.maxItems) break
+                    }
+                }
+                result.addAll(sortTilesByMode(srcSelected, srcSort))
+            } else {
+                for (tile in candidates) {
+                    if (seen.add(tile.uniqueKey)) {
+                        result.add(tile)
+                        if (!needsFullCollectBeforeLimit && container.maxItems > 0 && result.size >= container.maxItems) break
+                    }
                 }
             }
         }
     }
 
-    val sorted: List<ItemsWidgetTile> = when (container.sortMode) {
-        ItemsWidgetSortMode.SOURCE_ORDER -> result
-        ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(result, frecencyCtx!!)
-        ItemsWidgetSortMode.MOST_RECENT -> {
-            result.sortedWith(
-                compareByDescending<ItemsWidgetTile> { tile ->
-                    itemsWidgetTileLastLaunchMillis(tile, state)
-                }.thenByDescending { tile ->
-                    itemsWidgetTileUsageScore(tile, state, nowMillis)
-                }.thenBy { it.label.lowercase() }
-            )
-        }
-        ItemsWidgetSortMode.NAME_ASC -> result.sortedBy { it.label.lowercase() }
-        ItemsWidgetSortMode.NAME_DESC -> result.sortedByDescending { it.label.lowercase() }
-        ItemsWidgetSortMode.FAVOURITES_THEN_AZ -> {
-            val pinnedTokens = state.orderedPinnedDrawerItemTokens()
-            val pinnedRank = HashMap<String, Int>(pinnedTokens.size)
-            pinnedTokens.forEachIndexed { idx, token ->
-                val ak = DrawerPinnedItemKeys.appKeyFrom(token)
-                val sid = DrawerPinnedItemKeys.shortcutIdFrom(token)
-                val lk = DrawerPinnedItemKeys.contactLookupKeyFrom(token)
-                val key = when {
-                    ak != null -> "app:$ak"
-                    sid != null -> "shortcut:$sid"
-                    lk != null -> "contact:$lk"
-                    else -> null
-                }
-                if (key != null) pinnedRank.putIfAbsent(key, idx)
-            }
-            val favourites = ArrayList<ItemsWidgetTile>()
-            val others = ArrayList<ItemsWidgetTile>()
-            for (tile in result) {
-                if (tile.uniqueKey in pinnedRank) favourites.add(tile) else others.add(tile)
-            }
-            favourites.sortBy { pinnedRank[it.uniqueKey] ?: Int.MAX_VALUE }
-            val limitedOthers = if (applyMaxLimit && container.maxItems > 0 && !useSourceSplit) {
-                others.take((container.maxItems - favourites.size).coerceAtLeast(0))
-            } else {
-                others
-            }
-            favourites + limitedOthers.sortedBy { it.label.lowercase() }
-        }
-        ItemsWidgetSortMode.MOST_USED -> {
-            result.sortedWith(
-                compareByDescending<ItemsWidgetTile> { tile ->
-                    itemsWidgetTileUsageScore(tile, state, nowMillis)
-                }.thenBy { it.label.lowercase() }
-            )
-        }
-        ItemsWidgetSortMode.CUSTOM -> {
-            if (container.customItemOrder.isEmpty()) {
-                result
-            } else {
-                val orderIndex = HashMap<String, Int>(container.customItemOrder.size)
-                container.customItemOrder.forEachIndexed { idx, key ->
-                    orderIndex.putIfAbsent(key, idx)
-                }
-                result.withIndex()
-                    .sortedWith(
-                        compareBy<IndexedValue<ItemsWidgetTile>> {
-                            orderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
-                        }.thenBy { it.index }
-                    )
-                    .map { it.value }
-            }
-        }
-    }
+    val sorted: List<ItemsWidgetTile> = sortTilesByMode(result, container.sortMode)
 
     return if (applyMaxLimit && container.maxItems > 0 && sorted.size > container.maxItems) {
         sorted.take(container.maxItems)
