@@ -74,7 +74,7 @@ internal fun drawerBarTokenMeta(token: String): Pair<String, String> = when {
     token == DrawerBarTokens.ACTION_NOTIFICATION_HISTORY -> "Notification History" to "Open saved notification history log"
     DrawerBarTokens.actionFrom(token) != null -> {
         val action = DrawerBarTokens.actionFrom(token)!!
-        val sub = if (action.requiresAccessibility) "Requires Accessibility service" else "Quick launcher action"
+        val sub = if (action.needsAccessibility) "Requires Accessibility service" else "Quick launcher action"
         action.label to sub
     }
     else -> token to "Drawer control"
@@ -106,7 +106,7 @@ internal fun DrawerBarEditorDialog(
             addAll(DrawerBarTokens.ALL_DRAWER_CONTROLS)
             add(DrawerBarTokens.ACTION_NOTIFICATION_HISTORY)
             LauncherActionType.entries.forEach { action ->
-                if (action != LauncherActionType.OPEN_DRAWER && action != LauncherActionType.OPEN_SEARCH) {
+                if (action != LauncherActionType.APP_DRAWER && action != LauncherActionType.SEARCH) {
                     add(DrawerBarTokens.forAction(action))
                 }
             }
@@ -333,7 +333,7 @@ internal fun DrawerBarEditorDialog(
                             val isAdded = token in currentTokenSet
                             val (title, subtitle) = drawerBarTokenMeta(token)
                             val action = DrawerBarTokens.actionFrom(token)
-                            val needsAccess = action?.requiresAccessibility == true && !hasLockAccessibility
+                            val needsAccess = action?.needsAccessibility == true && !hasLockAccessibility
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

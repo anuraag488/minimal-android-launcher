@@ -9,6 +9,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.CompactChipConfig
 import com.anu.launcher.model.DockAppearanceConfig
 import com.anu.launcher.model.DockTokens
+import com.anu.launcher.model.DrawerBarTokens
 import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.DrawerLayoutConfig
