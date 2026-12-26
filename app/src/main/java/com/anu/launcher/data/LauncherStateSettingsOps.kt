@@ -39,6 +39,7 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconBadgeType
 import com.anu.launcher.model.DockAppearanceConfig
 import com.anu.launcher.model.DockTokens
+import com.anu.launcher.model.DrawerBarTokens
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.service.AppLockConfig
 import com.anu.launcher.service.AppLockSessionStore
@@ -233,6 +234,66 @@ fun LauncherStateHolder.resetDockToDefaults() {
     }
 }
 
+fun LauncherStateHolder.addDrawerBarToken(token: String): Boolean {
+    if (!DrawerBarTokens.isValidToken(token)) return false
+    var added = false
+    updateSettings {
+        val current = DrawerBarTokens.sanitize(drawerBarTokens)
+        if (token in current || current.size >= DrawerBarTokens.MAX_TOKENS) {
+            this
+        } else {
+            added = true
+            copy(drawerBarTokens = current + token)
+        }
+    }
+    return added
+}
+
+fun LauncherStateHolder.removeDrawerBarToken(token: String): Boolean {
+    var removed = false
+    updateSettings {
+        val current = DrawerBarTokens.sanitize(drawerBarTokens)
+        if (token !in current || current.size <= 1) {
+            this
+        } else {
+            removed = true
+            copy(drawerBarTokens = current.filterNot { it == token })
+        }
+    }
+    return removed
+}
+
+fun LauncherStateHolder.moveDrawerBarToken(token: String, delta: Int) {
+    if (delta == 0) return
+    updateSettings {
+        val current = DrawerBarTokens.sanitize(drawerBarTokens).toMutableList()
+        val idx = current.indexOf(token)
+        val targetIdx = (idx + delta).coerceIn(0, current.lastIndex)
+        if (idx < 0 || idx == targetIdx) return@updateSettings this
+        val moved = current.removeAt(idx)
+        current.add(targetIdx, moved)
+        copy(drawerBarTokens = current)
+    }
+}
+
+fun LauncherStateHolder.matchDrawerBarToDock() {
+    updateSettings {
+        copy(
+            drawerBarTokens = DrawerBarTokens.alignedFromDockTokens(dockTokens),
+            drawerBarIconSizePercent = DockAppearanceConfig.sanitizeIconSizePercent(dockIconSizePercent)
+        )
+    }
+}
+
+fun LauncherStateHolder.resetDrawerBarToDefaults() {
+    updateSettings {
+        copy(
+            drawerBarTokens = DrawerBarTokens.DEFAULT_TOKENS,
+            drawerBarIconSizePercent = DockAppearanceConfig.DEFAULT_ICON_SIZE_PERCENT
+        )
+    }
+}
+
 fun LauncherStateHolder.resetDrawerSectionsToDefaults() {
     updateSettings {
         copy(
@@ -271,7 +332,9 @@ fun LauncherStateHolder.setWeatherConfig(
     showSunset: Boolean = state.settings.weatherShowSunset,
     iconStyle: com.anu.launcher.model.WeatherIconStyle = state.settings.weatherIconStyle,
     provider: com.anu.launcher.model.WeatherProviderOption = state.settings.weatherProvider,
-    openWeatherApiKey: String = state.settings.openWeatherApiKey
+    openWeatherApiKey: String = state.settings.openWeatherApiKey,
+    tapAction: com.anu.launcher.model.WeatherTapAction = state.settings.weatherTapAction,
+    tapAppKey: String = state.settings.weatherTapAppKey
 ) {
     val clampedInterval = updateIntervalMinutes.coerceIn(
         WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES,
@@ -292,7 +355,9 @@ fun LauncherStateHolder.setWeatherConfig(
             weatherShowWind = showWind,
             weatherShowSunrise = showSunrise,
             weatherShowSunset = showSunset,
-            weatherIconStyle = iconStyle
+            weatherIconStyle = iconStyle,
+            weatherTapAction = tapAction,
+            weatherTapAppKey = tapAppKey.trim()
         )
     }
 }

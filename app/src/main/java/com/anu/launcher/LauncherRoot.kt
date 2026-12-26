@@ -50,6 +50,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.PinDestination
+import com.anu.launcher.model.WeatherTapAction
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
@@ -520,6 +521,7 @@ internal fun LauncherRoot(
                 }
                 is LauncherCommand.UpdateAzPadOverlay -> ui.activeWidgetAzPadOverlay = cmd.state
                 LauncherCommand.OpenDockEditor -> ui.openDialog(LauncherDialog.DockEditor)
+                LauncherCommand.OpenDrawerBarEditor -> ui.openDialog(LauncherDialog.DrawerBarEditor)
                 LauncherCommand.OpenPagesOverview -> {
                     ui.dismissImmediateOverlays()
                     ui.resizingWidgetId = null
@@ -625,16 +627,43 @@ internal fun LauncherRoot(
                 LauncherCommand.ConfigureWeather -> ui.openDialog(LauncherDialog.WeatherConfig)
                 LauncherCommand.RequestLocationPermission -> callbacks.onRequestLocationPermission()
                 LauncherCommand.OpenWeatherDetails -> {
-                    val hasSnapshot = when (val ws = ui.weatherState) {
-                        is WeatherUiState.Loaded -> true
-                        is WeatherUiState.Loading -> ws.previous != null
-                        is WeatherUiState.Error -> ws.previous != null
-                        else -> false
+                    val snap = when (val ws = ui.weatherState) {
+                        is WeatherUiState.Loaded -> ws.snapshot
+                        is WeatherUiState.Loading -> ws.previous
+                        is WeatherUiState.Error -> ws.previous
+                        else -> null
                     }
-                    if (hasSnapshot) {
-                        ui.openDialog(LauncherDialog.WeatherForecast)
-                    } else {
-                        ui.openDialog(LauncherDialog.WeatherConfig)
+                    when (stateHolder.state.settings.weatherTapAction) {
+                        WeatherTapAction.FORECAST_SHEET -> {
+                            if (snap != null) ui.openDialog(LauncherDialog.WeatherForecast)
+                            else ui.openDialog(LauncherDialog.WeatherConfig)
+                        }
+                        WeatherTapAction.WEATHER_APP -> {
+                            LauncherSystemIntentHelper.openWeatherApp(
+                                context = context,
+                                configuredAppKey = stateHolder.state.settings.weatherTapAppKey,
+                                allApps = ui.allApps,
+                                onLaunchApp = launchOrPreviewApp,
+                                onFallback = {
+                                    if (snap != null) ui.openDialog(LauncherDialog.WeatherForecast)
+                                    else LauncherSystemIntentHelper.openWeatherDetails(context, null, callbacks.onShowToast)
+                                },
+                                onShowToast = callbacks.onShowToast
+                            )
+                        }
+                        WeatherTapAction.WEB_FORECAST -> {
+                            LauncherSystemIntentHelper.openWeatherDetails(
+                                context = context,
+                                locationName = snap?.locationName,
+                                onShowToast = callbacks.onShowToast,
+                                latitude = snap?.latitude,
+                                longitude = snap?.longitude
+                            )
+                        }
+                        WeatherTapAction.REFRESH -> {
+                            ui.weatherRefreshTick++
+                            callbacks.onShowToast("Refreshing weather…")
+                        }
                     }
                 }
                 LauncherCommand.RequestCalendarPermission -> callbacks.onRequestCalendarPermission()

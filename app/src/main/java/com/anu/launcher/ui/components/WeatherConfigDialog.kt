@@ -44,9 +44,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
+import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.model.WeatherProviderOption
+import com.anu.launcher.model.WeatherTapAction
+import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -66,6 +70,9 @@ fun WeatherConfigDialog(
     currentShowSunrise: Boolean = false,
     currentShowSunset: Boolean = false,
     currentIconStyle: WeatherIconStyle = WeatherIconStyle.COLOR_VECTOR,
+    currentTapAction: WeatherTapAction = WeatherTapAction.FORECAST_SHEET,
+    currentTapAppKey: String = "",
+    allApps: List<AppInfo> = emptyList(),
     hasLocationPermission: Boolean,
     onDismiss: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -83,7 +90,9 @@ fun WeatherConfigDialog(
         showWind: Boolean,
         showSunrise: Boolean,
         showSunset: Boolean,
-        iconStyle: WeatherIconStyle
+        iconStyle: WeatherIconStyle,
+        tapAction: WeatherTapAction,
+        tapAppKey: String
     ) -> Unit
 ) {
     var provider by remember(currentProvider) { mutableStateOf(currentProvider) }
@@ -100,7 +109,12 @@ fun WeatherConfigDialog(
     var showSunrise by remember(currentShowSunrise) { mutableStateOf(currentShowSunrise) }
     var showSunset by remember(currentShowSunset) { mutableStateOf(currentShowSunset) }
     var iconStyle by remember(currentIconStyle) { mutableStateOf(currentIconStyle) }
+    var tapAction by remember(currentTapAction) { mutableStateOf(currentTapAction) }
+    var tapAppKey by remember(currentTapAppKey) { mutableStateOf(currentTapAppKey) }
+    var showTapAppPicker by remember { mutableStateOf(false) }
+    var tapAppQuery by remember { mutableStateOf("") }
     val palette = LocalLauncherPalette.current
+    val iconShape = LocalLauncherIconShape.current
     val context = LocalContext.current
     val googleApiKeyUrl = "https://console.cloud.google.com/google/maps-hosted/tos"
     val owmApiKeyUrl = "https://openweathermap.org/api/one-call-4"
@@ -442,6 +456,157 @@ fun WeatherConfigDialog(
                     )
                 }
 
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = palette.divider)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "When tapping Weather card",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = when (tapAction) {
+                        WeatherTapAction.FORECAST_SHEET ->
+                            "Opens a built-in hourly & 7-day forecast sheet styled with your launcher theme"
+                        WeatherTapAction.WEATHER_APP ->
+                            "Launches your selected weather app (or auto-detects an installed weather app)"
+                        WeatherTapAction.WEB_FORECAST ->
+                            "Opens a direct forecast page for your coordinates in your browser"
+                        WeatherTapAction.REFRESH ->
+                            "Immediately refreshes the current weather conditions"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textMuted
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                SettingsSegmentedOptionRow(
+                    options = WeatherTapAction.entries,
+                    selected = tapAction,
+                    labelOf = { it.label },
+                    onSelect = {
+                        tapAction = it
+                        if (it != WeatherTapAction.WEATHER_APP) showTapAppPicker = false
+                    }
+                )
+
+                if (tapAction == WeatherTapAction.WEATHER_APP) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val selectedApp = remember(tapAppKey, allApps) {
+                        tapAppKey.takeIf { it.isNotBlank() }?.let { k -> allApps.firstOrNull { it.key == k } }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSurfaceSubtle)
+                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .clickable { showTapAppPicker = !showTapAppPicker }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selectedApp != null) {
+                            AppIconImage(
+                                app = selectedApp,
+                                size = 28.dp,
+                                iconShape = iconShape,
+                                showNotificationBadge = false
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_apps),
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = selectedApp?.label ?: "Auto-detect weather app",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.textPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (selectedApp != null) "Tap to change app" else "Tap to pick a specific installed app",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted
+                            )
+                        }
+                        if (tapAppKey.isNotBlank()) {
+                            TextButton(onClick = { tapAppKey = "" }) {
+                                Text("Auto", color = palette.primary)
+                            }
+                        }
+                    }
+
+                    if (showTapAppPicker && allApps.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = tapAppQuery,
+                            onValueChange = { tapAppQuery = it },
+                            label = { Text("Filter apps") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val filteredApps = remember(allApps, tapAppQuery) {
+                            val q = tapAppQuery.trim()
+                            val sorted = allApps.sortedWith(
+                                compareByDescending<AppInfo> {
+                                    it.label.contains("weather", ignoreCase = true) ||
+                                        it.packageName.contains("weather", ignoreCase = true)
+                                }.thenBy { it.label.lowercase() }
+                            )
+                            if (q.isEmpty()) sorted.take(12)
+                            else sorted.filter { AppSearchMatcher.labelOrPackageMatchRank(it.label, it.packageName, q) >= 0 }.take(12)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.cardSurfaceSubtle)
+                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            filteredApps.forEach { app ->
+                                val isSel = app.key == tapAppKey
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (isSel) palette.primaryContainer.copy(alpha = 0.55f) else palette.cardSurfaceElevated.copy(alpha = 0.4f))
+                                        .clickable {
+                                            tapAppKey = app.key
+                                            showTapAppPicker = false
+                                            tapAppQuery = ""
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppIconImage(
+                                        app = app,
+                                        size = 24.dp,
+                                        iconShape = iconShape,
+                                        showNotificationBadge = false
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -471,7 +636,9 @@ fun WeatherConfigDialog(
                             showWind,
                             showSunrise,
                             showSunset,
-                            iconStyle
+                            iconStyle,
+                            tapAction,
+                            tapAppKey.trim()
                         )
                         onDismiss()
                     }

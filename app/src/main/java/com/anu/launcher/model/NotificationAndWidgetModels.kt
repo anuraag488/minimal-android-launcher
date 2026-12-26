@@ -96,6 +96,17 @@ enum class WeatherProviderOption(
     OPEN_WEATHER_MAP("open_weather_map", "OpenWeather 4.0", requiresApiKey = true)
 }
 
+@Serializable
+enum class WeatherTapAction(
+    val storageKey: String,
+    val label: String
+) {
+    FORECAST_SHEET("forecast_sheet", "Forecast"),
+    WEATHER_APP("weather_app", "App"),
+    WEB_FORECAST("web_forecast", "Web"),
+    REFRESH("refresh", "Refresh")
+}
+
 object WeatherConfig {
     const val DEFAULT_UPDATE_INTERVAL_MINUTES = 60
     const val MIN_UPDATE_INTERVAL_MINUTES = 15
@@ -600,6 +611,86 @@ object DockTokens {
             .take(MAX_TOKENS)
             .toList()
         return cleaned.ifEmpty { DEFAULT_TOKENS }
+    }
+}
+
+object DrawerBarTokens {
+    const val DRAWER_SEARCH = "drawer:search"
+    const val DRAWER_SORT = "drawer:sort"
+    const val DRAWER_FILTER = "drawer:filter"
+    const val DRAWER_MENU = "drawer:menu"
+    const val DRAWER_CLOSE = "drawer:close"
+    const val ACTION_NOTIFICATION_HISTORY = DockTokens.ACTION_NOTIFICATION_HISTORY
+
+    const val MAX_TOKENS = 8
+
+    fun forAction(action: LauncherActionType): String = DockTokens.forAction(action)
+    fun actionFrom(token: String): LauncherActionType? = DockTokens.actionFrom(token)
+
+    val DEFAULT_TOKENS: List<String> = listOf(
+        DRAWER_SEARCH,
+        DRAWER_SORT,
+        DRAWER_FILTER,
+        DRAWER_MENU
+    )
+
+    val ALL_DRAWER_CONTROLS: List<String> = listOf(
+        DRAWER_SEARCH,
+        DRAWER_SORT,
+        DRAWER_FILTER,
+        DRAWER_MENU,
+        DRAWER_CLOSE
+    )
+
+    fun isValidToken(token: String): Boolean = when {
+        token in ALL_DRAWER_CONTROLS -> true
+        token == ACTION_NOTIFICATION_HISTORY -> true
+        actionFrom(token) != null -> true
+        else -> false
+    }
+
+    fun sanitize(raw: List<String>?): List<String> {
+        if (raw.isNullOrEmpty()) return DEFAULT_TOKENS
+        val cleaned = raw.asSequence()
+            .map { it.trim() }
+            .filter { isValidToken(it) }
+            .distinct()
+            .take(MAX_TOKENS)
+            .toList()
+        return cleaned.ifEmpty { DEFAULT_TOKENS }
+    }
+
+    /**
+     * Builds a Drawer control bar whose Search slot mirrors the Dock's Search slot so
+     * swiping up from Dock Search keeps the Search icon in the exact same thumb position.
+     */
+    fun alignedFromDockTokens(dockTokens: List<String>): List<String> {
+        val cleanDock = DockTokens.sanitize(dockTokens)
+        val out = ArrayList<String>(cleanDock.size)
+        val fallbackControls = ArrayDeque(listOf(DRAWER_SORT, DRAWER_FILTER, DRAWER_CLOSE, DRAWER_MENU))
+        for (tok in cleanDock) {
+            val mapped = when {
+                tok == DockTokens.DOCK_SEARCH -> DRAWER_SEARCH
+                tok == DockTokens.DOCK_SORT -> DRAWER_SORT
+                tok == DockTokens.DOCK_FILTER -> DRAWER_FILTER
+                tok == DockTokens.DOCK_MENU -> DRAWER_MENU
+                tok == DockTokens.DOCK_DRAWER -> DRAWER_CLOSE
+                tok == DockTokens.ACTION_NOTIFICATION_HISTORY -> ACTION_NOTIFICATION_HISTORY
+                DockTokens.actionFrom(tok) != null -> tok
+                else -> fallbackControls.firstOrNull { it !in out }
+            }
+            if (mapped != null && mapped !in out && out.size < MAX_TOKENS) {
+                out.add(mapped)
+                fallbackControls.remove(mapped)
+            }
+        }
+        if (DRAWER_SEARCH !in out) {
+            if (out.size >= MAX_TOKENS) out[0] = DRAWER_SEARCH else out.add(0, DRAWER_SEARCH)
+        }
+        if (DRAWER_MENU !in out && out.size < MAX_TOKENS) {
+            out.add(DRAWER_MENU)
+        }
+        return sanitize(out)
     }
 }
 

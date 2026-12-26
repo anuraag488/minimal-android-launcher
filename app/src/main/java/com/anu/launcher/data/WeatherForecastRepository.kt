@@ -17,13 +17,32 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Immutable
+data class CurrentForecastExtras(
+    val uvIndex: Double? = null,
+    val dewPointDegrees: Double? = null,
+    val pressureHpa: Int? = null,
+    val cloudCoverPercent: Int? = null,
+    val visibilityText: String? = null,
+    val windDirectionDegrees: Int? = null,
+    val windGustsText: String? = null,
+    val precipitationAmountText: String? = null,
+    val sunriseEpochMillis: Long? = null,
+    val sunsetEpochMillis: Long? = null
+)
+
+@Immutable
 data class HourlyForecastPoint(
     val epochMillis: Long,
     val temperatureDegrees: Double,
+    val feelsLikeDegrees: Double? = null,
     val conditionText: String,
     val conditionType: String? = null,
     val isDaytime: Boolean? = null,
-    val rainProbabilityPercent: Int? = null
+    val rainProbabilityPercent: Int? = null,
+    val precipitationAmountText: String? = null,
+    val humidityPercent: Int? = null,
+    val windSpeedText: String? = null,
+    val uvIndex: Double? = null
 )
 
 @Immutable
@@ -33,13 +52,19 @@ data class DailyForecastPoint(
     val minTempDegrees: Double,
     val conditionText: String,
     val conditionType: String? = null,
-    val rainProbabilityPercent: Int? = null
+    val rainProbabilityPercent: Int? = null,
+    val precipitationAmountText: String? = null,
+    val uvIndexMax: Double? = null,
+    val windSpeedMaxText: String? = null,
+    val sunriseEpochMillis: Long? = null,
+    val sunsetEpochMillis: Long? = null
 )
 
 @Immutable
 data class WeatherExtendedForecast(
     val providerLabel: String,
     val unitSymbol: String,
+    val currentExtras: CurrentForecastExtras = CurrentForecastExtras(),
     val hourly: List<HourlyForecastPoint>,
     val daily: List<DailyForecastPoint>,
     val fetchedAtMillis: Long
@@ -52,11 +77,27 @@ sealed interface WeatherForecastUiState {
 }
 
 @Serializable
+private data class ForecastOpenMeteoCurrentDto(
+    val surface_pressure: Double? = null,
+    val cloud_cover: Double? = null,
+    val dew_point_2m: Double? = null,
+    val wind_direction_10m: Double? = null,
+    val wind_gusts_10m: Double? = null,
+    val precipitation: Double? = null
+)
+
+@Serializable
 private data class ForecastOpenMeteoHourlyDto(
     val time: List<Long> = emptyList(),
     val temperature_2m: List<Double?> = emptyList(),
+    val apparent_temperature: List<Double?> = emptyList(),
+    val relative_humidity_2m: List<Double?> = emptyList(),
     val precipitation_probability: List<Double?> = emptyList(),
+    val precipitation: List<Double?> = emptyList(),
     val weather_code: List<Int?> = emptyList(),
+    val wind_speed_10m: List<Double?> = emptyList(),
+    val uv_index: List<Double?> = emptyList(),
+    val visibility: List<Double?> = emptyList(),
     val is_day: List<Int?> = emptyList()
 )
 
@@ -66,13 +107,19 @@ private data class ForecastOpenMeteoDailyDto(
     val weather_code: List<Int?> = emptyList(),
     val temperature_2m_max: List<Double?> = emptyList(),
     val temperature_2m_min: List<Double?> = emptyList(),
-    val precipitation_probability_max: List<Double?> = emptyList()
+    val precipitation_probability_max: List<Double?> = emptyList(),
+    val precipitation_sum: List<Double?> = emptyList(),
+    val uv_index_max: List<Double?> = emptyList(),
+    val wind_speed_10m_max: List<Double?> = emptyList(),
+    val sunrise: List<Long?> = emptyList(),
+    val sunset: List<Long?> = emptyList()
 )
 
 @Serializable
 private data class ForecastOpenMeteoResponse(
     val error: Boolean = false,
     val reason: String? = null,
+    val current: ForecastOpenMeteoCurrentDto? = null,
     val hourly: ForecastOpenMeteoHourlyDto? = null,
     val daily: ForecastOpenMeteoDailyDto? = null
 )
@@ -109,7 +156,38 @@ private data class ForecastGoogleConditionDto(
 private data class ForecastGoogleProbDto(val percent: Int? = null)
 
 @Serializable
-private data class ForecastGooglePrecipDto(val probability: ForecastGoogleProbDto? = null)
+private data class ForecastGoogleQpfDto(val quantity: Double? = null, val unit: String? = null)
+
+@Serializable
+private data class ForecastGooglePrecipDto(
+    val probability: ForecastGoogleProbDto? = null,
+    val qpf: ForecastGoogleQpfDto? = null
+)
+
+@Serializable
+private data class ForecastGoogleWindSpeedDto(val value: Double? = null, val unit: String? = null)
+
+@Serializable
+private data class ForecastGoogleWindDirDto(val degrees: Int? = null)
+
+@Serializable
+private data class ForecastGoogleWindDto(
+    val speed: ForecastGoogleWindSpeedDto? = null,
+    val gust: ForecastGoogleWindSpeedDto? = null,
+    val direction: ForecastGoogleWindDirDto? = null
+)
+
+@Serializable
+private data class ForecastGooglePressureDto(val meanSeaLevelMillibars: Double? = null)
+
+@Serializable
+private data class ForecastGoogleVisibilityDto(val distance: Double? = null, val unit: String? = null)
+
+@Serializable
+private data class ForecastGoogleSunEventsDto(
+    val sunriseTime: String? = null,
+    val sunsetTime: String? = null
+)
 
 @Serializable
 private data class ForecastGoogleHourDto(
@@ -117,6 +195,14 @@ private data class ForecastGoogleHourDto(
     val isDaytime: Boolean? = null,
     val weatherCondition: ForecastGoogleConditionDto? = null,
     val temperature: ForecastGoogleDegreesDto? = null,
+    val feelsLikeTemperature: ForecastGoogleDegreesDto? = null,
+    val dewPoint: ForecastGoogleDegreesDto? = null,
+    val relativeHumidity: Int? = null,
+    val uvIndex: Int? = null,
+    val cloudCover: Int? = null,
+    val airPressure: ForecastGooglePressureDto? = null,
+    val visibility: ForecastGoogleVisibilityDto? = null,
+    val wind: ForecastGoogleWindDto? = null,
     val precipitation: ForecastGooglePrecipDto? = null
 )
 
@@ -128,13 +214,16 @@ private data class ForecastGoogleHoursResponse(
 @Serializable
 private data class ForecastGoogleDayPartDto(
     val weatherCondition: ForecastGoogleConditionDto? = null,
-    val precipitation: ForecastGooglePrecipDto? = null
+    val precipitation: ForecastGooglePrecipDto? = null,
+    val wind: ForecastGoogleWindDto? = null,
+    val uvIndex: Int? = null
 )
 
 @Serializable
 private data class ForecastGoogleDayDto(
     val interval: ForecastGoogleIntervalDto? = null,
     val displayDate: ForecastGoogleDateDto? = null,
+    val sunEvents: ForecastGoogleSunEventsDto? = null,
     val daytimeForecast: ForecastGoogleDayPartDto? = null,
     val nighttimeForecast: ForecastGoogleDayPartDto? = null,
     val maxTemperature: ForecastGoogleDegreesDto? = null,
@@ -161,6 +250,16 @@ private data class ForecastOwmWeatherDto(
 private data class ForecastOwmHourItemDto(
     val dt: Long? = null,
     val temp: Double? = null,
+    val feels_like: Double? = null,
+    val pressure: Double? = null,
+    val humidity: Double? = null,
+    val dew_point: Double? = null,
+    val uvi: Double? = null,
+    val clouds: Double? = null,
+    val visibility: Double? = null,
+    val wind_speed: Double? = null,
+    val wind_deg: Double? = null,
+    val wind_gust: Double? = null,
     val pop: Double? = null,
     val weather: List<ForecastOwmWeatherDto> = emptyList()
 )
@@ -179,8 +278,13 @@ private data class ForecastOwmDailyTempDto(
 @Serializable
 private data class ForecastOwmDayItemDto(
     val dt: Long? = null,
+    val sunrise: Long? = null,
+    val sunset: Long? = null,
     val temp: ForecastOwmDailyTempDto? = null,
+    val wind_speed: Double? = null,
+    val uvi: Double? = null,
     val pop: Double? = null,
+    val rain: Double? = null,
     val weather: List<ForecastOwmWeatherDto> = emptyList()
 )
 
@@ -223,6 +327,26 @@ object WeatherForecastRepository {
         longitude: Double,
         useFahrenheit: Boolean
     ): String = "${provider.storageKey}|${String.format(Locale.US, "%.2f,%.2f", latitude, longitude)}|$useFahrenheit"
+
+    private fun formatPrecip(amount: Double?, useImperial: Boolean): String? {
+        val v = amount?.takeIf { it.isFinite() && it > 0.01 } ?: return null
+        return if (useImperial) {
+            String.format(Locale.US, "%.2f in", v)
+        } else {
+            String.format(Locale.US, "%.1f mm", v)
+        }
+    }
+
+    private fun formatVisibilityMeters(meters: Double?, useImperial: Boolean): String? {
+        val m = meters?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        return if (useImperial) {
+            val miles = m / 1609.344
+            if (miles >= 10.0) "${miles.roundToInt()} mi" else String.format(Locale.US, "%.1f mi", miles)
+        } else {
+            val km = m / 1000.0
+            if (km >= 10.0) "${km.roundToInt()} km" else String.format(Locale.US, "%.1f km", km)
+        }
+    }
 
     suspend fun fetchExtendedForecast(
         provider: WeatherProviderOption,
@@ -287,22 +411,29 @@ object WeatherForecastRepository {
     ): WeatherForecastUiState {
         val unitSymbol = if (useFahrenheit) "°F" else "°C"
         val tempUnitParam = if (useFahrenheit) "fahrenheit" else "celsius"
+        val windUnitParam = if (useFahrenheit) "mph" else "kmh"
+        val windLabel = if (useFahrenheit) "mph" else "km/h"
+        val precipUnitParam = if (useFahrenheit) "inch" else "mm"
+
         val url = Uri.Builder()
             .scheme("https")
             .authority("api.open-meteo.com")
             .appendEncodedPath("v1/forecast")
             .appendQueryParameter("latitude", String.format(Locale.US, "%.5f", latitude))
             .appendQueryParameter("longitude", String.format(Locale.US, "%.5f", longitude))
-            .appendQueryParameter("hourly", "temperature_2m,precipitation_probability,weather_code,is_day")
-            .appendQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max")
+            .appendQueryParameter("current", "surface_pressure,cloud_cover,dew_point_2m,wind_direction_10m,wind_gusts_10m,precipitation")
+            .appendQueryParameter("hourly", "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index,visibility,is_day")
+            .appendQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,wind_speed_10m_max,sunrise,sunset")
             .appendQueryParameter("temperature_unit", tempUnitParam)
+            .appendQueryParameter("wind_speed_unit", windUnitParam)
+            .appendQueryParameter("precipitation_unit", precipUnitParam)
             .appendQueryParameter("timeformat", "unixtime")
             .appendQueryParameter("timezone", "auto")
             .appendQueryParameter("forecast_days", "7")
             .build()
             .toString()
 
-        val response = WeatherRepository.httpGet(url, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+        val response = WeatherRepository.httpGet(url, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
         if (response.code !in 200..299) {
             val apiMsg = WeatherRepository.sanitizeErrorMessage(
                 runCatching { LauncherJson.decodeFromString<ForecastOpenMeteoResponse>(response.body).reason }.getOrNull(),
@@ -319,6 +450,8 @@ object WeatherForecastRepository {
         val hourCutoffMs = nowMs - 55L * 60L * 1000L
         val hourlyDto = parsed.hourly
         val hourly = ArrayList<HourlyForecastPoint>(24)
+        var currentVisibilityMeters: Double? = null
+        var currentUvIndex: Double? = null
         if (hourlyDto != null) {
             for (i in hourlyDto.time.indices) {
                 val tsMs = hourlyDto.time[i] * 1000L
@@ -330,14 +463,28 @@ object WeatherForecastRepository {
                     ?.roundToInt()
                     ?.coerceIn(0, 100)
                 val isDay = hourlyDto.is_day.getOrNull(i)?.let { it != 0 }
+                val uv = hourlyDto.uv_index.getOrNull(i)?.takeIf { it.isFinite() && it >= 0.0 }
+                val vis = hourlyDto.visibility.getOrNull(i)?.takeIf { it.isFinite() && it > 0.0 }
+                if (hourly.isEmpty()) {
+                    currentVisibilityMeters = vis
+                    currentUvIndex = uv
+                }
+                val windText = hourlyDto.wind_speed_10m.getOrNull(i)?.takeIf { it.isFinite() }?.let {
+                    "${it.roundToInt()} $windLabel"
+                }
                 hourly.add(
                     HourlyForecastPoint(
                         epochMillis = tsMs,
                         temperatureDegrees = temp,
+                        feelsLikeDegrees = hourlyDto.apparent_temperature.getOrNull(i)?.takeIf { it.isFinite() },
                         conditionText = condText,
                         conditionType = condType,
                         isDaytime = isDay,
-                        rainProbabilityPercent = rainProb
+                        rainProbabilityPercent = rainProb,
+                        precipitationAmountText = formatPrecip(hourlyDto.precipitation.getOrNull(i), useFahrenheit),
+                        humidityPercent = hourlyDto.relative_humidity_2m.getOrNull(i)?.takeIf { it.isFinite() }?.roundToInt()?.coerceIn(0, 100),
+                        windSpeedText = windText,
+                        uvIndex = uv
                     )
                 )
                 if (hourly.size >= 24) break
@@ -357,6 +504,9 @@ object WeatherForecastRepository {
                     ?.takeIf { it.isFinite() }
                     ?.roundToInt()
                     ?.coerceIn(0, 100)
+                val maxWindText = dailyDto.wind_speed_10m_max.getOrNull(i)?.takeIf { it.isFinite() }?.let {
+                    "${it.roundToInt()} $windLabel"
+                }
                 daily.add(
                     DailyForecastPoint(
                         date = localDate,
@@ -364,7 +514,12 @@ object WeatherForecastRepository {
                         minTempDegrees = minT,
                         conditionText = condText,
                         conditionType = condType,
-                        rainProbabilityPercent = rainProb
+                        rainProbabilityPercent = rainProb,
+                        precipitationAmountText = formatPrecip(dailyDto.precipitation_sum.getOrNull(i), useFahrenheit),
+                        uvIndexMax = dailyDto.uv_index_max.getOrNull(i)?.takeIf { it.isFinite() && it >= 0.0 },
+                        windSpeedMaxText = maxWindText,
+                        sunriseEpochMillis = dailyDto.sunrise.getOrNull(i)?.takeIf { it > 0L }?.let { it * 1000L },
+                        sunsetEpochMillis = dailyDto.sunset.getOrNull(i)?.takeIf { it > 0L }?.let { it * 1000L }
                     )
                 )
                 if (daily.size >= 7) break
@@ -374,10 +529,27 @@ object WeatherForecastRepository {
         if (hourly.isEmpty() && daily.isEmpty()) {
             return WeatherForecastUiState.Error("Forecast data unavailable")
         }
+
+        val curDto = parsed.current
+        val today = daily.firstOrNull()
+        val extras = CurrentForecastExtras(
+            uvIndex = currentUvIndex ?: today?.uvIndexMax,
+            dewPointDegrees = curDto?.dew_point_2m?.takeIf { it.isFinite() },
+            pressureHpa = curDto?.surface_pressure?.takeIf { it.isFinite() && it > 0.0 }?.roundToInt(),
+            cloudCoverPercent = curDto?.cloud_cover?.takeIf { it.isFinite() }?.roundToInt()?.coerceIn(0, 100),
+            visibilityText = formatVisibilityMeters(currentVisibilityMeters, useFahrenheit),
+            windDirectionDegrees = curDto?.wind_direction_10m?.takeIf { it.isFinite() }?.roundToInt()?.let { ((it % 360) + 360) % 360 },
+            windGustsText = curDto?.wind_gusts_10m?.takeIf { it.isFinite() && it > 0.0 }?.let { "${it.roundToInt()} $windLabel" },
+            precipitationAmountText = formatPrecip(curDto?.precipitation, useFahrenheit) ?: today?.precipitationAmountText,
+            sunriseEpochMillis = today?.sunriseEpochMillis,
+            sunsetEpochMillis = today?.sunsetEpochMillis
+        )
+
         return WeatherForecastUiState.Loaded(
             WeatherExtendedForecast(
                 providerLabel = WeatherProviderOption.OPEN_METEO.label,
                 unitSymbol = unitSymbol,
+                currentExtras = extras,
                 hourly = hourly,
                 daily = daily,
                 fetchedAtMillis = nowMs
@@ -423,10 +595,10 @@ object WeatherForecastRepository {
             .toString()
 
         val hoursDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000) }
+            runCatching { WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
         }
         val daysDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000) }
+            runCatching { WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
         }
 
         val hoursRes = hoursDeferred.await().getOrNull()
@@ -440,7 +612,20 @@ object WeatherForecastRepository {
             return text to type
         }
 
+        fun formatGoogleWind(ws: ForecastGoogleWindSpeedDto?): String? {
+            val v = ws?.value?.takeIf { it.isFinite() } ?: return null
+            val u = if (ws.unit == "MILES_PER_HOUR") "mph" else "km/h"
+            return "${v.roundToInt()} $u"
+        }
+
+        fun formatGoogleQpf(qpf: ForecastGoogleQpfDto?): String? {
+            val qty = qpf?.quantity?.takeIf { it.isFinite() && it > 0.01 } ?: return null
+            val imperial = qpf.unit == "INCHES" || useFahrenheit
+            return formatPrecip(qty, imperial)
+        }
+
         val hourly = ArrayList<HourlyForecastPoint>(24)
+        var firstHourDto: ForecastGoogleHourDto? = null
         if (hoursRes != null && hoursRes.code in 200..299) {
             val parsed = runCatching {
                 LauncherJson.decodeFromString<ForecastGoogleHoursResponse>(hoursRes.body)
@@ -448,15 +633,21 @@ object WeatherForecastRepository {
             parsed?.forecastHours?.forEach { h ->
                 val instant = WeatherRepository.parseIsoInstant(h.interval?.startTime) ?: return@forEach
                 val temp = h.temperature?.degrees?.takeIf { it.isFinite() } ?: return@forEach
+                if (firstHourDto == null) firstHourDto = h
                 val (condText, condType) = formatGoogleCondition(h.weatherCondition)
                 hourly.add(
                     HourlyForecastPoint(
                         epochMillis = instant.toEpochMilli(),
                         temperatureDegrees = temp,
+                        feelsLikeDegrees = h.feelsLikeTemperature?.degrees?.takeIf { it.isFinite() },
                         conditionText = condText,
                         conditionType = condType,
                         isDaytime = h.isDaytime,
-                        rainProbabilityPercent = h.precipitation?.probability?.percent?.takeIf { it in 0..100 }
+                        rainProbabilityPercent = h.precipitation?.probability?.percent?.takeIf { it in 0..100 },
+                        precipitationAmountText = formatGoogleQpf(h.precipitation?.qpf),
+                        humidityPercent = h.relativeHumidity?.takeIf { it in 0..100 },
+                        windSpeedText = formatGoogleWind(h.wind?.speed),
+                        uvIndex = h.uvIndex?.takeIf { it >= 0 }?.toDouble()
                     )
                 )
             }
@@ -487,7 +678,12 @@ object WeatherForecastRepository {
                         minTempDegrees = minT,
                         conditionText = condText,
                         conditionType = condType,
-                        rainProbabilityPercent = part?.precipitation?.probability?.percent?.takeIf { it in 0..100 }
+                        rainProbabilityPercent = part?.precipitation?.probability?.percent?.takeIf { it in 0..100 },
+                        precipitationAmountText = formatGoogleQpf(part?.precipitation?.qpf),
+                        uvIndexMax = part?.uvIndex?.takeIf { it >= 0 }?.toDouble(),
+                        windSpeedMaxText = formatGoogleWind(part?.wind?.speed),
+                        sunriseEpochMillis = WeatherRepository.parseIsoInstant(d.sunEvents?.sunriseTime)?.toEpochMilli(),
+                        sunsetEpochMillis = WeatherRepository.parseIsoInstant(d.sunEvents?.sunsetTime)?.toEpochMilli()
                     )
                 )
             }
@@ -504,10 +700,30 @@ object WeatherForecastRepository {
             return@coroutineScope WeatherForecastUiState.Error(apiMsg ?: "Unable to load Google Weather forecast")
         }
 
+        val fh = firstHourDto
+        val today = daily.firstOrNull()
+        val visText = fh?.visibility?.distance?.takeIf { it.isFinite() && it > 0.0 }?.let { dist ->
+            val u = if (fh.visibility.unit == "MILES") "mi" else "km"
+            if (dist >= 10.0) "${dist.roundToInt()} $u" else String.format(Locale.US, "%.1f $u", dist)
+        }
+        val extras = CurrentForecastExtras(
+            uvIndex = fh?.uvIndex?.takeIf { it >= 0 }?.toDouble() ?: today?.uvIndexMax,
+            dewPointDegrees = fh?.dewPoint?.degrees?.takeIf { it.isFinite() },
+            pressureHpa = fh?.airPressure?.meanSeaLevelMillibars?.takeIf { it.isFinite() && it > 0.0 }?.roundToInt(),
+            cloudCoverPercent = fh?.cloudCover?.takeIf { it in 0..100 },
+            visibilityText = visText,
+            windDirectionDegrees = fh?.wind?.direction?.degrees?.let { ((it % 360) + 360) % 360 },
+            windGustsText = formatGoogleWind(fh?.wind?.gust),
+            precipitationAmountText = formatGoogleQpf(fh?.precipitation?.qpf) ?: today?.precipitationAmountText,
+            sunriseEpochMillis = today?.sunriseEpochMillis,
+            sunsetEpochMillis = today?.sunsetEpochMillis
+        )
+
         WeatherForecastUiState.Loaded(
             WeatherExtendedForecast(
                 providerLabel = WeatherProviderOption.GOOGLE.label,
                 unitSymbol = unitSymbol,
+                currentExtras = extras,
                 hourly = hourly.take(24),
                 daily = daily.take(7),
                 fetchedAtMillis = System.currentTimeMillis()
@@ -551,17 +767,23 @@ object WeatherForecastRepository {
             .toString()
 
         val hoursDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000) }
+            runCatching { WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
         }
         val daysDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000) }
+            runCatching { WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
         }
 
         val hoursRes = hoursDeferred.await().getOrNull()
         val daysRes = daysDeferred.await().getOrNull()
         val zone = ZoneId.systemDefault()
 
+        fun formatOwmWind(rawSpeed: Double?): String? {
+            val s = rawSpeed?.takeIf { it.isFinite() && it >= 0.0 } ?: return null
+            return if (useFahrenheit) "${s.roundToInt()} mph" else "${(s * 3.6).roundToInt()} km/h"
+        }
+
         val hourly = ArrayList<HourlyForecastPoint>(24)
+        var firstHourDto: ForecastOwmHourItemDto? = null
         if (hoursRes != null && hoursRes.code in 200..299) {
             val parsed = runCatching {
                 LauncherJson.decodeFromString<ForecastOwmHourlyResponse>(hoursRes.body)
@@ -569,6 +791,7 @@ object WeatherForecastRepository {
             parsed?.data?.forEach { h ->
                 val dt = h.dt?.takeIf { it > 0L } ?: return@forEach
                 val temp = h.temp?.takeIf { it.isFinite() } ?: return@forEach
+                if (firstHourDto == null) firstHourDto = h
                 val w = h.weather.firstOrNull()
                 val rawDesc = w?.description?.trim().orEmpty().ifEmpty { w?.main?.trim().orEmpty() }
                 val condText = rawDesc.replaceFirstChar { ch ->
@@ -589,10 +812,14 @@ object WeatherForecastRepository {
                     HourlyForecastPoint(
                         epochMillis = dt * 1000L,
                         temperatureDegrees = temp,
+                        feelsLikeDegrees = h.feels_like?.takeIf { it.isFinite() },
                         conditionText = condText,
                         conditionType = condType,
                         isDaytime = isDay,
-                        rainProbabilityPercent = rainProb
+                        rainProbabilityPercent = rainProb,
+                        humidityPercent = h.humidity?.takeIf { it.isFinite() }?.roundToInt()?.coerceIn(0, 100),
+                        windSpeedText = formatOwmWind(h.wind_speed),
+                        uvIndex = h.uvi?.takeIf { it.isFinite() && it >= 0.0 }
                     )
                 )
             }
@@ -621,7 +848,12 @@ object WeatherForecastRepository {
                         minTempDegrees = minT,
                         conditionText = condText,
                         conditionType = condType,
-                        rainProbabilityPercent = rainProb
+                        rainProbabilityPercent = rainProb,
+                        precipitationAmountText = formatPrecip(d.rain, false),
+                        uvIndexMax = d.uvi?.takeIf { it.isFinite() && it >= 0.0 },
+                        windSpeedMaxText = formatOwmWind(d.wind_speed),
+                        sunriseEpochMillis = d.sunrise?.takeIf { it > 0L }?.let { it * 1000L },
+                        sunsetEpochMillis = d.sunset?.takeIf { it > 0L }?.let { it * 1000L }
                     )
                 )
             }
@@ -638,10 +870,26 @@ object WeatherForecastRepository {
             return@coroutineScope WeatherForecastUiState.Error(apiMsg ?: "Unable to load OpenWeather forecast")
         }
 
+        val fh = firstHourDto
+        val today = daily.firstOrNull()
+        val extras = CurrentForecastExtras(
+            uvIndex = fh?.uvi?.takeIf { it.isFinite() && it >= 0.0 } ?: today?.uvIndexMax,
+            dewPointDegrees = fh?.dew_point?.takeIf { it.isFinite() },
+            pressureHpa = fh?.pressure?.takeIf { it.isFinite() && it > 0.0 }?.roundToInt(),
+            cloudCoverPercent = fh?.clouds?.takeIf { it.isFinite() }?.roundToInt()?.coerceIn(0, 100),
+            visibilityText = formatVisibilityMeters(fh?.visibility, useFahrenheit),
+            windDirectionDegrees = fh?.wind_deg?.takeIf { it.isFinite() }?.roundToInt()?.let { ((it % 360) + 360) % 360 },
+            windGustsText = formatOwmWind(fh?.wind_gust),
+            precipitationAmountText = today?.precipitationAmountText,
+            sunriseEpochMillis = today?.sunriseEpochMillis,
+            sunsetEpochMillis = today?.sunsetEpochMillis
+        )
+
         WeatherForecastUiState.Loaded(
             WeatherExtendedForecast(
                 providerLabel = WeatherProviderOption.OPEN_WEATHER_MAP.label,
                 unitSymbol = unitSymbol,
+                currentExtras = extras,
                 hourly = hourly.take(24),
                 daily = daily.take(7),
                 fetchedAtMillis = System.currentTimeMillis()

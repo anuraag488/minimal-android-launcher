@@ -75,7 +75,13 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.DragPayload
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.anu.launcher.model.DockAppearanceConfig
+import com.anu.launcher.model.DrawerBarTokens
 import com.anu.launcher.model.DrawerFilterMode
+import com.anu.launcher.model.LauncherActionType
+import com.anu.launcher.ui.components.launcherActionIconRes
 import com.anu.launcher.model.DrawerKeyboardMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.DrawerViewType
@@ -146,6 +152,12 @@ internal fun DrawerSearchAndOverflowRow(
     drawerViewType: DrawerViewType? = null,
     onSelectViewType: ((DrawerViewType) -> Unit)? = null,
     onOpenDrawerSections: (() -> Unit)? = null,
+    onCustomizeDrawerBar: (() -> Unit)? = null,
+    onCloseDrawer: (() -> Unit)? = null,
+    onExecuteLauncherAction: ((LauncherActionType) -> Unit)? = null,
+    onOpenNotificationHistory: (() -> Unit)? = null,
+    barTokens: List<String> = DrawerBarTokens.DEFAULT_TOKENS,
+    barIconSizePercent: Int = DockAppearanceConfig.DEFAULT_ICON_SIZE_PERCENT,
     onOpenSettings: () -> Unit,
     onBackupLayout: () -> Unit,
     onRestoreLayout: () -> Unit,
@@ -158,8 +170,10 @@ internal fun DrawerSearchAndOverflowRow(
     val compactBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
     val searchBarRadiusDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22)
     val searchBarShape = remember(searchBarRadiusDp) { RoundedCornerShape(searchBarRadiusDp.dp) }
-    val barHeight = 44.dp
-    val iconSize = 20.dp
+    val resolvedBarTokens = remember(barTokens) { DrawerBarTokens.sanitize(barTokens) }
+    val barScale = DockAppearanceConfig.sanitizeIconSizePercent(barIconSizePercent) / 100f
+    val barHeight = (44.dp * barScale).coerceIn(32.dp, 58.dp)
+    val iconSize = (20.dp * barScale).coerceIn(14.dp, 28.dp)
     val swipeUpTriggerPx = with(density) { 16.dp.toPx() }
     val azPadGapSlopPx = with(density) { 8.dp.toPx() }
     val azBoundsHolder = remember { DrawerAzPadBoundsHolder() }
@@ -244,39 +258,164 @@ internal fun DrawerSearchAndOverflowRow(
 
     val showExpandedField = isSearchExpanded || searchQuery.isNotEmpty() || isSearchFocused
 
+    @Composable
+    fun RenderQuickActionButton(
+        iconRes: Int,
+        contentDescription: String,
+        onClick: () -> Unit
+    ) {
+        Box(
+            modifier = Modifier
+                .size(barHeight)
+                .clip(compactBtnShape)
+                .background(palette.cardSurfaceSubtle)
+                .border(1.dp, palette.borderSubtle, compactBtnShape)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        if (!isEditLocked && onCustomizeDrawerBar != null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onCustomizeDrawerBar()
+                        }
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = palette.textPrimary,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+
+    if (!showExpandedField) {
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val neededW = (barHeight + 6.dp) * resolvedBarTokens.size
+            val needsScroll = resolvedBarTokens.size > 6 || neededW > maxWidth
+            Row(
+                modifier = if (needsScroll) {
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (needsScroll) {
+                    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                } else {
+                    Arrangement.SpaceEvenly
+                }
+            ) {
+                resolvedBarTokens.forEach { tok ->
+                    when {
+                        tok == DrawerBarTokens.DRAWER_SEARCH -> {
+                            val searchBtnActive = isAzPadDragging || activeAzLetter != null
+                            Box(
+                                modifier = Modifier
+                                    .size(barHeight)
+                                    .clip(compactBtnShape)
+                                    .background(if (searchBtnActive) palette.primaryContainer else palette.cardSurfaceSubtle)
+                                    .border(
+                                        width = if (searchBtnActive) 1.5.dp else 1.dp,
+                                        color = if (searchBtnActive) palette.primary else palette.borderSubtle,
+                                        shape = compactBtnShape
+                                    )
+                                    .onGloballyPositioned { coords ->
+                                        searchBarCoordsHolder[0] = coords
+                                        searchBarRectHolder[0] = coords.boundsInRoot()
+                                    }
+                                    .then(azSwipeModifier)
+                                    .clickable { onExpandSearch() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_search),
+                                    contentDescription = "Search (tap to search, swipe up for A–Z pad)",
+                                    tint = if (searchBtnActive) palette.onPrimaryContainer else palette.textPrimary,
+                                    modifier = Modifier.size(iconSize)
+                                )
+                            }
+                        }
+                        tok == DrawerBarTokens.DRAWER_SORT -> {
+                            DrawerSortButton(
+                                sortMode = sortMode,
+                                isAtTop = isAtTop,
+                                btnSize = barHeight,
+                                iconSize = iconSize,
+                                onSelectSortMode = onSelectSortMode
+                            )
+                        }
+                        tok == DrawerBarTokens.DRAWER_FILTER -> {
+                            DrawerFilterButton(
+                                filterMode = filterMode,
+                                foldersCount = foldersCount,
+                                addedItemsCount = addedItemsCount,
+                                hiddenItemsCount = hiddenItemsCount,
+                                isAtTop = isAtTop,
+                                btnSize = barHeight,
+                                iconSize = iconSize,
+                                onSelectFilterMode = onSelectFilterMode
+                            )
+                        }
+                        tok == DrawerBarTokens.DRAWER_MENU -> {
+                            DrawerOverflowMenuButton(
+                                overflowMenuExpanded = overflowMenuExpanded,
+                                onOverflowExpandedChange = onOverflowExpandedChange,
+                                onCreateDrawerFolder = onCreateDrawerFolder,
+                                isEditLocked = isEditLocked,
+                                hasReorderablePinnedItems = hasReorderablePinnedItems,
+                                onReorderPinnedItems = onReorderPinnedItems,
+                                onAddDrawerShortcut = onAddDrawerShortcut,
+                                onAddDrawerContact = onAddDrawerContact,
+                                onCreateContact = onCreateContact,
+                                onCustomizeDrawerBar = onCustomizeDrawerBar,
+                                drawerViewType = drawerViewType,
+                                onSelectViewType = onSelectViewType,
+                                onOpenDrawerSections = onOpenDrawerSections,
+                                onOpenSettings = onOpenSettings,
+                                onBackupLayout = onBackupLayout,
+                                onRestoreLayout = onRestoreLayout,
+                                isAtTop = isAtTop,
+                                btnSize = barHeight,
+                                iconSize = iconSize
+                            )
+                        }
+                        tok == DrawerBarTokens.DRAWER_CLOSE -> {
+                            RenderQuickActionButton(
+                                iconRes = R.drawable.ic_close,
+                                contentDescription = "Close App Drawer",
+                                onClick = { onCloseDrawer?.invoke() }
+                            )
+                        }
+                        tok == DrawerBarTokens.ACTION_NOTIFICATION_HISTORY -> {
+                            RenderQuickActionButton(
+                                iconRes = R.drawable.ic_history,
+                                contentDescription = "Notification History",
+                                onClick = { onOpenNotificationHistory?.invoke() }
+                            )
+                        }
+                        DrawerBarTokens.actionFrom(tok) != null -> {
+                            val action = DrawerBarTokens.actionFrom(tok)!!
+                            RenderQuickActionButton(
+                                iconRes = launcherActionIconRes(action),
+                                contentDescription = action.label,
+                                onClick = { onExecuteLauncherAction?.invoke(action) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (showExpandedField) Arrangement.spacedBy(6.dp) else Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (!showExpandedField) {
-            val searchBtnActive = isAzPadDragging || activeAzLetter != null
-            Box(
-                modifier = Modifier
-                    .size(barHeight)
-                    .clip(compactBtnShape)
-                    .background(if (searchBtnActive) palette.primaryContainer else palette.cardSurfaceSubtle)
-                    .border(
-                        width = if (searchBtnActive) 1.5.dp else 1.dp,
-                        color = if (searchBtnActive) palette.primary else palette.borderSubtle,
-                        shape = compactBtnShape
-                    )
-                    .onGloballyPositioned { coords ->
-                        searchBarCoordsHolder[0] = coords
-                        searchBarRectHolder[0] = coords.boundsInRoot()
-                    }
-                    .then(azSwipeModifier)
-                    .clickable { onExpandSearch() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = "Search (tap to search, swipe up for A–Z pad)",
-                    tint = if (searchBtnActive) palette.onPrimaryContainer else palette.textPrimary,
-                    modifier = Modifier.size(iconSize)
-                )
-            }
-        } else {
+        if (true) {
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -469,37 +608,50 @@ internal fun DrawerSearchAndOverflowRow(
             }
             }
         }
-        DrawerSortButton(
-            sortMode = sortMode,
-            isAtTop = isAtTop,
-            onSelectSortMode = onSelectSortMode
-        )
-        DrawerFilterButton(
-            filterMode = filterMode,
-            foldersCount = foldersCount,
-            addedItemsCount = addedItemsCount,
-            hiddenItemsCount = hiddenItemsCount,
-            isAtTop = isAtTop,
-            onSelectFilterMode = onSelectFilterMode
-        )
-        DrawerOverflowMenuButton(
-            overflowMenuExpanded = overflowMenuExpanded,
-            onOverflowExpandedChange = onOverflowExpandedChange,
-            onCreateDrawerFolder = onCreateDrawerFolder,
-            isEditLocked = isEditLocked,
-            hasReorderablePinnedItems = hasReorderablePinnedItems,
-            onReorderPinnedItems = onReorderPinnedItems,
-            onAddDrawerShortcut = onAddDrawerShortcut,
-            onAddDrawerContact = onAddDrawerContact,
-            onCreateContact = onCreateContact,
-            drawerViewType = drawerViewType,
-            onSelectViewType = onSelectViewType,
-            onOpenDrawerSections = onOpenDrawerSections,
-            onOpenSettings = onOpenSettings,
-            onBackupLayout = onBackupLayout,
-            onRestoreLayout = onRestoreLayout,
-            isAtTop = isAtTop
-        )
+        if (DrawerBarTokens.DRAWER_SORT in resolvedBarTokens) {
+            DrawerSortButton(
+                sortMode = sortMode,
+                isAtTop = isAtTop,
+                btnSize = barHeight,
+                iconSize = iconSize,
+                onSelectSortMode = onSelectSortMode
+            )
+        }
+        if (DrawerBarTokens.DRAWER_FILTER in resolvedBarTokens) {
+            DrawerFilterButton(
+                filterMode = filterMode,
+                foldersCount = foldersCount,
+                addedItemsCount = addedItemsCount,
+                hiddenItemsCount = hiddenItemsCount,
+                isAtTop = isAtTop,
+                btnSize = barHeight,
+                iconSize = iconSize,
+                onSelectFilterMode = onSelectFilterMode
+            )
+        }
+        if (DrawerBarTokens.DRAWER_MENU in resolvedBarTokens) {
+            DrawerOverflowMenuButton(
+                overflowMenuExpanded = overflowMenuExpanded,
+                onOverflowExpandedChange = onOverflowExpandedChange,
+                onCreateDrawerFolder = onCreateDrawerFolder,
+                isEditLocked = isEditLocked,
+                hasReorderablePinnedItems = hasReorderablePinnedItems,
+                onReorderPinnedItems = onReorderPinnedItems,
+                onAddDrawerShortcut = onAddDrawerShortcut,
+                onAddDrawerContact = onAddDrawerContact,
+                onCreateContact = onCreateContact,
+                onCustomizeDrawerBar = onCustomizeDrawerBar,
+                drawerViewType = drawerViewType,
+                onSelectViewType = onSelectViewType,
+                onOpenDrawerSections = onOpenDrawerSections,
+                onOpenSettings = onOpenSettings,
+                onBackupLayout = onBackupLayout,
+                onRestoreLayout = onRestoreLayout,
+                isAtTop = isAtTop,
+                btnSize = barHeight,
+                iconSize = iconSize
+            )
+        }
     }
 }
 
@@ -722,6 +874,7 @@ internal fun DrawerOverflowMenuButton(
     onAddDrawerContact: () -> Unit,
     onCreateContact: () -> Unit,
     onCustomizeDock: (() -> Unit)? = null,
+    onCustomizeDrawerBar: (() -> Unit)? = null,
     drawerViewType: DrawerViewType? = null,
     onSelectViewType: ((DrawerViewType) -> Unit)? = null,
     onOpenDrawerSections: (() -> Unit)? = null,
@@ -828,6 +981,16 @@ internal fun DrawerOverflowMenuButton(
                     onClick = {
                         onOverflowExpandedChange(false)
                         onCustomizeDock()
+                    }
+                )
+            }
+            if (!isEditLocked && onCustomizeDrawerBar != null) {
+                LauncherPopupMenuItem(
+                    text = "Customize drawer bar",
+                    iconRes = R.drawable.ic_edit,
+                    onClick = {
+                        onOverflowExpandedChange(false)
+                        onCustomizeDrawerBar()
                     }
                 )
             }

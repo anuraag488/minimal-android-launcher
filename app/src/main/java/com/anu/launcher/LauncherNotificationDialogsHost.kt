@@ -10,6 +10,7 @@ import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import com.anu.launcher.ui.components.ItemsWidgetEditorDialog
 import com.anu.launcher.ui.components.DockEditorDialog
+import com.anu.launcher.ui.components.DrawerBarEditorDialog
 import com.anu.launcher.data.addBuiltinWidgetToHome
 import com.anu.launcher.data.updateBuiltinItemsWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
@@ -330,7 +331,8 @@ internal fun LauncherWidgetEditorsDialogsHost(
                 it is LauncherDialog.WeatherCalendarSectionSettings ||
                     it is LauncherDialog.NotificationsSectionSettings ||
                     it is LauncherDialog.ItemsWidgetEditor ||
-                    it is LauncherDialog.DockEditor
+                    it is LauncherDialog.DockEditor ||
+                    it is LauncherDialog.DrawerBarEditor
             }
         }
     }
@@ -339,6 +341,7 @@ internal fun LauncherWidgetEditorsDialogsHost(
     val notifSectionOpen = ui.hasDialog<LauncherDialog.NotificationsSectionSettings>()
     val itemsEditorDialog = ui.findDialog<LauncherDialog.ItemsWidgetEditor>()
     val dockEditorOpen = ui.hasDialog<LauncherDialog.DockEditor>()
+    val drawerBarEditorOpen = ui.hasDialog<LauncherDialog.DrawerBarEditor>()
     val launcherState = stateHolder.state
 
     if (wcSectionOpen) {
@@ -398,6 +401,16 @@ internal fun LauncherWidgetEditorsDialogsHost(
             onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
             onShowToast = callbacks.onShowToast,
             onDismiss = { ui.closeDialog<LauncherDialog.DockEditor>() }
+        )
+    }
+
+    if (drawerBarEditorOpen) {
+        DrawerBarEditorDialog(
+            stateHolder = stateHolder,
+            hasLockAccessibility = hasLockAccessibility,
+            onOpenAccessibilitySettings = callbacks.onOpenAccessibilitySettings,
+            onShowToast = callbacks.onShowToast,
+            onDismiss = { ui.closeDialog<LauncherDialog.DrawerBarEditor>() }
         )
     }
 }

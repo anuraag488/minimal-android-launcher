@@ -433,6 +433,16 @@ internal fun AppDrawerSettingsSection(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+        ActionMenuRow(
+            iconRes = R.drawable.ic_edit,
+            label = "Customize drawer control bar (${com.anu.launcher.model.DrawerBarTokens.sanitize(settings.drawerBarTokens).size} buttons)",
+            tint = palette.primary
+        ) {
+            onDismiss()
+            dispatch(LauncherCommand.OpenDrawerBarEditor)
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
         SettingToggleRow(
             title = "Hide menu bar in App Drawer widget",
             subtitle = "Hide the Search, Sort, Filter & Menu bar inside the embedded Home App Drawer widget",

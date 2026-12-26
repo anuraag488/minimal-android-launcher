@@ -297,17 +297,46 @@ internal object LauncherSystemIntentHelper {
         }
     }
 
+    private val KNOWN_WEATHER_PACKAGES = listOf(
+        "com.coloros.weather2",
+        "com.oneplus.weather",
+        "com.oplus.weather",
+        "com.google.android.apps.weather",
+        "org.breezyweather",
+        "wangdaye.com.geometricweather",
+        "com.sec.android.daemonapp",
+        "com.miui.weather2",
+        "com.weawow",
+        "widget.dd.com.overdrop.free",
+        "mobi.lockdown.weather",
+        "no.nrk.yr",
+        "com.windyty.android",
+        "com.weather.Weather",
+        "com.accuweather.android",
+        "com.samruston.weather",
+        "com.handmark.expressweather",
+        "com.wunderground.android.weather",
+        "com.yahoo.mobile.client.android.weather"
+    )
+
     fun openWeatherDetails(
         context: Context,
         locationName: String?,
-        onShowToast: (String) -> Unit
+        onShowToast: (String) -> Unit,
+        latitude: Double? = null,
+        longitude: Double? = null
     ) {
-        val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
-            "weather $locationName"
+        val uri = if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+            val coords = String.format(java.util.Locale.US, "%.4f,%.4f", latitude, longitude)
+            Uri.parse("https://weather.com/weather/today/l/$coords")
         } else {
-            "weather"
+            val query = if (!locationName.isNullOrBlank() && locationName != "Local Weather") {
+                "weather $locationName"
+            } else {
+                "weather"
+            }
+            Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
         }
-        val uri = Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -315,6 +344,88 @@ internal object LauncherSystemIntentHelper {
             if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("Unable to open weather forecast")
         }
+    }
+
+    fun openWeatherApp(
+        context: Context,
+        configuredAppKey: String,
+        allApps: List<AppInfo>,
+        onLaunchApp: (AppInfo) -> Unit,
+        onFallback: () -> Unit,
+        onShowToast: (String) -> Unit
+    ) {
+        val trimmedKey = configuredAppKey.trim()
+        if (trimmedKey.isNotEmpty()) {
+            val exact = allApps.firstOrNull { it.key == trimmedKey }
+            if (exact != null) {
+                onLaunchApp(exact)
+                return
+            }
+            val pkg = trimmedKey.substringBefore('/')
+            val launchByPkg = runCatching {
+                context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }.getOrNull()
+            if (launchByPkg != null) {
+                try {
+                    context.startActivity(launchByPkg)
+                    return
+                } catch (t: Throwable) {
+                    if (t is kotlin.coroutines.cancellation.CancellationException) throw t
+                }
+            }
+        }
+
+        val appsByPkg = allApps.associateBy { it.packageName }
+        for (pkg in KNOWN_WEATHER_PACKAGES) {
+            val installed = appsByPkg[pkg]
+            if (installed != null) {
+                onLaunchApp(installed)
+                return
+            }
+            val pmIntent = runCatching {
+                context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }.getOrNull()
+            if (pmIntent != null) {
+                try {
+                    context.startActivity(pmIntent)
+                    return
+                } catch (t: Throwable) {
+                    if (t is kotlin.coroutines.cancellation.CancellationException) throw t
+                }
+            }
+        }
+
+        val byName = allApps.firstOrNull { app ->
+            app.packageName != context.packageName && (
+                app.label.contains("weather", ignoreCase = true) ||
+                    app.packageName.contains("weather", ignoreCase = true)
+                )
+        }
+        if (byName != null) {
+            onLaunchApp(byName)
+            return
+        }
+
+        val googleFrog = Intent(Intent.ACTION_VIEW, Uri.parse("dynact://velour/weather/ProxyActivity")).apply {
+            setPackage("com.google.android.googlequicksearchbox")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launchedFrog = runCatching {
+            if (googleFrog.resolveActivity(context.packageManager) != null) {
+                context.startActivity(googleFrog)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (launchedFrog) return
+
+        onShowToast("No weather app found — opening forecast")
+        onFallback()
     }
 
     fun openNotificationAccessSettings(context: Context, onShowToast: (String) -> Unit) {

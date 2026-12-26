@@ -110,6 +110,8 @@ import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.ContactAvatarIcon
 import com.anu.launcher.ui.components.FolderPreviewIcon
 import com.anu.launcher.ui.components.GridTileLabel
+import com.anu.launcher.ui.components.LauncherCommand
+import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.ui.components.PinnedShortcutIcon
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
@@ -719,9 +721,25 @@ fun AppDrawerOverlay(
                 LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur,
                 LocalOnLaunchContactDynamicAction provides drawerLaunchContactDynamicAction
             ) {
+                val drawerDispatch = LocalLauncherDispatch.current
                 @Composable
                 fun DrawerControlBar(isAtTop: Boolean) {
                     DrawerSearchAndOverflowRow(
+                        barTokens = state.settings.drawerBarTokens,
+                        barIconSizePercent = state.settings.drawerBarIconSizePercent,
+                        onCustomizeDrawerBar = { drawerDispatch(LauncherCommand.OpenDrawerBarEditor) },
+                        onCloseDrawer = {
+                            clearSearchFocus()
+                            actions.onClose()
+                        },
+                        onExecuteLauncherAction = { act ->
+                            clearSearchFocus()
+                            drawerDispatch(LauncherCommand.ExecuteLauncherAction(act))
+                        },
+                        onOpenNotificationHistory = {
+                            clearSearchFocus()
+                            drawerDispatch(LauncherCommand.OpenNotificationHistory)
+                        },
                         searchQuery = data.searchQuery,
                         isSearchExpanded = isSearchExpanded,
                         onExpandSearch = expandSearch,

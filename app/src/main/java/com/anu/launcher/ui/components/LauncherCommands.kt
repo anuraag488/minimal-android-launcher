@@ -35,6 +35,7 @@ sealed interface LauncherCommand {
     data object ClearUsageSuggestions : LauncherCommand
     data class UpdateAzPadOverlay(val state: ActiveAzPadOverlayState?) : LauncherCommand
     data object OpenDockEditor : LauncherCommand
+    data object OpenDrawerBarEditor : LauncherCommand
     data object OpenPagesOverview : LauncherCommand
     data object OpenCreateDrawerFolder : LauncherCommand
     data object OpenReorderFavourites : LauncherCommand

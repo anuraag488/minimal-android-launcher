@@ -286,6 +286,23 @@ internal fun EmbeddedAppDrawerWidgetCard(
         @Composable
         fun EmbeddedControlBar(isAtTop: Boolean) {
             DrawerSearchAndOverflowRow(
+                barTokens = state.settings.drawerBarTokens,
+                barIconSizePercent = state.settings.drawerBarIconSizePercent,
+                onCustomizeDrawerBar = { dispatch(LauncherCommand.OpenDrawerBarEditor) },
+                onCloseDrawer = {
+                    clearSearchFocus()
+                    searchQuery = ""
+                    isSearchExpanded = false
+                    selectedAzLetter = null
+                },
+                onExecuteLauncherAction = { act ->
+                    clearSearchFocus()
+                    dispatch(LauncherCommand.ExecuteLauncherAction(act))
+                },
+                onOpenNotificationHistory = {
+                    clearSearchFocus()
+                    dispatch(LauncherCommand.OpenNotificationHistory)
+                },
                 searchQuery = searchQuery,
                 isSearchExpanded = isSearchExpanded,
                 onExpandSearch = {

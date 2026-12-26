@@ -869,10 +869,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
             currentShowSunrise = launcherState.settings.weatherShowSunrise,
             currentShowSunset = launcherState.settings.weatherShowSunset,
             currentIconStyle = launcherState.settings.weatherIconStyle,
+            currentTapAction = launcherState.settings.weatherTapAction,
+            currentTapAppKey = launcherState.settings.weatherTapAppKey,
+            allApps = ui.allApps,
             hasLocationPermission = hasLocationPermission,
             onDismiss = { ui.closeDialog<LauncherDialog.WeatherConfig>() },
             onRequestLocationPermission = callbacks.onRequestLocationPermission,
-            onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
+            onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle, tapAction, tapAppKey ->
                 stateHolder.setWeatherConfig(
                     provider = provider,
                     apiKey = googleKey,
@@ -887,7 +890,9 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     showWind = showWind,
                     showSunrise = showSunrise,
                     showSunset = showSunset,
-                    iconStyle = iconStyle
+                    iconStyle = iconStyle,
+                    tapAction = tapAction,
+                    tapAppKey = tapAppKey
                 )
                 ui.weatherRefreshTick++
             }
@@ -915,7 +920,33 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     ui.closeDialog<LauncherDialog.WeatherForecast>()
                     ui.openDialog(LauncherDialog.WeatherConfig)
                 },
-                onOpenWebForecast = { callbacks.onOpenWeatherDetails(activeSnapshot.locationName) },
+                onOpenWeatherApp = {
+                    LauncherSystemIntentHelper.openWeatherApp(
+                        context = context,
+                        configuredAppKey = launcherState.settings.weatherTapAppKey,
+                        allApps = ui.allApps,
+                        onLaunchApp = callbacks.onLaunchApp,
+                        onFallback = {
+                            LauncherSystemIntentHelper.openWeatherDetails(
+                                context = context,
+                                locationName = activeSnapshot.locationName,
+                                onShowToast = callbacks.onShowToast,
+                                latitude = activeSnapshot.latitude,
+                                longitude = activeSnapshot.longitude
+                            )
+                        },
+                        onShowToast = callbacks.onShowToast
+                    )
+                },
+                onOpenWebForecast = {
+                    LauncherSystemIntentHelper.openWeatherDetails(
+                        context = context,
+                        locationName = activeSnapshot.locationName,
+                        onShowToast = callbacks.onShowToast,
+                        latitude = activeSnapshot.latitude,
+                        longitude = activeSnapshot.longitude
+                    )
+                },
                 onDismiss = { ui.closeDialog<LauncherDialog.WeatherForecast>() }
             )
         }

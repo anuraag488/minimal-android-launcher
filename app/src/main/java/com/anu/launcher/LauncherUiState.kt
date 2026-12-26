@@ -106,6 +106,7 @@ internal sealed interface LauncherDialog {
         val existing: ItemsWidgetConfig? = null
     ) : LauncherDialog
     data object DockEditor : LauncherDialog
+    data object DrawerBarEditor : LauncherDialog
     data object SnoozedQueue : LauncherDialog
     data class AppNotifications(val app: AppInfo) : LauncherDialog
     data object AllNotifications : LauncherDialog

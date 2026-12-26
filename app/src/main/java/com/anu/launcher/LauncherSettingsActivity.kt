@@ -79,6 +79,7 @@ import com.anu.launcher.ui.components.RuleEditorSheetSeed
 import com.anu.launcher.ui.components.ShortcutPickerDialog
 import com.anu.launcher.ui.components.ThemeEditorScreen
 import com.anu.launcher.ui.components.WeatherCalendarWidgetSettingsDialog
+import com.anu.launcher.ui.components.DrawerBarEditorDialog
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
@@ -282,6 +283,7 @@ class LauncherSettingsActivity : ComponentActivity() {
         var showNotificationsSectionSettings by remember { mutableStateOf(false) }
         var showWeatherCalendarSectionSettings by remember { mutableStateOf(false) }
         var showWeatherConfig by remember { mutableStateOf(false) }
+        var showDrawerBarEditor by remember { mutableStateOf(false) }
         var showReorderFavourites by remember { mutableStateOf(false) }
         var gestureShortcutPickerSlot by remember { mutableStateOf<HomeGestureSlot?>(null) }
         LaunchedEffect(navigationTick) {
@@ -296,6 +298,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 showNotificationsSectionSettings = false
                 showWeatherCalendarSectionSettings = false
                 showWeatherConfig = false
+                showDrawerBarEditor = false
                 showReorderFavourites = false
                 gestureShortcutPickerSlot = null
             }
@@ -408,6 +411,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     LauncherCommand.OpenNotificationHistory -> showNotificationHistory = true
                     LauncherCommand.OpenWeatherCalendarSectionSettings -> showWeatherCalendarSectionSettings = true
                     LauncherCommand.ConfigureWeather -> showWeatherConfig = true
+                    LauncherCommand.OpenDrawerBarEditor -> showDrawerBarEditor = true
                     LauncherCommand.OpenManageLockedApps -> showManageLockedApps = true
                     LauncherCommand.OpenLogViewer -> showLogViewer = true
                     LauncherCommand.RequestNotificationAccess ->
@@ -571,12 +575,15 @@ class LauncherSettingsActivity : ComponentActivity() {
                     currentShowSunrise = launcherState.settings.weatherShowSunrise,
                     currentShowSunset = launcherState.settings.weatherShowSunset,
                     currentIconStyle = launcherState.settings.weatherIconStyle,
+                    currentTapAction = launcherState.settings.weatherTapAction,
+                    currentTapAppKey = launcherState.settings.weatherTapAppKey,
+                    allApps = allApps,
                     hasLocationPermission = hasLocationPermission,
                     onDismiss = { showWeatherConfig = false },
                     onRequestLocationPermission = {
                         locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     },
-                    onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle ->
+                    onSave = { provider, googleKey, owmKey, location, fahrenheit, intervalMinutes, showFeelsLike, showHighLow, showHumidity, showPrecipitation, showWind, showSunrise, showSunset, iconStyle, tapAction, tapAppKey ->
                         stateHolder.setWeatherConfig(
                             provider = provider,
                             apiKey = googleKey,
@@ -591,10 +598,24 @@ class LauncherSettingsActivity : ComponentActivity() {
                             showWind = showWind,
                             showSunrise = showSunrise,
                             showSunset = showSunset,
-                            iconStyle = iconStyle
+                            iconStyle = iconStyle,
+                            tapAction = tapAction,
+                            tapAppKey = tapAppKey
                         )
                         showToast("Weather settings saved")
                     }
+                )
+            }
+
+            if (showDrawerBarEditor) {
+                DrawerBarEditorDialog(
+                    stateHolder = stateHolder,
+                    hasLockAccessibility = hasLockAccessibility,
+                    onOpenAccessibilitySettings = {
+                        LauncherSystemIntentHelper.openAccessibilitySettings(this@LauncherSettingsActivity, ::showToast)
+                    },
+                    onShowToast = ::showToast,
+                    onDismiss = { showDrawerBarEditor = false }
                 )
             }
 

@@ -1,9 +1,11 @@
 package com.anu.launcher.ui.components
 
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.CalendarRepository
+import com.anu.launcher.data.CurrentForecastExtras
 import com.anu.launcher.data.DailyForecastPoint
 import com.anu.launcher.data.HourlyForecastPoint
 import com.anu.launcher.data.WeatherForecastRepository
@@ -67,7 +70,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val ForecastDayShortFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+    DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
 
 private val ForecastHour24Formatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
@@ -86,6 +89,29 @@ private fun formatForecastDayLabel(date: LocalDate, today: LocalDate): String = 
     else -> date.format(ForecastDayShortFormatter)
 }
 
+private fun formatCompassDirection(degrees: Int?): String? {
+    val d = degrees ?: return null
+    val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    val idx = (((d % 360) + 360) % 360 / 45.0).roundToInt() % 8
+    return dirs[idx]
+}
+
+private fun formatUvRiskLabel(uv: Double): String = when {
+    uv < 3.0 -> "Low"
+    uv < 6.0 -> "Moderate"
+    uv < 8.0 -> "High"
+    uv < 11.0 -> "Very High"
+    else -> "Extreme"
+}
+
+private fun formatDaylightDuration(sunriseMs: Long, sunsetMs: Long): String? {
+    val diffMinutes = ((sunsetMs - sunriseMs) / 60_000L).toInt()
+    if (diffMinutes !in 60..(24 * 60)) return null
+    val h = diffMinutes / 60
+    val m = diffMinutes % 60
+    return "${h}h ${m}m"
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WeatherForecastSheetDialog(
@@ -96,6 +122,7 @@ internal fun WeatherForecastSheetDialog(
     iconStyle: WeatherIconStyle,
     onRefreshCurrent: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWeatherApp: (() -> Unit)? = null,
     onOpenWebForecast: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -104,6 +131,9 @@ internal fun WeatherForecastSheetDialog(
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
 
     var forecastRefreshTick by remember { mutableIntStateOf(0) }
+    var selectedHourIndex by remember { mutableIntStateOf(-1) }
+    var expandedDayDate by remember { mutableStateOf<LocalDate?>(null) }
+
     var forecastState by remember(provider, snapshot.latitude, snapshot.longitude, useFahrenheit) {
         val cached = WeatherForecastRepository.getCachedForecast(
             provider = provider,
@@ -138,6 +168,9 @@ internal fun WeatherForecastSheetDialog(
         )
     }
 
+    val loadedForecast = (forecastState as? WeatherForecastUiState.Loaded)?.forecast
+    val extras = loadedForecast?.currentExtras ?: CurrentForecastExtras()
+
     val updatedLabel = remember(snapshot.fetchedAtMillis, is24Hour) {
         if (snapshot.fetchedAtMillis > 0L) {
             "Updated ${CalendarRepository.formatLocalTime(snapshot.fetchedAtMillis, is24Hour)}"
@@ -147,6 +180,9 @@ internal fun WeatherForecastSheetDialog(
     }
     val cardShape = MaterialTheme.shapes.medium
     val chipShape = MaterialTheme.shapes.small
+
+    val effectiveSunriseMs = snapshot.sunriseEpochMillis ?: extras.sunriseEpochMillis
+    val effectiveSunsetMs = snapshot.sunsetEpochMillis ?: extras.sunsetEpochMillis
 
     LauncherBottomSheetDialog(onDismiss = onDismiss) {
         Column(
@@ -255,7 +291,7 @@ internal fun WeatherForecastSheetDialog(
                         WeatherConditionIcon(
                             snapshot = snapshot,
                             iconStyle = iconStyle,
-                            size = 52.dp
+                            size = 54.dp
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -266,10 +302,12 @@ internal fun WeatherForecastSheetDialog(
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary
                                 )
-                                if (snapshot.maxTempDegrees != null && snapshot.minTempDegrees != null) {
+                                val hi = snapshot.maxTempDegrees ?: loadedForecast?.daily?.firstOrNull()?.maxTempDegrees
+                                val lo = snapshot.minTempDegrees ?: loadedForecast?.daily?.firstOrNull()?.minTempDegrees
+                                if (hi != null && lo != null) {
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "H ${snapshot.maxTempDegrees.roundToInt()}°  L ${snapshot.minTempDegrees.roundToInt()}°",
+                                        text = "H ${hi.roundToInt()}°  L ${lo.roundToInt()}°",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = palette.textSecondary,
                                         modifier = Modifier.padding(bottom = 6.dp)
@@ -291,45 +329,101 @@ internal fun WeatherForecastSheetDialog(
                         }
                     }
 
-                    val metricPills = remember(snapshot) {
-                        buildList {
-                            snapshot.rainProbabilityPercent?.let { add("Rain" to "$it%") }
-                            snapshot.humidityPercent?.let { add("Humidity" to "$it%") }
-                            snapshot.windSpeedText?.takeIf { it.isNotBlank() }?.let { add("Wind" to it) }
-                            snapshot.sunriseTimeText?.takeIf { it.isNotBlank() }?.let { add("Sunrise" to it) }
-                            snapshot.sunsetTimeText?.takeIf { it.isNotBlank() }?.let { add("Sunset" to it) }
+                    // Structured 2-column rich metrics grid
+                    val detailTiles = remember(snapshot, extras) {
+                        buildList<Triple<String, String, String?>> {
+                            val rainProb = snapshot.rainProbabilityPercent
+                            if (rainProb != null || extras.precipitationAmountText != null) {
+                                add(
+                                    Triple(
+                                        "Precipitation",
+                                        rainProb?.let { "$it%" } ?: extras.precipitationAmountText.orEmpty(),
+                                        if (rainProb != null) extras.precipitationAmountText else null
+                                    )
+                                )
+                            }
+                            if (snapshot.humidityPercent != null || extras.dewPointDegrees != null) {
+                                add(
+                                    Triple(
+                                        "Humidity",
+                                        snapshot.humidityPercent?.let { "$it%" } ?: "—",
+                                        extras.dewPointDegrees?.let { "Dew point ${it.roundToInt()}°" }
+                                    )
+                                )
+                            }
+                            if (!snapshot.windSpeedText.isNullOrBlank() || extras.windGustsText != null) {
+                                val dir = formatCompassDirection(extras.windDirectionDegrees)
+                                val mainWind = buildString {
+                                    append(snapshot.windSpeedText ?: "—")
+                                    if (dir != null) append(" $dir")
+                                }
+                                add(
+                                    Triple(
+                                        "Wind",
+                                        mainWind,
+                                        extras.windGustsText?.let { "Gusts $it" }
+                                    )
+                                )
+                            }
+                            extras.uvIndex?.let { uv ->
+                                add(
+                                    Triple(
+                                        "UV Index",
+                                        "${String.format(Locale.US, "%.1f", uv)} (${formatUvRiskLabel(uv)})",
+                                        null
+                                    )
+                                )
+                            }
+                            extras.pressureHpa?.let { hpa ->
+                                add(Triple("Pressure", "$hpa hPa", null))
+                            }
+                            if (extras.cloudCoverPercent != null || extras.visibilityText != null) {
+                                add(
+                                    Triple(
+                                        if (extras.visibilityText != null) "Visibility" else "Cloud cover",
+                                        extras.visibilityText ?: "${extras.cloudCoverPercent}%",
+                                        if (extras.visibilityText != null && extras.cloudCoverPercent != null) {
+                                            "Clouds ${extras.cloudCoverPercent}%"
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                )
+                            }
                         }
                     }
-                    if (metricPills.isNotEmpty()) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            metricPills.forEach { (label, value) ->
+                    if (detailTiles.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            detailTiles.chunked(2).forEach { pair ->
                                 Row(
-                                    modifier = Modifier
-                                        .clip(chipShape)
-                                        .background(palette.cardSurfaceElevated)
-                                        .border(0.65.dp, palette.borderSubtle, chipShape)
-                                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.textMuted
-                                    )
-                                    Text(
-                                        text = value,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary
-                                    )
+                                    pair.forEach { (label, value, sub) ->
+                                        WeatherMetricTile(
+                                            label = label,
+                                            value = value,
+                                            subtitle = sub,
+                                            shape = chipShape,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    // Daylight & sun progress bar when sunrise & sunset are known
+                    if (effectiveSunriseMs != null && effectiveSunsetMs != null && effectiveSunsetMs > effectiveSunriseMs) {
+                        DaylightProgressCard(
+                            sunriseMs = effectiveSunriseMs,
+                            sunsetMs = effectiveSunsetMs,
+                            is24Hour = is24Hour,
+                            shape = chipShape
+                        )
                     }
                 }
 
@@ -387,12 +481,23 @@ internal fun WeatherForecastSheetDialog(
                         val forecast = state.forecast
 
                         if (forecast.hourly.isNotEmpty()) {
-                            Text(
-                                text = "Next 24 hours",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Next 24 hours",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primary
+                                )
+                                Text(
+                                    text = "Tap an hour for details",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                            }
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentPadding = PaddingValues(horizontal = 2.dp),
@@ -405,8 +510,24 @@ internal fun WeatherForecastSheetDialog(
                                     HourlyForecastCard(
                                         point = pt,
                                         isFirst = idx == 0,
+                                        isSelected = selectedHourIndex == idx,
                                         is24Hour = is24Hour,
                                         iconStyle = iconStyle,
+                                        shape = chipShape,
+                                        onClick = {
+                                            selectedHourIndex = if (selectedHourIndex == idx) -1 else idx
+                                        }
+                                    )
+                                }
+                            }
+
+                            val inspectedHour = forecast.hourly.getOrNull(selectedHourIndex)
+                            AnimatedVisibility(visible = inspectedHour != null) {
+                                if (inspectedHour != null) {
+                                    SelectedHourDetailStrip(
+                                        point = inspectedHour,
+                                        is24Hour = is24Hour,
+                                        unitSymbol = forecast.unitSymbol,
                                         shape = chipShape
                                     )
                                 }
@@ -421,12 +542,23 @@ internal fun WeatherForecastSheetDialog(
                             val weekMax = remember(forecast.daily) {
                                 forecast.daily.maxOf { it.maxTempDegrees }
                             }
-                            Text(
-                                text = "${forecast.daily.size}-day forecast",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${forecast.daily.size}-day forecast",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primary
+                                )
+                                Text(
+                                    text = "Tap a day to expand",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted
+                                )
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -436,12 +568,20 @@ internal fun WeatherForecastSheetDialog(
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 forecast.daily.forEachIndexed { idx, day ->
+                                    val isExpanded = expandedDayDate == day.date
                                     DailyForecastRow(
                                         day = day,
                                         dayLabel = formatForecastDayLabel(day.date, today),
+                                        isToday = day.date == today,
+                                        currentTempDegrees = if (day.date == today) snapshot.temperatureDegrees else null,
                                         weekMin = weekMin,
                                         weekMax = weekMax,
-                                        iconStyle = iconStyle
+                                        iconStyle = iconStyle,
+                                        isExpanded = isExpanded,
+                                        is24Hour = is24Hour,
+                                        onToggleExpand = {
+                                            expandedDayDate = if (isExpanded) null else day.date
+                                        }
                                     )
                                     if (idx < forecast.daily.lastIndex) {
                                         HorizontalDivider(color = palette.divider.copy(alpha = 0.6f))
@@ -462,24 +602,50 @@ internal fun WeatherForecastSheetDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenWebForecast()
-                    }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_link),
-                        contentDescription = null,
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Open in browser",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
-                    )
+                    if (onOpenWeatherApp != null) {
+                        TextButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenWeatherApp()
+                            }
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_apps),
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Weather app",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenWebForecast()
+                        }
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_link),
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Browser",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                    }
                 }
                 TextButton(onClick = onDismiss) {
                     Text(
@@ -494,27 +660,165 @@ internal fun WeatherForecastSheetDialog(
 }
 
 @Composable
+private fun WeatherMetricTile(
+    label: String,
+    value: String,
+    subtitle: String?,
+    shape: Shape,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalLauncherPalette.current
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(palette.cardSurfaceElevated)
+            .border(0.65.dp, palette.borderSubtle, shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DaylightProgressCard(
+    sunriseMs: Long,
+    sunsetMs: Long,
+    is24Hour: Boolean,
+    shape: Shape
+) {
+    val palette = LocalLauncherPalette.current
+    val nowMs = System.currentTimeMillis()
+    val progress = ((nowMs - sunriseMs).toFloat() / (sunsetMs - sunriseMs).coerceAtLeast(1L).toFloat())
+        .coerceIn(0f, 1f)
+    val isSunUp = nowMs in sunriseMs..sunsetMs
+    val sunriseText = remember(sunriseMs, is24Hour) { CalendarRepository.formatLocalTime(sunriseMs, is24Hour) }
+    val sunsetText = remember(sunsetMs, is24Hour) { CalendarRepository.formatLocalTime(sunsetMs, is24Hour) }
+    val daylightText = remember(sunriseMs, sunsetMs) { formatDaylightDuration(sunriseMs, sunsetMs) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.cardSurfaceElevated)
+            .border(0.65.dp, palette.borderSubtle, shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Sunrise $sunriseText",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary
+            )
+            if (daylightText != null) {
+                Text(
+                    text = "$daylightText daylight",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.textMuted
+                )
+            }
+            Text(
+                text = "Sunset $sunsetText",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary
+            )
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+        ) {
+            val cy = size.height / 2f
+            val trackH = 4.dp.toPx()
+            val radius = CornerRadius(trackH / 2f, trackH / 2f)
+            drawRoundRect(
+                color = palette.borderSubtle,
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(size.width, trackH),
+                cornerRadius = radius
+            )
+            val filledW = (size.width * progress).coerceIn(0f, size.width)
+            if (filledW > 0f) {
+                drawRoundRect(
+                    color = palette.tertiary,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(filledW, trackH),
+                    cornerRadius = radius
+                )
+            }
+            if (isSunUp) {
+                val dotX = filledW.coerceIn(4.dp.toPx(), (size.width - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
+                drawCircle(
+                    color = palette.primary,
+                    radius = 4.dp.toPx(),
+                    center = Offset(dotX, cy)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun HourlyForecastCard(
     point: HourlyForecastPoint,
     isFirst: Boolean,
+    isSelected: Boolean,
     is24Hour: Boolean,
     iconStyle: WeatherIconStyle,
-    shape: Shape
+    shape: Shape,
+    onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val timeText = remember(point.epochMillis, isFirst, is24Hour) {
         if (isFirst) "Now" else formatForecastHour(point.epochMillis, is24Hour)
     }
+    val highlighted = isSelected || isFirst
     Column(
         modifier = Modifier
-            .width(64.dp)
+            .width(66.dp)
             .clip(shape)
-            .background(if (isFirst) palette.primaryContainer.copy(alpha = 0.55f) else palette.cardSurfaceSubtle)
+            .background(
+                when {
+                    isSelected -> palette.primaryContainer
+                    isFirst -> palette.primaryContainer.copy(alpha = 0.50f)
+                    else -> palette.cardSurfaceSubtle
+                }
+            )
             .border(
-                width = if (isFirst) 1.dp else 0.75.dp,
-                color = if (isFirst) palette.primary.copy(alpha = 0.65f) else palette.borderSubtle,
+                width = if (isSelected) 1.5.dp else if (isFirst) 1.dp else 0.75.dp,
+                color = if (highlighted) palette.primary.copy(alpha = if (isSelected) 1f else 0.65f) else palette.borderSubtle,
                 shape = shape
             )
+            .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -522,8 +826,8 @@ private fun HourlyForecastCard(
         Text(
             text = timeText,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (isFirst) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (isFirst) palette.onPrimaryContainer else palette.textMuted,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (highlighted) palette.onPrimaryContainer else palette.textMuted,
             maxLines = 1
         )
         WeatherConditionIcon(
@@ -537,7 +841,7 @@ private fun HourlyForecastCard(
             text = "${point.temperatureDegrees.roundToInt()}°",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = if (isFirst) palette.onPrimaryContainer else palette.textPrimary,
+            color = if (highlighted) palette.onPrimaryContainer else palette.textPrimary,
             maxLines = 1
         )
         val rain = point.rainProbabilityPercent ?: 0
@@ -551,96 +855,210 @@ private fun HourlyForecastCard(
 }
 
 @Composable
+private fun SelectedHourDetailStrip(
+    point: HourlyForecastPoint,
+    is24Hour: Boolean,
+    unitSymbol: String,
+    shape: Shape
+) {
+    val palette = LocalLauncherPalette.current
+    val timeLabel = remember(point.epochMillis, is24Hour) { formatForecastHour(point.epochMillis, is24Hour) }
+    val facts = remember(point, unitSymbol) {
+        buildList {
+            point.feelsLikeDegrees?.let { add("Feels ${it.roundToInt()}$unitSymbol") }
+            point.rainProbabilityPercent?.let { prob ->
+                val amt = point.precipitationAmountText?.let { " ($it)" }.orEmpty()
+                add("Rain $prob%$amt")
+            }
+            point.humidityPercent?.let { add("Humidity $it%") }
+            point.windSpeedText?.let { add("Wind $it") }
+            point.uvIndex?.let { uv -> add("UV ${String.format(Locale.US, "%.1f", uv)}") }
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(palette.primaryContainer.copy(alpha = 0.35f))
+            .border(0.75.dp, palette.primary.copy(alpha = 0.45f), shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = "$timeLabel • ${point.conditionText} • ${point.temperatureDegrees.roundToInt()}$unitSymbol",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
+        if (facts.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                facts.forEach { fact ->
+                    Text(
+                        text = fact,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DailyForecastRow(
     day: DailyForecastPoint,
     dayLabel: String,
+    isToday: Boolean,
+    currentTempDegrees: Double?,
     weekMin: Double,
     weekMax: Double,
-    iconStyle: WeatherIconStyle
+    iconStyle: WeatherIconStyle,
+    isExpanded: Boolean,
+    is24Hour: Boolean,
+    onToggleExpand: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
     val span = (weekMax - weekMin).coerceAtLeast(1.0)
     val startFrac = ((day.minTempDegrees - weekMin) / span).toFloat().coerceIn(0f, 1f)
     val endFrac = ((day.maxTempDegrees - weekMin) / span).toFloat().coerceIn(startFrac, 1f)
+    val currentFrac = currentTempDegrees?.let { ((it - weekMin) / span).toFloat().coerceIn(startFrac, endFrac) }
     val barBrush = remember(palette.primary, palette.tertiary) {
         Brush.horizontalGradient(listOf(palette.primary, palette.tertiary))
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onToggleExpand)
+            .padding(vertical = 8.dp)
     ) {
-        Text(
-            text = dayLabel,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (dayLabel == "Today") FontWeight.SemiBold else FontWeight.Medium,
-            color = palette.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(68.dp)
-        )
         Row(
-            modifier = Modifier.width(64.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            WeatherConditionIcon(
-                conditionType = day.conditionType,
-                conditionText = day.conditionText,
-                isNight = false,
-                iconStyle = iconStyle,
-                size = 22.dp
+            Text(
+                text = dayLabel,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(86.dp)
             )
-            val rain = day.rainProbabilityPercent ?: 0
-            if (rain > 0) {
-                Text(
-                    text = "$rain%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.primary,
-                    maxLines = 1
+            Row(
+                modifier = Modifier.width(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                WeatherConditionIcon(
+                    conditionType = day.conditionType,
+                    conditionText = day.conditionText,
+                    isNight = false,
+                    iconStyle = iconStyle,
+                    size = 22.dp
                 )
+                val rain = day.rainProbabilityPercent ?: 0
+                if (rain > 0) {
+                    Text(
+                        text = "$rain%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.primary,
+                        maxLines = 1
+                    )
+                }
+            }
+            Text(
+                text = "${day.minTempDegrees.roundToInt()}°",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textMuted,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(32.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(8.dp)
+            ) {
+                val trackH = 5.dp.toPx()
+                val cy = size.height / 2f
+                val radius = CornerRadius(trackH / 2f, trackH / 2f)
+                drawRoundRect(
+                    color = palette.borderSubtle,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(size.width, trackH),
+                    cornerRadius = radius
+                )
+                val barLeft = size.width * startFrac
+                val barWidth = (size.width * (endFrac - startFrac)).coerceAtLeast(trackH)
+                val clampedLeft = barLeft.coerceIn(0f, (size.width - barWidth).coerceAtLeast(0f))
+                drawRoundRect(
+                    brush = barBrush,
+                    topLeft = Offset(clampedLeft, cy - trackH / 2f),
+                    size = Size(barWidth.coerceAtMost(size.width), trackH),
+                    cornerRadius = radius
+                )
+                if (currentFrac != null) {
+                    val dotX = (size.width * currentFrac).coerceIn(3.5.dp.toPx(), (size.width - 3.5.dp.toPx()).coerceAtLeast(3.5.dp.toPx()))
+                    drawCircle(
+                        color = palette.dialogSurface.copy(alpha = 1f),
+                        radius = 4.dp.toPx(),
+                        center = Offset(dotX, cy)
+                    )
+                    drawCircle(
+                        color = palette.textPrimary,
+                        radius = 2.5.dp.toPx(),
+                        center = Offset(dotX, cy)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "${day.maxTempDegrees.roundToInt()}°",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(32.dp)
+            )
+        }
+
+        AnimatedVisibility(visible = isExpanded) {
+            val details = remember(day, is24Hour) {
+                buildList {
+                    add(day.conditionText)
+                    day.rainProbabilityPercent?.let { prob ->
+                        val amt = day.precipitationAmountText?.let { " ($it)" }.orEmpty()
+                        add("Rain $prob%$amt")
+                    } ?: day.precipitationAmountText?.let { add("Precip $it") }
+                    day.windSpeedMaxText?.let { add("Max wind $it") }
+                    day.uvIndexMax?.let { uv -> add("UV ${String.format(Locale.US, "%.1f", uv)} (${formatUvRiskLabel(uv)})") }
+                    if (day.sunriseEpochMillis != null && day.sunsetEpochMillis != null) {
+                        val sr = CalendarRepository.formatLocalTime(day.sunriseEpochMillis, is24Hour)
+                        val ss = CalendarRepository.formatLocalTime(day.sunsetEpochMillis, is24Hour)
+                        add("Sun $sr–$ss")
+                    }
+                }
+            }
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                details.forEachIndexed { idx, txt ->
+                    Text(
+                        text = txt,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (idx == 0) FontWeight.Medium else FontWeight.Normal,
+                        color = if (idx == 0) palette.textPrimary else palette.textSecondary
+                    )
+                }
             }
         }
-        Text(
-            text = "${day.minTempDegrees.roundToInt()}°",
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.textMuted,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(34.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .height(6.dp)
-        ) {
-            val radius = CornerRadius(size.height / 2f, size.height / 2f)
-            drawRoundRect(
-                color = palette.borderSubtle,
-                topLeft = Offset.Zero,
-                size = size,
-                cornerRadius = radius
-            )
-            val barLeft = size.width * startFrac
-            val barWidth = (size.width * (endFrac - startFrac)).coerceAtLeast(size.height)
-            val clampedLeft = barLeft.coerceIn(0f, (size.width - barWidth).coerceAtLeast(0f))
-            drawRoundRect(
-                brush = barBrush,
-                topLeft = Offset(clampedLeft, 0f),
-                size = Size(barWidth.coerceAtMost(size.width), size.height),
-                cornerRadius = radius
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "${day.maxTempDegrees.roundToInt()}°",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(34.dp)
-        )
     }
 }
