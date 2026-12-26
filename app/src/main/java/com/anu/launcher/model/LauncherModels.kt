@@ -124,9 +124,6 @@ data class LauncherSettings(
     val transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
     val themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     val themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
-    val themePrimaryTextOpacityPercent: Int? = null,
-    val themeSecondaryTextOpacityPercent: Int? = null,
-    val homeTextOpacityPercent: Int? = null,
     val surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     val glassBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_GLASS_BLUR_RADIUS_DP,
     val blurBehindFolder: Boolean = true,
@@ -136,7 +133,6 @@ data class LauncherSettings(
     val widgetBlurVibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
     val widgetBlurGrainEnabled: Boolean = true,
     val showWidgetBorders: Boolean = true,
-    val themeColorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     val surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
     val lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
     val darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
@@ -184,41 +180,26 @@ data class LauncherSettings(
     val subColumns: Int get() = homeColumns * HomeGridConfig.SUBGRID_SCALE
     val subRows: Int get() = homeRows * HomeGridConfig.SUBGRID_SCALE
 
-    fun hasSplitThemeProfiles(): Boolean =
-        !lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty
-
     fun themeAdjustmentsFor(isDark: Boolean): ThemeModeAdjustments =
         if (isDark) darkThemeAdjustments else lightThemeAdjustments
 
-    fun resolvedThemeColorOverrides(isDark: Boolean): ThemeColorOverrides {
-        val mode = themeAdjustmentsFor(isDark).colorOverrides
-        return if (!mode.isEmpty || hasSplitThemeProfiles()) mode else themeColorOverrides
-    }
+    fun resolvedThemeColorOverrides(isDark: Boolean): ThemeColorOverrides =
+        themeAdjustmentsFor(isDark).colorOverrides
 
-    fun resolvedSurfaceColorOverrides(isDark: Boolean): LauncherSurfaceColorOverrides {
-        val modeSurface = themeAdjustmentsFor(isDark).surfaceColorOverrides
-        val base = if (modeSurface.colorAndOpacityOverrideCount > 0 || hasSplitThemeProfiles()) {
-            modeSurface
-        } else {
-            surfaceColorOverrides.withoutSharedMetrics()
-        }
-        return base.mergedWithSharedMetrics(surfaceColorOverrides)
-    }
+    fun resolvedSurfaceColorOverrides(isDark: Boolean): LauncherSurfaceColorOverrides =
+        themeAdjustmentsFor(isDark).surfaceColorOverrides.mergedWithSharedMetrics(surfaceColorOverrides)
 
     fun resolvedSurfaceOpacityPercent(isDark: Boolean): Int =
         themeAdjustmentsFor(isDark).surfaceOpacityPercent ?: surfaceOpacityPercent
 
     fun resolvedPrimaryTextOpacityPercent(isDark: Boolean): Int? =
         themeAdjustmentsFor(isDark).primaryTextOpacityPercent
-            ?: if (!hasSplitThemeProfiles()) themePrimaryTextOpacityPercent else null
 
     fun resolvedSecondaryTextOpacityPercent(isDark: Boolean): Int? =
         themeAdjustmentsFor(isDark).secondaryTextOpacityPercent
-            ?: if (!hasSplitThemeProfiles()) themeSecondaryTextOpacityPercent else null
 
     fun resolvedHomeTextOpacityPercent(isDark: Boolean): Int? =
         themeAdjustmentsFor(isDark).homeTextOpacityPercent
-            ?: if (!hasSplitThemeProfiles()) homeTextOpacityPercent else null
 
     fun resolvedHomeTextColorMode(isDark: Boolean): HomeTextColorMode =
         themeAdjustmentsFor(isDark).homeTextColorMode
@@ -227,17 +208,9 @@ data class LauncherSettings(
         themeAdjustmentsFor(isDark).homeTextShadowStrengthPercent
 
     val totalCustomThemeAdjustmentsCount: Int
-        get() = if (hasSplitThemeProfiles()) {
-            lightThemeAdjustments.overrideCount +
-                darkThemeAdjustments.overrideCount +
-                surfaceColorOverrides.sharedMetricsOverrideCount
-        } else {
-            themeColorOverrides.overrideCount +
-                surfaceColorOverrides.overrideCount +
-                (if (themePrimaryTextOpacityPercent != null) 1 else 0) +
-                (if (themeSecondaryTextOpacityPercent != null) 1 else 0) +
-                (if (homeTextOpacityPercent != null) 1 else 0)
-        }
+        get() = lightThemeAdjustments.overrideCount +
+            darkThemeAdjustments.overrideCount +
+            surfaceColorOverrides.sharedMetricsOverrideCount
 
     fun toThemePresetConfig(): ThemePresetConfig = ThemePresetConfig(
         themeMode = themeMode,
@@ -314,10 +287,6 @@ data class LauncherSettings(
             NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
         ),
         showWidgetBorders = config.showWidgetBorders,
-        themePrimaryTextOpacityPercent = null,
-        themeSecondaryTextOpacityPercent = null,
-        homeTextOpacityPercent = null,
-        themeColorOverrides = ThemeColorOverrides(),
         surfaceColorOverrides = config.sharedSurfaceMetrics.onlySharedMetrics(),
         lightThemeAdjustments = config.lightThemeAdjustments,
         darkThemeAdjustments = config.darkThemeAdjustments

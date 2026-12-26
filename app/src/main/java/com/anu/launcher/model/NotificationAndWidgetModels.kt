@@ -76,41 +76,13 @@ object NotificationWidgetConfig {
     }
 }
 
-@Serializable(with = WeatherIconStyleSerializer::class)
+@Serializable
 enum class WeatherIconStyle(
     val storageKey: String,
     val label: String
 ) {
     COLOR_VECTOR("color_vector", "Vector"),
     THEMED_VECTOR("themed_vector", "Themed")
-}
-
-object WeatherIconStyleSerializer : kotlinx.serialization.KSerializer<WeatherIconStyle> {
-    override val descriptor: kotlinx.serialization.descriptors.SerialDescriptor =
-        kotlinx.serialization.descriptors.PrimitiveSerialDescriptor(
-            "com.anu.launcher.model.WeatherIconStyle",
-            kotlinx.serialization.descriptors.PrimitiveKind.STRING
-        )
-
-    override fun serialize(
-        encoder: kotlinx.serialization.encoding.Encoder,
-        value: WeatherIconStyle
-    ) {
-        encoder.encodeString(value.name)
-    }
-
-    override fun deserialize(
-        decoder: kotlinx.serialization.encoding.Decoder
-    ): WeatherIconStyle {
-        val raw = decoder.decodeString()
-        return when {
-            raw.equals("THEMED_VECTOR", ignoreCase = true) ||
-                raw.equals("themed_vector", ignoreCase = true) ||
-                raw.equals("METEOCONS_MONOCHROME", ignoreCase = true) ||
-                raw.equals("meteocons_monochrome", ignoreCase = true) -> WeatherIconStyle.THEMED_VECTOR
-            else -> WeatherIconStyle.COLOR_VECTOR
-        }
-    }
 }
 
 @Serializable

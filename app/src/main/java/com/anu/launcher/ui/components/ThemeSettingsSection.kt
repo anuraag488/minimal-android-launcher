@@ -679,9 +679,6 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.transitionDurationMs != themeDefaults.transitionDurationMs ||
             settings.themeFontStyle != themeDefaults.themeFontStyle ||
             settings.themeTextScalePercent != themeDefaults.themeTextScalePercent ||
-            settings.themePrimaryTextOpacityPercent != themeDefaults.themePrimaryTextOpacityPercent ||
-            settings.themeSecondaryTextOpacityPercent != themeDefaults.themeSecondaryTextOpacityPercent ||
-            settings.homeTextOpacityPercent != themeDefaults.homeTextOpacityPercent ||
             settings.surfaceOpacityPercent != themeDefaults.surfaceOpacityPercent ||
             settings.glassBlurRadiusDp != themeDefaults.glassBlurRadiusDp ||
             settings.blurBehindFolder != themeDefaults.blurBehindFolder ||
@@ -694,7 +691,6 @@ internal fun ThemeAndSystemBarsSettingsSection(
             settings.widgetBlurGrainEnabled != themeDefaults.widgetBlurGrainEnabled ||
             settings.transparentStatusBar != themeDefaults.transparentStatusBar ||
             settings.transparentNavigationBar != themeDefaults.transparentNavigationBar ||
-            !settings.themeColorOverrides.isEmpty ||
             !settings.surfaceColorOverrides.isEmpty ||
             !settings.lightThemeAdjustments.isEmpty ||
             !settings.darkThemeAdjustments.isEmpty

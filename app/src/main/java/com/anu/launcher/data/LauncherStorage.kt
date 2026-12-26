@@ -46,7 +46,6 @@ import com.anu.launcher.model.SavedThemePreset
 import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeModeAdjustments
-import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemePresetConfig
 import com.anu.launcher.model.ThemeRoleSeedAdjustment
 import com.anu.launcher.model.WeatherConfig
@@ -371,65 +370,17 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     wallpaperSwatchIndex = wallpaperSwatchIndex.coerceIn(0, ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT - 1),
     transitionDurationMs = transitionDurationMs.coerceIn(ThemeAppearanceConfig.MIN_TRANSITION_DURATION_MS, ThemeAppearanceConfig.MAX_TRANSITION_DURATION_MS),
     themeTextScalePercent = themeTextScalePercent.coerceIn(ThemeAppearanceConfig.MIN_TEXT_SCALE_PERCENT, ThemeAppearanceConfig.MAX_TEXT_SCALE_PERCENT),
-    themePrimaryTextOpacityPercent = themePrimaryTextOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT),
-    themeSecondaryTextOpacityPercent = themeSecondaryTextOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT),
-    homeTextOpacityPercent = homeTextOpacityPercent?.coerceIn(ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT),
     surfaceOpacityPercent = surfaceOpacityPercent.coerceIn(ThemeAppearanceConfig.MIN_SURFACE_OPACITY_PERCENT, ThemeAppearanceConfig.MAX_SURFACE_OPACITY_PERCENT),
     glassBlurRadiusDp = glassBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_GLASS_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_GLASS_BLUR_RADIUS_DP),
     widgetBlurRadiusDp = widgetBlurRadiusDp.coerceIn(ThemeAppearanceConfig.MIN_WIDGET_BLUR_RADIUS_DP, ThemeAppearanceConfig.MAX_WIDGET_BLUR_RADIUS_DP),
     widgetBlurVibrancyPercent = widgetBlurVibrancyPercent.coerceIn(ThemeAppearanceConfig.MIN_GLASS_VIBRANCY_PERCENT, ThemeAppearanceConfig.MAX_GLASS_VIBRANCY_PERCENT),
-    themeColorOverrides = themeColorOverrides.sanitized(),
-    surfaceColorOverrides = surfaceColorOverrides.sanitized(),
+    surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics().sanitized(),
     lightThemeAdjustments = lightThemeAdjustments.sanitized(),
     darkThemeAdjustments = darkThemeAdjustments.sanitized(),
     weatherUpdateIntervalMinutes = weatherUpdateIntervalMinutes.coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
     calendarEventCount = calendarEventCount.coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT),
     appLockTimeoutSeconds = AppLockConfig.sanitizeTimeoutSeconds(appLockTimeoutSeconds)
-).migrateLegacyThemeOverridesToProfiles()
-
-private fun LauncherSettings.migrateLegacyThemeOverridesToProfiles(): LauncherSettings {
-    val hasLegacyColorOrOpacity = !themeColorOverrides.isEmpty ||
-        surfaceColorOverrides.colorAndOpacityOverrideCount > 0 ||
-        themePrimaryTextOpacityPercent != null ||
-        themeSecondaryTextOpacityPercent != null ||
-        homeTextOpacityPercent != null
-    if (!hasLegacyColorOrOpacity) return this
-    if (!lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty) {
-        return copy(
-            themeColorOverrides = ThemeColorOverrides(),
-            surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics(),
-            themePrimaryTextOpacityPercent = null,
-            themeSecondaryTextOpacityPercent = null,
-            homeTextOpacityPercent = null
-        )
-    }
-    val migrated = ThemeModeAdjustments(
-        colorOverrides = themeColorOverrides.sanitized(),
-        surfaceColorOverrides = surfaceColorOverrides.withoutSharedMetrics().sanitized(),
-        primaryTextOpacityPercent = themePrimaryTextOpacityPercent,
-        secondaryTextOpacityPercent = themeSecondaryTextOpacityPercent,
-        homeTextOpacityPercent = homeTextOpacityPercent
-    )
-    return if (themeMode == ThemeModeOption.LIGHT) {
-        copy(
-            lightThemeAdjustments = migrated,
-            themeColorOverrides = ThemeColorOverrides(),
-            surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics(),
-            themePrimaryTextOpacityPercent = null,
-            themeSecondaryTextOpacityPercent = null,
-            homeTextOpacityPercent = null
-        )
-    } else {
-        copy(
-            darkThemeAdjustments = migrated,
-            themeColorOverrides = ThemeColorOverrides(),
-            surfaceColorOverrides = surfaceColorOverrides.onlySharedMetrics(),
-            themePrimaryTextOpacityPercent = null,
-            themeSecondaryTextOpacityPercent = null,
-            homeTextOpacityPercent = null
-        )
-    }
-}
+)
 
 private fun ThemeColorOverrides.sanitized(): ThemeColorOverrides = ThemeColorOverrides(
     slotTones = slotTones.mapValues { (_, t) ->

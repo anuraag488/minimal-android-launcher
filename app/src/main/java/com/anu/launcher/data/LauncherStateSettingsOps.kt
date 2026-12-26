@@ -639,9 +639,6 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             transitionDurationMs = defaults.transitionDurationMs,
             themeFontStyle = defaults.themeFontStyle,
             themeTextScalePercent = defaults.themeTextScalePercent,
-            themePrimaryTextOpacityPercent = defaults.themePrimaryTextOpacityPercent,
-            themeSecondaryTextOpacityPercent = defaults.themeSecondaryTextOpacityPercent,
-            homeTextOpacityPercent = defaults.homeTextOpacityPercent,
             surfaceOpacityPercent = defaults.surfaceOpacityPercent,
             glassBlurRadiusDp = defaults.glassBlurRadiusDp,
             blurBehindFolder = defaults.blurBehindFolder,
@@ -654,7 +651,6 @@ fun LauncherStateHolder.resetThemeAndSurfacesToDefaults() {
             widgetBlurGrainEnabled = defaults.widgetBlurGrainEnabled,
             transparentStatusBar = defaults.transparentStatusBar,
             transparentNavigationBar = defaults.transparentNavigationBar,
-            themeColorOverrides = defaults.themeColorOverrides,
             surfaceColorOverrides = defaults.surfaceColorOverrides,
             lightThemeAdjustments = defaults.lightThemeAdjustments,
             darkThemeAdjustments = defaults.darkThemeAdjustments
@@ -755,75 +751,66 @@ fun LauncherStateHolder.clearThemeColorOverrides(isDark: Boolean) {
     }
 }
 
+private inline fun LauncherStateHolder.updateModeSurfaceOverride(
+    isDark: Boolean,
+    target: LauncherSurfaceTarget,
+    debounceSaveMs: Long = 0L,
+    crossinline transform: SurfaceColorOverride.() -> SurfaceColorOverride
+) {
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        updateModeAdjustments(isDark) {
+            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
+            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.transform()))
+        }
+    }
+}
+
+private inline fun LauncherStateHolder.updateSharedSurfaceOverride(
+    target: LauncherSurfaceTarget,
+    debounceSaveMs: Long = 0L,
+    crossinline transform: SurfaceColorOverride.() -> SurfaceColorOverride
+) {
+    updateSettings(debounceSaveMs = debounceSaveMs) {
+        val shared = surfaceColorOverrides.onlySharedMetrics()
+        val cur = shared.forTarget(target)
+        copy(surfaceColorOverrides = shared.withTarget(target, cur.transform()))
+    }
+}
+
 fun LauncherStateHolder.updateSurfaceBackgroundTone(
     isDark: Boolean,
     target: LauncherSurfaceTarget,
     ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
-) {
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(background = ref)))
-        }
-    }
-}
+) = updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(background = ref) }
 
 fun LauncherStateHolder.updateSurfaceTextTone(
     isDark: Boolean,
     target: LauncherSurfaceTarget,
     ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
-) {
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(text = ref)))
-        }
-    }
-}
+) = updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(text = ref) }
 
 fun LauncherStateHolder.updateSurfaceSecondaryTextTone(
     isDark: Boolean,
     target: LauncherSurfaceTarget,
     ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
-) {
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(secondaryText = ref)))
-        }
-    }
-}
+) = updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(secondaryText = ref) }
 
 fun LauncherStateHolder.updateSurfaceAccentTextTone(
     isDark: Boolean,
     target: LauncherSurfaceTarget,
     ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
-) {
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(accentText = ref)))
-        }
-    }
-}
+) = updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(accentText = ref) }
 
 fun LauncherStateHolder.updateSurfaceBorderTone(
     isDark: Boolean,
     target: LauncherSurfaceTarget,
     ref: KeyColorToneRef?,
     debounceSaveMs: Long = 0L
-) {
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(border = ref)))
-        }
-    }
-}
+) = updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(border = ref) }
 
 fun LauncherStateHolder.updateSurfaceBorderOpacity(
     isDark: Boolean,
@@ -832,15 +819,10 @@ fun LauncherStateHolder.updateSurfaceBorderOpacity(
     debounceSaveMs: Long = 0L
 ) {
     val clean = opacityPercent?.coerceIn(
-        com.anu.launcher.model.ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT,
-        com.anu.launcher.model.ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT
+        ThemeAppearanceConfig.MIN_BORDER_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_BORDER_OPACITY_PERCENT
     )
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(borderOpacityPercent = clean)))
-        }
-    }
+    updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(borderOpacityPercent = clean) }
 }
 
 fun LauncherStateHolder.updateSurfaceCornerRadiusDp(
@@ -852,11 +834,7 @@ fun LauncherStateHolder.updateSurfaceCornerRadiusDp(
         NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
         NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
     )
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        val shared = surfaceColorOverrides.onlySharedMetrics()
-        val cur = shared.forTarget(target)
-        copy(surfaceColorOverrides = shared.withTarget(target, cur.copy(cornerRadiusDp = clean)))
-    }
+    updateSharedSurfaceOverride(target, debounceSaveMs) { copy(cornerRadiusDp = clean) }
 }
 
 fun LauncherStateHolder.updateSurfaceTextScalePercent(
@@ -866,15 +844,11 @@ fun LauncherStateHolder.updateSurfaceTextScalePercent(
 ) {
     val clean = scalePercent
         ?.coerceIn(
-            com.anu.launcher.model.ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
-            com.anu.launcher.model.ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
+            ThemeAppearanceConfig.MIN_SURFACE_TEXT_SCALE_PERCENT,
+            ThemeAppearanceConfig.MAX_SURFACE_TEXT_SCALE_PERCENT
         )
-        ?.takeIf { it != com.anu.launcher.model.ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT }
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        val shared = surfaceColorOverrides.onlySharedMetrics()
-        val cur = shared.forTarget(target)
-        copy(surfaceColorOverrides = shared.withTarget(target, cur.copy(textScalePercent = clean)))
-    }
+        ?.takeIf { it != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT }
+    updateSharedSurfaceOverride(target, debounceSaveMs) { copy(textScalePercent = clean) }
 }
 
 fun LauncherStateHolder.updateSurfaceBackgroundOpacity(
@@ -884,15 +858,10 @@ fun LauncherStateHolder.updateSurfaceBackgroundOpacity(
     debounceSaveMs: Long = 0L
 ) {
     val clean = opacityPercent?.coerceIn(
-        com.anu.launcher.model.ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
-        com.anu.launcher.model.ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
+        ThemeAppearanceConfig.MIN_SURFACE_OVERRIDE_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_SURFACE_OVERRIDE_OPACITY_PERCENT
     )
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(backgroundOpacityPercent = clean)))
-        }
-    }
+    updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(backgroundOpacityPercent = clean) }
 }
 
 fun LauncherStateHolder.updateSurfaceTextOpacity(
@@ -902,15 +871,10 @@ fun LauncherStateHolder.updateSurfaceTextOpacity(
     debounceSaveMs: Long = 0L
 ) {
     val clean = opacityPercent?.coerceIn(
-        com.anu.launcher.model.ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        com.anu.launcher.model.ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
     )
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(textOpacityPercent = clean)))
-        }
-    }
+    updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(textOpacityPercent = clean) }
 }
 
 fun LauncherStateHolder.updateSurfaceSecondaryTextOpacity(
@@ -920,15 +884,10 @@ fun LauncherStateHolder.updateSurfaceSecondaryTextOpacity(
     debounceSaveMs: Long = 0L
 ) {
     val clean = opacityPercent?.coerceIn(
-        com.anu.launcher.model.ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        com.anu.launcher.model.ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
     )
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(secondaryTextOpacityPercent = clean)))
-        }
-    }
+    updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(secondaryTextOpacityPercent = clean) }
 }
 
 fun LauncherStateHolder.updateSurfaceAccentTextOpacity(
@@ -938,15 +897,10 @@ fun LauncherStateHolder.updateSurfaceAccentTextOpacity(
     debounceSaveMs: Long = 0L
 ) {
     val clean = opacityPercent?.coerceIn(
-        com.anu.launcher.model.ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
-        com.anu.launcher.model.ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
+        ThemeAppearanceConfig.MIN_TEXT_OPACITY_PERCENT,
+        ThemeAppearanceConfig.MAX_TEXT_OPACITY_PERCENT
     )
-    updateSettings(debounceSaveMs = debounceSaveMs) {
-        updateModeAdjustments(isDark) {
-            val cur = surfaceColorOverrides.forTarget(target).withoutSharedMetrics()
-            copy(surfaceColorOverrides = surfaceColorOverrides.withTarget(target, cur.copy(accentTextOpacityPercent = clean)))
-        }
-    }
+    updateModeSurfaceOverride(isDark, target, debounceSaveMs) { copy(accentTextOpacityPercent = clean) }
 }
 
 fun LauncherStateHolder.updateModeSurfaceOpacityPercent(

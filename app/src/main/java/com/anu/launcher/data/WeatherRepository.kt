@@ -38,7 +38,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
-import java.io.File
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -51,7 +50,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -361,7 +359,6 @@ object WeatherRepository {
     @Volatile
     private var lastNominatimRequestMs: Long = 0L
 
-    private val legacyIconCleanupDone = AtomicBoolean(false)
     private val forwardGeocodeCache = LruCache<String, ResolvedCoordinates>(24)
     private val reverseGeocodeCache = LruCache<String, String>(24)
 
@@ -370,16 +367,6 @@ object WeatherRepository {
         reverseGeocodeCache.evictAll()
         cachedSunEntry = null
         cachedOwmDailyEntry = null
-    }
-
-    private fun cleanupLegacyIconCachesOnce(appCtx: Context) {
-        if (!legacyIconCleanupDone.compareAndSet(false, true)) return
-        runQuietly {
-            File(appCtx.filesDir, "weather_cached_icon.png").takeIf { it.exists() }?.delete()
-            File(appCtx.filesDir, "weather_cached_icon_dark.png").takeIf { it.exists() }?.delete()
-            File(appCtx.cacheDir, "meteocons_svg_v1").takeIf { it.exists() }?.deleteRecursively()
-            File(appCtx.cacheDir, "meteocons_svg_v2").takeIf { it.exists() }?.deleteRecursively()
-        }
     }
 
     private inline fun executeWeatherFetch(
@@ -511,7 +498,6 @@ object WeatherRepository {
         maxAgeMs: Long = CACHED_SNAPSHOT_MAX_AGE_MS
     ): WeatherSnapshot? = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
-        cleanupLegacyIconCachesOnce(appCtx)
         val rawJson = synchronized(snapshotCacheLock) {
             runCatching {
                 appCtx

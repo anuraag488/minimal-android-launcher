@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,11 +81,12 @@ internal fun DrawerProfileTabBar(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            val tabShape = MaterialTheme.shapes.small
             val personalSelected = selectedTab == DrawerProfileTab.PERSONAL
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(tabShape)
                     .background(if (personalSelected) palette.primaryContainer else palette.cardSurfaceSubtle.copy(alpha = 0f))
                     .clickable { onSelectTab(DrawerProfileTab.PERSONAL) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -110,7 +113,7 @@ internal fun DrawerProfileTabBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(tabShape)
                     .background(if (workSelected) palette.primaryContainer else palette.cardSurfaceSubtle.copy(alpha = 0f))
                     .clickable { onSelectTab(DrawerProfileTab.WORK) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -140,14 +143,15 @@ internal fun DrawerProfileTabBar(
         }
 
         if (workProfile != null && onToggleWorkQuietMode != null && selectedTab == DrawerProfileTab.WORK) {
+            val quietBtnShape = MaterialTheme.shapes.small
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(quietBtnShape)
                     .background(if (isWorkPaused) palette.primaryContainer else palette.cardSurfaceSubtle)
                     .border(
                         width = 0.75.dp,
                         color = if (isWorkPaused) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = quietBtnShape
                     )
                     .clickable { onToggleWorkQuietMode(!isWorkPaused) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -339,7 +343,8 @@ internal fun PrivateSpaceDrawerCard(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                 )
             } else {
-                val rows = privateApps.chunked(safeCols)
+                val rows = remember(privateApps, safeCols) { privateApps.chunked(safeCols) }
+                val tileShape = MaterialTheme.shapes.small
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEach { rowApps ->
                         Row(
@@ -347,31 +352,33 @@ internal fun PrivateSpaceDrawerCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowApps.forEach { app ->
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .combinedClickable(
-                                            onClick = { onLaunchApp(app) },
-                                            onLongClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                onLongPressApp?.invoke(app)
-                                            }
+                                key(app.key) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(tileShape)
+                                            .combinedClickable(
+                                                onClick = { onLaunchApp(app) },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onLongPressApp?.invoke(app)
+                                                }
+                                            )
+                                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        AppIconImage(
+                                            app = app,
+                                            size = 44.dp,
+                                            iconShape = iconShape,
+                                            showNotificationBadge = false
                                         )
-                                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    AppIconImage(
-                                        app = app,
-                                        size = 44.dp,
-                                        iconShape = iconShape,
-                                        showNotificationBadge = false
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    GridTileLabel(
-                                        text = app.label,
-                                        onWallpaper = false
-                                    )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        GridTileLabel(
+                                            text = app.label,
+                                            onWallpaper = false
+                                        )
+                                    }
                                 }
                             }
                             repeat(safeCols - rowApps.size) {

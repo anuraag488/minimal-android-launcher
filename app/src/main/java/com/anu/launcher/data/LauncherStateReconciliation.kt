@@ -449,7 +449,7 @@ internal fun prepareRestoredState(
     }
 
     val cleanedPages = normalizeHomePages(
-        restoredRaw.pages.map { page ->
+        pages = restoredRaw.pages.map { page ->
             val keptItems = page.items.mapNotNull { item ->
                 if (item is HomeItem.Widget) {
                     reconcileWidget(item, item.appWidgetId, item.providerComponent) {
@@ -460,7 +460,8 @@ internal fun prepareRestoredState(
                 }
             }
             page.copy(items = keptItems)
-        }
+        },
+        settings = restoredRaw.settings
     )
 
     val cleanedFolders = restoredRaw.folders.mapValues { (_, folder) ->
@@ -497,13 +498,16 @@ internal fun prepareRestoredState(
     val finalPages = if (droppedShortcutIds.isEmpty()) cleanedPages else cleanedPages.map { page ->
         page.copy(items = page.items.filterNot { it is HomeItem.PinnedShortcutRef && it.shortcutId in droppedShortcutIds })
     }
+    val droppedFolderOrderTokens = if (droppedShortcutIds.isEmpty()) {
+        emptySet()
+    } else {
+        droppedShortcutIds.mapTo(HashSet(droppedShortcutIds.size)) { FolderItemOrderKeys.forShortcut(it) }
+    }
     val finalFolders = if (droppedShortcutIds.isEmpty()) cleanedFolders else cleanedFolders.mapValues { (_, f) ->
         if (f.shortcutIds.any { it in droppedShortcutIds }) {
             f.copy(
                 shortcutIds = f.shortcutIds.filterNot { it in droppedShortcutIds },
-                customItemOrder = f.customItemOrder.filterNot { tok ->
-                    droppedShortcutIds.any { sid -> tok == FolderItemOrderKeys.forShortcut(sid) }
-                }
+                customItemOrder = f.customItemOrder.filterNot { it in droppedFolderOrderTokens }
             )
         } else {
             f

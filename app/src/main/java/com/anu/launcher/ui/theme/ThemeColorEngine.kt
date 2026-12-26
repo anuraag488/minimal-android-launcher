@@ -180,8 +180,13 @@ internal suspend fun extractQuantizedWallpaperSwatches(
                         if (safeBmp !== rawBmp) safeBmp.recycle()
                     }
                 } else {
-                    drawable.setBounds(0, 0, sampleSize, sampleSize)
-                    drawable.draw(canvas)
+                    val prevBounds = Rect(drawable.bounds)
+                    try {
+                        drawable.setBounds(0, 0, sampleSize, sampleSize)
+                        drawable.draw(canvas)
+                    } finally {
+                        drawable.bounds = prevBounds
+                    }
                 }
                 val pixels = IntArray(sampleSize * sampleSize)
                 bmp.getPixels(pixels, 0, sampleSize, 0, 0, sampleSize, sampleSize)
@@ -1786,9 +1791,11 @@ internal fun LauncherPalette.toSolidSurfacePalette(): LauncherPalette {
         cardSurfaceSubtle = subtleSolid,
         cardSurfaceElevated = elevSolid,
         mediaRowSurface = ColorMath.compositeOver(mediaRowSurface, baseBg),
+        outgoingBubbleSurface = ColorMath.compositeOver(outgoingBubbleSurface, baseBg),
         primaryContainer = ColorMath.compositeOver(primaryContainer, baseBg),
         secondaryContainer = ColorMath.compositeOver(secondaryContainer, baseBg),
         tertiaryContainer = ColorMath.compositeOver(tertiaryContainer, baseBg),
+        dangerContainer = ColorMath.compositeOver(dangerContainer, baseBg),
         warningContainer = ColorMath.compositeOver(warningContainer, baseBg),
         successContainer = ColorMath.compositeOver(successContainer, baseBg),
         errorContainer = ColorMath.compositeOver(errorContainer, baseBg),

@@ -12,7 +12,6 @@ import com.anu.launcher.model.ThemeFontStyleOption
 import com.anu.launcher.model.ThemeModeOption
 import com.anu.launcher.model.ThemeMotionStyleOption
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
-import com.anu.launcher.model.ThemeColorOverrides
 import com.anu.launcher.model.ThemeModeAdjustments
 import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ContactDefaultAction
@@ -46,9 +45,6 @@ data class LauncherThemeSlice(
     val transitionDurationMs: Int,
     val themeFontStyle: ThemeFontStyleOption,
     val themeTextScalePercent: Int,
-    val themePrimaryTextOpacityPercent: Int?,
-    val themeSecondaryTextOpacityPercent: Int?,
-    val homeTextOpacityPercent: Int?,
     val surfaceOpacityPercent: Int,
     val widgetBlurEnabled: Boolean,
     val widgetBlurRadiusDp: Int,
@@ -56,7 +52,6 @@ data class LauncherThemeSlice(
     val widgetBlurGrainEnabled: Boolean,
     val cardCornerRadiusDp: Int,
     val iconShape: IconShapeOption,
-    val themeColorOverrides: ThemeColorOverrides,
     val surfaceColorOverrides: LauncherSurfaceColorOverrides,
     val lightThemeAdjustments: ThemeModeAdjustments,
     val darkThemeAdjustments: ThemeModeAdjustments
@@ -187,9 +182,6 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
         transitionDurationMs = s.transitionDurationMs,
         themeFontStyle = s.themeFontStyle,
         themeTextScalePercent = s.themeTextScalePercent,
-        themePrimaryTextOpacityPercent = s.themePrimaryTextOpacityPercent,
-        themeSecondaryTextOpacityPercent = s.themeSecondaryTextOpacityPercent,
-        homeTextOpacityPercent = s.homeTextOpacityPercent,
         surfaceOpacityPercent = s.surfaceOpacityPercent,
         widgetBlurEnabled = s.widgetBlurEnabled,
         widgetBlurRadiusDp = s.widgetBlurRadiusDp,
@@ -197,7 +189,6 @@ internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
         widgetBlurGrainEnabled = s.widgetBlurGrainEnabled,
         cardCornerRadiusDp = s.cardCornerRadiusDp,
         iconShape = s.iconShape,
-        themeColorOverrides = s.themeColorOverrides,
         surfaceColorOverrides = s.surfaceColorOverrides,
         lightThemeAdjustments = s.lightThemeAdjustments,
         darkThemeAdjustments = s.darkThemeAdjustments

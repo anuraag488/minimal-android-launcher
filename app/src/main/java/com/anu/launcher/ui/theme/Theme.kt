@@ -424,9 +424,6 @@ fun MinimalLauncherTheme(
     transitionDurationMs: Int = ThemeAppearanceConfig.DEFAULT_TRANSITION_DURATION_MS,
     themeFontStyle: ThemeFontStyleOption = ThemeFontStyleOption.SYSTEM,
     themeTextScalePercent: Int = ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT,
-    themePrimaryTextOpacityPercent: Int? = null,
-    themeSecondaryTextOpacityPercent: Int? = null,
-    homeTextOpacityPercent: Int? = null,
     surfaceOpacityPercent: Int = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
     widgetBlurEnabled: Boolean = false,
     widgetBlurRadiusDp: Int = ThemeAppearanceConfig.DEFAULT_WIDGET_BLUR_RADIUS_DP,
@@ -434,7 +431,6 @@ fun MinimalLauncherTheme(
     widgetBlurGrainEnabled: Boolean = true,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     iconShape: IconShapeOption = IconShapeOption.SYSTEM,
-    colorOverrides: ThemeColorOverrides = ThemeColorOverrides(),
     surfaceColorOverrides: LauncherSurfaceColorOverrides = LauncherSurfaceColorOverrides(),
     lightThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
     darkThemeAdjustments: ThemeModeAdjustments = ThemeModeAdjustments(),
@@ -474,28 +470,15 @@ fun MinimalLauncherTheme(
         !isDark && wallpaperIsBright
     }
 
-    val hasSplitProfiles = !lightThemeAdjustments.isEmpty || !darkThemeAdjustments.isEmpty
     val activeModeAdjustments = if (isDark) darkThemeAdjustments else lightThemeAdjustments
-    val activeColorOverrides = if (!activeModeAdjustments.colorOverrides.isEmpty || hasSplitProfiles) {
-        activeModeAdjustments.colorOverrides
-    } else {
-        colorOverrides
-    }
-    val activeSurfaceColorOverrides = remember(activeModeAdjustments, hasSplitProfiles, surfaceColorOverrides) {
-        val base = if (activeModeAdjustments.surfaceColorOverrides.colorAndOpacityOverrideCount > 0 || hasSplitProfiles) {
-            activeModeAdjustments.surfaceColorOverrides
-        } else {
-            surfaceColorOverrides.withoutSharedMetrics()
-        }
-        base.mergedWithSharedMetrics(surfaceColorOverrides)
+    val activeColorOverrides = activeModeAdjustments.colorOverrides
+    val activeSurfaceColorOverrides = remember(activeModeAdjustments, surfaceColorOverrides) {
+        activeModeAdjustments.surfaceColorOverrides.mergedWithSharedMetrics(surfaceColorOverrides)
     }
     val effectiveSurfaceOpacityPercent = activeModeAdjustments.surfaceOpacityPercent ?: surfaceOpacityPercent
     val effectivePrimaryTextOpacityPercent = activeModeAdjustments.primaryTextOpacityPercent
-        ?: if (!hasSplitProfiles) themePrimaryTextOpacityPercent else null
     val effectiveSecondaryTextOpacityPercent = activeModeAdjustments.secondaryTextOpacityPercent
-        ?: if (!hasSplitProfiles) themeSecondaryTextOpacityPercent else null
     val effectiveHomeTextOpacityPercent = activeModeAdjustments.homeTextOpacityPercent
-        ?: if (!hasSplitProfiles) homeTextOpacityPercent else null
     val effectiveHomeTextColorMode = activeModeAdjustments.homeTextColorMode
     val effectiveHomeTextShadowStrengthPercent = activeModeAdjustments.homeTextShadowStrengthPercent
 
