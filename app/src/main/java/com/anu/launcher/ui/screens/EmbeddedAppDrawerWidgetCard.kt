@@ -113,12 +113,15 @@ internal fun EmbeddedAppDrawerWidgetCard(
     val haptic = LocalHapticFeedback.current
     val palette = LocalLauncherPalette.current
     val behavior = LocalNotificationWidgetBehavior.current
-    val bridge = LocalBuiltinWidgetBridge.current
+    val baseBridge = LocalBuiltinWidgetBridge.current
     val dispatch = LocalLauncherDispatch.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
-    val state = bridge.launcherState
+    val state = baseBridge.liveStateProvider()
+    val bridge = remember(baseBridge, state) {
+        if (state === baseBridge.launcherState) baseBridge else baseBridge.withLauncherState(state)
+    }
 
     val drawerSurfaceOverride = LocalSurfaceColorOverrides.current.appDrawer
     val safeRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER, cornerRadiusDp)

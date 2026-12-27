@@ -91,6 +91,7 @@ import androidx.compose.foundation.verticalScroll
 @Stable
 class BuiltinWidgetBridge(
     val launcherState: LauncherState = LauncherState(),
+    val liveStateProvider: () -> LauncherState = { launcherState },
     val allApps: List<AppInfo> = emptyList(),
     val appsByKey: Map<String, AppInfo> = emptyMap(),
     val appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
@@ -118,6 +119,28 @@ class BuiltinWidgetBridge(
         anchorRect: Rect?,
         folderId: String? = null
     ) = onLongPressTile(tile, anchorRect, folderId)
+
+    fun withLauncherState(nextState: LauncherState): BuiltinWidgetBridge = BuiltinWidgetBridge(
+        launcherState = nextState,
+        liveStateProvider = liveStateProvider,
+        allApps = allApps,
+        appsByKey = appsByKey,
+        appIconByPackage = appIconByPackage,
+        shortcutIcons = shortcutIcons,
+        cachedContactPhotos = cachedContactPhotos,
+        notifiedAppKeys = notifiedAppKeys,
+        homeScreenPlacedItems = homeScreenPlacedItems,
+        onLaunchApp = onLaunchApp,
+        onLaunchShortcut = onLaunchShortcut,
+        onOpenContact = onOpenContact,
+        onOpenFolder = onOpenFolder,
+        onLongPressTile = onLongPressTile,
+        getHoveredFolderId = getHoveredFolderId,
+        onRegisterFolderBounds = onRegisterFolderBounds,
+        onUnregisterFolderBounds = onUnregisterFolderBounds,
+        onStartDrag = onStartDrag,
+        onEndDrag = onEndDrag
+    )
 }
 
 val LocalBuiltinWidgetBridge = compositionLocalOf { BuiltinWidgetBridge() }
@@ -161,7 +184,7 @@ internal fun ItemsWidgetCard(
     showBorder: Boolean = true
 ) {
     val palette = LocalLauncherPalette.current
-    val state = bridge.launcherState
+    val baseState = bridge.launcherState
     val isLauncherStarted = LocalIsLauncherStarted.current
     val usesFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
         (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
@@ -170,11 +193,18 @@ internal fun ItemsWidgetCard(
         ItemsWidgetSource.FREQUENT in container.sources ||
         ItemsWidgetSource.FREQUENT in container.excludedSources ||
         ItemsWidgetSource.NEWLY_INSTALLED in container.sources ||
+        (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders && baseState.settings.showFrequentFolderInDrawer) ||
+        ItemsWidgetSource.FOLDER_CONTENTS in container.sources ||
+        container.excludedContainerIds.isNotEmpty() ||
         container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
         container.sortMode == ItemsWidgetSortMode.MOST_USED ||
         container.sourceSortModes.values.any {
             it == ItemsWidgetSortMode.MOST_RECENT || it == ItemsWidgetSortMode.MOST_USED
         }
+    val state = if (usesUsageStats) bridge.liveStateProvider() else baseState
+    val resolveBridge = remember(bridge, state) {
+        if (state === bridge.launcherState) bridge else bridge.withLauncherState(state)
+    }
     val usesNotifications = usesFrecency ||
         ItemsWidgetSource.NOTIFICATIONS in container.sources ||
         ItemsWidgetSource.NOTIFICATIONS in container.excludedSources
@@ -211,7 +241,7 @@ internal fun ItemsWidgetCard(
         homePlacedKey,
         frecencyRefreshKey
     ) {
-        resolveItemsWidgetTiles(container, bridge)
+        resolveItemsWidgetTiles(container, resolveBridge)
     }
     if (items.isEmpty() && hideWhenEmpty) return
     var expanded by remember(container.id, container.autoCollapse, container.showHeader) {

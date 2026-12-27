@@ -261,7 +261,14 @@ internal fun HomePlacedItem(
                 } else {
                     appsByKey.keys
                 }
-                val folder = state.resolveFolder(
+                val needsLiveUsageForSmartFolder = item.folderId == SmartFolders.FREQUENT_ID ||
+                    item.folderId == SmartFolders.OTHER_APPS_ID
+                val folderState = if (needsLiveUsageForSmartFolder) {
+                    com.anu.launcher.ui.components.LocalBuiltinWidgetBridge.current.liveStateProvider()
+                } else {
+                    state
+                }
+                val folder = folderState.resolveFolder(
                     folderId = item.folderId,
                     availableAppKeys = effectiveKeys,
                     notifiedAppKeys = notifiedAppKeys

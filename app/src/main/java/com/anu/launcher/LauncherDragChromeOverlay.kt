@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGridConfig
@@ -62,7 +63,7 @@ private data class DragChromeSnapshot(
 @Composable
 internal fun BoxScope.LauncherDragChromeOverlay(
     ui: LauncherUiState,
-    launcherState: LauncherState,
+    stateHolder: LauncherStateHolder,
     currentPageIndex: Int,
     hoverTarget: HoverTarget?,
     appsByKey: Map<String, AppInfo>,
@@ -84,6 +85,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
         }
     }
     val drag = dragSnapshot ?: return
+    val launcherState = stateHolder.state
 
     val isDrawerToHomeDrag = drag.isOverHomeCanvas && drag.payload.isDrawerOrSearchOrigin
     val isFolderToHomeDrag = drag.isDraggingOutOfFolder && drag.isOverHomeCanvas

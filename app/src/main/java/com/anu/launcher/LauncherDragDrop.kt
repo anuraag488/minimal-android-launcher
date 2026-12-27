@@ -72,7 +72,6 @@ internal class LauncherDragSession(
 @Composable
 internal fun rememberLauncherDragSession(
     ui: LauncherUiState,
-    launcherState: LauncherState,
     stateHolder: LauncherStateHolder,
     pagerState: PagerState,
     scope: CoroutineScope,
@@ -133,7 +132,7 @@ internal fun rememberLauncherDragSession(
         }
     }
 
-    val latestPages by rememberUpdatedState(launcherState.pages)
+    val latestPages by rememberUpdatedState(stateHolder.pagesSlice)
     LaunchedEffect(dragEdgeDirection) {
         if (dragEdgeDirection == 0) return@LaunchedEffect
         while (true) {
@@ -198,7 +197,6 @@ internal fun rememberLauncherDragSession(
 
     val hoverTarget by remember(
         ui,
-        launcherState,
         stateHolder,
         currentPageIndex,
         topZoneHeightPx,
@@ -227,7 +225,7 @@ internal fun rememberLauncherDragSession(
                 )
                 computeHoverTarget(
                     drag = drag,
-                    state = launcherState,
+                    state = stateHolder.state,
                     currentPageIndex = currentPageIndex,
                     rootSize = ui.rootSize,
                     topZoneHeightPx = topRemoveY,

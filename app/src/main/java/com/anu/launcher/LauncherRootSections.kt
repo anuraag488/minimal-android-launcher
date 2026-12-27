@@ -34,6 +34,7 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.HoverTarget
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
@@ -88,7 +89,6 @@ internal fun openDrawerContactContextMenu(
 internal fun LauncherAppDrawerOverlayHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    launcherState: LauncherState,
     appsByKey: Map<String, AppInfo>,
     hasContactsPermission: Boolean,
     resumeTick: Int,
@@ -107,6 +107,7 @@ internal fun LauncherAppDrawerOverlayHost(
     onEndDragAction: (Boolean) -> Unit,
     callbacks: LauncherActivityCallbacks
 ) {
+    val launcherState = stateHolder.state
     val context = LocalContext.current
     val latestAppsByKey by rememberUpdatedState(appsByKey)
     val latestIsEditLocked by rememberUpdatedState(isEditLocked)
@@ -296,13 +297,13 @@ internal fun BoxScope.LauncherSystemBarScrims(
 internal fun BoxScope.LauncherDragEdgeIndicator(
     dragEdgeDirection: Int,
     currentPageIndex: Int,
-    launcherState: LauncherState
+    pages: List<HomePage>
 ) {
     val palette = LocalLauncherPalette.current
         val canHopExisting = (dragEdgeDirection < 0 && currentPageIndex > 0) ||
-            (dragEdgeDirection > 0 && currentPageIndex < launcherState.pages.lastIndex)
-        val currentPageHasItems = launcherState.pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
-        val canCreateNew = !canHopExisting && launcherState.pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
+            (dragEdgeDirection > 0 && currentPageIndex < pages.lastIndex)
+        val currentPageHasItems = pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
+        val canCreateNew = !canHopExisting && pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
         if (canHopExisting || canCreateNew) {
             val edgeShape = if (dragEdgeDirection < 0) {
                 RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
@@ -341,7 +342,6 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
 internal fun LauncherPagesOverviewHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    launcherState: LauncherState,
     pagerState: PagerState,
     scope: CoroutineScope,
     currentPageIndex: Int,
@@ -349,6 +349,7 @@ internal fun LauncherPagesOverviewHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     callbacks: LauncherActivityCallbacks
 ) {
+        val launcherState = stateHolder.state
         val transitions = LocalLauncherTransitions.current
         HomePagesOverviewOverlay(
             state = launcherState,
@@ -408,14 +409,13 @@ internal fun LauncherPagesOverviewHost(
 internal fun LauncherPopupWidgetDialogHost(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
-    launcherState: LauncherState,
     appWidgetHost: LauncherAppWidgetHost,
     appWidgetManager: AppWidgetManager,
     appsByKey: Map<String, AppInfo>,
     callbacks: LauncherActivityCallbacks
 ) {
     ui.activePopupWidgetShortcutId?.let { scId ->
-        val popupSc = launcherState.pinnedShortcuts[scId]
+        val popupSc = stateHolder.pinnedShortcutsSlice[scId]
         if (popupSc == null || !LauncherBuiltinShortcuts.isPopupWidget(popupSc)) {
             androidx.compose.runtime.LaunchedEffect(scId) {
                 ui.activePopupWidgetShortcutId = null

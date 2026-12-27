@@ -17,9 +17,14 @@ import com.anu.launcher.model.ThemeSurfaceTintOption
 import com.anu.launcher.model.ContactDefaultAction
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.HomeItem
+import com.anu.launcher.model.BadgeCornerPosition
+import com.anu.launcher.model.FolderPreviewStyle
+import com.anu.launcher.model.IconBadgeType
+import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeSchemeStyleOption
-import com.anu.launcher.model.ItemUsageStats
+import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.model.CachedContact
+import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerSortMode
@@ -130,7 +135,6 @@ data class BuiltinWidgetBridgeSlice(
     val drawerContactLookupKeys: List<String>,
     val pinnedDrawerItemOrder: List<String>,
     val hiddenDrawerItemKeys: Set<String>,
-    val usageStats: Map<String, ItemUsageStats>,
     val homeScreenPlacedItems: HomeScreenPlacedItems,
     val widgetPaddingDp: Int,
     val lockLayoutEditing: Boolean,
@@ -167,6 +171,102 @@ data class AzPadSettingsSlice(
     val azPadDimBackground: Boolean,
     val azPadWidthPercent: Int
 )
+
+@Immutable
+data class LauncherRootChromeSlice(
+    val pageCount: Int,
+    val safePrimaryPageIndex: Int,
+    val lockLayoutEditing: Boolean,
+    val folders: Map<String, LauncherFolder>,
+    val folderPreviewStyle: FolderPreviewStyle,
+    val folderSortMode: FolderSortMode,
+    val iconSizePercent: Int,
+    val iconLabelSizeSp: Int,
+    val showIconLabelBackground: Boolean,
+    val weatherShowFeelsLike: Boolean,
+    val weatherShowHighLow: Boolean,
+    val weatherShowHumidity: Boolean,
+    val weatherShowPrecipitation: Boolean,
+    val weatherShowWind: Boolean,
+    val weatherShowSunrise: Boolean,
+    val weatherShowSunset: Boolean,
+    val weatherIconStyle: WeatherIconStyle,
+    val iconBadgeSizePercent: Int,
+    val iconBadgeOrder: List<IconBadgeType>,
+    val pinBadgeCorner: BadgeCornerPosition,
+    val countBadgeCorner: BadgeCornerPosition,
+    val linkBadgeCorner: BadgeCornerPosition,
+    val shortcutBadgeCorner: BadgeCornerPosition,
+    val showShortcutOwnerBadge: Boolean,
+    val transparentSurfaces: Boolean,
+    val glassBlurRadiusDp: Int,
+    val blurBehindFolder: Boolean,
+    val blurBehindAppDrawer: Boolean,
+    val widgetBlurEnabled: Boolean,
+    val hasDockWidgetOnAnyPage: Boolean
+)
+
+@Immutable
+data class NotificationUiSlice(
+    val notificationRules: List<NotificationRule>,
+    val lockedAppKeys: Set<String>,
+    val hideOngoingNotifications: Boolean,
+    val redactLockedAppNotifications: Boolean,
+    val appLockTimeoutSeconds: Int,
+    val showNotificationBadges: Boolean,
+    val notificationIncludePackages: List<String>,
+    val notificationExcludePackages: List<String>,
+    val notificationSwipeLeftAction: NotificationSwipeAction,
+    val notificationSwipeRightAction: NotificationSwipeAction,
+    val notificationSnoozeMinutes: Int,
+    val showWidgetBorders: Boolean,
+    val notificationTextScalePercent: Int,
+    val notificationHeaderTextScalePercent: Int,
+    val notificationTitleTextScalePercent: Int,
+    val notificationBodyTextScalePercent: Int,
+    val notificationImageScalePercent: Int,
+    val notificationAppIconScalePercent: Int,
+    val notificationThumbScalePercent: Int,
+    val notificationBigPictureScalePercent: Int,
+    val notificationChatPhotoScalePercent: Int,
+    val showNotificationSnoozeButton: Boolean,
+    val notificationControlButtonScalePercent: Int,
+    val notificationActionButtonScalePercent: Int,
+    val notificationItemSpacingDp: Int,
+    val notificationCardPaddingDp: Int,
+    val hideNotificationsBackground: Boolean,
+    val showNotificationsHeader: Boolean,
+    val notificationMaxVisibleCount: Int,
+    val autoCollapseEmptyNotifications: Boolean,
+    val groupNotificationsByApp: Boolean,
+    val stickyNotificationGroupHeaders: Boolean
+) {
+    fun shouldRedactPackageNotification(packageName: String): Boolean {
+        if (!redactLockedAppNotifications || lockedAppKeys.isEmpty() || packageName.isBlank()) return false
+        val prefix = "$packageName/"
+        val isLocked = lockedAppKeys.any { it.startsWith(prefix) }
+        return isLocked && !AppLockSessionStore.isPackageUnlocked(packageName, appLockTimeoutSeconds)
+    }
+}
+
+@Immutable
+data class DockAzPadSlice(
+    val enabled: Boolean = false,
+    val folders: Map<String, LauncherFolder> = emptyMap(),
+    val pinnedShortcuts: Map<String, PinnedShortcut> = emptyMap(),
+    val cachedContacts: Map<String, CachedContact> = emptyMap(),
+    val drawerShortcutIds: List<String> = emptyList(),
+    val drawerContactLookupKeys: List<String> = emptyList(),
+    val pinnedDrawerItemOrder: List<String> = emptyList(),
+    val hiddenDrawerItemKeys: Set<String> = emptySet(),
+    val showFrequentFolderInDrawer: Boolean = false,
+    val showNotificationsFolderInDrawer: Boolean = false,
+    val showOtherAppsFolderInDrawer: Boolean = false
+) {
+    companion object {
+        val EMPTY = DockAzPadSlice()
+    }
+}
 
 internal fun LauncherState.toThemeSlice(): LauncherThemeSlice {
     val s = settings
@@ -286,7 +386,6 @@ internal fun LauncherState.toBuiltinWidgetBridgeSlice(
         drawerContactLookupKeys = drawerContactLookupKeys,
         pinnedDrawerItemOrder = pinnedDrawerItemOrder,
         hiddenDrawerItemKeys = hiddenDrawerItemKeys,
-        usageStats = usageStats,
         homeScreenPlacedItems = homePlaced,
         widgetPaddingDp = s.widgetPaddingDp,
         lockLayoutEditing = s.lockLayoutEditing,
@@ -324,6 +423,104 @@ internal fun LauncherState.toAzPadSettingsSlice(): AzPadSettingsSlice {
     return AzPadSettingsSlice(
         azPadDimBackground = s.drawerAzPadDimBackground,
         azPadWidthPercent = s.drawerAzPadWidthPercent
+    )
+}
+
+internal fun LauncherState.toRootChromeSlice(): LauncherRootChromeSlice {
+    val s = settings
+    val hasDock = pages.any { page ->
+        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
+    }
+    return LauncherRootChromeSlice(
+        pageCount = pages.size.coerceAtLeast(1),
+        safePrimaryPageIndex = safePrimaryPageIndex,
+        lockLayoutEditing = s.lockLayoutEditing,
+        folders = folders,
+        folderPreviewStyle = s.folderPreviewStyle,
+        folderSortMode = s.folderSortMode,
+        iconSizePercent = s.iconSizePercent,
+        iconLabelSizeSp = s.iconLabelSizeSp,
+        showIconLabelBackground = s.showIconLabelBackground,
+        weatherShowFeelsLike = s.weatherShowFeelsLike,
+        weatherShowHighLow = s.weatherShowHighLow,
+        weatherShowHumidity = s.weatherShowHumidity,
+        weatherShowPrecipitation = s.weatherShowPrecipitation,
+        weatherShowWind = s.weatherShowWind,
+        weatherShowSunrise = s.weatherShowSunrise,
+        weatherShowSunset = s.weatherShowSunset,
+        weatherIconStyle = s.weatherIconStyle,
+        iconBadgeSizePercent = s.iconBadgeSizePercent,
+        iconBadgeOrder = s.iconBadgeOrder,
+        pinBadgeCorner = s.pinBadgeCorner,
+        countBadgeCorner = s.countBadgeCorner,
+        linkBadgeCorner = s.linkBadgeCorner,
+        shortcutBadgeCorner = s.shortcutBadgeCorner,
+        showShortcutOwnerBadge = s.showShortcutOwnerBadge,
+        transparentSurfaces = s.transparentSurfaces,
+        glassBlurRadiusDp = s.glassBlurRadiusDp,
+        blurBehindFolder = s.blurBehindFolder,
+        blurBehindAppDrawer = s.blurBehindAppDrawer,
+        widgetBlurEnabled = s.widgetBlurEnabled,
+        hasDockWidgetOnAnyPage = hasDock
+    )
+}
+
+internal fun LauncherState.toNotificationUiSlice(): NotificationUiSlice {
+    val s = settings
+    return NotificationUiSlice(
+        notificationRules = notificationRules,
+        lockedAppKeys = lockedAppKeys,
+        hideOngoingNotifications = s.hideOngoingNotifications,
+        redactLockedAppNotifications = s.redactLockedAppNotifications,
+        appLockTimeoutSeconds = s.appLockTimeoutSeconds,
+        showNotificationBadges = s.showNotificationBadges,
+        notificationIncludePackages = s.notificationIncludePackages,
+        notificationExcludePackages = s.notificationExcludePackages,
+        notificationSwipeLeftAction = s.notificationSwipeLeftAction,
+        notificationSwipeRightAction = s.notificationSwipeRightAction,
+        notificationSnoozeMinutes = s.notificationSnoozeMinutes,
+        showWidgetBorders = s.showWidgetBorders,
+        notificationTextScalePercent = s.notificationTextScalePercent,
+        notificationHeaderTextScalePercent = s.notificationHeaderTextScalePercent,
+        notificationTitleTextScalePercent = s.notificationTitleTextScalePercent,
+        notificationBodyTextScalePercent = s.notificationBodyTextScalePercent,
+        notificationImageScalePercent = s.notificationImageScalePercent,
+        notificationAppIconScalePercent = s.notificationAppIconScalePercent,
+        notificationThumbScalePercent = s.notificationThumbScalePercent,
+        notificationBigPictureScalePercent = s.notificationBigPictureScalePercent,
+        notificationChatPhotoScalePercent = s.notificationChatPhotoScalePercent,
+        showNotificationSnoozeButton = s.showNotificationSnoozeButton,
+        notificationControlButtonScalePercent = s.notificationControlButtonScalePercent,
+        notificationActionButtonScalePercent = s.notificationActionButtonScalePercent,
+        notificationItemSpacingDp = s.notificationItemSpacingDp,
+        notificationCardPaddingDp = s.notificationCardPaddingDp,
+        hideNotificationsBackground = s.hideNotificationsBackground,
+        showNotificationsHeader = s.showNotificationsHeader,
+        notificationMaxVisibleCount = s.notificationMaxVisibleCount,
+        autoCollapseEmptyNotifications = s.autoCollapseEmptyNotifications,
+        groupNotificationsByApp = s.groupNotificationsByApp,
+        stickyNotificationGroupHeaders = s.stickyNotificationGroupHeaders
+    )
+}
+
+internal fun LauncherState.toDockAzPadSlice(): DockAzPadSlice {
+    val hasDock = pages.any { page ->
+        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
+    }
+    if (!hasDock) return DockAzPadSlice.EMPTY
+    val s = settings
+    return DockAzPadSlice(
+        enabled = true,
+        folders = folders,
+        pinnedShortcuts = pinnedShortcuts,
+        cachedContacts = cachedContacts,
+        drawerShortcutIds = drawerShortcutIds,
+        drawerContactLookupKeys = drawerContactLookupKeys,
+        pinnedDrawerItemOrder = pinnedDrawerItemOrder,
+        hiddenDrawerItemKeys = hiddenDrawerItemKeys,
+        showFrequentFolderInDrawer = s.showFrequentFolderInDrawer,
+        showNotificationsFolderInDrawer = s.showNotificationsFolderInDrawer,
+        showOtherAppsFolderInDrawer = s.showOtherAppsFolderInDrawer
     )
 }
 

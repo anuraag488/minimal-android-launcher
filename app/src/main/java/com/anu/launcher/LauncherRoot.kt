@@ -45,7 +45,6 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
-import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.HoverTarget
@@ -64,7 +63,6 @@ import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
 import com.anu.launcher.ui.components.LocalWidgetPackageRefreshEpochs
 import com.anu.launcher.ui.components.LocalNotificationWidgetBehavior
 import com.anu.launcher.ui.components.LocalBuiltinWidgetBridge
-import com.anu.launcher.ui.components.buildDockAzPadRows
 import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
 import com.anu.launcher.ui.components.LocalNotifiedAppKeys
 import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
@@ -124,22 +122,23 @@ internal fun LauncherRoot(
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val launcherState = stateHolder.state
+    val pages = stateHolder.pagesSlice
+    val rootChrome = stateHolder.rootChromeSlice
     val ui = remember { LauncherUiState() }
 
     val pagerState = rememberPagerState(
-        initialPage = launcherState.safePrimaryPageIndex,
-        pageCount = { launcherState.pages.size.coerceAtLeast(1) }
+        initialPage = rootChrome.safePrimaryPageIndex,
+        pageCount = { pages.size.coerceAtLeast(1) }
     )
 
-    LaunchedEffect(launcherState.pages.size) {
-        val maxPage = (launcherState.pages.size - 1).coerceAtLeast(0)
+    LaunchedEffect(pages.size) {
+        val maxPage = (pages.size - 1).coerceAtLeast(0)
         if (pagerState.currentPage > maxPage) {
             pagerState.scrollToPage(maxPage)
         }
     }
 
-    val isEditLocked = launcherState.settings.lockLayoutEditing
+    val isEditLocked = rootChrome.lockLayoutEditing
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
             ui.resizingWidgetId = null
@@ -162,7 +161,6 @@ internal fun LauncherRoot(
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
     val actionHandlers = rememberLauncherActionHandlers(
         ui = ui,
-        launcherState = launcherState,
         stateHolder = stateHolder,
         scope = scope,
         appsByKey = appsByKey,
@@ -177,7 +175,7 @@ internal fun LauncherRoot(
 
     val notifUi = rememberLauncherNotificationUiState(
         ui = ui,
-        launcherState = launcherState,
+        stateHolder = stateHolder,
         isActivityStarted = isActivityStarted,
         resumeTick = resumeTick,
         homeSwipeUpCallback = homeSwipeUpCallback,
@@ -250,8 +248,9 @@ internal fun LauncherRoot(
         ui.dismissAllModalOverlays()
         keyboardController?.hide()
         focusManager.clearFocus()
-        if (!hadOverlay && pagerState.currentPage != launcherState.safePrimaryPageIndex) {
-            pagerState.animateScrollToPage(launcherState.safePrimaryPageIndex)
+        val primaryIdx = stateHolder.state.safePrimaryPageIndex
+        if (!hadOverlay && pagerState.currentPage != primaryIdx) {
+            pagerState.animateScrollToPage(primaryIdx)
         }
     }
 
@@ -298,9 +297,9 @@ internal fun LauncherRoot(
         ui.activeWidgetAzPadOverlay = null
     }
 
-    LaunchedEffect(launcherState.pages) {
+    LaunchedEffect(pages) {
         val activeCardIds = buildSet {
-            launcherState.pages.forEach { page ->
+            pages.forEach { page ->
                 page.items.forEach { item ->
                     if (item is HomeItem.BuiltinWidget) add(item.id)
                 }
@@ -315,11 +314,11 @@ internal fun LauncherRoot(
         if (stateHolder.isStateLoaded) {
             NotificationUiRuntimeStore.pruneOrphanedCardStates(context, activeCardIds)
         }
-        val activePageIds = launcherState.pages.mapTo(HashSet()) { it.id }
+        val activePageIds = pages.mapTo(HashSet()) { it.id }
         ui.layout.pageScrollControllers.keys.toList().forEach { pid ->
             if (pid !in activePageIds) ui.layout.pageScrollControllers.remove(pid)
         }
-        val pageCount = launcherState.pages.size
+        val pageCount = pages.size
         ui.layout.pageGridBounds.keys.toList().forEach { idx ->
             if (idx >= 0 && idx >= pageCount) ui.layout.pageGridBounds.remove(idx)
         }
@@ -330,16 +329,14 @@ internal fun LauncherRoot(
 
     LauncherBackHandler(
         ui = ui,
-        launcherState = launcherState,
         stateHolder = stateHolder,
         pagerState = pagerState,
         scope = scope
     )
 
-    val currentPageIndex = pagerState.currentPage.coerceIn(0, (launcherState.pages.size - 1).coerceAtLeast(0))
+    val currentPageIndex = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
     val dragSession = rememberLauncherDragSession(
         ui = ui,
-        launcherState = launcherState,
         stateHolder = stateHolder,
         pagerState = pagerState,
         scope = scope,
@@ -360,24 +357,24 @@ internal fun LauncherRoot(
     val draggedDrawerContactLookupKey = activeDragFlags.draggedDrawerContactLookupKey
 
     val weatherDisplayOptions = remember(
-        launcherState.settings.weatherShowFeelsLike,
-        launcherState.settings.weatherShowHighLow,
-        launcherState.settings.weatherShowHumidity,
-        launcherState.settings.weatherShowPrecipitation,
-        launcherState.settings.weatherShowWind,
-        launcherState.settings.weatherShowSunrise,
-        launcherState.settings.weatherShowSunset,
-        launcherState.settings.weatherIconStyle
+        rootChrome.weatherShowFeelsLike,
+        rootChrome.weatherShowHighLow,
+        rootChrome.weatherShowHumidity,
+        rootChrome.weatherShowPrecipitation,
+        rootChrome.weatherShowWind,
+        rootChrome.weatherShowSunrise,
+        rootChrome.weatherShowSunset,
+        rootChrome.weatherIconStyle
     ) {
         WeatherDisplayOptions(
-            showFeelsLike = launcherState.settings.weatherShowFeelsLike,
-            showHighLow = launcherState.settings.weatherShowHighLow,
-            showHumidity = launcherState.settings.weatherShowHumidity,
-            showPrecipitation = launcherState.settings.weatherShowPrecipitation,
-            showWind = launcherState.settings.weatherShowWind,
-            showSunrise = launcherState.settings.weatherShowSunrise,
-            showSunset = launcherState.settings.weatherShowSunset,
-            iconStyle = launcherState.settings.weatherIconStyle
+            showFeelsLike = rootChrome.weatherShowFeelsLike,
+            showHighLow = rootChrome.weatherShowHighLow,
+            showHumidity = rootChrome.weatherShowHumidity,
+            showPrecipitation = rootChrome.weatherShowPrecipitation,
+            showWind = rootChrome.weatherShowWind,
+            showSunrise = rootChrome.weatherShowSunrise,
+            showSunset = rootChrome.weatherShowSunset,
+            iconStyle = rootChrome.weatherIconStyle
         )
     }
 
@@ -420,33 +417,16 @@ internal fun LauncherRoot(
         }
     }
 
-    val glassBlurEnabled = launcherState.settings.transparentSurfaces &&
-        launcherState.settings.glassBlurRadiusDp > 0
+    val glassBlurEnabled = rootChrome.transparentSurfaces &&
+        rootChrome.glassBlurRadiusDp > 0
     val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
 
-    val hasDockWidgetOnAnyPage = remember(launcherState.pages) {
-        launcherState.pages.any { page ->
-            page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
-        }
-    }
-    val dockAzPadRows = remember(
-        hasDockWidgetOnAnyPage,
-        ui.allApps,
-        launcherState.folders,
-        launcherState.pinnedShortcuts,
-        launcherState.cachedContacts,
-        launcherState.drawerShortcutIds,
-        launcherState.drawerContactLookupKeys,
-        launcherState.pinnedDrawerItemOrder,
-        launcherState.hiddenDrawerItemKeys,
-        launcherState.settings.showFrequentFolderInDrawer,
-        launcherState.settings.showNotificationsFolderInDrawer,
-        launcherState.settings.showOtherAppsFolderInDrawer
-    ) {
-        if (!hasDockWidgetOnAnyPage) {
+    val dockAzPadSlice = stateHolder.dockAzPadSlice
+    val dockAzPadRows = remember(dockAzPadSlice, ui.allApps) {
+        if (!dockAzPadSlice.enabled) {
             emptyList()
         } else {
-            buildDockAzPadRows(launcherState, ui.allApps)
+            buildDockAzPadRowsFromSlice(dockAzPadSlice, ui.allApps)
         }
     }
 
@@ -465,22 +445,22 @@ internal fun LauncherRoot(
     )
 
     val iconBadgeAppearance = remember(
-        launcherState.settings.iconBadgeSizePercent,
-        launcherState.settings.iconBadgeOrder,
-        launcherState.settings.pinBadgeCorner,
-        launcherState.settings.countBadgeCorner,
-        launcherState.settings.linkBadgeCorner,
-        launcherState.settings.shortcutBadgeCorner,
-        launcherState.settings.showShortcutOwnerBadge
+        rootChrome.iconBadgeSizePercent,
+        rootChrome.iconBadgeOrder,
+        rootChrome.pinBadgeCorner,
+        rootChrome.countBadgeCorner,
+        rootChrome.linkBadgeCorner,
+        rootChrome.shortcutBadgeCorner,
+        rootChrome.showShortcutOwnerBadge
     ) {
         IconBadgeAppearance(
-            badgeSizePercent = launcherState.settings.iconBadgeSizePercent,
-            badgeOrder = launcherState.settings.iconBadgeOrder,
-            pinCorner = launcherState.settings.pinBadgeCorner,
-            countCorner = launcherState.settings.countBadgeCorner,
-            linkCorner = launcherState.settings.linkBadgeCorner,
-            shortcutCorner = launcherState.settings.shortcutBadgeCorner,
-            showShortcutOwnerBadge = launcherState.settings.showShortcutOwnerBadge
+            badgeSizePercent = rootChrome.iconBadgeSizePercent,
+            badgeOrder = rootChrome.iconBadgeOrder,
+            pinCorner = rootChrome.pinBadgeCorner,
+            countCorner = rootChrome.countBadgeCorner,
+            linkCorner = rootChrome.linkBadgeCorner,
+            shortcutCorner = rootChrome.shortcutBadgeCorner,
+            showShortcutOwnerBadge = rootChrome.showShortcutOwnerBadge
         )
     }
 
@@ -686,24 +666,24 @@ internal fun LauncherRoot(
     CompositionLocalProvider(
         LocalLauncherDispatch provides launcherDispatch,
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
-        LocalLauncherFolders provides launcherState.folders,
-        LocalFolderPreviewStyle provides launcherState.settings.folderPreviewStyle,
-        LocalIconSizePercent provides launcherState.settings.iconSizePercent,
+        LocalLauncherFolders provides rootChrome.folders,
+        LocalFolderPreviewStyle provides rootChrome.folderPreviewStyle,
+        LocalIconSizePercent provides rootChrome.iconSizePercent,
         LocalFolderPreviewSortContext provides remember(
-            launcherState.settings.folderSortMode,
-            launcherState.usageStats
+            rootChrome.folderSortMode,
+            stateHolder
         ) {
             FolderPreviewSortContext(
-                defaultSortMode = launcherState.settings.folderSortMode,
-                usageStats = launcherState.usageStats
+                defaultSortMode = rootChrome.folderSortMode,
+                usageStatsProvider = { stateHolder.usageStatsSlice }
             )
         },
         LocalNotificationWidgetBehavior provides notificationWidgetBehavior,
         LocalBuiltinWidgetBridge provides builtinWidgetBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalNotifiedAppKeys provides notifiedAppKeys,
-        LocalIconLabelSizeSp provides launcherState.settings.iconLabelSizeSp,
-        LocalShowIconLabelBackground provides launcherState.settings.showIconLabelBackground,
+        LocalIconLabelSizeSp provides rootChrome.iconLabelSizeSp,
+        LocalShowIconLabelBackground provides rootChrome.showIconLabelBackground,
         LocalIconBadgeAppearance provides iconBadgeAppearance,
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
@@ -801,10 +781,10 @@ internal fun LauncherRoot(
         LauncherGlassBlurContainer(
             ui = ui,
             glassBlurEnabled = glassBlurEnabled,
-            glassBlurRadiusDp = launcherState.settings.glassBlurRadiusDp,
-            blurBehindFolder = launcherState.settings.blurBehindFolder,
-            blurBehindAppDrawer = launcherState.settings.blurBehindAppDrawer,
-            widgetBlurEnabled = launcherState.settings.widgetBlurEnabled,
+            glassBlurRadiusDp = rootChrome.glassBlurRadiusDp,
+            blurBehindFolder = rootChrome.blurBehindFolder,
+            blurBehindAppDrawer = rootChrome.blurBehindAppDrawer,
+            widgetBlurEnabled = rootChrome.widgetBlurEnabled,
             hasExternalPinOverlay = hasExternalPinOverlay,
             isDraggingOverHome = isDraggingOverHomeGlobal,
             onUpdateWindowBackdropBlur = callbacks.onUpdateWindowBackdropBlur
@@ -914,8 +894,8 @@ internal fun LauncherRoot(
             )
         }
 
-        HomeScreen(
-            state = launcherState,
+        LauncherHomeScreenHost(
+            stateHolder = stateHolder,
             pagerState = pagerState,
             data = HomeScreenData(
                 allApps = ui.allApps,
@@ -958,7 +938,6 @@ internal fun LauncherRoot(
             LauncherAppDrawerOverlayHost(
                 ui = ui,
                 stateHolder = stateHolder,
-                launcherState = launcherState,
                 appsByKey = appsByKey,
                 hasContactsPermission = hasContactsPermission,
                 resumeTick = resumeTick,
@@ -979,9 +958,10 @@ internal fun LauncherRoot(
             )
         }
 
+        val systemBarSlice = stateHolder.systemBarSlice
         LauncherSystemBarScrims(
-            transparentStatusBar = launcherState.settings.transparentStatusBar,
-            transparentNavigationBar = launcherState.settings.transparentNavigationBar
+            transparentStatusBar = systemBarSlice.transparentStatusBar,
+            transparentNavigationBar = systemBarSlice.transparentNavigationBar
         )
 
         val azPadSettings = stateHolder.azPadSettingsSlice
@@ -1004,7 +984,7 @@ internal fun LauncherRoot(
                 LauncherDragEdgeIndicator(
                     dragEdgeDirection = renderedEdgeDir,
                     currentPageIndex = currentPageIndex,
-                    launcherState = launcherState
+                    pages = pages
                 )
             }
         }
@@ -1012,7 +992,7 @@ internal fun LauncherRoot(
         if (isDragSessionActive) {
             LauncherDragChromeOverlay(
                 ui = ui,
-                launcherState = launcherState,
+                stateHolder = stateHolder,
                 currentPageIndex = currentPageIndex,
                 hoverTarget = hoverTarget,
                 appsByKey = appsByKey,
@@ -1029,7 +1009,6 @@ internal fun LauncherRoot(
             LauncherPagesOverviewHost(
                 ui = ui,
                 stateHolder = stateHolder,
-                launcherState = launcherState,
                 pagerState = pagerState,
                 scope = scope,
                 currentPageIndex = currentPageIndex,
@@ -1064,7 +1043,6 @@ internal fun LauncherRoot(
         LauncherPopupWidgetDialogHost(
             ui = ui,
             stateHolder = stateHolder,
-            launcherState = launcherState,
             appWidgetHost = appWidgetHost,
             appWidgetManager = appWidgetManager,
             appsByKey = appsByKey,
@@ -1190,6 +1168,25 @@ private fun LauncherGlassBlurContainer(
     ) {
         content()
     }
+}
+
+@Composable
+private fun LauncherHomeScreenHost(
+    stateHolder: LauncherStateHolder,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    data: HomeScreenData,
+    drag: HomeScreenDragState,
+    bounds: HomeScreenBoundsCallbacks,
+    interactions: HomeScreenInteractionCallbacks
+) {
+    HomeScreen(
+        state = stateHolder.nonUsageStateSlice,
+        pagerState = pagerState,
+        data = data,
+        drag = drag,
+        bounds = bounds,
+        interactions = interactions
+    )
 }
 
 private class CachedBlurEffectHolder {

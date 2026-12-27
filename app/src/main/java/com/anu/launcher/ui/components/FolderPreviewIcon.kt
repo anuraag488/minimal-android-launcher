@@ -54,7 +54,8 @@ import com.anu.launcher.model.UsageKeys
 @Immutable
 data class FolderPreviewSortContext(
     val defaultSortMode: FolderSortMode = FolderSortMode.NAME,
-    val usageStats: Map<String, ItemUsageStats> = emptyMap()
+    val usageStats: Map<String, ItemUsageStats> = emptyMap(),
+    val usageStatsProvider: (() -> Map<String, ItemUsageStats>)? = null
 )
 
 val LocalLauncherFolders = compositionLocalOf<Map<String, LauncherFolder>> { emptyMap() }
@@ -232,7 +233,11 @@ fun FolderPreviewIcon(
     val sortContext = LocalFolderPreviewSortContext.current
     val effectiveSort = resolveEffectiveFolderPreviewSort(folder, sortContext.defaultSortMode)
     val needsUsageStats = effectiveSort == FolderSortMode.USAGE && !SmartFolders.isNotificationsFolder(folder.id)
-    val usageStatsForSort = if (needsUsageStats) sortContext.usageStats else emptyMap()
+    val usageStatsForSort = if (needsUsageStats) {
+        sortContext.usageStatsProvider?.invoke() ?: sortContext.usageStats
+    } else {
+        emptyMap()
+    }
     val previewNowMillis = remember(folder.id, usageStatsForSort) {
         if (needsUsageStats) System.currentTimeMillis() else 0L
     }

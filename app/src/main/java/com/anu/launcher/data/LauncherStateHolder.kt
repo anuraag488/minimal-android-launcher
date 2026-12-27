@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.HomeScreenPlacedItems
+import com.anu.launcher.model.ItemUsageStats
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.LauncherSettings
@@ -85,6 +86,15 @@ class LauncherStateHolder(
         current.toBuiltinWidgetBridgeSlice(homePlaced)
     }
     val azPadSettingsSlice: AzPadSettingsSlice by derivedStateOf { state.toAzPadSettingsSlice() }
+    val pagesSlice: List<HomePage> by derivedStateOf { state.pages }
+    val usageStatsSlice: Map<String, ItemUsageStats> by derivedStateOf { state.usageStats }
+    val nonUsageStateSlice: LauncherState by derivedStateOf {
+        val current = state
+        if (current.usageStats.isEmpty()) current else current.copy(usageStats = emptyMap())
+    }
+    val rootChromeSlice: LauncherRootChromeSlice by derivedStateOf { state.toRootChromeSlice() }
+    val notificationUiSlice: NotificationUiSlice by derivedStateOf { state.toNotificationUiSlice() }
+    val dockAzPadSlice: DockAzPadSlice by derivedStateOf { state.toDockAzPadSlice() }
 
     @Volatile
     private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()

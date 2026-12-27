@@ -112,7 +112,11 @@ fun AppLibraryFolderCard(
     val slotFetchLimit = if (fillContainer) 36 else 7
     val effectiveSort = resolveEffectiveFolderPreviewSort(folder, sortContext.defaultSortMode)
     val needsUsageStats = effectiveSort == FolderSortMode.USAGE && !SmartFolders.isNotificationsFolder(folder.id)
-    val usageStatsForSort = if (needsUsageStats) sortContext.usageStats else emptyMap()
+    val usageStatsForSort = if (needsUsageStats) {
+        sortContext.usageStatsProvider?.invoke() ?: sortContext.usageStats
+    } else {
+        emptyMap()
+    }
     val previewNowMillis = remember(folder.id, usageStatsForSort) {
         if (needsUsageStats) System.currentTimeMillis() else 0L
     }
