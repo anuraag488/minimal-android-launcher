@@ -477,8 +477,8 @@ fun FolderOpenOverlay(
         ) {
             val folderHasWallpaperBlur = LocalWallpaperBlurRenderState.current.isEnabled
             ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
+            com.anu.launcher.ui.theme.ProvideSurfacePalette(overlayPalette) {
             CompositionLocalProvider(
-                LocalLauncherPalette provides overlayPalette,
                 LocalParentHasWallpaperBlur provides folderHasWallpaperBlur
             ) {
             Column(
@@ -1267,6 +1267,7 @@ fun FolderOpenOverlay(
                         }
                     }
                 }
+            }
             }
             }
             }

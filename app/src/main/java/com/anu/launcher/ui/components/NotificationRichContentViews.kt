@@ -328,11 +328,12 @@ internal fun MessagingConversationSection(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (hiddenCount > 0) {
+            val toggleChipShape = remember(mainBubbleRadius) { RoundedCornerShape(mainBubbleRadius) }
             ConversationExpandToggleChip(
                 notificationKey = notificationKey,
                 expanded = expanded,
                 hiddenCount = hiddenCount,
-                shape = RoundedCornerShape(mainBubbleRadius),
+                shape = toggleChipShape,
                 headerScale = headerScale,
                 palette = palette
             )
@@ -453,12 +454,14 @@ private fun OutgoingMessageBubbleRow(
             .padding(start = 24.dp),
         horizontalArrangement = Arrangement.End
     ) {
-        val outShape = RoundedCornerShape(
-            topStart = mainBubbleRadius,
-            topEnd = if (isContinuation) contBubbleRadius else mainBubbleRadius,
-            bottomStart = mainBubbleRadius,
-            bottomEnd = tailBubbleRadius
-        )
+        val outShape = remember(mainBubbleRadius, contBubbleRadius, tailBubbleRadius, isContinuation) {
+            RoundedCornerShape(
+                topStart = mainBubbleRadius,
+                topEnd = if (isContinuation) contBubbleRadius else mainBubbleRadius,
+                bottomStart = mainBubbleRadius,
+                bottomEnd = tailBubbleRadius
+            )
+        }
         Column(
             modifier = Modifier
                 .clip(outShape)
@@ -522,12 +525,14 @@ private fun IncomingMessageBubbleRow(
             preferLighter = bubbleIsDark
         )
     }
-    val bubbleShape = RoundedCornerShape(
-        topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
-        topEnd = mainBubbleRadius,
-        bottomStart = mainBubbleRadius,
-        bottomEnd = mainBubbleRadius
-    )
+    val bubbleShape = remember(mainBubbleRadius, contBubbleRadius, tailBubbleRadius, isContinuation) {
+        RoundedCornerShape(
+            topStart = if (isContinuation) contBubbleRadius else tailBubbleRadius,
+            topEnd = mainBubbleRadius,
+            bottomStart = mainBubbleRadius,
+            bottomEnd = mainBubbleRadius
+        )
+    }
 
     Row(
         modifier = Modifier

@@ -522,6 +522,9 @@ private fun drawableToImageBitmapPreservingAspect(
         try {
             drawable.setBounds(0, 0, dstW, dstH)
             drawable.draw(canvas)
+        } catch (t: Throwable) {
+            bmp.recycle()
+            throw t
         } finally {
             drawable.bounds = prevBounds
         }
@@ -562,13 +565,27 @@ private fun scaleBitmapPreservingAspect(
     }.getOrNull()
 }
 
+private const val MAX_NOTIF_URI_PREVIEW_BYTES = 8 * 1024 * 1024
+
 internal fun LauncherNotificationListenerService.decodeSafeUriPreview(uri: Uri, maxDimPx: Int): ImageBitmap? {
     return runCatching {
-        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        val bytes = contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > MAX_NOTIF_URI_PREVIEW_BYTES) return@use null
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
         } ?: return@runCatching null
+        if (bytes.isEmpty()) return@runCatching null
 
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
         val rawW = boundsOpts.outWidth
         val rawH = boundsOpts.outHeight
         if (rawW <= 0 || rawH <= 0) return@runCatching null
@@ -582,15 +599,19 @@ internal fun LauncherNotificationListenerService.decodeSafeUriPreview(uri: Uri, 
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: return@runCatching null
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+            ?: return@runCatching null
 
         val finalBmp = if (bitmap.width > maxDimPx || bitmap.height > maxDimPx) {
             val scale = maxDimPx.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat()
             val dstW = (bitmap.width * scale).toInt().coerceAtLeast(1)
             val dstH = (bitmap.height * scale).toInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(bitmap, dstW, dstH, true)
+            val scaled = try {
+                Bitmap.createScaledBitmap(bitmap, dstW, dstH, true)
+            } catch (t: Throwable) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                throw t
+            }
             if (scaled !== bitmap) bitmap.recycle()
             scaled
         } else {

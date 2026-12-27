@@ -240,6 +240,9 @@ private fun LauncherAppMenuOverlay(
     val createFolderForPicker = createFolderForPickerLambda(stateHolder, currentPageIndex)
     val menuTouchPos = remember(target) { target.touchPosition ?: ui.layout.lastTouchRootPos }
     val currentFolder = target.folderId?.let { launcherState.folders[it] }
+    val sortedFolders = remember(launcherState.folders) {
+        launcherState.folders.values.sortedBy { it.name.lowercase() }
+    }
     AppLongPressMenuOverlay(
         app = target.app,
         shortcuts = ui.appMenuShortcuts,
@@ -252,7 +255,7 @@ private fun LauncherAppMenuOverlay(
         anchorRect = target.anchorRect,
         touchPosition = menuTouchPos,
         iconShape = launcherState.settings.iconShape,
-        folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+        folders = sortedFolders,
         defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
         onCreateFolder = createFolderForPicker,
         onDismiss = { ui.activeContextMenu = null },
@@ -625,7 +628,7 @@ private fun LauncherContactMenuOverlay(
         isPointerStillDown = isLongPressHeld,
         anchorRect = target.anchorRect,
         touchPosition = menuTouchPos,
-        folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+        folders = remember(launcherState.folders) { launcherState.folders.values.sortedBy { it.name.lowercase() } },
         currentPageIndex = currentPageIndex,
         defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
         onCreateFolder = createFolderForPicker,
@@ -844,7 +847,7 @@ private fun LauncherShortcutMenuOverlay(
             isPointerStillDown = isLongPressHeld,
             anchorRect = target.anchorRect,
             touchPosition = menuTouchPos,
-            folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
+            folders = remember(launcherState.folders) { launcherState.folders.values.sortedBy { it.name.lowercase() } },
             currentPageIndex = currentPageIndex,
             defaultFolderLocation = if (target.homeItemId != null) FolderLocation.HOME else if (target.isInDrawer || ui.isDrawerOpen) FolderLocation.DRAWER else FolderLocation.HOME,
             onCreateFolder = createFolderForPicker,

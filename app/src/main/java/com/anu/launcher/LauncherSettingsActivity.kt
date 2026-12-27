@@ -801,6 +801,18 @@ class LauncherSettingsActivity : ComponentActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            com.anu.launcher.ui.theme.WallpaperBlurRepository.clearPreviewThumbnailCache()
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            ContactsRepository.clearMemoryCaches()
+            WeatherRepository.clearMemoryCaches()
+            AppRepository.invalidateShortcutSearchCache()
+        }
+    }
+
     override fun onDestroy() {
         deviceAuthHelper.cancelAndClear()
         stateHolder.flushPendingSave()

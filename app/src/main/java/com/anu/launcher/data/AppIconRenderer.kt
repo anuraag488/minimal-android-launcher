@@ -58,22 +58,33 @@ internal fun renderAdaptiveUnmaskedSquare(
     val inset = (sizePx * AdaptiveIconDrawable.getExtraInsetFraction()).roundToInt()
     val layerBounds = Rect(-inset, -inset, sizePx + inset, sizePx + inset)
 
-    val bg = adaptive.background
-    if (bg != null) {
-        val prevBounds = Rect(bg.bounds)
-        bg.bounds = layerBounds
-        bg.draw(canvas)
-        bg.bounds = prevBounds
-    } else if (drawWhiteIfNoBg) {
-        canvas.drawColor(AndroidColor.WHITE)
-    }
+    try {
+        val bg = adaptive.background
+        if (bg != null) {
+            val prevBounds = Rect(bg.bounds)
+            try {
+                bg.bounds = layerBounds
+                bg.draw(canvas)
+            } finally {
+                bg.bounds = prevBounds
+            }
+        } else if (drawWhiteIfNoBg) {
+            canvas.drawColor(AndroidColor.WHITE)
+        }
 
-    val fg = adaptive.foreground
-    if (fg != null) {
-        val prevBounds = Rect(fg.bounds)
-        fg.bounds = layerBounds
-        fg.draw(canvas)
-        fg.bounds = prevBounds
+        val fg = adaptive.foreground
+        if (fg != null) {
+            val prevBounds = Rect(fg.bounds)
+            try {
+                fg.bounds = layerBounds
+                fg.draw(canvas)
+            } finally {
+                fg.bounds = prevBounds
+            }
+        }
+    } catch (t: Throwable) {
+        output.recycle()
+        throw t
     }
     return output
 }
@@ -767,6 +778,9 @@ internal fun Drawable.toImageBitmap(maxSizePx: Int): ImageBitmap {
     try {
         setBounds(0, 0, canvas.width, canvas.height)
         draw(canvas)
+    } catch (t: Throwable) {
+        bitmap.recycle()
+        throw t
     } finally {
         bounds = prevBounds
     }
