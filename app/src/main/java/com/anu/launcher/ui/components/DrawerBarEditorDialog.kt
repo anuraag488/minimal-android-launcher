@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +93,7 @@ internal fun DrawerBarEditorDialog(
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
     val btnShape = remember(iconShape) { iconComposeShape(iconShape) }
+    val cardShape = MaterialTheme.shapes.medium
     val state = stateHolder.state
     val currentTokens = remember(state.settings.drawerBarTokens) {
         DrawerBarTokens.sanitize(state.settings.drawerBarTokens)
@@ -173,9 +173,9 @@ internal fun DrawerBarEditorDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(cardShape)
                     .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                    .border(0.75.dp, palette.borderSubtle, cardShape)
                     .then(
                         if (previewScrollable) Modifier.horizontalScroll(rememberScrollState())
                         else Modifier
@@ -257,9 +257,9 @@ internal fun DrawerBarEditorDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(cardShape)
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .border(0.75.dp, palette.borderSubtle, cardShape)
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -359,12 +359,12 @@ internal fun DrawerBarEditorDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(cardShape)
                                     .background(if (isAdded) palette.primaryContainer.copy(alpha = 0.45f) else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isAdded) 1.dp else 0.75.dp,
                                         color = if (isAdded) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = cardShape
                                     )
                                     .clickable {
                                         if (isAdded) {

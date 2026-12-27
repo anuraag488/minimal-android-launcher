@@ -953,7 +953,7 @@ fun FolderOpenOverlay(
                                             onRequestNotificationAccessClick()
                                         }
                                     ) {
-                                        Text("Enable Notification Access")
+                                        Text("Enable Notification Access", color = overlayPalette.primary)
                                     }
                                 }
                             }
@@ -973,15 +973,15 @@ fun FolderOpenOverlay(
                             if (!isEditLocked) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     TextButton(onClick = onManageAppsClick) {
-                                        Text("Add items to folder")
+                                        Text("Add items to folder", color = overlayPalette.primary)
                                     }
                                     if (onCreateSubfolderClick != null) {
                                         TextButton(onClick = onCreateSubfolderClick) {
-                                            Text("Create subfolder")
+                                            Text("Create subfolder", color = overlayPalette.primary)
                                         }
                                     }
                                     TextButton(onClick = onAddWidgetClick) {
-                                        Text("Add widget to folder")
+                                        Text("Add widget to folder", color = overlayPalette.primary)
                                     }
                                 }
                             }

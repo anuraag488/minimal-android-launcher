@@ -42,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
@@ -115,6 +116,8 @@ fun WeatherConfigDialog(
     var tapAppQuery by remember { mutableStateOf("") }
     val palette = LocalLauncherPalette.current
     val iconShape = LocalLauncherIconShape.current
+    val cardShape = MaterialTheme.shapes.medium
+    val smallShape = MaterialTheme.shapes.small
     val context = LocalContext.current
     val googleApiKeyUrl = "https://console.cloud.google.com/google/maps-hosted/tos"
     val owmApiKeyUrl = "https://openweathermap.org/api/one-call-4"
@@ -206,9 +209,9 @@ fun WeatherConfigDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(smallShape)
                             .background(palette.primaryContainer.copy(alpha = 0.65f))
-                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), smallShape)
                             .clickable {
                                 runQuietly {
                                     context.startActivity(
@@ -505,9 +508,9 @@ fun WeatherConfigDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(cardShape)
                             .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                            .border(0.75.dp, palette.borderSubtle, cardShape)
                             .clickable { showTapAppPicker = !showTapAppPicker }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -534,7 +537,8 @@ fun WeatherConfigDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = palette.textPrimary,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = if (selectedApp != null) "Tap to change app" else "Tap to pick a specific installed app",
@@ -573,9 +577,9 @@ fun WeatherConfigDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(cardShape)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .border(0.75.dp, palette.borderSubtle, cardShape)
                                 .padding(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -584,7 +588,7 @@ fun WeatherConfigDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .clip(smallShape)
                                         .background(if (isSel) palette.primaryContainer.copy(alpha = 0.55f) else palette.cardSurfaceElevated.copy(alpha = 0.4f))
                                         .clickable {
                                             tapAppKey = app.key
@@ -607,6 +611,7 @@ fun WeatherConfigDialog(
                                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                                         color = palette.textPrimary,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }

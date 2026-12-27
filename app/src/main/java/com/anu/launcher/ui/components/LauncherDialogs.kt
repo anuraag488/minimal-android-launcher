@@ -761,7 +761,7 @@ internal fun FolderPickerWithCreateSection(
                                     newFolderName = ""
                                 }
                             ) {
-                                Text(stringResource(R.string.cancel))
+                                Text(stringResource(R.string.cancel), color = palette.textSecondary)
                             }
                         }
                         TextButton(onClick = submitCreate) {

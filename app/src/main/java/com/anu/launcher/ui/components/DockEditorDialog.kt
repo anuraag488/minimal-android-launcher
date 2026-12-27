@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +87,7 @@ internal fun DockEditorDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
+    val cardShape = MaterialTheme.shapes.medium
     val state = stateHolder.state
     val currentTokens = remember(state.settings.dockTokens) {
         DockTokens.sanitize(state.settings.dockTokens)
@@ -225,9 +225,9 @@ internal fun DockEditorDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(cardShape)
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .border(0.75.dp, palette.borderSubtle, cardShape)
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -337,9 +337,9 @@ internal fun DockEditorDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(cardShape)
                                 .background(palette.primaryContainer.copy(alpha = 0.55f))
-                                .border(0.75.dp, palette.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .border(0.75.dp, palette.primary.copy(alpha = 0.45f), cardShape)
                                 .clickable(onClick = onOpenAccessibilitySettings)
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -372,12 +372,12 @@ internal fun DockEditorDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(cardShape)
                                     .background(if (isAdded) palette.primaryContainer.copy(alpha = 0.45f) else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isAdded) 1.dp else 0.75.dp,
                                         color = if (isAdded) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = cardShape
                                     )
                                     .clickable { toggleDockToken(token, title) }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -450,12 +450,12 @@ internal fun DockEditorDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(cardShape)
                                     .background(if (isAdded) palette.primaryContainer.copy(alpha = 0.45f) else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isAdded) 1.dp else 0.75.dp,
                                         color = if (isAdded) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = cardShape
                                     )
                                     .clickable { toggleDockToken(candidate.token, candidate.title) }
                                     .padding(horizontal = 10.dp, vertical = 7.dp),

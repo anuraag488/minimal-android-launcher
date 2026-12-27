@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -303,9 +302,9 @@ internal fun NotificationAppearanceControls(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(
@@ -407,9 +406,9 @@ internal fun NotificationAppearanceControls(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(

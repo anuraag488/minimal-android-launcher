@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -93,6 +94,7 @@ import com.anu.launcher.ui.components.LauncherPopupMenuDivider
 import com.anu.launcher.ui.components.LauncherPopupMenuItem
 import com.anu.launcher.ui.components.iconComposeShape
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
@@ -167,8 +169,12 @@ internal fun DrawerSearchAndOverflowRow(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val iconShape = LocalLauncherIconShape.current
-    val compactBtnShape = remember(iconShape) { iconComposeShape(iconShape) }
-    val searchBarRadiusDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22)
+    val appDrawerCornerOverrideDp = LocalSurfaceColorOverrides.current.appDrawer.cornerRadiusDp
+    val compactBtnShape = remember(iconShape, appDrawerCornerOverrideDp) {
+        appDrawerCornerOverrideDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) }
+            ?: iconComposeShape(iconShape)
+    }
+    val searchBarRadiusDp = (appDrawerCornerOverrideDp ?: LocalLauncherCornerRadiusDp.current).coerceIn(0, 22)
     val searchBarShape = remember(searchBarRadiusDp) { RoundedCornerShape(searchBarRadiusDp.dp) }
     val resolvedBarTokens = remember(barTokens) { DrawerBarTokens.sanitize(barTokens) }
     val barScale = DockAppearanceConfig.sanitizeIconSizePercent(barIconSizePercent) / 100f
@@ -308,6 +314,7 @@ internal fun DrawerSearchAndOverflowRow(
                 }
             ) {
                 resolvedBarTokens.forEach { tok ->
+                    key(tok) {
                     when {
                         tok == DrawerBarTokens.DRAWER_SEARCH -> {
                             val searchBtnActive = isAzPadDragging || activeAzLetter != null
@@ -343,6 +350,7 @@ internal fun DrawerSearchAndOverflowRow(
                                 isAtTop = isAtTop,
                                 btnSize = barHeight,
                                 iconSize = iconSize,
+                                btnShapeOverride = compactBtnShape,
                                 onSelectSortMode = onSelectSortMode
                             )
                         }
@@ -355,6 +363,7 @@ internal fun DrawerSearchAndOverflowRow(
                                 isAtTop = isAtTop,
                                 btnSize = barHeight,
                                 iconSize = iconSize,
+                                btnShapeOverride = compactBtnShape,
                                 onSelectFilterMode = onSelectFilterMode
                             )
                         }
@@ -378,7 +387,8 @@ internal fun DrawerSearchAndOverflowRow(
                                 onRestoreLayout = onRestoreLayout,
                                 isAtTop = isAtTop,
                                 btnSize = barHeight,
-                                iconSize = iconSize
+                                iconSize = iconSize,
+                                btnShapeOverride = compactBtnShape
                             )
                         }
                         tok == DrawerBarTokens.DRAWER_CLOSE -> {
@@ -403,6 +413,7 @@ internal fun DrawerSearchAndOverflowRow(
                                 onClick = { onExecuteLauncherAction?.invoke(action) }
                             )
                         }
+                    }
                     }
                 }
             }
@@ -612,6 +623,7 @@ internal fun DrawerSearchAndOverflowRow(
                 isAtTop = isAtTop,
                 btnSize = barHeight,
                 iconSize = iconSize,
+                btnShapeOverride = compactBtnShape,
                 onSelectSortMode = onSelectSortMode
             )
         }
@@ -624,6 +636,7 @@ internal fun DrawerSearchAndOverflowRow(
                 isAtTop = isAtTop,
                 btnSize = barHeight,
                 iconSize = iconSize,
+                btnShapeOverride = compactBtnShape,
                 onSelectFilterMode = onSelectFilterMode
             )
         }
@@ -647,7 +660,8 @@ internal fun DrawerSearchAndOverflowRow(
                 onRestoreLayout = onRestoreLayout,
                 isAtTop = isAtTop,
                 btnSize = barHeight,
-                iconSize = iconSize
+                iconSize = iconSize,
+                btnShapeOverride = compactBtnShape
             )
         }
     }

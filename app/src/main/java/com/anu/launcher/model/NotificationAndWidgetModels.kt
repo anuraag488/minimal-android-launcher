@@ -232,7 +232,7 @@ enum class ItemsWidgetVerticalAlignment(
     BOTTOM("bottom", "Bottom")
 }
 
-@Serializable(with = ItemsWidgetSortModeSerializer::class)
+@Serializable
 enum class ItemsWidgetSortMode(
     val storageKey: String,
     val label: String
@@ -254,30 +254,6 @@ enum class ItemsWidgetSortMode(
             NAME_ASC,
             NAME_DESC
         )
-    }
-}
-
-object ItemsWidgetSortModeSerializer : kotlinx.serialization.KSerializer<ItemsWidgetSortMode> {
-    override val descriptor: kotlinx.serialization.descriptors.SerialDescriptor =
-        kotlinx.serialization.descriptors.PrimitiveSerialDescriptor(
-            "com.anu.launcher.model.ItemsWidgetSortMode",
-            kotlinx.serialization.descriptors.PrimitiveKind.STRING
-        )
-
-    override fun serialize(
-        encoder: kotlinx.serialization.encoding.Encoder,
-        value: ItemsWidgetSortMode
-    ) {
-        encoder.encodeString(value.name)
-    }
-
-    override fun deserialize(
-        decoder: kotlinx.serialization.encoding.Decoder
-    ): ItemsWidgetSortMode {
-        val raw = decoder.decodeString().trim()
-        return ItemsWidgetSortMode.entries.firstOrNull {
-            it.name.equals(raw, ignoreCase = true) || it.storageKey.equals(raw, ignoreCase = true)
-        } ?: ItemsWidgetSortMode.SOURCE_ORDER
     }
 }
 

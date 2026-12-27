@@ -240,14 +240,15 @@ internal fun ThemeAccentPickerRow(
                 swatchArgb != null -> Color(swatchArgb)
                 else -> palette.primary
             }
+            val accentChipShape = MaterialTheme.shapes.medium
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(accentChipShape)
                     .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceElevated)
                     .border(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = accentChipShape
                     )
                     .clickable { onSelectAccent(option) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -344,12 +345,13 @@ internal fun CustomAccentColorEditor(
     var hexText by remember(colorArgb) { mutableStateOf(formatArgbAsHex(colorArgb)) }
     val isHexValid = parseHexColorOrNull(hexText) != null
 
+    val editorShape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(editorShape)
             .background(palette.cardSurfaceSubtle)
-            .border(1.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+            .border(1.dp, palette.borderSubtle, editorShape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -529,7 +531,7 @@ internal fun ThemeFontStylePickerRow(
                 animationSpec = transitions.effectsSpec(0.75f),
                 label = "font_chip_border"
             )
-            val chipShape = RoundedCornerShape(chipRadius)
+            val chipShape = remember(chipRadius) { RoundedCornerShape(chipRadius) }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -726,12 +728,13 @@ internal fun ExtractedWallpaperColorsStrip(
 ) {
     val palette = LocalLauncherPalette.current
     val safeSelected = selectedIndex.coerceIn(0, (swatches.size - 1).coerceAtLeast(0))
+    val stripShape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(stripShape)
             .background(palette.cardSurfaceSubtle)
-            .border(1.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(1.dp, palette.borderSubtle, stripShape)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

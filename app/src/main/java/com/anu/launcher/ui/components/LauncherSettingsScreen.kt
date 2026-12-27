@@ -150,6 +150,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "One-handed App Drawer (lower sheet height & expand on scroll)", "one handed reachability lower half pull down sheet height expand scroll full screen"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search keyboard (System, Built-in QWERTY, T9)", "keyboard qwerty t9 dialer keypad built in search"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Search bar position, grid columns & A–Z pad", "top bottom search columns alphabet index pad width dim background"),
+    SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Customize drawer control bar (reorder buttons & match Dock)", "drawer bar customize buttons match dock search sort filter menu close icon size"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "App Drawer sections (Notifications, show, hide & reorder)", "drawer sections notifications favourites frequent frecency newly installed folders apps hide reorder show"),
     SettingsSearchEntry(LauncherSettingsSection.APP_DRAWER, "Reorder favourites & reset sort on Back", "favourites pin order sort name installed updated"),
     SettingsSearchEntry(LauncherSettingsSection.FOLDERS, "Smart folders (Frequent, Notifications, Other)", "frequent frecency most used recent notifications other uncategorized apps folder"),
@@ -164,7 +165,7 @@ private val SETTINGS_SEARCH_CATALOG: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification rules & auto-OTP", "rules filter highlight pin auto copy otp dismiss snooze"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification history log", "history past dismissed alerts log"),
     SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Notification count badges & app tap dialog", "unread dots app icon preview alerts"),
-    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar settings", "google weather api key temperature forecast location upcoming calendar events pin"),
+    SettingsSearchEntry(LauncherSettingsSection.NOTIFICATIONS, "Weather & Calendar settings", "google open-meteo openweather api key temperature forecast sheet hourly 7-day tap action weather app location upcoming calendar events pin"),
 
     SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Double-tap empty area", "lock screen gesture launcher action pull notification status bar recents drawer search settings"),
     SettingsSearchEntry(LauncherSettingsSection.GESTURES, "Swipe up & swipe down on Home", "open drawer search settings lock pull notification status bar recents notifications launcher action"),

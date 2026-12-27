@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -46,7 +45,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +61,7 @@ import com.anu.launcher.data.WeatherForecastUiState
 import com.anu.launcher.data.WeatherSnapshot
 import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.model.WeatherProviderOption
+import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import java.time.Instant
 import java.time.LocalDate
@@ -142,12 +141,11 @@ internal fun WeatherForecastSheetDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val context = LocalContext.current
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalIs24HourFormat.current
 
     var forecastRefreshTick by remember { mutableIntStateOf(0) }
-    var selectedHourIndex by remember { mutableIntStateOf(-1) }
-    var expandedDayDate by remember { mutableStateOf<LocalDate?>(null) }
+    var selectedHourIndex by remember(provider, snapshot.latitude, snapshot.longitude, useFahrenheit) { mutableIntStateOf(-1) }
+    var expandedDayDate by remember(provider, snapshot.latitude, snapshot.longitude, useFahrenheit) { mutableStateOf<LocalDate?>(null) }
 
     var forecastState by remember(provider, snapshot.latitude, snapshot.longitude, useFahrenheit) {
         val cached = WeatherForecastRepository.getCachedForecast(
