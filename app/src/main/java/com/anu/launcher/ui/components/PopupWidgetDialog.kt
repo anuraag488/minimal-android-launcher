@@ -28,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +113,7 @@ fun PopupWidgetDialog(
                 shadowElevation = if (palette.isTransparentTheme) 0.dp else 20.dp
             ) {
                 ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

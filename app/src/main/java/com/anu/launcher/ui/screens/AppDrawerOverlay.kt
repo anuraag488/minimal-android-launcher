@@ -716,8 +716,8 @@ fun AppDrawerOverlay(
                 .padding(horizontal = 16.dp)
         ) {
             ProvideSurfaceTextScale(LauncherSurfaceTarget.APP_DRAWER) {
+            com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
             CompositionLocalProvider(
-                LocalLauncherPalette provides palette,
                 LocalParentHasWallpaperBlur provides sheetHasWallpaperBlur,
                 LocalOnLaunchContactDynamicAction provides drawerLaunchContactDynamicAction
             ) {
@@ -1598,6 +1598,7 @@ fun AppDrawerOverlay(
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
                     )
                 }
+            }
             }
             }
         }

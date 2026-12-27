@@ -4,7 +4,10 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.anu.launcher.model.WeatherProviderOption
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -302,11 +305,24 @@ object WeatherForecastRepository {
         val forecast: WeatherExtendedForecast
     )
 
+    private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlightLock = Any()
+    private val inFlightFetches = HashMap<String, Deferred<WeatherForecastUiState>>()
+
     @Volatile
     private var cachedEntry: CachedForecastEntry? = null
 
     fun clearMemoryCache() {
         cachedEntry = null
+    }
+
+    fun cancelInFlightFetches() {
+        val active = synchronized(inFlightLock) {
+            val copy = inFlightFetches.values.toList()
+            inFlightFetches.clear()
+            copy
+        }
+        active.forEach { it.cancel() }
     }
 
     fun getCachedForecast(
@@ -368,40 +384,50 @@ object WeatherForecastRepository {
                 "API key required for ${provider.label} forecast"
             )
         }
-        val result = try {
-            when (provider) {
-                WeatherProviderOption.OPEN_METEO -> fetchOpenMeteoForecast(
-                    latitude = latitude,
-                    longitude = longitude,
-                    useFahrenheit = useFahrenheit
-                )
-                WeatherProviderOption.GOOGLE -> fetchGoogleForecast(
-                    apiKey = trimmedKey,
-                    latitude = latitude,
-                    longitude = longitude,
-                    useFahrenheit = useFahrenheit
-                )
-                WeatherProviderOption.OPEN_WEATHER_MAP -> fetchOpenWeatherForecast(
-                    apiKey = trimmedKey,
-                    latitude = latitude,
-                    longitude = longitude,
-                    useFahrenheit = useFahrenheit
-                )
-            }
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            val msg = if (WeatherRepository.isTransientNetworkThrowable(t)) {
-                "No internet connection"
-            } else {
-                WeatherRepository.sanitizeErrorMessage(t.localizedMessage, trimmedKey)
-                    ?: "Unable to load forecast"
-            }
-            WeatherForecastUiState.Error(msg)
+        val requestKey = "$cacheKey|$forceRefresh"
+        val deferred = synchronized(inFlightLock) {
+            inFlightFetches[requestKey]?.takeIf { it.isActive } ?: fetchScope.async {
+                try {
+                    val result = try {
+                        when (provider) {
+                            WeatherProviderOption.OPEN_METEO -> fetchOpenMeteoForecast(
+                                latitude = latitude,
+                                longitude = longitude,
+                                useFahrenheit = useFahrenheit
+                            )
+                            WeatherProviderOption.GOOGLE -> fetchGoogleForecast(
+                                apiKey = trimmedKey,
+                                latitude = latitude,
+                                longitude = longitude,
+                                useFahrenheit = useFahrenheit
+                            )
+                            WeatherProviderOption.OPEN_WEATHER_MAP -> fetchOpenWeatherForecast(
+                                apiKey = trimmedKey,
+                                latitude = latitude,
+                                longitude = longitude,
+                                useFahrenheit = useFahrenheit
+                            )
+                        }
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
+                        val msg = if (WeatherRepository.isTransientNetworkThrowable(t)) {
+                            "No internet connection"
+                        } else {
+                            WeatherRepository.sanitizeErrorMessage(t.localizedMessage, trimmedKey)
+                                ?: "Unable to load forecast"
+                        }
+                        WeatherForecastUiState.Error(msg)
+                    }
+                    if (result is WeatherForecastUiState.Loaded) {
+                        cachedEntry = CachedForecastEntry(cacheKey = cacheKey, forecast = result.forecast)
+                    }
+                    result
+                } finally {
+                    synchronized(inFlightLock) { inFlightFetches.remove(requestKey) }
+                }
+            }.also { inFlightFetches[requestKey] = it }
         }
-        if (result is WeatherForecastUiState.Loaded) {
-            cachedEntry = CachedForecastEntry(cacheKey = cacheKey, forecast = result.forecast)
-        }
-        result
+        deferred.await()
     }
 
     private fun fetchOpenMeteoForecast(

@@ -2,7 +2,6 @@ package com.anu.launcher.ui.components
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1157,7 +1156,7 @@ fun ConfirmDeleteItemDialog(
                 shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
             ) {
                 ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                CompositionLocalProvider(LocalLauncherPalette provides palette) {
+                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

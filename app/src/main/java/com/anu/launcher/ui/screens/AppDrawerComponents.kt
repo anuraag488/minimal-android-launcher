@@ -415,8 +415,7 @@ internal fun DrawerSearchAndOverflowRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (true) {
-            Row(
+        Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(barHeight)
@@ -605,7 +604,6 @@ internal fun DrawerSearchAndOverflowRow(
                         modifier = Modifier.size(14.dp)
                     )
                 }
-            }
             }
         }
         if (DrawerBarTokens.DRAWER_SORT in resolvedBarTokens) {

@@ -519,6 +519,7 @@ class MainActivity : ComponentActivity() {
         }
         if (isFinishing) {
             WeatherRepository.cancelInFlightFetches()
+            com.anu.launcher.data.WeatherForecastRepository.cancelInFlightFetches()
         }
         deviceAuthHelper.cancelAndClear()
         cleanupPendingWidget()

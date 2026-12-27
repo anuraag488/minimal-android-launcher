@@ -62,7 +62,11 @@ object ContactsRepository {
         val handler: ResolvedMimeHandler?
     )
 
-    private val pickerPhotoCache = LruCache<String, ImageBitmap>(PICKER_PHOTO_CACHE_SIZE)
+    private class CachedPhotoBox(
+        val bitmap: ImageBitmap?
+    )
+
+    private val pickerPhotoCache = LruCache<String, CachedPhotoBox>(PICKER_PHOTO_CACHE_SIZE)
     private val actionAppIconCache = LruCache<String, ImageBitmap>(ACTION_ICON_CACHE_SIZE)
     private val mimeHandlerCache = LruCache<String, CachedMimeHandlerBox>(MIME_HANDLER_CACHE_SIZE)
 
@@ -76,7 +80,7 @@ object ContactsRepository {
     ): ImageBitmap? {
         if (photoUri.isBlank()) return null
         val sizePx = pickerPhotoSizePx(context)
-        return pickerPhotoCache.get("$photoUri|${iconShape.storageKey}|$sizePx")
+        return pickerPhotoCache.get("$photoUri|${iconShape.storageKey}|$sizePx")?.bitmap
     }
 
     suspend fun loadSingleContactPhoto(
@@ -267,7 +271,7 @@ object ContactsRepository {
 
         sorted.map { cached ->
             val cachedBmp = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                pickerPhotoCache.get("$uri|${iconShape.storageKey}|$photoSizePx")
+                pickerPhotoCache.get("$uri|${iconShape.storageKey}|$photoSizePx")?.bitmap
             }
             ContactInfo(
                 lookupKey = cached.lookupKey,
@@ -396,14 +400,14 @@ object ContactsRepository {
         val cleanUri = photoUri?.takeIf { it.isNotBlank() }
         if (cleanUri != null) {
             val uriKey = "$cleanUri|${iconShape.storageKey}|$sizePx"
-            pickerPhotoCache.get(uriKey)?.let { return it }
+            pickerPhotoCache.get(uriKey)?.bitmap?.let { return it }
             decodeShapedContactPhoto(resolver, cleanUri, sizePx, iconShape)?.let { bmp ->
-                pickerPhotoCache.put(uriKey, bmp)
+                pickerPhotoCache.put(uriKey, CachedPhotoBox(bmp))
                 return bmp
             }
         }
         val lookupCacheKey = "lookup:$lookupKey|$contactId|${iconShape.storageKey}|$sizePx"
-        pickerPhotoCache.get(lookupCacheKey)?.let { return it }
+        pickerPhotoCache.get(lookupCacheKey)?.let { return it.bitmap }
 
         val candidateUris = ArrayList<Uri>(3)
         val candidateIds = LinkedHashSet<Long>(4)
@@ -439,7 +443,7 @@ object ContactsRepository {
                 }.getOrNull()
                 if (bytes != null && bytes.isNotEmpty()) {
                     decodeShapedBitmapFromBytes(bytes, sizePx, iconShape)?.let { bmp ->
-                        pickerPhotoCache.put(lookupCacheKey, bmp)
+                        pickerPhotoCache.put(lookupCacheKey, CachedPhotoBox(bmp))
                         return bmp
                     }
                 }
@@ -449,7 +453,7 @@ object ContactsRepository {
         // 2. Direct ContactsContract.Data Photo query (PHOTO_FILE_ID DisplayPhoto + PHOTO data15 BLOB)
         if (candidateIds.isNotEmpty()) {
             decodeDataTablePhotoForContactIds(resolver, candidateIds, sizePx, iconShape)?.let { bmp ->
-                pickerPhotoCache.put(lookupCacheKey, bmp)
+                pickerPhotoCache.put(lookupCacheKey, CachedPhotoBox(bmp))
                 return bmp
             }
         }
@@ -500,14 +504,14 @@ object ContactsRepository {
             for (sibUri in siblingPhotoUris) {
                 if (sibUri == cleanUri) continue
                 decodeShapedContactPhoto(resolver, sibUri, sizePx, iconShape)?.let { bmp ->
-                    pickerPhotoCache.put(lookupCacheKey, bmp)
+                    pickerPhotoCache.put(lookupCacheKey, CachedPhotoBox(bmp))
                     return bmp
                 }
             }
 
             if (siblingIds.isNotEmpty()) {
                 decodeDataTablePhotoForContactIds(resolver, siblingIds, sizePx, iconShape)?.let { bmp ->
-                    pickerPhotoCache.put(lookupCacheKey, bmp)
+                    pickerPhotoCache.put(lookupCacheKey, CachedPhotoBox(bmp))
                     return bmp
                 }
                 for (sibId in siblingIds) {
@@ -519,7 +523,7 @@ object ContactsRepository {
                         }.getOrNull()
                         if (bytes != null && bytes.isNotEmpty()) {
                             decodeShapedBitmapFromBytes(bytes, sizePx, iconShape)?.let { bmp ->
-                                pickerPhotoCache.put(lookupCacheKey, bmp)
+                                pickerPhotoCache.put(lookupCacheKey, CachedPhotoBox(bmp))
                                 return bmp
                             }
                         }
@@ -528,6 +532,7 @@ object ContactsRepository {
             }
         }
 
+        pickerPhotoCache.put(lookupCacheKey, CachedPhotoBox(null))
         LauncherLogger.d(
             TAG,
             "No contact photo found for id=$resolvedId hasUri=${cleanUri != null} hasPhone=${!phoneNumber.isNullOrBlank()}"

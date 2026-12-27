@@ -1,5 +1,4 @@
 package com.anu.launcher.ui.screens
-import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -340,7 +339,7 @@ internal fun DrawerAzPadOverlay(
             ),
         content = {
             ProvideSurfaceTextScale(LauncherSurfaceTarget.AZ_PAD) {
-            CompositionLocalProvider(LocalLauncherPalette provides palette) {
+            com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

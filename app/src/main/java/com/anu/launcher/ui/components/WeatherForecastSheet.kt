@@ -69,24 +69,37 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val ForecastDayShortFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+private class LocaleForecastFormatters(
+    val locale: Locale,
+    val dayShort: DateTimeFormatter,
+    val hour24: DateTimeFormatter,
+    val hour12: DateTimeFormatter
+)
 
-private val ForecastHour24Formatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+@Volatile
+private var cachedForecastFormatters: LocaleForecastFormatters? = null
 
-private val ForecastHour12Formatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("h a", Locale.getDefault())
+private fun currentForecastFormatters(): LocaleForecastFormatters {
+    val locale = Locale.getDefault()
+    cachedForecastFormatters?.takeIf { it.locale == locale }?.let { return it }
+    return LocaleForecastFormatters(
+        locale = locale,
+        dayShort = DateTimeFormatter.ofPattern("EEE, MMM d", locale),
+        hour24 = DateTimeFormatter.ofPattern("HH:mm", locale),
+        hour12 = DateTimeFormatter.ofPattern("h a", locale)
+    ).also { cachedForecastFormatters = it }
+}
 
 private fun formatForecastHour(epochMillis: Long, is24Hour: Boolean): String {
+    val fmts = currentForecastFormatters()
     val zdt = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-    return zdt.format(if (is24Hour) ForecastHour24Formatter else ForecastHour12Formatter)
+    return zdt.format(if (is24Hour) fmts.hour24 else fmts.hour12)
 }
 
 private fun formatForecastDayLabel(date: LocalDate, today: LocalDate): String = when (date) {
     today -> "Today"
     today.plusDays(1) -> "Tomorrow"
-    else -> date.format(ForecastDayShortFormatter)
+    else -> date.format(currentForecastFormatters().dayShort)
 }
 
 private fun formatCompassDirection(degrees: Int?): String? {
@@ -711,7 +724,7 @@ private fun DaylightProgressCard(
     shape: Shape
 ) {
     val palette = LocalLauncherPalette.current
-    val nowMs = System.currentTimeMillis()
+    val nowMs = remember(sunriseMs, sunsetMs) { System.currentTimeMillis() }
     val progress = ((nowMs - sunriseMs).toFloat() / (sunsetMs - sunriseMs).coerceAtLeast(1L).toFloat())
         .coerceIn(0f, 1f)
     val isSunUp = nowMs in sunriseMs..sunsetMs

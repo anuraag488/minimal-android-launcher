@@ -289,7 +289,7 @@ private fun StandaloneWeatherCalendarCard(
     }
 
     ProvideSurfaceTextScale(LauncherSurfaceTarget.WEATHER_CALENDAR) {
-        CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
+        com.anu.launcher.ui.theme.ProvideSurfacePalette(contentPalette) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -766,7 +766,7 @@ private fun StandaloneItemsWidgetCard(
     }
 
     ProvideSurfaceTextScale(LauncherSurfaceTarget.ITEMS_WIDGET) {
-        CompositionLocalProvider(LocalLauncherPalette provides contentPalette) {
+        com.anu.launcher.ui.theme.ProvideSurfacePalette(contentPalette) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -852,16 +852,17 @@ private fun StandaloneDockWidgetCard(
         contentAlignment = Alignment.Center
     ) {
         ProvideSurfaceTextScale(LauncherSurfaceTarget.DOCK) {
-            CompositionLocalProvider(
-                LocalLauncherPalette provides palette,
-                LocalParentHasWallpaperBlur provides dockOuterBlurred
-            ) {
-                LauncherBottomDockRow(
-                    state = bridge.launcherState,
-                    azPadRows = azPadRows,
-                    onLongPressDock = onLongPressCard,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
+                CompositionLocalProvider(
+                    LocalParentHasWallpaperBlur provides dockOuterBlurred
+                ) {
+                    LauncherBottomDockRow(
+                        state = bridge.launcherState,
+                        azPadRows = azPadRows,
+                        onLongPressDock = onLongPressCard,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
