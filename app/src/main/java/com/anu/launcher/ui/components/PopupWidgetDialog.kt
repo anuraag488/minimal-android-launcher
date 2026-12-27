@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -109,6 +110,7 @@ fun PopupWidgetDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
+                    .widthIn(max = 520.dp)
                     .heightIn(max = maxDialogHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

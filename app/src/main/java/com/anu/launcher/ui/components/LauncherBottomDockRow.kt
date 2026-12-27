@@ -63,10 +63,6 @@ private class DockSearchCoordsHolder {
     var lastRect: Rect? = null
 }
 
-private class DockItemRectHolder {
-    var rect: Rect? = null
-}
-
 /**
  * Customizable docked bottom bar for built-in widgets.
  * Supports dock controls (Search with swipe-up A–Z pad, App Drawer, Sort, Filter, Menu),
@@ -294,17 +290,17 @@ internal fun LauncherBottomDockRow(
                     val appKey = DockTokens.appKeyFrom(token)!!
                     val app = widgetBridge.appsByKey[appKey]
                     if (app != null) {
-                        val itemRectHolder = remember(token) { DockItemRectHolder() }
+                        var itemRect by remember(token) { mutableStateOf<Rect?>(null) }
                         Box(
                             modifier = Modifier
                                 .size(btnSize)
                                 .clip(btnShape)
-                                .onGloballyPositioned { itemRectHolder.rect = it.boundsInRoot() }
+                                .onGloballyPositioned { itemRect = it.boundsInRoot() }
                                 .combinedClickable(
                                     onClick = { widgetBridge.onLaunchApp(app) },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.AppTile(app, false), itemRectHolder.rect)
+                                        widgetBridge.longPressTile(ItemsWidgetTile.AppTile(app, false), itemRect)
                                     }
                                 ),
                             contentAlignment = Alignment.Center
@@ -332,17 +328,17 @@ internal fun LauncherBottomDockRow(
                         notifiedAppKeys = widgetBridge.notifiedAppKeys
                     )
                     if (folder != null) {
-                        val itemRectHolder = remember(token) { DockItemRectHolder() }
+                        var itemRect by remember(token) { mutableStateOf<Rect?>(null) }
                         Box(
                             modifier = Modifier
                                 .size(btnSize)
                                 .clip(btnShape)
-                                .onGloballyPositioned { itemRectHolder.rect = it.boundsInRoot() }
+                                .onGloballyPositioned { itemRect = it.boundsInRoot() }
                                 .combinedClickable(
-                                    onClick = { widgetBridge.onOpenFolder(folder, itemRectHolder.rect) },
+                                    onClick = { widgetBridge.onOpenFolder(folder, itemRect) },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.FolderTile(folder, state.isFolderLinked(folder.id)), itemRectHolder.rect)
+                                        widgetBridge.longPressTile(ItemsWidgetTile.FolderTile(folder, state.isFolderLinked(folder.id)), itemRect)
                                     }
                                 ),
                             contentAlignment = Alignment.Center
@@ -367,17 +363,17 @@ internal fun LauncherBottomDockRow(
                     val scId = DockTokens.shortcutIdFrom(token)!!
                     val sc = state.pinnedShortcuts[scId]
                     if (sc != null) {
-                        val itemRectHolder = remember(token) { DockItemRectHolder() }
+                        var itemRect by remember(token) { mutableStateOf<Rect?>(null) }
                         Box(
                             modifier = Modifier
                                 .size(btnSize)
                                 .clip(btnShape)
-                                .onGloballyPositioned { itemRectHolder.rect = it.boundsInRoot() }
+                                .onGloballyPositioned { itemRect = it.boundsInRoot() }
                                 .combinedClickable(
                                     onClick = { widgetBridge.onLaunchShortcut(sc) },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), itemRectHolder.rect)
+                                        widgetBridge.longPressTile(ItemsWidgetTile.ShortcutTile(sc, false), itemRect)
                                     }
                                 ),
                             contentAlignment = Alignment.Center
@@ -397,17 +393,17 @@ internal fun LauncherBottomDockRow(
                     val lk = DockTokens.contactLookupKeyFrom(token)!!
                     val contact = state.cachedContacts[lk]
                     if (contact != null) {
-                        val itemRectHolder = remember(token) { DockItemRectHolder() }
+                        var itemRect by remember(token) { mutableStateOf<Rect?>(null) }
                         Box(
                             modifier = Modifier
                                 .size(btnSize)
                                 .clip(btnShape)
-                                .onGloballyPositioned { itemRectHolder.rect = it.boundsInRoot() }
+                                .onGloballyPositioned { itemRect = it.boundsInRoot() }
                                 .combinedClickable(
                                     onClick = { widgetBridge.onOpenContact(contact) },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        widgetBridge.longPressTile(ItemsWidgetTile.ContactTile(contact), itemRectHolder.rect)
+                                        widgetBridge.longPressTile(ItemsWidgetTile.ContactTile(contact), itemRect)
                                     }
                                 ),
                             contentAlignment = Alignment.Center

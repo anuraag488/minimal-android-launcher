@@ -204,7 +204,7 @@ class LauncherStorage(context: Context) {
     }
 
     private fun loadTelemetryIfPresent(): Map<String, ItemUsageStats>? = synchronized(telemetryLock) {
-        if (!telemetryFile.exists()) return@synchronized null
+        if (!telemetryFile.exists() || telemetryFile.length() > 8L * 1024L * 1024L) return@synchronized null
         runCatching {
             val raw = telemetryFile.readText(Charsets.UTF_8)
             val parsed = LauncherJson.decodeFromString<LauncherTelemetryPayload>(raw)
@@ -770,9 +770,9 @@ private fun LauncherState.sanitized(): LauncherState {
         usageStats = filterValidUsageStats(usageStats, nowMs),
         pinnedShortcuts = shortcutsMap,
         cachedContacts = contactsMap,
-        contactDefaultActions = contactDefaultActions.filterKeys { it.isNotBlank() },
-        rememberedAppLabels = rememberedAppLabels.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() },
-        notificationRules = notificationRules.map { it.sanitized() },
+        contactDefaultActions = contactDefaultActions.filterKeys { it.isNotBlank() }.entries.take(2_000).associate { it.key to it.value },
+        rememberedAppLabels = rememberedAppLabels.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() }.entries.take(2_000).associate { it.key to it.value },
+        notificationRules = notificationRules.map { it.sanitized() }.take(200),
         savedThemePresets = savedThemePresets
             .map { it.sanitized() }
             .distinctBy { it.id }

@@ -319,7 +319,7 @@ fun ContactPickerDialog(
                                     LaunchedEffect(contact.lookupKey, contact.contactId, contact.photoUri, contact.primaryPhone, iconShape) {
                                         if (rowPhoto == null) {
                                             rowPhoto = ContactsRepository.loadSingleContactPhoto(
-                                                context = rowContext.applicationContext,
+                                                context = rowContext,
                                                 photoUri = contact.photoUri.orEmpty(),
                                                 iconShape = iconShape,
                                                 contactId = contact.contactId,

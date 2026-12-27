@@ -503,7 +503,7 @@ internal fun rememberLauncherActionHandlers(
                         } else if (pkg.isNotBlank() && mime.isNotBlank()) {
                             scope.launch {
                                 val resolved = ContactsRepository.resolveDynamicActionForDefault(
-                                    context = context.applicationContext,
+                                    context = context,
                                     contact = contact,
                                     packageName = pkg,
                                     mimeType = mime,

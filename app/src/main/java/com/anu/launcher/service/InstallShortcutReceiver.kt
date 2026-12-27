@@ -67,15 +67,27 @@ class InstallShortcutReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != ACTION_INSTALL_SHORTCUT) return
+        val appCtx = context.applicationContext
+        val intentCopy = Intent(intent)
+        val pendingResult = goAsync()
+        Thread {
+            try {
+                val pinned = AppRepository.buildPinnedShortcutFromCreateResult(
+                    context = appCtx,
+                    resultData = intentCopy,
+                    fallbackPackage = ""
+                ) ?: return@Thread
 
-        val pinned = AppRepository.buildPinnedShortcutFromCreateResult(
-            context = context,
-            resultData = intent,
-            fallbackPackage = ""
-        ) ?: return
-
-        LauncherLogger.i(TAG, "Queued legacy shortcut request for confirmation: pkg=${pinned.packageName} label=${pinned.label}")
-        LegacyPinShortcutHub.submit(LegacyShortcutRequest(pinned))
+                val safePkg = LauncherLogger.sanitizeLogMessage(pinned.packageName)
+                val safeLabel = LauncherLogger.sanitizeLogMessage(pinned.label)
+                LauncherLogger.i(TAG, "Queued legacy shortcut request for confirmation: pkg=$safePkg label=$safeLabel")
+                LegacyPinShortcutHub.submit(LegacyShortcutRequest(pinned))
+            } catch (err: Throwable) {
+                LauncherLogger.e(TAG, "Failed to process legacy INSTALL_SHORTCUT broadcast", err)
+            } finally {
+                pendingResult.finish()
+            }
+        }.start()
     }
 
     companion object {

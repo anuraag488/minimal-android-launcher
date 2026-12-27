@@ -63,8 +63,7 @@ internal fun LauncherStateHolder.runWithAppUnlock(
     val live = state
     val timeoutSec = live.settings.appLockTimeoutSeconds
     val needsUnlock = live.isAppLocked(app.key) &&
-        !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec) &&
-        !AppLockSessionStore.isPackageUnlocked(app.packageName, timeoutSec)
+        !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec)
     if (needsUnlock) {
         callbacks.onAuthenticateUser("Unlock ${app.label}", subtitle) {
             AppLockSessionStore.markAppUnlocked(

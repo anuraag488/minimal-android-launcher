@@ -99,7 +99,6 @@ import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
-import com.anu.launcher.ui.theme.frostedGlassSurface
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalContext
@@ -711,25 +710,12 @@ internal fun DrawerSortButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (palette.isTransparentTheme && !isActive) {
-                        Modifier.frostedGlassSurface(
-                            palette = palette,
-                            shape = btnShape,
-                            surfaceColor = bgColor,
-                            borderWidth = 1.dp,
-                            elevatedSheen = false
-                        )
-                    } else {
-                        Modifier
-                            .clip(btnShape)
-                            .background(bgColor)
-                            .border(
-                                width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                                color = borderColor,
-                                shape = btnShape
-                            )
-                    }
+                .clip(btnShape)
+                .background(bgColor)
+                .border(
+                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
+                    color = borderColor,
+                    shape = btnShape
                 )
                 .clickable { setExpanded(true) },
             contentAlignment = Alignment.Center
@@ -813,25 +799,12 @@ internal fun DrawerFilterButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (palette.isTransparentTheme && !isActive) {
-                        Modifier.frostedGlassSurface(
-                            palette = palette,
-                            shape = btnShape,
-                            surfaceColor = bgColor,
-                            borderWidth = 1.dp,
-                            elevatedSheen = false
-                        )
-                    } else {
-                        Modifier
-                            .clip(btnShape)
-                            .background(bgColor)
-                            .border(
-                                width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                                color = borderColor,
-                                shape = btnShape
-                            )
-                    }
+                .clip(btnShape)
+                .background(bgColor)
+                .border(
+                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
+                    color = borderColor,
+                    shape = btnShape
                 )
                 .clickable { setExpanded(true) },
             contentAlignment = Alignment.Center
@@ -947,25 +920,12 @@ internal fun DrawerOverflowMenuButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (palette.isTransparentTheme && !isActive) {
-                        Modifier.frostedGlassSurface(
-                            palette = palette,
-                            shape = btnShape,
-                            surfaceColor = bgColor,
-                            borderWidth = 1.dp,
-                            elevatedSheen = false
-                        )
-                    } else {
-                        Modifier
-                            .clip(btnShape)
-                            .background(bgColor)
-                            .border(
-                                width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
-                                color = borderColor,
-                                shape = btnShape
-                            )
-                    }
+                .clip(btnShape)
+                .background(bgColor)
+                .border(
+                    width = if (highlighted) 2.dp else if (isActive) 1.5.dp else 1.dp,
+                    color = borderColor,
+                    shape = btnShape
                 )
                 .clickable { onOverflowExpandedChange(true) },
             contentAlignment = Alignment.Center

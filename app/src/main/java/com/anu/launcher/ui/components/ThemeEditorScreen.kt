@@ -46,8 +46,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
@@ -381,9 +383,10 @@ fun ThemeEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             IconButton(onClick = onBack) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_up),
@@ -391,7 +394,7 @@ fun ThemeEditorScreen(
                     tint = uiPalette.textPrimary,
                     modifier = Modifier
                         .size(22.dp)
-                        .rotate(-90f)
+                        .rotate(if (isRtl) 90f else -90f)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {

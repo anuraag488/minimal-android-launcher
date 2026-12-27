@@ -57,7 +57,6 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.NotificationActionItem
-import com.anu.launcher.ui.theme.LocalBaseFontScale
 import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
@@ -95,8 +94,7 @@ internal fun SwipeableNotificationRow(
     val alreadyScaled = LocalNotificationTextDensityApplied.current
     val behavior = LocalNotificationWidgetBehavior.current
     val baseDensity = LocalDensity.current
-    val baseFontScale = LocalBaseFontScale.current
-    val rowDensity = remember(baseDensity, baseFontScale, alreadyScaled, behavior.textScalePercent) {
+    val rowDensity = remember(baseDensity, alreadyScaled, behavior.textScalePercent) {
         if (alreadyScaled) {
             baseDensity
         } else {
@@ -104,7 +102,7 @@ internal fun SwipeableNotificationRow(
                 NotificationWidgetConfig.MIN_TEXT_SCALE_PERCENT,
                 NotificationWidgetConfig.MAX_TEXT_SCALE_PERCENT
             ) / 100f
-            Density(density = baseDensity.density, fontScale = (baseFontScale * factor).coerceIn(0.5f, 3.0f))
+            Density(density = baseDensity.density, fontScale = baseDensity.fontScale * factor)
         }
     }
     CompositionLocalProvider(
@@ -129,6 +127,7 @@ internal fun SwipeableNotificationRow(
     }
 }
 
+@androidx.compose.runtime.Immutable
 internal data class NotificationRowScaleMetrics(
     val appIconScale: Float,
     val thumbScale: Float,
@@ -154,75 +153,79 @@ internal data class NotificationRowScaleMetrics(
 private fun rememberNotificationRowScaleMetrics(
     behavior: NotificationWidgetBehavior
 ): NotificationRowScaleMetrics {
-    val headerTextScale = behavior.headerTextScalePercent.coerceIn(
-        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-    ) / 100f
-    val titleTextScale = behavior.titleTextScalePercent.coerceIn(
-        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-    ) / 100f
-    val bodyTextScale = behavior.bodyTextScalePercent.coerceIn(
-        NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
-        NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
-    ) / 100f
-    val masterImageScale = behavior.imageScalePercent.coerceIn(
-        NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-        NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
-    ) / 100f
-    val appIconScale = masterImageScale * (
-        behavior.appIconScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
+    val typography = MaterialTheme.typography
+    val density = LocalDensity.current
+    return remember(behavior, typography, density) {
+        val headerTextScale = behavior.headerTextScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
         ) / 100f
-        )
-    val thumbScale = masterImageScale * (
-        behavior.thumbScalePercent.coerceIn(
+        val titleTextScale = behavior.titleTextScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+        ) / 100f
+        val bodyTextScale = behavior.bodyTextScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_ELEMENT_TEXT_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ELEMENT_TEXT_SCALE_PERCENT
+        ) / 100f
+        val masterImageScale = behavior.imageScalePercent.coerceIn(
             NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
             NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
         ) / 100f
-        )
-    val bigPictureScale = masterImageScale * (
-        behavior.bigPictureScalePercent.coerceIn(
-            NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
-            NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+        val appIconScale = masterImageScale * (
+            behavior.appIconScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_APP_ICON_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_APP_ICON_SCALE_PERCENT
+            ) / 100f
+            )
+        val thumbScale = masterImageScale * (
+            behavior.thumbScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+            ) / 100f
+            )
+        val bigPictureScale = masterImageScale * (
+            behavior.bigPictureScalePercent.coerceIn(
+                NotificationWidgetConfig.MIN_IMAGE_SCALE_PERCENT,
+                NotificationWidgetConfig.MAX_IMAGE_SCALE_PERCENT
+            ) / 100f
+            )
+        val controlButtonScale = behavior.controlButtonScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
         ) / 100f
+        val actionButtonScale = behavior.actionButtonScalePercent.coerceIn(
+            NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
+            NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
+        ) / 100f
+        val actionPadV = (5f * actionButtonScale).coerceIn(2.5f, 10f).dp
+        val actionIconDp = (16f * actionButtonScale).coerceIn(11f, 24f).dp
+        val actionLabelStyle = typography.labelSmall.scaledBy(actionButtonScale)
+        val actionLabelLineHeightDp = with(density) {
+            val lh = actionLabelStyle.lineHeight
+            if (lh != TextUnit.Unspecified) lh.toDp() else (16f * actionButtonScale).dp
+        }
+        NotificationRowScaleMetrics(
+            appIconScale = appIconScale,
+            thumbScale = thumbScale,
+            bigPictureScale = bigPictureScale,
+            controlBtnSizeDp = (32f * controlButtonScale).coerceIn(20f, 44f).dp,
+            controlBtnIconDp = (18f * controlButtonScale).coerceIn(11f, 25f).dp,
+            controlBtnGapDp = (8f * controlButtonScale).coerceIn(5f, 10f).dp,
+            showSnoozeIconButton = behavior.showSnoozeButton,
+            actionButtonScale = actionButtonScale,
+            actionPadH = (10f * actionButtonScale).coerceIn(6f, 16f).dp,
+            actionPadV = actionPadV,
+            actionIconDp = actionIconDp,
+            actionRowGap = (6f * actionButtonScale).coerceIn(4f, 10f).dp,
+            actionInnerGap = (5f * actionButtonScale).coerceIn(3f, 8f).dp,
+            actionMinHeightDp = maxOf(actionIconDp, actionLabelLineHeightDp) + (actionPadV * 2),
+            actionLabelStyle = actionLabelStyle,
+            headerLabelStyle = typography.labelSmall.scaledBy(headerTextScale),
+            titleTextStyle = typography.labelLarge.scaledBy(titleTextScale),
+            bodyTextStyle = typography.bodySmall.scaledBy(bodyTextScale)
         )
-    val controlButtonScale = behavior.controlButtonScalePercent.coerceIn(
-        NotificationWidgetConfig.MIN_CONTROL_BUTTON_SCALE_PERCENT,
-        NotificationWidgetConfig.MAX_CONTROL_BUTTON_SCALE_PERCENT
-    ) / 100f
-    val actionButtonScale = behavior.actionButtonScalePercent.coerceIn(
-        NotificationWidgetConfig.MIN_ACTION_BUTTON_SCALE_PERCENT,
-        NotificationWidgetConfig.MAX_ACTION_BUTTON_SCALE_PERCENT
-    ) / 100f
-    val actionPadV = (5f * actionButtonScale).coerceIn(2.5f, 10f).dp
-    val actionIconDp = (16f * actionButtonScale).coerceIn(11f, 24f).dp
-    val actionLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(actionButtonScale)
-    val actionLabelLineHeightDp = with(LocalDensity.current) {
-        val lh = actionLabelStyle.lineHeight
-        if (lh != TextUnit.Unspecified) lh.toDp() else (16f * actionButtonScale).dp
     }
-    return NotificationRowScaleMetrics(
-        appIconScale = appIconScale,
-        thumbScale = thumbScale,
-        bigPictureScale = bigPictureScale,
-        controlBtnSizeDp = (32f * controlButtonScale).coerceIn(20f, 44f).dp,
-        controlBtnIconDp = (18f * controlButtonScale).coerceIn(11f, 25f).dp,
-        controlBtnGapDp = (8f * controlButtonScale).coerceIn(5f, 10f).dp,
-        showSnoozeIconButton = behavior.showSnoozeButton,
-        actionButtonScale = actionButtonScale,
-        actionPadH = (10f * actionButtonScale).coerceIn(6f, 16f).dp,
-        actionPadV = actionPadV,
-        actionIconDp = actionIconDp,
-        actionRowGap = (6f * actionButtonScale).coerceIn(4f, 10f).dp,
-        actionInnerGap = (5f * actionButtonScale).coerceIn(3f, 8f).dp,
-        actionMinHeightDp = maxOf(actionIconDp, actionLabelLineHeightDp) + (actionPadV * 2),
-        actionLabelStyle = actionLabelStyle,
-        headerLabelStyle = MaterialTheme.typography.labelSmall.scaledBy(headerTextScale),
-        titleTextStyle = MaterialTheme.typography.labelLarge.scaledBy(titleTextScale),
-        bodyTextStyle = MaterialTheme.typography.bodySmall.scaledBy(bodyTextScale)
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -247,8 +250,8 @@ private fun SwipeableNotificationRowContent(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val transitions = LocalLauncherTransitions.current
-    val swipeDismissSpec = transitions.effectsSpec<Float>(0.75f)
-    val swipeRecoilSpec = transitions.spatialSpec<Float>(0.85f)
+    val swipeDismissSpec = remember(transitions) { transitions.effectsSpec<Float>(0.75f) }
+    val swipeRecoilSpec = remember(transitions) { transitions.spatialSpec<Float>(0.85f) }
     val offsetX = remember(notification.key) { Animatable(0f) }
     var rowWidthPx by remember { mutableFloatStateOf(300f) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)

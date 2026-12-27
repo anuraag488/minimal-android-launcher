@@ -98,10 +98,40 @@ fun LauncherStateHolder.moveHomeItemToCell(
     }
     val allowWidgetOverlap = state.settings.allowOverlappingWidgets &&
         (item is HomeItem.Resizable || !overlappingNonWidgets)
+    val validatedCallerReflow = if (reflowPositions.isEmpty()) {
+        emptyMap()
+    } else {
+        val byId = rawTargetItems.associateBy { it.id }
+        val allValid = reflowPositions.all { (id, rect) ->
+            val existing = byId[id]
+            existing != null &&
+                id != itemId &&
+                !existing.pinMode.isPinned &&
+                rect.colSpan == existing.colSpan &&
+                rect.rowSpan == existing.rowSpan &&
+                rect.isWithinGrid(subCols, state.pageMaxSubRows(state.pages[targetIdx])) &&
+                !rect.overlaps(desiredRect)
+        }
+        if (!allValid) {
+            emptyMap()
+        } else {
+            val proposedItems = rawTargetItems.map { existing ->
+                val r = reflowPositions[existing.id]
+                if (r != null) withPosition(existing, r) else existing
+            }
+            val noPairwiseOverlap = reflowPositions.keys.all { movedId ->
+                val movedRect = reflowPositions.getValue(movedId)
+                proposedItems.none { other ->
+                    other.id != itemId && other.id != movedId && other.gridRect().overlaps(movedRect)
+                }
+            }
+            if (noPairwiseOverlap) reflowPositions else emptyMap()
+        }
+    }
     val effectiveReflow = if (allowWidgetOverlap) {
         emptyMap()
-    } else if (reflowPositions.isNotEmpty()) {
-        reflowPositions
+    } else if (validatedCallerReflow.isNotEmpty()) {
+        validatedCallerReflow
     } else if (!canPlaceInList(rawTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
         computeHomeGridReflow(rawTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId).orEmpty()
     } else {
@@ -432,10 +462,12 @@ fun LauncherStateHolder.moveFolderAppToHome(
         it is HomeItem.AppShortcut && it.appKey == appKey
     }
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
+    var removedFromFolder = false
     update { current ->
         val afterRemove = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(sourceFolderId)) {
             val src = current.folders[sourceFolderId]
-            if (src != null) {
+            if (src != null && appKey in src.appKeys) {
+                removedFromFolder = true
                 val orderToken = FolderItemOrderKeys.forApp(appKey)
                 current.copy(
                     folders = current.folders + (
@@ -470,7 +502,7 @@ fun LauncherStateHolder.moveFolderAppToHome(
             }
         }
     }
-    return !alreadyOnPage
+    return !alreadyOnPage || removedFromFolder
 }
 
 fun LauncherStateHolder.moveFolderAppToFolder(
@@ -516,9 +548,11 @@ fun LauncherStateHolder.moveFolderShortcutToHome(
         it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId
     }
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
+    var removedFromFolder = false
     update { current ->
         val folder = current.folders[folderId]
-        val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null) {
+        val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null && shortcutId in folder.shortcutIds) {
+            removedFromFolder = true
             val orderToken = FolderItemOrderKeys.forShortcut(shortcutId)
             current.copy(
                 folders = current.folders + (
@@ -550,7 +584,7 @@ fun LauncherStateHolder.moveFolderShortcutToHome(
             }
         }
     }
-    return !alreadyOnPage
+    return !alreadyOnPage || removedFromFolder
 }
 
 fun LauncherStateHolder.moveFolderShortcutToFolder(
@@ -821,9 +855,11 @@ fun LauncherStateHolder.moveFolderContactToHome(
         it is HomeItem.ContactRef && it.lookupKey == lookupKey
     }
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
+    var removedFromFolder = false
     update { current ->
         val folder = current.folders[folderId]
-        val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null) {
+        val withoutInFolder = if (removeFromSourceFolder && !SmartFolders.isSmartFolder(folderId) && folder != null && lookupKey in folder.contactLookupKeys) {
+            removedFromFolder = true
             val orderToken = FolderItemOrderKeys.forContact(lookupKey)
             current.copy(
                 folders = current.folders + (
@@ -855,7 +891,7 @@ fun LauncherStateHolder.moveFolderContactToHome(
             }
         }
     }
-    return !alreadyOnPage
+    return !alreadyOnPage || removedFromFolder
 }
 
 fun LauncherStateHolder.removeShortcutFromFolder(folderId: String, shortcutId: String) {

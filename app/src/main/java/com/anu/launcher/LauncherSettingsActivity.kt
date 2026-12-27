@@ -68,13 +68,7 @@ import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
 import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.components.LocalLauncherFolders
-import com.anu.launcher.ui.components.IconBadgeAppearance
-import com.anu.launcher.ui.components.LocalFolderPreviewStyle
-import com.anu.launcher.ui.components.LocalIconBadgeAppearance
-import com.anu.launcher.ui.components.LocalIconLabelSizeSp
-import com.anu.launcher.ui.components.LocalIconSizePercent
 import com.anu.launcher.ui.components.LocalLockedAppKeys
-import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.ManageLockedAppsDialog
 import com.anu.launcher.ui.components.NotificationHistoryDialog
 import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
@@ -294,8 +288,8 @@ class LauncherSettingsActivity : ComponentActivity() {
         var showReorderFavourites by remember { mutableStateOf(false) }
         var gestureShortcutPickerSlot by remember { mutableStateOf<HomeGestureSlot?>(null) }
         LaunchedEffect(navigationTick) {
-            showThemeEditor = openThemeEditorInitially
             if (navigationTick > 1) {
+                showThemeEditor = openThemeEditorInitially
                 showBackupExportConfirm = false
                 showManageLockedApps = false
                 showLogViewer = false
@@ -472,35 +466,10 @@ class LauncherSettingsActivity : ComponentActivity() {
         }
 
         val transitions = LocalLauncherTransitions.current
-        val chrome = stateHolder.rootChromeSlice
-        val settingsIconBadgeAppearance = remember(
-            chrome.iconBadgeSizePercent,
-            chrome.iconBadgeOrder,
-            chrome.pinBadgeCorner,
-            chrome.countBadgeCorner,
-            chrome.linkBadgeCorner,
-            chrome.shortcutBadgeCorner,
-            chrome.showShortcutOwnerBadge
-        ) {
-            IconBadgeAppearance(
-                badgeSizePercent = chrome.iconBadgeSizePercent,
-                badgeOrder = chrome.iconBadgeOrder,
-                pinCorner = chrome.pinBadgeCorner,
-                countCorner = chrome.countBadgeCorner,
-                linkCorner = chrome.linkBadgeCorner,
-                shortcutCorner = chrome.shortcutBadgeCorner,
-                showShortcutOwnerBadge = chrome.showShortcutOwnerBadge
-            )
-        }
         CompositionLocalProvider(
             LocalLauncherDispatch provides settingsDispatch,
             LocalLauncherFolders provides launcherState.folders,
-            LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
-            LocalFolderPreviewStyle provides chrome.folderPreviewStyle,
-            LocalIconSizePercent provides chrome.iconSizePercent,
-            LocalIconLabelSizeSp provides chrome.iconLabelSizeSp,
-            LocalShowIconLabelBackground provides chrome.showIconLabelBackground,
-            LocalIconBadgeAppearance provides settingsIconBadgeAppearance
+            LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys
         ) {
             Crossfade(
                 targetState = showThemeEditor,
