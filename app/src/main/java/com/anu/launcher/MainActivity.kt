@@ -462,7 +462,6 @@ class MainActivity : ComponentActivity() {
             restartLauncher()
             return
         }
-        stateHolder.reloadFromStorage()
         lastAppliedWindowBlurPx = -1
         if (lastRequestedWindowBlurPx > 0) {
             updateWindowBackdropBlur(lastRequestedWindowBlurPx)

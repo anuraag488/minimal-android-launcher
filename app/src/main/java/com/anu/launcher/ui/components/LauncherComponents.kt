@@ -2,6 +2,8 @@ package com.anu.launcher.ui.components
 
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -298,5 +300,18 @@ fun launcherOutlinedTextFieldColors(
         unfocusedSupportingTextColor = palette.textMuted,
         disabledSupportingTextColor = palette.textMuted.copy(alpha = 0.6f),
         errorSupportingTextColor = palette.danger
+    )
+}
+
+@Composable
+fun launcherCheckboxColors(): CheckboxColors {
+    val palette = LocalLauncherPalette.current
+    return CheckboxDefaults.colors(
+        checkedColor = palette.primary,
+        uncheckedColor = palette.borderStrong,
+        checkmarkColor = palette.onPrimary,
+        disabledCheckedColor = palette.primary.copy(alpha = 0.45f),
+        disabledUncheckedColor = palette.borderSubtle,
+        disabledIndeterminateColor = palette.primary.copy(alpha = 0.45f)
     )
 }

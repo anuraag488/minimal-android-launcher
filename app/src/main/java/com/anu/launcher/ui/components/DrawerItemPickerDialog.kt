@@ -824,6 +824,7 @@ private fun DrawerPickerEntryRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
+            colors = launcherCheckboxColors(),
             checked = isChecked || entry.isAlreadyPlaced,
             enabled = !entry.isAlreadyPlaced,
             onCheckedChange = { onToggle() }

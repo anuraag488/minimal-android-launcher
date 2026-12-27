@@ -914,11 +914,14 @@ private fun rememberWallpaperBlurBackdropState(
             blurRenderState.previous = oldBackdrop
             blurRenderState.current = loaded
             blurCrossfade.snapTo(0f)
-            blurCrossfade.animateTo(
-                targetValue = 1f,
-                animationSpec = transitions.effectsSpec(1.35f)
-            )
-            blurRenderState.previous = null
+            try {
+                blurCrossfade.animateTo(
+                    targetValue = 1f,
+                    animationSpec = transitions.effectsSpec(1.35f)
+                )
+            } finally {
+                blurRenderState.previous = null
+            }
         } else {
             blurRenderState.previous = null
             blurRenderState.current = loaded

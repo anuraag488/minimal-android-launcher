@@ -585,6 +585,7 @@ private fun RuleTargetAppsSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
+                        colors = launcherCheckboxColors(),
                         checked = checked,
                         onCheckedChange = { isNowChecked ->
                             onSelectedPackagesChange(

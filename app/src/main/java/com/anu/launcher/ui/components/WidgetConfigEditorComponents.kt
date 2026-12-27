@@ -207,6 +207,7 @@ internal fun NotificationAppFilterPickerBlock(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
+                            colors = launcherCheckboxColors(),
                             checked = isChecked,
                             onCheckedChange = { onTogglePackage(app.packageName) },
                             modifier = Modifier.size(24.dp)

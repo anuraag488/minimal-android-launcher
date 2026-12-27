@@ -11,7 +11,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.HomeScreenPlacedItems
@@ -47,7 +46,6 @@ class LauncherStateHolder(
     private val pendingPreLoadUpdates = ArrayList<PendingPreLoadUpdate>()
     private var initialLoadJob: Job? = null
     private val initialLoadReady = CompletableDeferred<Unit>()
-    private val reloadInFlight = AtomicBoolean(false)
 
     var isStateLoaded by mutableStateOf(!loadAsync)
         private set
@@ -101,18 +99,11 @@ class LauncherStateHolder(
     val notificationUiSlice: NotificationUiSlice by derivedStateOf { state.toNotificationUiSlice() }
     val dockAzPadSlice: DockAzPadSlice by derivedStateOf { state.toDockAzPadSlice() }
 
-    @Volatile
-    private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()
 
-    @Volatile
-    private var stateMutationVersion: Long = 0L
 
     private val diskWriter = CoalescingDiskWriter<LauncherState>(
         onWrite = { snapshot ->
-            val savedTs = storage.save(snapshot)
-            if (savedTs > lastKnownDiskTimestamp) {
-                lastKnownDiskTimestamp = savedTs
-            }
+            storage.save(snapshot)
         },
         onError = { err ->
             LauncherLogger.e("LauncherStateHolder", "Async state save failed", err)
@@ -131,15 +122,13 @@ class LauncherStateHolder(
     init {
         if (loadAsync) {
             initialLoadJob = AtomicJsonFileStore.ioScope.launch {
-                val (loaded, diskMod) = storage.loadWithTimestamp()
+                val loaded = storage.load()
                 withContext(Dispatchers.Main.immediate) {
                     if (!isActive) return@withContext
                     val queued = synchronized(preLoadUpdatesLock) {
                         if (isStateLoaded) return@withContext
                         state = loaded
-                        stateMutationVersion++
                         LauncherLogger.mirrorDebugToLogcat = loaded.settings.enableDebugLogging
-                        lastKnownDiskTimestamp = diskMod
                         isStateLoaded = true
                         if (pendingPreLoadUpdates.isEmpty()) {
                             emptyList()
@@ -291,7 +280,6 @@ class LauncherStateHolder(
             next.notificationRules !== previousState.notificationRules ||
             next.savedThemePresets !== previousState.savedThemePresets
         state = next
-        stateMutationVersion++
         enqueueSave(
             nextState = next,
             debounceMs = debounceSaveMs,
@@ -304,46 +292,6 @@ class LauncherStateHolder(
         if (!state.settings.autoRemoveEmptyPages) return
         if (state.pages.size <= 1 || state.pages.none { it.items.isEmpty() }) return
         update(pruneEmptyPages = true) { it }
-    }
-
-    suspend fun reloadFromStorageSuspending() {
-        if (!isStateLoaded || diskWriter.hasPendingWork()) return
-        val startVersion = stateMutationVersion
-        val startDiskTs = lastKnownDiskTimestamp
-        val reloadedPair = withContext(Dispatchers.IO) {
-            val diskMod = storage.lastModifiedMillis()
-            if (diskMod <= 0L || diskMod <= startDiskTs) return@withContext null
-            LauncherLogger.d("LauncherStateHolder", "Reloading state from disk (diskMod=$diskMod)")
-            storage.loadWithTimestamp()
-        } ?: return
-        withContext(Dispatchers.Main.immediate) {
-            if (!isStateLoaded || diskWriter.hasPendingWork()) return@withContext
-            if (stateMutationVersion != startVersion) return@withContext
-            val (reloaded, loadedMod) = reloadedPair
-            if (loadedMod <= 0L || loadedMod <= lastKnownDiskTimestamp) return@withContext
-            state = if (telemetryWriter.hasPendingWork()) {
-                val current = state
-                reloaded.copy(usageStats = current.usageStats)
-            } else {
-                reloaded
-            }
-            stateMutationVersion++
-            lastKnownDiskTimestamp = loadedMod
-            LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
-        }
-    }
-
-    fun reloadFromStorage() {
-        // Offload stat + disk reload off the UI thread when external writes occur
-        if (!isStateLoaded || diskWriter.hasPendingWork()) return
-        if (!reloadInFlight.compareAndSet(false, true)) return
-        AtomicJsonFileStore.ioScope.launch {
-            try {
-                reloadFromStorageSuspending()
-            } finally {
-                reloadInFlight.set(false)
-            }
-        }
     }
 
     fun referencedLauncherShortcutIdsForPackage(packageName: String): List<String> {
@@ -397,7 +345,6 @@ class LauncherStateHolder(
         initialLoadReady.complete(Unit)
         prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
         state = prepared.cleanedState
-        stateMutationVersion++
         LauncherLogger.mirrorDebugToLogcat = prepared.cleanedState.settings.enableDebugLogging
         enqueueSave(prepared.cleanedState)
         flushPendingSave()

@@ -139,9 +139,6 @@ class LauncherStorage(context: Context) {
     private val telemetryFile = File(appContext.filesDir, "launcher_telemetry.json")
     private val telemetryTempFile = File(appContext.filesDir, "launcher_telemetry.json.tmp")
 
-    fun lastModifiedMillis(): Long = synchronized(ioLock) {
-        if (stateFile.exists()) stateFile.lastModified() else 0L
-    }
 
     fun load(): LauncherState = synchronized(ioLock) {
         val baseState = AtomicJsonFileStore.readParsedWithBackup(
@@ -161,9 +158,6 @@ class LauncherStorage(context: Context) {
         baseState.copy(usageStats = telemetry)
     }
 
-    fun loadWithTimestamp(): Pair<LauncherState, Long> = synchronized(ioLock) {
-        load() to lastModifiedMillis()
-    }
 
     fun save(state: LauncherState): Long = synchronized(ioLock) {
         runCatching {

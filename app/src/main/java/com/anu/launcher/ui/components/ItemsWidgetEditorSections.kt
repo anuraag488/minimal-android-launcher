@@ -314,6 +314,7 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
+                            colors = launcherCheckboxColors(),
                             checked = isChecked,
                             onCheckedChange = { checked ->
                                 selectedSourceFolderIds = if (checked) {
@@ -548,6 +549,7 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(
+                        colors = launcherCheckboxColors(),
                         checked = isChecked,
                         onCheckedChange = {
                             manualTokens = if (it) (manualTokens + tok).distinct() else manualTokens - tok
@@ -1013,6 +1015,7 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
+                            colors = launcherCheckboxColors(),
                             checked = isHidden,
                             onCheckedChange = { checked ->
                                 excludedItemTokens = if (checked) {
