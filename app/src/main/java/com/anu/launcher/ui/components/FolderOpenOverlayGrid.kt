@@ -557,6 +557,7 @@ internal fun SmartFolderEntriesGrid(
     appIconByPackage: Map<String, ImageBitmap?> = emptyMap(),
     pinnedShortcuts: Map<String, PinnedShortcut>,
     shortcutIcons: Map<String, ImageBitmap?>,
+    cachedContacts: Map<String, CachedContact> = emptyMap(),
     cachedContactPhotos: Map<String, ImageBitmap?>,
     onDismiss: () -> Unit,
     onLaunchApp: (AppInfo) -> Unit,

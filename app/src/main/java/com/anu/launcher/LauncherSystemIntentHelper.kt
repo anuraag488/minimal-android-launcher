@@ -90,6 +90,7 @@ internal object LauncherSystemIntentHelper {
     ) {
         val pkg = app.packageName.trim()
         if (pkg.isEmpty()) return
+        val encodedPkg = Uri.encode(pkg)
         val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$encodedPkg")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
