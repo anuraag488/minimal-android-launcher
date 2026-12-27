@@ -948,77 +948,85 @@ private fun ImportThemeJsonDialog(
                             }
                         }
 
-                        OutlinedTextField(
-                            value = rawJson,
-                            onValueChange = { rawJson = it },
-                            placeholder = { Text("Paste exported theme JSON here…") },
-                            minLines = 4,
-                            maxLines = 7,
-                            textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = palette.textPrimary,
-                                unfocusedTextColor = palette.textPrimary,
-                                cursorColor = palette.primary,
-                                focusedBorderColor = palette.primary,
-                                unfocusedBorderColor = palette.borderSubtle,
-                                focusedPlaceholderColor = palette.textHint,
-                                unfocusedPlaceholderColor = palette.textHint
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = rawJson,
+                                onValueChange = { rawJson = it },
+                                placeholder = { Text("Paste exported theme JSON here…") },
+                                minLines = 4,
+                                maxLines = 7,
+                                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = palette.textPrimary,
+                                    unfocusedTextColor = palette.textPrimary,
+                                    cursorColor = palette.primary,
+                                    focusedBorderColor = palette.primary,
+                                    unfocusedBorderColor = palette.borderSubtle,
+                                    focusedPlaceholderColor = palette.textHint,
+                                    unfocusedPlaceholderColor = palette.textHint
+                                )
                             )
-                        )
 
-                        if (parsedPair != null) {
-                            val (decodedName, decodedConfig) = parsedPair
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.small)
-                                    .background(palette.primaryContainer.copy(alpha = 0.55f))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PresetSwatchCluster(swatches = previewColorsForConfig(decodedConfig))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Valid: $decodedName",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.onPrimaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = presetSummaryLine(decodedConfig),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.onPrimaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            if (parsedPair != null) {
+                                val (decodedName, decodedConfig) = parsedPair
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(palette.primaryContainer.copy(alpha = 0.55f))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PresetSwatchCluster(swatches = previewColorsForConfig(decodedConfig))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Valid: $decodedName",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = presetSummaryLine(decodedConfig),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
+                            } else if (errorMsg != null) {
+                                Text(
+                                    text = "Invalid theme JSON: $errorMsg",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.danger,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                        } else if (errorMsg != null) {
-                            Text(
-                                text = "Invalid theme JSON: $errorMsg",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.danger,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+
+                            SettingToggleRow(
+                                title = "Apply immediately",
+                                subtitle = "Switch active theme to imported look right away",
+                                checked = applyNow,
+                                onCheckedChange = { applyNow = it }
+                            )
+                            SettingToggleRow(
+                                title = "Save to Presets list",
+                                subtitle = "Keep a named copy in your Saved Presets",
+                                checked = savePreset,
+                                onCheckedChange = { savePreset = it }
                             )
                         }
-
-                        SettingToggleRow(
-                            title = "Apply immediately",
-                            subtitle = "Switch active theme to imported look right away",
-                            checked = applyNow,
-                            onCheckedChange = { applyNow = it }
-                        )
-                        SettingToggleRow(
-                            title = "Save to Presets list",
-                            subtitle = "Keep a named copy in your Saved Presets",
-                            checked = savePreset,
-                            onCheckedChange = { savePreset = it }
-                        )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

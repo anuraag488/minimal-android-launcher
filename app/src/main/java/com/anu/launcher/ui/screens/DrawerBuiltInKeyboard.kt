@@ -82,6 +82,12 @@ internal fun DrawerBuiltInKeyboard(
     val panelShape = remember(cornerRadiusDp) {
         RoundedCornerShape((cornerRadiusDp * 0.85f).roundToInt().coerceIn(0, 22).dp)
     }
+    val charKeyShape = remember(cornerRadiusDp) {
+        RoundedCornerShape((cornerRadiusDp * 0.45f).roundToInt().coerceIn(0, 9).dp)
+    }
+    val utilKeyShape = remember(cornerRadiusDp) {
+        RoundedCornerShape((cornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
+    }
     val keyHeight = if (compact) 36.dp else 44.dp
     val t9KeyHeight = if (compact) 40.dp else 48.dp
     val rowGap = if (compact) 4.dp else 6.dp
@@ -114,6 +120,7 @@ internal fun DrawerBuiltInKeyboard(
                             letters = spec.letters,
                             height = t9KeyHeight,
                             compact = compact,
+                        shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onAppend(spec.digit)
@@ -126,6 +133,7 @@ internal fun DrawerBuiltInKeyboard(
                             label = "⌫",
                             height = t9KeyHeight,
                             highlighted = false,
+                        shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onBackspace()
@@ -140,6 +148,7 @@ internal fun DrawerBuiltInKeyboard(
                             label = "ABC",
                             height = t9KeyHeight,
                             highlighted = false,
+                        shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSwitchMode(DrawerKeyboardMode.QWERTY)
@@ -150,6 +159,7 @@ internal fun DrawerBuiltInKeyboard(
                             label = "Sys",
                             height = t9KeyHeight,
                             highlighted = false,
+                        shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSwitchMode(DrawerKeyboardMode.SYSTEM)
@@ -169,6 +179,7 @@ internal fun DrawerBuiltInKeyboard(
                     iconRes = R.drawable.ic_arrow_down,
                     contentDescription = "Hide keyboard",
                     height = t9KeyHeight,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onHide()
@@ -180,6 +191,7 @@ internal fun DrawerBuiltInKeyboard(
                     letters = "␣",
                     height = t9KeyHeight,
                     compact = compact,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onAppend("0")
@@ -194,6 +206,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (hasQuery) "Clear" else "␣",
                     height = t9KeyHeight,
                     highlighted = false,
+                        shape = utilKeyShape,
                     textColor = if (hasQuery) palette.danger else palette.textMuted,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -205,6 +218,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (hasQuery && topResultLabel != null) "Go" else "↵",
                     height = t9KeyHeight,
                     highlighted = hasQuery && topResultLabel != null,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (hasQuery) onSubmit() else onHide()
@@ -228,6 +242,7 @@ internal fun DrawerBuiltInKeyboard(
                         label = key,
                         height = keyHeight,
                         compact = compact,
+                        shape = charKeyShape,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onAppend(key.lowercase())
@@ -249,6 +264,7 @@ internal fun DrawerBuiltInKeyboard(
                         label = key,
                         height = keyHeight,
                         compact = compact,
+                        shape = charKeyShape,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onAppend(key.lowercase())
@@ -267,6 +283,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "T9",
                     height = keyHeight,
                     highlighted = false,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSwitchMode(DrawerKeyboardMode.T9)
@@ -278,6 +295,7 @@ internal fun DrawerBuiltInKeyboard(
                         label = key,
                         height = keyHeight,
                         compact = compact,
+                        shape = charKeyShape,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onAppend(key.lowercase())
@@ -289,6 +307,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "⌫",
                     height = keyHeight,
                     highlighted = false,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onBackspace()
@@ -310,6 +329,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (symbolsMode) "ABC" else "123",
                     height = keyHeight,
                     highlighted = symbolsMode,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         symbolsMode = !symbolsMode
@@ -320,6 +340,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "Sys",
                     height = keyHeight,
                     highlighted = false,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSwitchMode(DrawerKeyboardMode.SYSTEM)
@@ -330,6 +351,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "space",
                     height = keyHeight,
                     compact = true,
+                        shape = charKeyShape,
                     mutedText = true,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -341,6 +363,7 @@ internal fun DrawerBuiltInKeyboard(
                     iconRes = R.drawable.ic_arrow_down,
                     contentDescription = "Hide keyboard",
                     height = keyHeight,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onHide()
@@ -351,6 +374,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (hasQuery && topResultLabel != null) "Go" else "↵",
                     height = keyHeight,
                     highlighted = hasQuery && topResultLabel != null,
+                        shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (hasQuery) onSubmit() else onHide()
@@ -367,15 +391,12 @@ private fun QwertyCharKey(
     label: String,
     height: Dp,
     compact: Boolean,
+    shape: RoundedCornerShape,
     mutedText: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
-    val shape = remember(kbCornerRadiusDp) {
-        RoundedCornerShape((kbCornerRadiusDp * 0.45f).roundToInt().coerceIn(0, 9).dp)
-    }
     Box(
         modifier = modifier
             .height(height)
@@ -405,15 +426,12 @@ private fun T9DigitKey(
     letters: String,
     height: Dp,
     compact: Boolean,
+    shape: RoundedCornerShape,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
-    val shape = remember(kbCornerRadiusDp) {
-        RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
-    }
     Box(
         modifier = modifier
             .height(height)
@@ -468,16 +486,13 @@ private fun KeyboardUtilityKey(
     label: String,
     height: Dp,
     highlighted: Boolean,
+    shape: RoundedCornerShape,
     textColor: Color? = null,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
-    val shape = remember(kbCornerRadiusDp) {
-        RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
-    }
     val bg = if (highlighted) palette.primaryContainer else palette.cardSurfaceElevated.copy(alpha = 0.72f)
     val border = if (highlighted) palette.primary else palette.borderSubtle
     val fg = textColor ?: if (highlighted) palette.onPrimaryContainer else palette.textPrimary
@@ -512,14 +527,11 @@ private fun KeyboardIconKey(
     iconRes: Int,
     contentDescription: String,
     height: Dp,
+    shape: RoundedCornerShape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val kbCornerRadiusDp = rememberSurfaceCornerRadiusDp(LauncherSurfaceTarget.APP_DRAWER)
     val palette = LocalLauncherPalette.current
-    val shape = remember(kbCornerRadiusDp) {
-        RoundedCornerShape((kbCornerRadiusDp * 0.5f).roundToInt().coerceIn(0, 10).dp)
-    }
     Box(
         modifier = modifier
             .height(height)

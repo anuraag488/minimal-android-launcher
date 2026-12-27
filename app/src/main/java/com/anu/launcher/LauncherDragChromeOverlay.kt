@@ -46,7 +46,6 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.components.DragFloatingPreview
 import com.anu.launcher.ui.theme.LocalLauncherPalette

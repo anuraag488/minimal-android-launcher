@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -298,10 +300,12 @@ internal fun HomePlacedItem(
                             }
                         }
                         if (isEnlargedCard) {
-                            val enlargedHighlightShape = when (iconShape) {
-                                IconShapeOption.SQUARE -> RectangleShape
-                                IconShapeOption.SOFT_SQUARE -> RoundedCornerShape(10.dp)
-                                else -> RoundedCornerShape(16.dp)
+                            val enlargedHighlightShape = remember(iconShape) {
+                                when (iconShape) {
+                                    IconShapeOption.SQUARE -> RectangleShape
+                                    IconShapeOption.SOFT_SQUARE -> RoundedCornerShape(10.dp)
+                                    else -> RoundedCornerShape(16.dp)
+                                }
                             }
                             Column(
                                 modifier = Modifier
@@ -438,7 +442,7 @@ internal fun HomePlacedItem(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .homeTileClickAndDrag(
                                             dragKey = "${item.id}:label",
                                             payload = homeFolderPayload,

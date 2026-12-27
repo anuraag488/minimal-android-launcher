@@ -109,7 +109,7 @@ internal fun LazyGridScope.sharedDrawerBannerItem(
 ) {
     item(span = { GridItemSpan(cols) }, key = key) {
         val palette = LocalLauncherPalette.current
-        val bannerShape = remember(compact) { RoundedCornerShape(if (compact) 12.dp else 14.dp) }
+        val bannerShape = if (compact) MaterialTheme.shapes.small else MaterialTheme.shapes.medium
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -335,7 +335,7 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .drawerTileClickAndDrag(
                                     dragKey = "$bKey:label",
                                     payload = folderPayload,

@@ -557,9 +557,9 @@ internal fun EmbeddedAppDrawerWidgetCard(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(MaterialTheme.shapes.medium)
                                             .background(cardPalette.cardSurfaceSubtle)
-                                            .border(0.75.dp, cardPalette.borderSubtle, RoundedCornerShape(14.dp))
+                                            .border(0.75.dp, cardPalette.borderSubtle, MaterialTheme.shapes.medium)
                                             .clickable { dispatch(LauncherCommand.RequestContactsPermission) }
                                             .padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,

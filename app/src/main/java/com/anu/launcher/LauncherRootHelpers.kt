@@ -18,7 +18,6 @@ import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
 import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeItem
-import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.ui.components.BuiltinWidgetBridge

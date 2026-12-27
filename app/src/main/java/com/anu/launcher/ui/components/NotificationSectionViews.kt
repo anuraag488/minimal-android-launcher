@@ -244,9 +244,10 @@ internal fun NotificationsSectionHeader(
             }
             Spacer(modifier = Modifier.width(4.dp))
             if (hasAccess && expanded && clearableCount > 0) {
+                val clearBadgeShape = remember(badgeCornerRadius) { RoundedCornerShape(badgeCornerRadius) }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(badgeCornerRadius))
+                        .clip(clearBadgeShape)
                         .background(if (pendingClearConfirm) palette.dangerContainer else Color.Transparent)
                         .clickable {
                             if (pendingClearConfirm) {
@@ -287,7 +288,7 @@ private fun NotificationAccessPromptRow(
     onLongPress: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val promptShape = RoundedCornerShape(cardCornerRadius)
+    val promptShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     if (compact) {
         Row(
             modifier = Modifier

@@ -344,8 +344,8 @@ fun HomeScreen(
             // Subtle AOSP peeking neighbor-page edge silhouettes during spring-loaded drag
             if (isDropTargetActive) {
                 val curIdx = pagerState.currentPage
-                val peekShapeLeft = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
-                val peekShapeRight = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
+                val peekShapeLeft = remember { RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp) }
+                val peekShapeRight = remember { RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) }
                 if (curIdx > 0 || state.pages.size < HomeGridConfig.MAX_PAGES) {
                     Box(
                         modifier = Modifier
@@ -390,7 +390,7 @@ fun HomeScreen(
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
                 CompositionLocalProvider(LocalIsCurrentHomePage provides (pagerState.currentPage == pageIndex)) {
 
-                val pageCardShape = remember { RoundedCornerShape(24.dp) }
+                val pageCardShape = MaterialTheme.shapes.extraLarge
                 Column(
                     modifier = Modifier
                         .fillMaxSize()

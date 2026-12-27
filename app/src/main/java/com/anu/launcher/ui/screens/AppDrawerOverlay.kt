@@ -1302,9 +1302,9 @@ fun AppDrawerOverlay(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clip(MaterialTheme.shapes.medium)
                                                     .background(palette.cardSurfaceSubtle)
-                                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                                     .clickable(onClick = actions.onRequestContactsPermission)
                                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,

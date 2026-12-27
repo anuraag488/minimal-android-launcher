@@ -65,7 +65,7 @@ internal fun LauncherDataEffects(
 ) {
     val context = LocalContext.current
     val powerManager = remember(context) {
-        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        context.applicationContext.getSystemService(PowerManager::class.java)
     }
     val isScreenInteractive: () -> Boolean = {
         powerManager?.isInteractive != false

@@ -205,7 +205,7 @@ fun BuiltInHomeWidgetCard(
         }
 
         if (isResizing) {
-            val resizeShape = RoundedCornerShape(effectiveCornerRadiusDp)
+            val resizeShape = remember(effectiveCornerRadiusDp) { RoundedCornerShape(effectiveCornerRadiusDp) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

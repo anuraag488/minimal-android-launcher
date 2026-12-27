@@ -582,6 +582,11 @@ private fun AppLongPressMainActionsSection(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                if (actionRows.size > 1) {
+                    repeat(3 - rowActions.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }

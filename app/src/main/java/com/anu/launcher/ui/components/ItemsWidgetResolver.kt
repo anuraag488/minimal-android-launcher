@@ -4,7 +4,6 @@ package com.anu.launcher.ui.components
 
 
 
-import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.DrawerPinnedItemKeys
@@ -17,8 +16,6 @@ import com.anu.launcher.model.NewlyInstalledConfig
 import com.anu.launcher.model.ItemsWidgetSortMode
 import com.anu.launcher.model.ItemsWidgetConfig
 import com.anu.launcher.model.SmartFolders
-import com.anu.launcher.ui.screens.DrawerAzPadCell
-import com.anu.launcher.ui.screens.buildAzPadGridRowsFromLabels
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.FolderSortMode
 import kotlin.math.ln
@@ -771,50 +768,6 @@ private fun itemsWidgetTileUsageScore(
         state.usageStats[UsageKeys.forFolder(tile.folder.id)]?.effectiveScore(nowMs) ?: 0.0,
         state.folderUsageScoreRecursive(tile.folder.id, nowMs)
     )
-}
-
-internal fun buildDockAzPadRows(
-    state: LauncherState,
-    allApps: List<AppInfo>
-): List<List<DrawerAzPadCell>> {
-    val shortcutIds = LinkedHashSet<String>().apply {
-        addAll(state.drawerShortcutIds)
-        addAll(state.pinnedDrawerShortcutIds)
-        state.folders.values.forEach { addAll(it.shortcutIds) }
-    }
-    val contactKeys = LinkedHashSet<String>().apply {
-        addAll(state.drawerContactLookupKeys)
-        addAll(state.pinnedDrawerContactLookupKeys)
-        state.folders.values.forEach { addAll(it.contactLookupKeys) }
-    }
-    val labels = buildList {
-        allApps.forEach { if (!state.isAppHiddenInDrawer(it.key)) add(it.label) }
-        shortcutIds.forEach { sid ->
-            if (!state.isShortcutHiddenInDrawer(sid)) {
-                state.pinnedShortcuts[sid]?.label?.let { add(it) }
-            }
-        }
-        contactKeys.forEach { lk ->
-            if (!state.isContactHiddenInDrawer(lk)) {
-                state.cachedContacts[lk]?.displayName?.let { add(it) }
-            }
-        }
-        if (state.settings.showFrequentFolderInDrawer) {
-            add(SmartFolders.FREQUENT_NAME)
-        }
-        if (state.settings.showNotificationsFolderInDrawer) {
-            add(SmartFolders.NOTIFICATIONS_NAME)
-        }
-        if (state.settings.showOtherAppsFolderInDrawer) {
-            add(SmartFolders.OTHER_APPS_NAME)
-        }
-        state.folders.values.forEach { folder ->
-            if (!SmartFolders.isSmartFolder(folder.id) && !state.isFolderHiddenInDrawer(folder.id)) {
-                add(folder.name)
-            }
-        }
-    }
-    return buildAzPadGridRowsFromLabels(labels)
 }
 
 internal fun itemsWidgetChipBadgeInfo(

@@ -24,7 +24,6 @@ import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.LauncherState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 
