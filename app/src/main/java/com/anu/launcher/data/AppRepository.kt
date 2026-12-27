@@ -1247,11 +1247,7 @@ object AppRepository {
         }
 
         val targetPackage = shortcutIntent.component?.packageName
-            ?.takeIf { it.isNotBlank() }
-            ?: shortcutIntent.`package`?.takeIf { it.isNotBlank() }
-            ?: runCatching {
-                context.packageManager.resolveActivity(shortcutIntent, 0)?.activityInfo?.packageName
-            }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: shortcutIntent.`package`
             ?: fallbackPackage
         val intentUri = runCatching { shortcutIntent.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull()
             ?: return null

@@ -285,7 +285,7 @@ private fun LauncherContactActionsDialogHost(
     LaunchedEffect(contact.lookupKey, contact.contactId, iconShape) {
         isLoading = true
         details = ContactsRepository.loadContactActionDetails(
-            context = context,
+            context = context.applicationContext,
             contact = contact,
             iconShape = iconShape
         )
@@ -295,7 +295,7 @@ private fun LauncherContactActionsDialogHost(
     LaunchedEffect(contact.lookupKey, contact.contactId, contact.photoUri, contact.primaryPhone, iconShape) {
         if (loadedPhoto == null) {
             loadedPhoto = ContactsRepository.loadSingleContactPhoto(
-                context = context,
+                context = context.applicationContext,
                 photoUri = contact.photoUri.orEmpty(),
                 iconShape = iconShape,
                 contactId = contact.contactId,

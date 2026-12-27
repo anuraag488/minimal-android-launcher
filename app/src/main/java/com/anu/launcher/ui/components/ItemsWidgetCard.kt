@@ -76,8 +76,6 @@ import com.anu.launcher.model.CompactChipMetrics
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
-import com.anu.launcher.model.BuiltinWidgetType
-import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.FolderPreviewStyle
 import androidx.compose.foundation.clickable
@@ -191,42 +189,12 @@ internal fun ItemsWidgetCard(
     val usesFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
         (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
             container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
-    val hasManualUsageSmartFolder = ItemsWidgetSource.MANUAL in container.sources &&
-        container.manualItemTokens.any { token ->
-            val fid = token.removePrefix("folder:")
-            token.startsWith("folder:") && (fid == SmartFolders.FREQUENT_ID || fid == SmartFolders.OTHER_APPS_ID)
-        }
-    val hasManualNotifSmartFolder = ItemsWidgetSource.MANUAL in container.sources &&
-        container.manualItemTokens.any { token -> token == "folder:${SmartFolders.NOTIFICATIONS_ID}" }
-    val excludedContainerConfigs = remember(container.excludedContainerIds, baseState.pages) {
-        if (container.excludedContainerIds.isEmpty()) {
-            emptyList()
-        } else {
-            val targetIds = container.excludedContainerIds.toSet()
-            buildList {
-                baseState.pages.forEach { page ->
-                    page.items.forEach { item ->
-                        val cfg = (item as? HomeItem.BuiltinWidget)
-                            ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
-                            ?.itemsConfig
-                        if (cfg != null && cfg.id in targetIds) {
-                            add(cfg)
-                        }
-                    }
-                }
-            }
-        }
-    }
     val usesUsageStats = usesFrecency ||
         ItemsWidgetSource.FREQUENT in container.sources ||
         ItemsWidgetSource.FREQUENT in container.excludedSources ||
         ItemsWidgetSource.NEWLY_INSTALLED in container.sources ||
-        (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders &&
-            (baseState.settings.showFrequentFolderInDrawer || baseState.settings.showOtherAppsFolderInDrawer)) ||
-        (ItemsWidgetSource.FOLDERS in container.excludedSources &&
-            (baseState.settings.showFrequentFolderInDrawer || baseState.settings.showOtherAppsFolderInDrawer)) ||
+        (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders && baseState.settings.showFrequentFolderInDrawer) ||
         ItemsWidgetSource.FOLDER_CONTENTS in container.sources ||
-        hasManualUsageSmartFolder ||
         container.excludedContainerIds.isNotEmpty() ||
         container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
         container.sortMode == ItemsWidgetSortMode.MOST_USED ||
@@ -239,25 +207,9 @@ internal fun ItemsWidgetCard(
     }
     val usesNotifications = usesFrecency ||
         ItemsWidgetSource.NOTIFICATIONS in container.sources ||
-        ItemsWidgetSource.NOTIFICATIONS in container.excludedSources ||
-        (ItemsWidgetSource.FOLDERS in container.sources && container.includeSmartFolders &&
-            baseState.settings.showNotificationsFolderInDrawer) ||
-        ItemsWidgetSource.FOLDERS in container.excludedSources ||
-        (ItemsWidgetSource.FOLDER_CONTENTS in container.sources &&
-            SmartFolders.NOTIFICATIONS_ID in container.sourceFolderIds) ||
-        hasManualNotifSmartFolder ||
-        excludedContainerConfigs.any { other ->
-            ItemsWidgetSource.NOTIFICATIONS in other.sources ||
-                ItemsWidgetSource.NOTIFICATIONS in other.excludedSources ||
-                ItemsWidgetSource.FOLDERS in other.sources ||
-                ItemsWidgetSource.FOLDERS in other.excludedSources ||
-                (ItemsWidgetSource.FOLDER_CONTENTS in other.sources &&
-                    SmartFolders.NOTIFICATIONS_ID in other.sourceFolderIds) ||
-                (ItemsWidgetSource.MANUAL in other.sources &&
-                    other.manualItemTokens.any { it == "folder:${SmartFolders.NOTIFICATIONS_ID}" })
-        }
+        ItemsWidgetSource.NOTIFICATIONS in container.excludedSources
     val usesPages = container.excludedContainerIds.isNotEmpty()
-    val usesHomePlaced = container.excludeHomeApps || excludedContainerConfigs.any { it.excludeHomeApps }
+    val usesHomePlaced = container.excludeHomeApps
     val frecencyRefreshKey = if (usesFrecency) isLauncherStarted else false
     val usageKey = if (usesUsageStats) state.usageStats else null
     val notifiedKey = if (usesNotifications) bridge.notifiedAppKeys else null
@@ -276,9 +228,6 @@ internal fun ItemsWidgetCard(
         state.drawerContactLookupKeys,
         state.hiddenDrawerItemKeys,
         state.settings.folderSortMode,
-        state.settings.frequentFolderSortMode,
-        state.settings.notificationsFolderSortMode,
-        state.settings.otherAppsFolderSortMode,
         state.settings.showFrequentFolderInDrawer,
         state.settings.showNotificationsFolderInDrawer,
         state.settings.showOtherAppsFolderInDrawer,

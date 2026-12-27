@@ -70,7 +70,7 @@ object NotificationHistoryStore {
         synchronized(lock) {
             if (loaded) return
             val file = File(context.applicationContext.filesDir, FILE_NAME)
-            val parsed = if (!file.exists() || file.length() > 8L * 1024L * 1024L) {
+            val parsed = if (!file.exists()) {
                 emptyList()
             } else {
                 runCatching { parseJson(file.readText(Charsets.UTF_8)) }

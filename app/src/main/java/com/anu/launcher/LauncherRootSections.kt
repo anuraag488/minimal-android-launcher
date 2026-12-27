@@ -25,10 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.data.LauncherStateHolder
@@ -324,20 +321,18 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
                     .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 Text(
                     text = when {
                         canCreateNew -> "+"
-                        dragEdgeDirection < 0 -> if (isRtl) "P$currentPageIndex›" else "‹P$currentPageIndex"
-                        else -> if (isRtl) "‹P${currentPageIndex + 2}" else "P${currentPageIndex + 2}›"
+                        dragEdgeDirection < 0 -> "‹P$currentPageIndex"
+                        else -> "P${currentPageIndex + 2}›"
                     },
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontSize = if (canCreateNew) 22.sp else 12.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = palette.onPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
             }
         }

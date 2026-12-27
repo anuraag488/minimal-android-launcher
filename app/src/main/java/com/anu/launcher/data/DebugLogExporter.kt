@@ -379,11 +379,7 @@ object DebugLogExporter {
             listOf("logcat", "-d", "-v", "threadtime")
         }
         val (_, fallbackLines) = runLogcatCommand(fallbackCmd)
-        val pidPattern = Regex("^\\S+\\s+\\S+\\s+$pid\\s+")
-        val ownLines = fallbackLines.filter { line ->
-            line.startsWith("--------- beginning of") || pidPattern.containsMatchIn(line)
-        }
-        return formatLogcatOutput(ownLines, errorsOnly)
+        return formatLogcatOutput(fallbackLines, errorsOnly)
     }
 
     private fun formatLogcatOutput(lines: List<String>, errorsOnly: Boolean): String {

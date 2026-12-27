@@ -486,6 +486,14 @@ internal fun prepareRestoredState(
         if (kept != null) cleanedPinnedShortcuts[scId] = kept
     }
 
+    val allRestoredWidgetIds = collectAllBoundWidgetIds(
+        cleanedPages, cleanedFolders, cleanedPinnedShortcuts
+    )
+    val existingWidgetIds = collectAllBoundWidgetIds(
+        currentState.pages, currentState.folders, currentState.pinnedShortcuts
+    )
+    val widgetIdsToDelete = existingWidgetIds.filterNot { it in allRestoredWidgetIds }
+
     val droppedShortcutIds = restoredRaw.pinnedShortcuts.keys - cleanedPinnedShortcuts.keys
     val finalPages = if (droppedShortcutIds.isEmpty()) cleanedPages else cleanedPages.map { page ->
         page.copy(items = page.items.filterNot { it is HomeItem.PinnedShortcutRef && it.shortcutId in droppedShortcutIds })
@@ -496,7 +504,7 @@ internal fun prepareRestoredState(
         droppedShortcutIds.mapTo(HashSet(droppedShortcutIds.size)) { FolderItemOrderKeys.forShortcut(it) }
     }
     val finalFolders = if (droppedShortcutIds.isEmpty()) cleanedFolders else cleanedFolders.mapValues { (_, f) ->
-        if (f.shortcutIds.any { it in droppedShortcutIds } || f.customItemOrder.any { it in droppedFolderOrderTokens }) {
+        if (f.shortcutIds.any { it in droppedShortcutIds }) {
             f.copy(
                 shortcutIds = f.shortcutIds.filterNot { it in droppedShortcutIds },
                 customItemOrder = f.customItemOrder.filterNot { it in droppedFolderOrderTokens }
@@ -537,14 +545,6 @@ internal fun prepareRestoredState(
     val cleanedState = pruneOrphanPinnedShortcuts(
         pruneDeletedTokensFromWidgets(restoredDraft, deletedShortcutIds = droppedShortcutIds)
     )
-
-    val allRestoredWidgetIds = collectAllBoundWidgetIds(
-        cleanedState.pages, cleanedState.folders, cleanedState.pinnedShortcuts
-    )
-    val existingWidgetIds = collectAllBoundWidgetIds(
-        currentState.pages, currentState.folders, currentState.pinnedShortcuts
-    )
-    val widgetIdsToDelete = existingWidgetIds.filterNot { it in allRestoredWidgetIds }
 
     return PreparedRestoreResult(
         cleanedState = cleanedState,

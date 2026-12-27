@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Environment
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
@@ -174,8 +175,7 @@ object WallpaperBlurRepository {
                 return@withContext null
             }
             val wallpaperId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
-            val startGen = cacheGeneration.get()
-            val thumbKey = "thumb:$wallpaperId:$startGen"
+            val thumbKey = "thumb:$wallpaperId:${cacheGeneration.get()}"
             cachedPreviewThumb?.takeIf { it.key == thumbKey }?.let { return@withContext it.imageBitmap }
 
             val fromCrop = synchronized(cropLock) {
@@ -189,9 +189,7 @@ object WallpaperBlurRepository {
                     }
             }
             if (fromCrop != null) {
-                if (cacheGeneration.get() == startGen) {
-                    cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, fromCrop)
-                }
+                cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, fromCrop)
                 return@withContext fromCrop
             }
 
@@ -208,9 +206,7 @@ object WallpaperBlurRepository {
                 renderCenterCroppedWallpaper(drawable, 360, 260)?.asImageBitmap()
             }.getOrNull() ?: return@withContext null
 
-            if (cacheGeneration.get() == startGen) {
-                cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, rendered)
-            }
+            cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, rendered)
             rendered
         }
     }
@@ -229,11 +225,9 @@ object WallpaperBlurRepository {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
     }
 
-    private val grainLock = Any()
-
     fun getFrostGrainBrush(): ShaderBrush? {
         cachedGrainBrush?.let { return it }
-        return synchronized(grainLock) {
+        return synchronized(this) {
             cachedGrainBrush?.let { return@synchronized it }
             val created = runCatching {
                 val bmp = Bitmap.createBitmap(GRAIN_TILE_SIZE, GRAIN_TILE_SIZE, Bitmap.Config.ARGB_8888)
@@ -293,14 +287,25 @@ object WallpaperBlurRepository {
         blurRadiusDp: Int,
         vibrancyPercent: Int = ThemeAppearanceConfig.DEFAULT_GLASS_VIBRANCY_PERCENT,
         grainEnabled: Boolean = true,
-        wallpaperVersionKey: Int
+        wallpaperVersionKey: Int,
+        displayWidthPx: Int = -1,
+        displayHeightPx: Int = -1,
+        displayDensity: Float = -1f
     ): Pair<WallpaperBlurBackdrop?, WallpaperBlurStatus> {
         if (!enabled || blurRadiusDp <= 0) {
             return null to WallpaperBlurStatus.DISABLED
         }
         val appCtx = context.applicationContext
-        val (screenW, screenH) = resolveDisplaySizePx(context)
-        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val (screenW, screenH) = if (displayWidthPx > 0 && displayHeightPx > 0) {
+            displayWidthPx to displayHeightPx
+        } else {
+            resolveDisplaySizePx(context)
+        }
+        val density = if (displayDensity > 0f) {
+            displayDensity.coerceAtLeast(1f)
+        } else {
+            context.resources.displayMetrics.density.coerceAtLeast(1f)
+        }
         return withContext(Dispatchers.IO) {
         val genAtStart = cacheGeneration.get()
         val wm = runCatching { WallpaperManager.getInstance(appCtx) }.getOrNull()
@@ -731,6 +736,9 @@ fun Modifier.wallpaperBlurBackdrop(
     if (scrollCtx != null) {
         // Fast scroll-aware path: zero onGloballyPositioned subtree walks and zero per-frame JNI calls.
         val coordsHolder = remember { BlurCoordsHolder() }
+        DisposableEffect(coordsHolder) {
+            onDispose { coordsHolder.coords = null }
+        }
         trackingModifier = Modifier.onPlaced { coords -> coordsHolder.coords = coords }
         resolveTopLeft = {
             // Read scroll & pager offsets so Compose invalidates only drawBehind during scroll/swipe.

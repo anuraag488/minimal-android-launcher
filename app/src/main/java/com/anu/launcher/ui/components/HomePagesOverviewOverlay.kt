@@ -263,7 +263,6 @@ private fun PageOverviewCard(
             .then(
                 if (isCurrent) Modifier.border(2.dp, palette.primary, cardShape) else Modifier
             )
-            .clip(cardShape)
             .clickable(onClick = onSelect)
             .padding(8.dp)
     ) {

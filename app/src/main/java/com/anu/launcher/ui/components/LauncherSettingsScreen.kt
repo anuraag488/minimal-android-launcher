@@ -34,8 +34,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -560,7 +558,7 @@ private fun LauncherSettingsHeaderBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -568,15 +566,14 @@ private fun LauncherSettingsHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             IconButton(onClick = onClose) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_up),
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.done),
                     tint = palette.textPrimary,
                     modifier = Modifier
                         .size(22.dp)
-                        .rotate(if (isRtl) 90f else -90f)
+                        .rotate(-90f)
                 )
             }
             Text(

@@ -1593,10 +1593,6 @@ object ContactsRepository {
         sizePx: Int,
         iconShape: IconShapeOption
     ): ImageBitmap? {
-        val scheme = uri.scheme
-        if (scheme != ContentResolver.SCHEME_CONTENT && scheme != ContentResolver.SCHEME_ANDROID_RESOURCE) {
-            return null
-        }
         val targetDim = sizePx.coerceAtLeast(32)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val decodedViaImageDecoder = runCatching {

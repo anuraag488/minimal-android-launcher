@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
                     val pending = pendingCreatedContactResult ?: return@LaunchedEffect
                     pendingCreatedContactResult = null
                     val (contactUri, dest) = pending
-                    val created = ContactsRepository.loadContactByUri(this@MainActivity, contactUri)
+                    val created = ContactsRepository.loadContactByUri(applicationContext, contactUri)
                     if (created != null) {
                         when (dest) {
                             is PinDestination.HomePageTarget -> {
@@ -328,17 +328,7 @@ class MainActivity : ComponentActivity() {
                                             showToast("Unable to open shortcut")
                                         }
                                     }
-                                    val resolvedPkg = pinned.packageName.ifBlank {
-                                        pinned.intentUri?.let { uriStr ->
-                                            runCatching {
-                                                val parsed = android.content.Intent.parseUri(uriStr, android.content.Intent.URI_INTENT_SCHEME)
-                                                parsed.component?.packageName
-                                                    ?: parsed.`package`
-                                                    ?: packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
-                                            }.getOrNull()
-                                        }.orEmpty()
-                                    }
-                                    runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
+                                    runIfPackageUnlocked(pinned.packageName, pinned.label, launchBlock)
                                 }
                             },
                             onDismissSystemPinRequest = { pendingSystemPinRequest = null },
@@ -526,9 +516,9 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) {
             WeatherRepository.cancelInFlightFetches()
             com.anu.launcher.data.WeatherForecastRepository.cancelInFlightFetches()
-            cleanupPendingWidget()
         }
         deviceAuthHelper.cancelAndClear()
+        cleanupPendingWidget()
         runQuietly { appWidgetHost.clearCachedViews() }
         stateHolder.flushPendingSave()
         activityIoScope.cancel()

@@ -216,7 +216,7 @@ internal fun NotificationRowHeader(
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = profileLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = metrics.headerLabelStyle,
                     color = palette.onPrimaryContainer,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1

@@ -154,9 +154,8 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         val isNight = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val density = context.resources.displayMetrics.density
-        val bgColor = errorBgArgb ?: if (isNight) 0xFF1E293B.toInt() else 0xFFF1F5F9.toInt()
+        val bgColor = errorBgArgb ?: if (isNight) 0xCC1E293B.toInt() else 0xCCF1F5F9.toInt()
         val textColor = errorTextArgb ?: if (isNight) 0xFFF8FAFC.toInt() else 0xFF0F172A.toInt()
-        val padPx = (12f * density).toInt().coerceAtLeast(8)
         val bg = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
             cornerRadius = errorCornerRadiusDp.coerceAtLeast(0f) * density
@@ -170,7 +169,7 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             setTextColor(textColor)
             background = bg
             gravity = Gravity.CENTER
-            setPadding(padPx, padPx, padPx, padPx)
+            setPadding(24, 24, 24, 24)
         }
     }
 }

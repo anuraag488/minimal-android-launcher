@@ -709,14 +709,14 @@ internal fun buildPaletteFromColorScheme(
         val semanticGlassAlpha = if (isDark) glassAlpha(0.42f, 0.76f) else glassAlpha(0.56f, 0.84f)
 
         val assumedWallpaper = when {
-            isDark && wallpaperIsBright -> Color(0xFFE2E8F0)
+            isDark && wallpaperIsBright -> Color(0xFFCBD5E1)
             isDark && isAmoled -> Color(0xFF090B10)
             isDark -> Color(0xFF1A202C)
-            !isDark && !wallpaperIsBright -> Color(0xFF1E293B)
+            !isDark && !wallpaperIsBright -> Color(0xFF334155)
             else -> Color(0xFFDCE3EE)
         }
         val effectiveBackdrop = ColorMath.compositeOver(
-            glassAnchor.copy(alpha = cardElevGlassAlpha),
+            glassAnchor.copy(alpha = cardElevGlassAlpha.coerceAtLeast(0.42f)),
             assumedWallpaper
         )
 
@@ -1462,7 +1462,7 @@ internal fun LauncherPalette.withSurfaceOverride(
         val subtleRgb = resolveKeyColorTone(bgRef.keyRole, subtleTone)
         val elevRgb = resolveKeyColorTone(bgRef.keyRole, elevTone)
         val mediaRgb = ColorMath.mixOklab(elevRgb, out.primary, if (bgIsDark) 0.20f else 0.14f)
-        val glassCardAlpha = out.cardSurfaceSubtle.alpha
+        val glassCardAlpha = out.cardSurfaceSubtle.alpha.coerceAtLeast(0.24f)
         out = when (target) {
             LauncherSurfaceTarget.APP_DRAWER -> out.copy(
                 drawerBackground = bg.copy(alpha = out.drawerBackground.alpha),
@@ -1483,7 +1483,7 @@ internal fun LauncherPalette.withSurfaceOverride(
             )
             LauncherSurfaceTarget.WEATHER_CALENDAR -> out.copy(
                 cardSurface = bg.copy(alpha = if (out.isTransparentTheme) glassCardAlpha else out.cardSurface.alpha),
-                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceSubtle = bg.copy(alpha = out.cardSurfaceSubtle.alpha),
                 cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
             )
             LauncherSurfaceTarget.NOTIFICATIONS -> out.copy(
@@ -1494,7 +1494,7 @@ internal fun LauncherPalette.withSurfaceOverride(
             )
             LauncherSurfaceTarget.ITEMS_WIDGET -> out.copy(
                 cardSurface = bg.copy(alpha = if (out.isTransparentTheme) glassCardAlpha else out.cardSurface.alpha),
-                cardSurfaceSubtle = subtleRgb.copy(alpha = out.cardSurfaceSubtle.alpha),
+                cardSurfaceSubtle = bg.copy(alpha = out.cardSurfaceSubtle.alpha),
                 cardSurfaceElevated = elevRgb.copy(alpha = out.cardSurfaceElevated.alpha)
             )
             LauncherSurfaceTarget.MENUS_AND_SHEETS,
@@ -1542,21 +1542,6 @@ internal fun LauncherPalette.withSurfaceOverride(
                 folderIconBorder = autoInk.copy(alpha = if (bgIsDark) 0.30f else 0.24f)
             )
         }
-        // Re-contrast accent & semantic roles when background polarity flips
-        if (bgIsDark != out.isDark) {
-            val rePrimary = if (override.accentText == null) {
-                ColorMath.ensureContrast(out.primary.copy(alpha = 1f), bg, minRatio = 4.5f, preferLighter = bgIsDark)
-            } else out.primary
-            val reDanger = ColorMath.ensureContrast(out.danger.copy(alpha = 1f), bg, minRatio = 4.5f, preferLighter = bgIsDark)
-            val reSuccess = ColorMath.ensureContrast(out.success.copy(alpha = 1f), bg, minRatio = 4.5f, preferLighter = bgIsDark)
-            val reWarning = ColorMath.ensureContrast(out.warning.copy(alpha = 1f), bg, minRatio = 4.5f, preferLighter = bgIsDark)
-            out = out.copy(
-                primary = rePrimary,
-                danger = reDanger,
-                success = reSuccess,
-                warning = reWarning
-            )
-        }
     }
     override.text?.let { txtRef ->
         val txt = resolveKeyColorTone(txtRef.keyRole, txtRef.tone).copy(alpha = out.textPrimary.alpha)
@@ -1576,14 +1561,14 @@ internal fun LauncherPalette.withSurfaceOverride(
         }
     }
     override.secondaryText?.let { secRef ->
-        val sec = resolveKeyColorTone(secRef.keyRole, secRef.tone).copy(alpha = out.textSecondary.alpha)
+        val sec = resolveKeyColorTone(secRef.keyRole, secRef.tone).copy(alpha = 1f)
         val lightSec = secRef.tone >= 50
         val mutedTone = if (lightSec) (secRef.tone - 10).coerceAtLeast(10) else (secRef.tone + 10).coerceAtMost(90)
         val hintTone = if (lightSec) (secRef.tone - 20).coerceAtLeast(10) else (secRef.tone + 20).coerceAtMost(90)
         out = out.copy(
             textSecondary = sec,
-            textMuted = resolveKeyColorTone(secRef.keyRole, mutedTone).copy(alpha = out.textMuted.alpha),
-            textHint = resolveKeyColorTone(secRef.keyRole, hintTone).copy(alpha = out.textHint.alpha)
+            textMuted = resolveKeyColorTone(secRef.keyRole, mutedTone).copy(alpha = 1f),
+            textHint = resolveKeyColorTone(secRef.keyRole, hintTone).copy(alpha = 1f)
         )
     }
     override.accentText?.let { accRef ->

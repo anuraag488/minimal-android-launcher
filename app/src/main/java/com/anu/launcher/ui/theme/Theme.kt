@@ -672,22 +672,22 @@ internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorSch
     }
     val highestBase = ColorMath.mixOklab(highBase, liftTarget, if (palette.isDark) 0.04f else 0.025f)
     return copy(
-        primary = palette.primary.copy(alpha = 1f),
-        onPrimary = palette.onPrimary.copy(alpha = 1f),
-        primaryContainer = ColorMath.compositeOver(palette.primaryContainer, baseBg),
-        onPrimaryContainer = palette.onPrimaryContainer.copy(alpha = 1f),
-        secondary = palette.secondary.copy(alpha = 1f),
-        onSecondary = palette.onSecondary.copy(alpha = 1f),
-        secondaryContainer = ColorMath.compositeOver(palette.secondaryContainer, baseBg),
-        onSecondaryContainer = palette.onSecondaryContainer.copy(alpha = 1f),
-        tertiary = palette.tertiary.copy(alpha = 1f),
-        onTertiary = palette.onTertiary.copy(alpha = 1f),
-        tertiaryContainer = ColorMath.compositeOver(palette.tertiaryContainer, baseBg),
-        onTertiaryContainer = palette.onTertiaryContainer.copy(alpha = 1f),
-        error = palette.danger.copy(alpha = 1f),
-        onError = palette.onDanger.copy(alpha = 1f),
-        errorContainer = ColorMath.compositeOver(palette.errorContainer, baseBg),
-        onErrorContainer = palette.onErrorContainer.copy(alpha = 1f),
+        primary = palette.primary,
+        onPrimary = palette.onPrimary,
+        primaryContainer = palette.primaryContainer,
+        onPrimaryContainer = palette.onPrimaryContainer,
+        secondary = palette.secondary,
+        onSecondary = palette.onSecondary,
+        secondaryContainer = palette.secondaryContainer,
+        onSecondaryContainer = palette.onSecondaryContainer,
+        tertiary = palette.tertiary,
+        onTertiary = palette.onTertiary,
+        tertiaryContainer = palette.tertiaryContainer,
+        onTertiaryContainer = palette.onTertiaryContainer,
+        error = palette.danger,
+        onError = palette.onDanger,
+        errorContainer = palette.errorContainer,
+        onErrorContainer = palette.onErrorContainer,
         background = baseBg,
         surface = baseBg,
         surfaceVariant = midBase,
@@ -697,11 +697,11 @@ internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorSch
         surfaceContainerHigh = highBase,
         surfaceContainerHighest = highestBase,
         scrim = palette.scrimOverlayLight,
-        onBackground = palette.textPrimary.copy(alpha = 1f),
-        onSurface = palette.textPrimary.copy(alpha = 1f),
-        onSurfaceVariant = palette.textSecondary.copy(alpha = 1f),
-        outline = ColorMath.compositeOver(palette.borderStrong, baseBg),
-        outlineVariant = ColorMath.compositeOver(palette.borderSubtle, baseBg)
+        onBackground = palette.textPrimary,
+        onSurface = palette.textPrimary,
+        onSurfaceVariant = palette.textSecondary,
+        outline = palette.borderStrong,
+        outlineVariant = palette.borderSubtle
     )
 }
 
@@ -710,7 +710,7 @@ internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorSch
  * [androidx.compose.material3.MaterialTheme.colorScheme] so Material 3 controls
  * (OutlinedTextField, Checkbox, Button, TextButton) honor per-surface theme overrides.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProvideSurfacePalette(
     palette: LauncherPalette,
@@ -742,8 +742,9 @@ fun ProvideSurfacePalette(
         LocalLauncherPalette provides palette,
         LocalRippleConfiguration provides rippleConfig
     ) {
-        androidx.compose.material3.MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = surfaceScheme,
+            motionScheme = androidx.compose.material3.MaterialTheme.motionScheme,
             shapes = androidx.compose.material3.MaterialTheme.shapes,
             typography = androidx.compose.material3.MaterialTheme.typography,
             content = content
@@ -848,6 +849,8 @@ private fun rememberWallpaperBlurBackdropState(
     val blurRenderState = remember {
         WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
     }
+    var lastBlurRadiusDp by remember { mutableIntStateOf(widgetBlurRadiusDp) }
+    var lastBlurVibrancy by remember { mutableIntStateOf(widgetBlurVibrancyPercent) }
     var widgetBlurStatus by remember {
         mutableStateOf(if (blurEnabledInSettings) WallpaperBlurStatus.UNAVAILABLE else WallpaperBlurStatus.DISABLED)
     }
@@ -884,16 +887,24 @@ private fun rememberWallpaperBlurBackdropState(
             }
             return@LaunchedEffect
         }
-        if (blurRenderState.current != null) {
+        val blurTuningChanged = lastBlurRadiusDp != widgetBlurRadiusDp || lastBlurVibrancy != widgetBlurVibrancyPercent
+        lastBlurRadiusDp = widgetBlurRadiusDp
+        lastBlurVibrancy = widgetBlurVibrancyPercent
+        if (blurRenderState.current != null && blurTuningChanged) {
             delay(80L)
         }
+        val (displayW, displayH) = WallpaperBlurRepository.resolveDisplaySizePx(context)
+        val displayDensity = context.resources.displayMetrics.density.coerceAtLeast(1f)
         val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(
-            context = context,
+            context = appCtx,
             enabled = true,
             blurRadiusDp = widgetBlurRadiusDp,
             vibrancyPercent = widgetBlurVibrancyPercent,
             grainEnabled = widgetBlurGrainEnabled,
-            wallpaperVersionKey = wallpaperTick
+            wallpaperVersionKey = wallpaperTick,
+            displayWidthPx = displayW,
+            displayHeightPx = displayH,
+            displayDensity = displayDensity
         )
         widgetBlurStatus = status
         val oldBackdrop = blurRenderState.current
@@ -913,12 +924,15 @@ private fun rememberWallpaperBlurBackdropState(
         if (oldBackdrop != null && oldBackdrop !== loaded && transitions.enabled) {
             blurRenderState.previous = oldBackdrop
             blurRenderState.current = loaded
-            blurCrossfade.snapTo(0f)
-            blurCrossfade.animateTo(
-                targetValue = 1f,
-                animationSpec = transitions.effectsSpec(1.35f)
-            )
-            blurRenderState.previous = null
+            try {
+                blurCrossfade.snapTo(0f)
+                blurCrossfade.animateTo(
+                    targetValue = 1f,
+                    animationSpec = transitions.effectsSpec(1.35f)
+                )
+            } finally {
+                blurRenderState.previous = null
+            }
         } else {
             blurRenderState.previous = null
             blurRenderState.current = loaded

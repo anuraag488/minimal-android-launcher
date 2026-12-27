@@ -34,11 +34,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,6 +45,7 @@ import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
+import com.anu.launcher.ui.theme.ProvideSurfacePalette
 import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.resolveSurfaceCornerRadiusDp
@@ -238,18 +234,6 @@ internal fun ThemeEditorHomePreviewCanvas(
                                     .clip(pillShape)
                                     .background(homePalette.dialogSurface.copy(alpha = 0.78f))
                                     .border(0.75.dp, homePalette.borderSubtle, pillShape)
-                                    .semantics(mergeDescendants = true) {
-                                        role = Role.Button
-                                        contentDescription = if (isComparing) {
-                                            "Showing original theme. Tap to return to edited theme."
-                                        } else {
-                                            "Hold or tap to compare original theme"
-                                        }
-                                        onClick {
-                                            onComparingChange(!isComparing)
-                                            true
-                                        }
-                                    }
                                     .pointerInput(Unit) {
                                         detectTapGestures(
                                             onPress = {
@@ -268,7 +252,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             ) {
                                 Icon(
                                     painter = painterResource(if (isComparing) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                                    contentDescription = null,
+                                    contentDescription = "Hold to compare default",
                                     tint = homePalette.textPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -290,6 +274,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.WEATHER_CALENDAR) {
+                        ProvideSurfacePalette(wcPal) {
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -331,8 +316,10 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 }
                             }
                         }
+                        }
 
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
+                        ProvideSurfacePalette(folderPal) {
                             Row(
                                 modifier = Modifier
                                     .frostedGlassSurface(
@@ -371,10 +358,12 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 }
                             }
                         }
+                        }
                     }
 
                     // Row 2: Notifications Widget Preview
                     ProvideSurfaceTextScale(LauncherSurfaceTarget.NOTIFICATIONS) {
+                    ProvideSurfacePalette(notifPal) {
                         val outerNotifBg = if (
                             notifPal.isTransparentTheme &&
                             surfaceOverrides.notifications.background == null &&
@@ -454,6 +443,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             }
                         }
                     }
+                    }
 
                     // Row 3: Items Widget + Home Wallpaper Icon Label
                     Row(
@@ -462,6 +452,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.ITEMS_WIDGET) {
+                        ProvideSurfacePalette(itemsPal) {
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -499,6 +490,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        }
                         }
 
                         // Sample Home wallpaper icon label (previews homeTextPrimary & homeTextOpacityPercent)
@@ -544,6 +536,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.APP_DRAWER) {
+                        ProvideSurfacePalette(drawerPal) {
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
@@ -583,8 +576,10 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 )
                             }
                         }
+                        }
 
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.DOCK) {
+                        ProvideSurfacePalette(dockPal) {
                             val dockBg = if (
                                 dockPal.isTransparentTheme &&
                                 surfaceOverrides.dock.background == null &&
@@ -628,6 +623,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 }
                             }
                         }
+                        }
                     }
                 } else {
                     // OVERLAYS SCENE: Menus & Sheets + A-Z Pad + Pages Overview + Key Role Pills
@@ -638,6 +634,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                     ) {
                         // Menus & Sheets preview
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
+                        ProvideSurfacePalette(menuPal) {
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -680,9 +677,11 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 )
                             }
                         }
+                        }
 
                         // A-Z Quick Pad preview
                         ProvideSurfaceTextScale(LauncherSurfaceTarget.AZ_PAD) {
+                        ProvideSurfacePalette(azPal) {
                             Column(
                                 modifier = Modifier
                                     .frostedGlassSurface(
@@ -712,10 +711,12 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 }
                             }
                         }
+                        }
                     }
 
                     // Pages Overview preview
                     ProvideSurfaceTextScale(LauncherSurfaceTarget.PAGES_OVERVIEW) {
+                    ProvideSurfacePalette(pagesPal) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -761,6 +762,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                                 )
                             }
                         }
+                    }
                     }
                 }
 

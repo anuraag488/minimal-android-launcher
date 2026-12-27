@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -44,12 +45,10 @@ import androidx.compose.ui.unit.dp
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.model.BuiltinWidgetType
-import com.anu.launcher.model.DockTokens
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
-import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.data.defaultItemsWidgetConfig
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.anu.launcher.ui.screens.DrawerAzPadCell
@@ -71,8 +70,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * Standalone Home Grid host for built-in widgets (Weather & Calendar, Notifications,
- * Items, App Drawer, Dock, and Empty placeholder), synced to their configured settings.
+ * Standalone Home Grid host for built-in widgets (Weather & Calendar, Notifications),
+ * synced directly to global Weather & Calendar / Notifications settings.
  */
 @Composable
 fun BuiltInHomeWidgetCard(
@@ -535,7 +534,7 @@ private fun StandaloneNotificationsCard(
 
     var menuNotification by remember(item.id) { mutableStateOf<ActiveNotificationItem?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         ProvideSurfaceTextScale(
             target = LauncherSurfaceTarget.NOTIFICATIONS,
             extraScale = notifExtraScale
@@ -847,14 +846,8 @@ private fun StandaloneDockWidgetCard(
                 CompositionLocalProvider(
                     LocalParentHasWallpaperBlur provides dockOuterBlurred
                 ) {
-                    val dockHasUsageSmartFolder = remember(bridge.launcherState.settings.dockTokens) {
-                        bridge.launcherState.settings.dockTokens.any { token ->
-                            val folderId = DockTokens.folderIdFrom(token)
-                            folderId == SmartFolders.FREQUENT_ID || folderId == SmartFolders.OTHER_APPS_ID
-                        }
-                    }
                     LauncherBottomDockRow(
-                        state = if (dockHasUsageSmartFolder) bridge.liveStateProvider() else bridge.launcherState,
+                        state = bridge.launcherState,
                         azPadRows = azPadRows,
                         onLongPressDock = onLongPressCard,
                         modifier = Modifier.fillMaxWidth()

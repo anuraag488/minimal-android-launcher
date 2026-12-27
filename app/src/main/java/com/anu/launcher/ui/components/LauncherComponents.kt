@@ -43,7 +43,6 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 
@@ -62,7 +61,13 @@ fun AppIconImage(
     } else {
         null
     }
-    val pausedColorFilter = if (app.isProfilePaused) PausedAppColorFilter else null
+    val pausedColorFilter = remember(app.isProfilePaused) {
+        if (app.isProfilePaused) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        } else {
+            null
+        }
+    }
     Box(modifier = modifier.size(size)) {
         if (app.icon != null) {
             Image(
@@ -121,9 +126,6 @@ fun AppIconImage(
 }
 
 
-private val PausedAppColorFilter: ColorFilter =
-    ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-
 @Composable
 fun GridTileLabel(
     text: String,
@@ -135,45 +137,32 @@ fun GridTileLabel(
         IconAppearanceConfig.MIN_LABEL_SIZE_SP,
         IconAppearanceConfig.MAX_LABEL_SIZE_SP
     )
-    val baseTypography = MaterialTheme.typography.labelSmall
-    val labelStyle = remember(
-        baseTypography,
-        labelSizeSp,
-        onWallpaper,
-        showLabelBg,
-        palette.isTransparentTheme,
-        palette.isDark,
-        palette.homeTextShadow,
-        palette.scrimOverlayLight,
-        palette.glassRimTop
-    ) {
-        val baseStyle = baseTypography.copy(
-            fontSize = labelSizeSp.sp,
-            lineHeight = (labelSizeSp + 3).sp
+    val baseStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = labelSizeSp.sp,
+        lineHeight = (labelSizeSp + 3).sp
+    )
+    val labelStyle = if (onWallpaper && !showLabelBg) {
+        baseStyle.copy(
+            shadow = Shadow(
+                color = palette.homeTextShadow,
+                offset = Offset(0f, 1.4f),
+                blurRadius = 5.0f
+            )
         )
-        if (onWallpaper && !showLabelBg) {
-            baseStyle.copy(
-                shadow = Shadow(
-                    color = palette.homeTextShadow,
-                    offset = Offset(0f, 1.4f),
-                    blurRadius = 5.0f
-                )
+    } else if (palette.isTransparentTheme && !showLabelBg) {
+        baseStyle.copy(
+            shadow = Shadow(
+                color = if (palette.isDark) {
+                    palette.scrimOverlayLight.copy(alpha = 0.54f)
+                } else {
+                    palette.glassRimTop.copy(alpha = 0.42f)
+                },
+                offset = Offset(0f, 1.0f),
+                blurRadius = 3.5f
             )
-        } else if (palette.isTransparentTheme && !showLabelBg) {
-            baseStyle.copy(
-                shadow = Shadow(
-                    color = if (palette.isDark) {
-                        palette.scrimOverlayLight.copy(alpha = 0.54f)
-                    } else {
-                        palette.glassRimTop.copy(alpha = 0.42f)
-                    },
-                    offset = Offset(0f, 1.0f),
-                    blurRadius = 3.5f
-                )
-            )
-        } else {
-            baseStyle
-        }
+        )
+    } else {
+        baseStyle
     }
     val textColor = when {
         showLabelBg -> palette.textPrimary
@@ -283,20 +272,15 @@ fun launcherOutlinedTextFieldColors(
         errorBorderColor = palette.danger,
         focusedLeadingIconColor = palette.textSecondary,
         unfocusedLeadingIconColor = palette.textMuted,
-        disabledLeadingIconColor = palette.textMuted.copy(alpha = 0.6f),
         focusedTrailingIconColor = palette.textSecondary,
         unfocusedTrailingIconColor = palette.textMuted,
-        disabledTrailingIconColor = palette.textMuted.copy(alpha = 0.6f),
         focusedLabelColor = palette.primary,
         unfocusedLabelColor = palette.textMuted,
-        disabledLabelColor = palette.textMuted.copy(alpha = 0.6f),
         errorLabelColor = palette.danger,
         focusedPlaceholderColor = palette.textHint,
         unfocusedPlaceholderColor = palette.textHint,
-        disabledPlaceholderColor = palette.textHint.copy(alpha = 0.6f),
         focusedSupportingTextColor = palette.textMuted,
         unfocusedSupportingTextColor = palette.textMuted,
-        disabledSupportingTextColor = palette.textMuted.copy(alpha = 0.6f),
         errorSupportingTextColor = palette.danger
     )
 }

@@ -379,8 +379,8 @@ internal fun reflowHomeGridSize(
     }
 
     var result = current.copy(settings = nextSettings, pages = reflowedPages)
-    for (item in overflowItems) {
-        result = placeOverflowItemWithoutDuplicate(result, item) ?: return current
+    overflowItems.forEach { item ->
+        result = placeOverflowItemWithoutDuplicate(result, item)
     }
     return result
 }
@@ -396,7 +396,7 @@ internal fun pageContainsDuplicateOf(page: HomePage, candidate: HomeItem): Boole
 private fun placeOverflowItemWithoutDuplicate(
     current: LauncherState,
     item: HomeItem
-): LauncherState? {
+): LauncherState {
     val subCols = current.subColumns
     val safeCSpan = item.colSpan.coerceIn(1, subCols)
     val pageOrder = if (current.pages.isEmpty()) {
@@ -455,7 +455,7 @@ private fun placeOverflowItemWithoutDuplicate(
             return current.copy(pages = nextPages)
         }
     }
-    return null
+    return current
 }
 
 internal fun reflowPageVerticalScrollDisabled(
@@ -492,8 +492,8 @@ internal fun reflowPageVerticalScrollDisabled(
         if (idx == pageIndex) p.copy(items = kept, verticalScrollEnabled = false) else p
     }
     var result = current.copy(pages = nextPages)
-    for (item in overflow) {
-        result = placeOverflowItemWithoutDuplicate(result, item) ?: return current
+    overflow.forEach { item ->
+        result = placeOverflowItemWithoutDuplicate(result, item)
     }
     return result
 }

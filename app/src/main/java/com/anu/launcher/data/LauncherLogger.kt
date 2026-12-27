@@ -103,29 +103,21 @@ object LauncherLogger {
         enqueueWrite(timestamp, pid, "I", tag, message, null, toErrorLog = false, toDebugLog = true)
     }
 
-    private val SECRET_QUERY_REGEX = Regex("([?&](?:key|appid|api_?key|token)=)[^&\\s]+", RegexOption.IGNORE_CASE)
-
-    internal fun sanitizeLogMessage(raw: String): String =
-        raw.replace('\r', ' ')
-            .replace('\n', ' ')
-            .let { SECRET_QUERY_REGEX.replace(it, "$1REDACTED") }
-
     fun e(tag: String, message: String, throwable: Throwable? = null) {
-        val safeMessage = sanitizeLogMessage(message)
         if (throwable != null) {
-            Log.e(tag, safeMessage, throwable)
+            Log.e(tag, message, throwable)
         } else {
-            Log.e(tag, safeMessage)
+            Log.e(tag, message)
         }
         val timestamp = currentTimestamp()
         val pid = Process.myPid()
-        recordInMemory(timestamp, pid, "E", tag, safeMessage, throwable)
+        recordInMemory(timestamp, pid, "E", tag, message, throwable)
         enqueueWrite(
             timestamp = timestamp,
             pid = pid,
             level = "E",
             tag = tag,
-            message = safeMessage,
+            message = message,
             throwable = throwable,
             toErrorLog = true,
             toDebugLog = mirrorDebugToLogcat
@@ -133,21 +125,20 @@ object LauncherLogger {
     }
 
     fun w(tag: String, message: String, throwable: Throwable? = null) {
-        val safeMessage = sanitizeLogMessage(message)
         if (throwable != null) {
-            Log.w(tag, safeMessage, throwable)
+            Log.w(tag, message, throwable)
         } else {
-            Log.w(tag, safeMessage)
+            Log.w(tag, message)
         }
         val timestamp = currentTimestamp()
         val pid = Process.myPid()
-        recordInMemory(timestamp, pid, "W", tag, safeMessage, throwable)
+        recordInMemory(timestamp, pid, "W", tag, message, throwable)
         enqueueWrite(
             timestamp = timestamp,
             pid = pid,
             level = "W",
             tag = tag,
-            message = safeMessage,
+            message = message,
             throwable = throwable,
             toErrorLog = true,
             toDebugLog = mirrorDebugToLogcat

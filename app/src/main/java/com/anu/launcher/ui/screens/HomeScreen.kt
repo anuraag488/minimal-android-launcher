@@ -512,19 +512,12 @@ fun HomeScreen(
                                     wasScrolling = scrolling
                                 }
                         }
-                        val isPageWidgetLongPressSuppressed: () -> Boolean = remember(
-                            isWidgetLongPressSuppressed,
-                            effectiveVerticalScroll,
-                            pageScrollState,
-                            lastPageScrollEndMs
-                        ) {
-                            {
-                                isWidgetLongPressSuppressed() ||
-                                    (effectiveVerticalScroll && (
-                                        pageScrollState.isScrollInProgress ||
-                                            (SystemClock.uptimeMillis() - lastPageScrollEndMs[0]) < 250L
-                                        ))
-                            }
+                        val isPageWidgetLongPressSuppressed: () -> Boolean = {
+                            isWidgetLongPressSuppressed() ||
+                                (effectiveVerticalScroll && (
+                                    pageScrollState.isScrollInProgress ||
+                                        (SystemClock.uptimeMillis() - lastPageScrollEndMs[0]) < 250L
+                                    ))
                         }
                         LaunchedEffect(effectiveVerticalScroll) {
                             if (!effectiveVerticalScroll && pageScrollState.value > 0) {

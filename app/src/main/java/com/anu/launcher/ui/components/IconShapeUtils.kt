@@ -114,9 +114,7 @@ private fun getOrBuildCachedUnitPathCopy(shape: IconShapeOption): AndroidPath {
 private object SystemIconMaskUnitCache {
     private val lock = Any()
     private var cachedMaskSpec: String? = null
-    private var cachedMaskCheckMs: Long = 0L
     private var cachedUnitPath: AndroidPath? = null
-    private const val MASK_SPEC_CHECK_INTERVAL_MS = 30_000L
 
     private fun readSystemMaskSpec(): String = runCatching {
         val sysRes = Resources.getSystem()
@@ -125,16 +123,8 @@ private object SystemIconMaskUnitCache {
     }.getOrDefault("")
 
     fun getScaledCopy(sizePx: Float): AndroidPath? {
-        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val spec = readSystemMaskSpec()
         val unitCopy = synchronized(lock) {
-            val needRefresh = cachedUnitPath == null ||
-                (nowMs - cachedMaskCheckMs) >= MASK_SPEC_CHECK_INTERVAL_MS
-            val spec = if (needRefresh) {
-                cachedMaskCheckMs = nowMs
-                readSystemMaskSpec()
-            } else {
-                cachedMaskSpec
-            }
             if (cachedMaskSpec != spec || cachedUnitPath == null) {
                 cachedMaskSpec = spec
                 cachedUnitPath = runCatching {

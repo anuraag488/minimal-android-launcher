@@ -134,36 +134,27 @@ internal fun handleLauncherDragEnd(
             droppedOnPageBar = true
         }
         is HoverTarget.TopNewPageDropZone -> {
-            val dragFolder = drag.payload.entity as? DraggedEntity.Folder
-            val isDuplicateHomeFolder = dragFolder != null &&
-                drag.payload.origin !is DragOrigin.Home &&
-                liveState.isFolderOnHome(dragFolder.folderId)
-            if (isDuplicateHomeFolder) {
-                droppedOnPageBar = false
-                callbacks.onShowToast("'${liveState.folders[dragFolder.folderId]?.name ?: "Folder"}' is already linked on Home")
-            } else {
-                droppedOnPageBar = true
-                if (finalHover.atLeft) {
-                    if (stateHolder.addHomePageAtLeft()) {
-                        livePageIndex = 0
-                        effectivePayload = drag.payload.shiftSourcePageIndex(+1)
-                        scrollToPageAfterDrop = 0
-                        scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(0)?.id
-                    } else {
-                        droppedOnPageBar = false
-                        callbacks.onShowToast("Maximum ${HomeGridConfig.MAX_PAGES} pages reached")
-                    }
+            droppedOnPageBar = true
+            if (finalHover.atLeft) {
+                if (stateHolder.addHomePageAtLeft()) {
+                    livePageIndex = 0
+                    effectivePayload = drag.payload.shiftSourcePageIndex(+1)
+                    scrollToPageAfterDrop = 0
+                    scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(0)?.id
                 } else {
-                    val prevCount = stateHolder.state.pages.size
-                    val addedIdx = stateHolder.addHomePage()
-                    if (stateHolder.state.pages.size > prevCount) {
-                        livePageIndex = addedIdx
-                        scrollToPageAfterDrop = livePageIndex
-                        scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(livePageIndex)?.id
-                    } else {
-                        droppedOnPageBar = false
-                        callbacks.onShowToast("Maximum ${HomeGridConfig.MAX_PAGES} pages reached")
-                    }
+                    droppedOnPageBar = false
+                    callbacks.onShowToast("Maximum ${HomeGridConfig.MAX_PAGES} pages reached")
+                }
+            } else {
+                val prevCount = stateHolder.state.pages.size
+                val addedIdx = stateHolder.addHomePage()
+                if (stateHolder.state.pages.size > prevCount) {
+                    livePageIndex = addedIdx
+                    scrollToPageAfterDrop = livePageIndex
+                    scrollToPageIdAfterDrop = stateHolder.state.pages.getOrNull(livePageIndex)?.id
+                } else {
+                    droppedOnPageBar = false
+                    callbacks.onShowToast("Maximum ${HomeGridConfig.MAX_PAGES} pages reached")
                 }
             }
         }
@@ -238,19 +229,7 @@ private class DragDropExecutor(
             is DraggedEntity.App -> targetPage.items.any { it is HomeItem.AppShortcut && it.appKey == e.appKey }
             is DraggedEntity.Shortcut -> targetPage.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == e.shortcutId }
             is DraggedEntity.Contact -> targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == e.lookupKey }
-            is DraggedEntity.SearchContact -> {
-                val canonicalKey = e.contact.toCachedContact().lookupKey
-                targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == canonicalKey }
-            }
-            is DraggedEntity.SearchShortcut -> {
-                val scInfo = e.shortcut.shortcutInfo
-                val matchId = stateHolder.state.pinnedShortcuts.values.firstOrNull {
-                    it.packageName == scInfo.`package` && it.shortcutId == scInfo.id
-                }?.id
-                matchId != null && targetPage.items.any {
-                    it is HomeItem.PinnedShortcutRef && it.shortcutId == matchId
-                }
-            }
+            is DraggedEntity.SearchContact -> targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == e.contact.lookupKey }
             else -> false
         }
     }
@@ -518,8 +497,7 @@ private class DragDropExecutor(
                     parentFolderId = targetFolderId,
                     childFolderId = entity.folderId,
                     sourceParentFolderId = srcFolder?.folderId,
-                    removeFromDrawer = origin is DragOrigin.Drawer,
-                    draggedHomeItemId = homeItemId
+                    removeFromDrawer = origin is DragOrigin.Drawer
                 )
                 toast(
                     if (moved) "Moved '${folder?.name ?: "folder"}' into ${folderName(targetFolderId)}"
@@ -630,10 +608,6 @@ private class DragDropExecutor(
             is DragOrigin.Drawer,
             is DragOrigin.Search -> {
                 closeDrawerAfterDrop()
-                if (finalHover is HoverTarget.HomeGridSlot && !finalHover.canPlace && !droppedOnPageBar && !isAlreadyPlacedOnTarget()) {
-                    toast("No free space here — drop on a folder or another page")
-                    return
-                }
                 if (!isAlreadyPlacedOnTarget()) {
                     (finalHover as? HoverTarget.HomeGridSlot)
                         ?.takeIf { it.canPlace && it.reflowPositions.isNotEmpty() }
@@ -1007,10 +981,8 @@ private fun hitTestHomePageItems(
     val subCellW = gridBounds.width / state.subColumns.coerceAtLeast(1)
     val subCellH = gridBounds.height / state.subRows.coerceAtLeast(1)
 
-    val orderedItems = page.items
-        .sortedBy { if (it.pinMode.isPinned) 1 else 0 }
     val effectivePageScroll = if (page.verticalScrollEnabled) pageScrollY else 0f
-    for (item in orderedItems.asReversed()) {
+    for (item in page.items.asReversed()) {
         if (item.id == excludedItemId) continue
         val left = gridBounds.left + item.col * subCellW
         val effectiveScroll = if (item.pinMode.isPinned) 0f else effectivePageScroll

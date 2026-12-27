@@ -402,16 +402,7 @@ internal fun SystemPermissionsSettingsSection(
                 selected = AppLockConfig.TIMEOUT_OPTIONS.firstOrNull { it.first == settings.appLockTimeoutSeconds }
                     ?: AppLockConfig.TIMEOUT_OPTIONS.first(),
                 labelOf = { it.second },
-                onSelect = { (sec, _) ->
-                    if (sec != settings.appLockTimeoutSeconds) {
-                        uiCallbacks.onAuthenticateUser(
-                            "Change App Lock timeout",
-                            "Verify identity to change re-lock grace period"
-                        ) {
-                            stateHolder.setAppLockTimeoutSeconds(sec)
-                        }
-                    }
-                },
+                onSelect = { (sec, _) -> stateHolder.setAppLockTimeoutSeconds(sec) },
                 cornerRadiusDp = 10,
                 compact = true
             )
@@ -422,18 +413,7 @@ internal fun SystemPermissionsSettingsSection(
             title = "Hide locked app notification content",
             subtitle = "Redact notification text, images & quick actions for locked apps until unlocked",
             checked = settings.redactLockedAppNotifications,
-            onCheckedChange = { enabled ->
-                if (!enabled && lockedAppsCount > 0) {
-                    uiCallbacks.onAuthenticateUser(
-                        "Show locked notifications",
-                        "Verify identity to show notification content for locked apps"
-                    ) {
-                        stateHolder.setRedactLockedAppNotifications(false)
-                    }
-                } else {
-                    stateHolder.setRedactLockedAppNotifications(enabled)
-                }
-            }
+            onCheckedChange = { stateHolder.setRedactLockedAppNotifications(it) }
         )
 
         Spacer(modifier = Modifier.height(6.dp))

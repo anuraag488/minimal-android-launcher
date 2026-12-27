@@ -6,8 +6,5 @@
 
 # Keep launcher entry points and system-bound services/receivers.
 -keep class com.anu.launcher.MainActivity { *; }
--keep class com.anu.launcher.LauncherSettingsActivity { *; }
--keep class com.anu.launcher.service.InstallShortcutReceiver { *; }
--keep class com.anu.launcher.service.LauncherNotificationListenerService { *; }
--keep class com.anu.launcher.service.LauncherAccessibilityService { *; }
+-keep class com.anu.launcher.service.** { *; }
 

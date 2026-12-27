@@ -53,12 +53,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -798,30 +792,17 @@ internal fun MediaProgressSection(
         label = "media_wave_amplitude"
     )
 
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(modifier = Modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(18.dp)
-                .semantics {
-                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                    if (progress.canSeek && progress.durationMs > 0L) {
-                        setProgress { target ->
-                            val targetMs = (target.coerceIn(0f, 1f) * progress.durationMs).toLong()
-                            optimisticPosMs = targetMs
-                            onSeek(targetMs)
-                            true
-                        }
-                    }
-                }
                 .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .then(
                     if (progress.canSeek && progress.durationMs > 0L) {
-                        Modifier.pointerInput(notificationKey, progress.durationMs, isRtl) {
+                        Modifier.pointerInput(notificationKey, progress.durationMs) {
                             detectTapGestures { offset ->
-                                val rawRatio = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                                val ratio = if (isRtl) 1f - rawRatio else rawRatio
+                                val ratio = (offset.x / barWidthPx).coerceIn(0f, 1f)
                                 val targetMs = (ratio * progress.durationMs).toLong()
                                 optimisticPosMs = targetMs
                                 onSeek(targetMs)

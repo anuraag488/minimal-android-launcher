@@ -254,11 +254,6 @@ internal fun BoxScope.IconTileCornerBadges(
         }
     }
 
-    val groupedByCorner = LinkedHashMap<BadgeCornerPosition, MutableList<IconBadgeType>>()
-    activeOrdered.forEach { type ->
-        groupedByCorner.getOrPut(cornerOf(type)) { mutableListOf() }.add(type)
-    }
-
     @Composable
     fun RenderSingleBadge(type: IconBadgeType, badgeModifier: Modifier = Modifier) {
         when (type) {
@@ -279,6 +274,20 @@ internal fun BoxScope.IconTileCornerBadges(
                 modifier = badgeModifier
             )
         }
+    }
+
+    if (activeOrdered.size == 1) {
+        val single = activeOrdered[0]
+        RenderSingleBadge(
+            type = single,
+            badgeModifier = Modifier.align(cornerOf(single).toAlignment())
+        )
+        return
+    }
+
+    val groupedByCorner = LinkedHashMap<BadgeCornerPosition, MutableList<IconBadgeType>>()
+    activeOrdered.forEach { type ->
+        groupedByCorner.getOrPut(cornerOf(type)) { mutableListOf() }.add(type)
     }
 
     groupedByCorner.forEach { (corner, types) ->
