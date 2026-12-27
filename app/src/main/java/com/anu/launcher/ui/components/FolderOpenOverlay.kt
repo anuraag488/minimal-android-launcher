@@ -48,6 +48,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +83,10 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
+
+private class FolderPopupBoundsHolder {
+    var rect: Rect? = null
+}
 
 /**
  * In-window Folder overlay displaying live hosted widgets (if any), nested subfolders, and
@@ -300,7 +306,7 @@ fun FolderOpenOverlay(
     var isReordering by remember(folder.id) { mutableStateOf(initialReorderMode && !isSmart && !isEditLocked) }
     var selectedReorderToken by remember(folder.id) { mutableStateOf<String?>(null) }
     var inFolderDragToken by remember(folder.id) { mutableStateOf<String?>(null) }
-    var folderPopupBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
+    val folderPopupBoundsHolder = remember(folder.id) { FolderPopupBoundsHolder() }
     val canDirectDragReorder = !isSmart && !isEditLocked && !isReordering && effectiveSortMode == FolderSortMode.USER_DEFINED
     LaunchedEffect(isEditLocked) {
         if (isEditLocked) {
@@ -419,6 +425,7 @@ fun FolderOpenOverlay(
         baseOverlayPalette.withSurfaceOverride(LauncherSurfaceTarget.FOLDER, folderSurfaceOverride)
     }
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val labelSizeSp = LocalIconLabelSizeSp.current.coerceIn(
         IconAppearanceConfig.MIN_LABEL_SIZE_SP,
         IconAppearanceConfig.MAX_LABEL_SIZE_SP
@@ -471,7 +478,7 @@ fun FolderOpenOverlay(
             modifier = popupModifier
                 .fillMaxWidth()
                 .heightIn(max = folderPopupMaxHeightDp)
-                .onGloballyPositioned { folderPopupBounds = it.boundsInRoot() },
+                .onGloballyPositioned { folderPopupBoundsHolder.rect = it.boundsInRoot() },
             shape = folderPopupShape,
             color = Color.Transparent,
             shadowElevation = if (overlayPalette.isTransparentTheme) 0.dp else 16.dp
@@ -522,7 +529,7 @@ fun FolderOpenOverlay(
                                 tint = overlayPalette.textPrimary,
                                 modifier = Modifier
                                     .size(18.dp)
-                                    .rotate(-90f)
+                                    .rotate(if (isRtl) 90f else -90f)
                             )
                         }
                     }
@@ -866,7 +873,7 @@ fun FolderOpenOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(overlayPalette.primaryContainer)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -895,7 +902,7 @@ fun FolderOpenOverlay(
                                         tint = overlayPalette.onPrimaryContainer,
                                         modifier = Modifier
                                             .size(16.dp)
-                                            .rotate(-90f)
+                                            .rotate(if (isRtl) 90f else -90f)
                                     )
                                 }
                                 IconButton(
@@ -908,7 +915,7 @@ fun FolderOpenOverlay(
                                         tint = overlayPalette.onPrimaryContainer,
                                         modifier = Modifier
                                             .size(16.dp)
-                                            .rotate(90f)
+                                            .rotate(if (isRtl) -90f else 90f)
                                     )
                                 }
                             }
@@ -920,7 +927,7 @@ fun FolderOpenOverlay(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier.height(28.dp)
                             ) {
-                                Text("Done", style = MaterialTheme.typography.labelMedium, color = overlayPalette.primary)
+                                Text("Done", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = overlayPalette.onPrimaryContainer)
                             }
                         }
                     }
@@ -1206,7 +1213,7 @@ fun FolderOpenOverlay(
                                                 selectedReorderToken = null,
                                                 onReorderTileTap = {},
                                                 canDirectDragReorder = canDirectDragReorder,
-                                                folderPopupBounds = folderPopupBounds,
+                                                folderPopupBoundsProvider = { folderPopupBoundsHolder.rect },
                                                 activeInFolderDragToken = inFolderDragToken,
                                                 onInFolderDragTokenChange = { inFolderDragToken = it },
                                                 onDirectReorderSwap = swapOrMoveTokens,
@@ -1241,7 +1248,7 @@ fun FolderOpenOverlay(
                                         selectedReorderToken = selectedReorderToken,
                                         onReorderTileTap = handleTileTapInReorder,
                                         canDirectDragReorder = canDirectDragReorder,
-                                        folderPopupBounds = folderPopupBounds,
+                                        folderPopupBoundsProvider = { folderPopupBoundsHolder.rect },
                                         activeInFolderDragToken = inFolderDragToken,
                                         onInFolderDragTokenChange = { inFolderDragToken = it },
                                         onDirectReorderSwap = swapOrMoveTokens,

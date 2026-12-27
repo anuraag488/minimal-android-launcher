@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +60,7 @@ import com.anu.launcher.ui.theme.LocalIs24HourFormat
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -253,7 +253,8 @@ private fun SwipeableNotificationRowContent(
     val swipeDismissSpec = remember(transitions) { transitions.effectsSpec<Float>(0.75f) }
     val swipeRecoilSpec = remember(transitions) { transitions.spatialSpec<Float>(0.85f) }
     val offsetX = remember(notification.key) { Animatable(0f) }
-    var rowWidthPx by remember { mutableFloatStateOf(300f) }
+    val rowWidthPxRef = remember { floatArrayOf(300f) }
+    val swipeAnimJobRef = remember(notification.key) { arrayOfNulls<Job>(1) }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val latestOnSnooze by rememberUpdatedState(onSnooze)
     val latestDefaultSnooze by rememberUpdatedState(defaultSnoozeMinutes)
@@ -282,7 +283,7 @@ private fun SwipeableNotificationRowContent(
     val latestRightAction by rememberUpdatedState(effectiveRightAction)
 
     val allowSwipe = effectiveLeftAction != NotificationSwipeAction.OFF || effectiveRightAction != NotificationSwipeAction.OFF
-    val swipeBackdropState by remember(allowSwipe, effectiveLeftAction, effectiveRightAction) {
+    val swipeBackdropState by remember(offsetX, allowSwipe, effectiveLeftAction, effectiveRightAction) {
         derivedStateOf {
             if (!allowSwipe) return@derivedStateOf null
             val x = offsetX.value
@@ -329,7 +330,7 @@ private fun SwipeableNotificationRowContent(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .onSizeChanged { rowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .onSizeChanged { rowWidthPxRef[0] = it.width.toFloat().coerceAtLeast(1f) }
             .clip(cardShape)
             .drawBehind {
                 if (!allowSwipe) return@drawBehind
@@ -342,7 +343,7 @@ private fun SwipeableNotificationRowContent(
                     NotificationSwipeAction.OFF -> Color.Transparent
                 }
                 if (bgBase != Color.Transparent) {
-                    val progress = (abs(x) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val progress = (abs(x) / (rowWidthPxRef[0] * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
                     drawRect(color = bgBase.copy(alpha = 0.25f + 0.65f * progress))
                 }
             }
@@ -363,7 +364,7 @@ private fun SwipeableNotificationRowContent(
                     val x = if (allowSwipe) offsetX.value else 0f
                     translationX = x
                     alpha = if (allowSwipe && abs(x) > 0.5f) {
-                        val progress = (abs(x) / (rowWidthPx * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val progress = (abs(x) / (rowWidthPxRef[0] * 0.45f).coerceAtLeast(1f)).coerceIn(0f, 1f)
                         1f - 0.35f * progress
                     } else {
                         1f
@@ -388,16 +389,19 @@ private fun SwipeableNotificationRowContent(
                             var dragX = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = {
+                                    swipeAnimJobRef[0]?.cancel()
+                                    swipeAnimJobRef[0] = null
                                     dragX = offsetX.value
                                 },
                                 onHorizontalDrag = { change, dragAmount ->
-                                    val minX = if (latestLeftAction != NotificationSwipeAction.OFF) -rowWidthPx else 0f
-                                    val maxX = if (latestRightAction != NotificationSwipeAction.OFF) rowWidthPx else 0f
+                                    val minX = if (latestLeftAction != NotificationSwipeAction.OFF) -rowWidthPxRef[0] else 0f
+                                    val maxX = if (latestRightAction != NotificationSwipeAction.OFF) rowWidthPxRef[0] else 0f
                                     val clamped = (dragX + dragAmount).coerceIn(minX, maxX)
                                     if (clamped != dragX || abs(dragX) > 1f) {
                                         dragX = clamped
                                         change.consume()
-                                        scope.launch {
+                                        swipeAnimJobRef[0]?.cancel()
+                                        swipeAnimJobRef[0] = scope.launch {
                                             offsetX.snapTo(clamped)
                                         }
                                     }
@@ -405,15 +409,16 @@ private fun SwipeableNotificationRowContent(
                                 onDragEnd = {
                                     val endX = dragX
                                     dragX = 0f
-                                    val threshold = (rowWidthPx * 0.32f).coerceAtLeast(90f)
+                                    val threshold = (rowWidthPxRef[0] * 0.32f).coerceAtLeast(90f)
                                     val triggeredAction = when {
                                         endX >= threshold -> latestRightAction
                                         endX <= -threshold -> latestLeftAction
                                         else -> NotificationSwipeAction.OFF
                                     }
                                     if (triggeredAction != NotificationSwipeAction.OFF) {
-                                        scope.launch {
-                                            val target = if (endX > 0f) rowWidthPx else -rowWidthPx
+                                        swipeAnimJobRef[0]?.cancel()
+                                        swipeAnimJobRef[0] = scope.launch {
+                                            val target = if (endX > 0f) rowWidthPxRef[0] else -rowWidthPxRef[0]
                                             offsetX.animateTo(target, swipeDismissSpec)
                                             when (triggeredAction) {
                                                 NotificationSwipeAction.DISMISS -> latestOnDismiss()
@@ -424,14 +429,16 @@ private fun SwipeableNotificationRowContent(
                                             offsetX.snapTo(0f)
                                         }
                                     } else {
-                                        scope.launch {
+                                        swipeAnimJobRef[0]?.cancel()
+                                        swipeAnimJobRef[0] = scope.launch {
                                             offsetX.animateTo(0f, swipeRecoilSpec)
                                         }
                                     }
                                 },
                                 onDragCancel = {
                                     dragX = 0f
-                                    scope.launch { offsetX.animateTo(0f, swipeRecoilSpec) }
+                                    swipeAnimJobRef[0]?.cancel()
+                                    swipeAnimJobRef[0] = scope.launch { offsetX.animateTo(0f, swipeRecoilSpec) }
                                 }
                             )
                         }

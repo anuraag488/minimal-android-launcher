@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -378,10 +377,13 @@ internal fun NotificationRowBody(
     val thumbSizeDp = (44f * metrics.thumbScale).coerceIn(20f, 96f).dp
     val thumbBitmap = if (notification.messages.isEmpty()) notification.largeIcon else null
     if (thumbBitmap != null) {
-        val thumbShape = if (notification.callInfo != null) {
-            CircleShape
-        } else {
-            RoundedCornerShape((cardCornerRadius * 0.62f).coerceAtLeast(6.dp))
+        val isCallThumb = notification.callInfo != null
+        val thumbShape = remember(cardCornerRadius, isCallThumb) {
+            if (isCallThumb) {
+                CircleShape
+            } else {
+                RoundedCornerShape((cardCornerRadius * 0.62f).coerceAtLeast(0.dp))
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

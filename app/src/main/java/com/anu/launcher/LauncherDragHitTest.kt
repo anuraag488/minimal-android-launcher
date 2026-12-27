@@ -903,6 +903,7 @@ private fun hitTestVisibleFolderBounds(
             rect.contains(pos)
 
     for ((key, rect) in drawerTileBounds) {
+        if (rect.width <= 1f || rect.height <= 1f || !rect.contains(pos)) continue
         val folderId = when {
             key.startsWith("folder:") -> key.removePrefix("folder:")
             key.startsWith("frequent_folder:") -> key.removePrefix("frequent_folder:")
@@ -934,10 +935,11 @@ private fun hitTestDrawerSide(
 
     val draggedAppKey = (payload.entity as? DraggedEntity.App)?.appKey ?: return null
     for ((key, rect) in drawerTileBounds) {
+        if (!rect.contains(pos)) continue
         val appKey = DRAWER_APP_BOUNDS_PREFIXES.firstNotNullOfOrNull { prefix ->
             if (key.startsWith(prefix)) key.removePrefix(prefix) else null
         } ?: continue
-        if (appKey != draggedAppKey && rect.contains(pos)) {
+        if (appKey != draggedAppKey) {
             return HoverTarget.DrawerApp(appKey)
         }
     }
@@ -1007,14 +1009,13 @@ private fun hitTestHomePageItems(
     val subCellW = gridBounds.width / state.subColumns.coerceAtLeast(1)
     val subCellH = gridBounds.height / state.subRows.coerceAtLeast(1)
 
-    val orderedItems = page.items
-        .sortedBy { if (it.pinMode.isPinned) 1 else 0 }
     val effectivePageScroll = if (page.verticalScrollEnabled) pageScrollY else 0f
-    for (item in orderedItems.asReversed()) {
+    for (idx in page.items.lastIndex downTo 0) {
+        val item = page.items[idx]
         if (item.id == excludedItemId) continue
+        if (item !is HomeItem.AppShortcut && item !is HomeItem.FolderRef) continue
         val left = gridBounds.left + item.col * subCellW
-        val effectiveScroll = if (item.pinMode.isPinned) 0f else effectivePageScroll
-        val top = gridBounds.top + item.row * subCellH - effectiveScroll
+        val top = gridBounds.top + item.row * subCellH - effectivePageScroll
         val rect = Rect(left, top, left + item.colSpan * subCellW, top + item.rowSpan * subCellH)
         if (!rect.contains(pos)) continue
 

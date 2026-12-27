@@ -40,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -195,11 +194,6 @@ internal fun NotificationRemoteViewsHost(
                 }
             },
             update = { container ->
-                container.setOnClickListener { latestOnOpen() }
-                container.setOnLongClickListener {
-                    latestOnLongPress()
-                    true
-                }
                 if (applied.lastAppliedRef === primaryRemoteViews && container.childCount > 0) {
                     if (applied.lastTintKey != currentTintKey) {
                         container.getChildAt(0)?.let { adaptRemoteViewsTextContrast(it, palette) }
@@ -713,9 +707,11 @@ private fun MessageBubbleBody(
 
         if (!timestampText.isNullOrEmpty()) {
             Spacer(modifier = Modifier.height(2.dp))
-            val bubbleBackdrop = (if (alignEnd) palette.outgoingBubbleSurface else palette.cardSurfaceElevated).copy(alpha = 1f)
-            val timestampColor = ColorMath.mixOklab(textColor.copy(alpha = 1f), bubbleBackdrop, 0.30f)
-                .copy(alpha = textColor.alpha)
+            val timestampColor = remember(textColor, alignEnd, palette.outgoingBubbleSurface, palette.cardSurfaceElevated) {
+                val bubbleBackdrop = (if (alignEnd) palette.outgoingBubbleSurface else palette.cardSurfaceElevated).copy(alpha = 1f)
+                ColorMath.mixOklab(textColor.copy(alpha = 1f), bubbleBackdrop, 0.30f)
+                    .copy(alpha = textColor.alpha)
+            }
             Text(
                 text = timestampText,
                 style = MaterialTheme.typography.labelSmall.scaledBy(bubbleHeaderScale),
@@ -733,7 +729,7 @@ internal fun MediaProgressSection(
     onSeek: (Long) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    var barWidthPx by remember { mutableFloatStateOf(1f) }
+    val barWidthPxRef = remember { floatArrayOf(1f) }
     var optimisticPosMs by remember(
         notificationKey,
         progress.positionMs,
@@ -815,12 +811,12 @@ internal fun MediaProgressSection(
                         }
                     }
                 }
-                .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .onSizeChanged { barWidthPxRef[0] = it.width.toFloat().coerceAtLeast(1f) }
                 .then(
                     if (progress.canSeek && progress.durationMs > 0L) {
                         Modifier.pointerInput(notificationKey, progress.durationMs, isRtl) {
                             detectTapGestures { offset ->
-                                val rawRatio = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                val rawRatio = (offset.x / barWidthPxRef[0]).coerceIn(0f, 1f)
                                 val ratio = if (isRtl) 1f - rawRatio else rawRatio
                                 val targetMs = (ratio * progress.durationMs).toLong()
                                 optimisticPosMs = targetMs

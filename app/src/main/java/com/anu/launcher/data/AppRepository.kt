@@ -75,6 +75,7 @@ object AppRepository {
     private const val MAX_RENDERED_SHORTCUT_ICONS = 128
 
     private val iconCacheLock = Any()
+    private val shortcutIndexLock = Any()
     private var cachedIconStyle: AppIconStyleKey? = null
     private val renderedAppIconCache = LruCache<String, CachedRenderedAppIcon>(MAX_RENDERED_APP_ICONS)
     private val renderedShortcutIconCache = LruCache<String, ImageBitmap>(MAX_RENDERED_SHORTCUT_ICONS)
@@ -841,61 +842,69 @@ object AppRepository {
             }
         }
 
-        missed.forEach { (id, pinned) ->
-            val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
-                val info = liveShortcutsByPkgAndId[pinned.packageName to pinned.shortcutId]
-                if (info != null) {
-                    runCatching { launcherApps.getShortcutIconDrawable(info, densityDpi) }.getOrNull()
-                } else {
-                    null
-                }
-            } else {
-                null
-            }
-
-            val rendered = if (liveDrawable != null) {
-                runCatching {
-                    liveDrawable.toShapedIconBitmap(
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
-                }.getOrNull()
-            } else if (!pinned.iconBase64.isNullOrBlank()) {
-                runCatching {
-                    val bytes = Base64.decode(pinned.iconBase64, Base64.DEFAULT)
-                    val bmp = decodeSampledBitmapFromBytes(bytes, iconSizePx) ?: return@runCatching null
-                    try {
-                        BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
-                            sizePx = iconSizePx,
-                            iconShape = iconShape,
-                            reshapeLegacy = reshapeLegacyIcons,
-                            normalizeSize = normalizeIconSizes
-                        )
-                    } finally {
-                        bmp.recycle()
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val limiter = Semaphore(workerCount)
+        val decodedMissed = coroutineScope {
+            missed.map { (id, pinned) ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit {
+                        val liveDrawable = if (!pinned.shortcutId.isNullOrBlank() && launcherApps != null) {
+                            val info = liveShortcutsByPkgAndId[pinned.packageName to pinned.shortcutId]
+                            if (info != null) {
+                                runCatching { launcherApps.getShortcutIconDrawable(info, densityDpi) }.getOrNull()
+                            } else {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                        val rendered = if (liveDrawable != null) {
+                            runCatching {
+                                liveDrawable.toShapedIconBitmap(
+                                    sizePx = iconSizePx,
+                                    iconShape = iconShape,
+                                    reshapeLegacy = reshapeLegacyIcons,
+                                    normalizeSize = normalizeIconSizes
+                                )
+                            }.getOrNull()
+                        } else if (!pinned.iconBase64.isNullOrBlank()) {
+                            runCatching {
+                                val bytes = Base64.decode(pinned.iconBase64, Base64.DEFAULT)
+                                val bmp = decodeSampledBitmapFromBytes(bytes, iconSizePx) ?: return@runCatching null
+                                try {
+                                    BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
+                                        sizePx = iconSizePx,
+                                        iconShape = iconShape,
+                                        reshapeLegacy = reshapeLegacyIcons,
+                                        normalizeSize = normalizeIconSizes
+                                    )
+                                } finally {
+                                    bmp.recycle()
+                                }
+                            }.getOrNull()
+                        } else if (pinned.packageName.isNotBlank()) {
+                            runCatching {
+                                context.packageManager.getApplicationIcon(pinned.packageName).toShapedIconBitmap(
+                                    sizePx = iconSizePx,
+                                    iconShape = iconShape,
+                                    reshapeLegacy = reshapeLegacyIcons,
+                                    normalizeSize = normalizeIconSizes
+                                )
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
+                        if (rendered != null) {
+                            synchronized(iconCacheLock) {
+                                renderedShortcutIconCache.put(cacheKeyFor(pinned), rendered)
+                            }
+                        }
+                        id to rendered
                     }
-                }.getOrNull()
-            } else if (pinned.packageName.isNotBlank()) {
-                runCatching {
-                    context.packageManager.getApplicationIcon(pinned.packageName).toShapedIconBitmap(
-                        sizePx = iconSizePx,
-                        iconShape = iconShape,
-                        reshapeLegacy = reshapeLegacyIcons,
-                        normalizeSize = normalizeIconSizes
-                    )
-                }.getOrNull()
-            } else {
-                null
-            }
-            if (rendered != null) {
-                synchronized(iconCacheLock) {
-                    renderedShortcutIconCache.put(cacheKeyFor(pinned), rendered)
                 }
-            }
-            result[id] = rendered
+            }.awaitAll()
         }
+        decodedMissed.forEach { (id, rendered) -> result[id] = rendered }
         result
     }
 
@@ -998,47 +1007,55 @@ object AppRepository {
         ) {
             cached.items
         } else {
-            val pm = context.packageManager
-            val userHandle = Process.myUserHandle()
-            val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-                LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
-
-            val shortcutQuery = LauncherApps.ShortcutQuery().apply {
-                setQueryFlags(flags)
-            }
-            val rawShortcuts = runCatching {
-                launcherApps.getShortcuts(shortcutQuery, userHandle).orEmpty()
-            }.getOrDefault(emptyList())
-
-            val appLabelCache = HashMap<String, String>()
-            val selfPkg = context.packageName
-            val built = rawShortcuts
-                .asSequence()
-                .filter { it.isEnabled && it.`package` != selfPkg }
-                .distinctBy { "${it.`package`}/${it.id}" }
-                .map { info ->
-                    val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
-                        .ifEmpty { "Shortcut" }
-                    val pkg = info.`package`
-                    val appName = appLabelCache.getOrPut(pkg) {
-                        runCatching {
-                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                        }.getOrDefault(pkg)
+            synchronized(shortcutIndexLock) {
+                val lockedCached = cachedShortcutIndex
+                if (
+                    lockedCached != null &&
+                    (SystemClock.elapsedRealtime() - lockedCached.loadedAtElapsedMs) < SHORTCUT_SEARCH_CACHE_TTL_MS
+                ) {
+                    lockedCached.items
+                } else {
+                    val pm = context.packageManager
+                    val userHandle = Process.myUserHandle()
+                    val flags = LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+                    val shortcutQuery = LauncherApps.ShortcutQuery().apply {
+                        setQueryFlags(flags)
                     }
-                    IndexedAppShortcut(
-                        info = info,
-                        label = label,
-                        appName = appName,
-                        packageName = pkg
+                    val rawShortcuts = runCatching {
+                        launcherApps.getShortcuts(shortcutQuery, userHandle).orEmpty()
+                    }.getOrDefault(emptyList())
+                    val appLabelCache = HashMap<String, String>()
+                    val selfPkg = context.packageName
+                    val built = rawShortcuts
+                        .asSequence()
+                        .filter { it.isEnabled && it.`package` != selfPkg }
+                        .distinctBy { "${it.`package`}/${it.id}" }
+                        .map { info ->
+                            val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
+                                .ifEmpty { "Shortcut" }
+                            val pkg = info.`package`
+                            val appName = appLabelCache.getOrPut(pkg) {
+                                runCatching {
+                                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                                }.getOrDefault(pkg)
+                            }
+                            IndexedAppShortcut(
+                                info = info,
+                                label = label,
+                                appName = appName,
+                                packageName = pkg
+                            )
+                        }
+                        .toList()
+                    cachedShortcutIndex = CachedShortcutSearchIndex(
+                        loadedAtElapsedMs = SystemClock.elapsedRealtime(),
+                        items = built
                     )
+                    built
                 }
-                .toList()
-            cachedShortcutIndex = CachedShortcutSearchIndex(
-                loadedAtElapsedMs = SystemClock.elapsedRealtime(),
-                items = built
-            )
-            built
+            }
         }
 
         if (indexedShortcuts.isEmpty()) return@withContext emptyList()
@@ -1075,16 +1092,23 @@ object AppRepository {
 
         val densityDpi = context.resources.displayMetrics.densityDpi
         val iconSizePx = (44 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
+        val systemMaskSig = if (iconShape == IconShapeOption.SYSTEM) readSystemIconMaskSignature() else ""
+        val styleSuffix = "${iconShape.storageKey}|$reshapeLegacyIcons|$normalizeIconSizes|$iconSizePx|$systemMaskSig"
 
         matched.map { (entry, _) ->
-            val icon = runCatching {
+            val cacheKey = "search|${entry.packageName}|${entry.info.id}|$styleSuffix"
+            val icon = synchronized(iconCacheLock) { renderedShortcutIconCache.get(cacheKey) } ?: runCatching {
                 launcherApps.getShortcutIconDrawable(entry.info, densityDpi)?.toShapedIconBitmap(
                     sizePx = iconSizePx,
                     iconShape = iconShape,
                     reshapeLegacy = reshapeLegacyIcons,
                     normalizeSize = normalizeIconSizes
                 )
-            }.getOrNull()
+            }.getOrNull()?.also { rendered ->
+                synchronized(iconCacheLock) {
+                    renderedShortcutIconCache.put(cacheKey, rendered)
+                }
+            }
             AvailableAppShortcutItem(
                 shortcutInfo = entry.info,
                 label = entry.label,

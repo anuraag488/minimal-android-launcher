@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -713,8 +714,10 @@ internal fun LazyListScope.notificationSectionItems(
                     onOpenNotification = onOpenNotification,
                     onSelectMenuNotification = onSelectMenuNotification,
                     onLongPressCard = onLongPressCard,
-                    stickyScrollPastTopPx = groupScrollPastTopPx?.let { provider ->
-                        { provider(slot.slotKey) }
+                    stickyScrollPastTopPx = if (slot is NotificationDisplaySlot.AppGroup) {
+                        groupScrollPastTopPx?.let { provider -> { provider(slot.slotKey) } }
+                    } else {
+                        null
                     }
                 )
             }
@@ -814,7 +817,7 @@ private fun GroupedAppNotificationCard(
         }
     }
     val shape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
-    val latest = items.first()
+    val latest = items.firstOrNull() ?: return
     val unseenCount = items.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
     val hasUnseen = unseenCount > 0
     val clearableKeys = remember(items) {
@@ -991,6 +994,7 @@ private fun GroupedAppNotificationCard(
             verticalArrangement = Arrangement.spacedBy(itemSpacingDp)
         ) {
             items.forEach { child ->
+                key(child.key) {
                 SwipeableNotificationRow(
                     notification = child,
                     swipeLeftAction = behavior.swipeLeftAction,
@@ -1011,6 +1015,7 @@ private fun GroupedAppNotificationCard(
                     onSnooze = { mins -> behavior.onSnoozeNotification(child.key, mins) },
                     onLongPress = { onLongPressNotification(child) }
                 )
+                }
             }
         }
     }

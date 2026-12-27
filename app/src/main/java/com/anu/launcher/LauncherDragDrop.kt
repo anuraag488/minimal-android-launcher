@@ -318,28 +318,50 @@ internal fun rememberLauncherDragSession(
         }
     }
 
-    val onEndDragAction: (Boolean) -> Unit = { wasShortLongPress ->
-        handleLauncherDragEnd(
-            wasShortLongPress = wasShortLongPress,
-            ui = ui,
-            context = context,
-            stateHolder = stateHolder,
-            pagerState = pagerState,
-            scope = scope,
-            appsByKey = appsByKey,
-            topZoneHeightPx = resolveTopRemoveBottomY(),
-            drawerHomeDropY = getDrawerHomeDropY(),
-            workspaceOffsetYPx = workspaceOffsetYPx,
-            callbacks = callbacks
-        )
+    val latestAppsByKey by rememberUpdatedState(appsByKey)
+    val latestCallbacks by rememberUpdatedState(callbacks)
+    val latestResolveTopRemoveY by rememberUpdatedState(resolveTopRemoveBottomY)
+    val latestGetDrawerDropY by rememberUpdatedState(getDrawerHomeDropY)
+    val onEndDragAction: (Boolean) -> Unit = remember(
+        ui,
+        context,
+        stateHolder,
+        pagerState,
+        scope,
+        workspaceOffsetYPx
+    ) {
+        { wasShortLongPress ->
+            handleLauncherDragEnd(
+                wasShortLongPress = wasShortLongPress,
+                ui = ui,
+                context = context,
+                stateHolder = stateHolder,
+                pagerState = pagerState,
+                scope = scope,
+                appsByKey = latestAppsByKey,
+                topZoneHeightPx = latestResolveTopRemoveY(),
+                drawerHomeDropY = latestGetDrawerDropY(),
+                workspaceOffsetYPx = workspaceOffsetYPx,
+                callbacks = latestCallbacks
+            )
+        }
     }
 
-    return LauncherDragSession(
-        isDragSessionActive = isDragSessionActive,
-        dragEdgeDirection = dragEdgeDirection,
-        hoverTarget = hoverTarget,
-        previewReflowPositions = previewReflowPositions,
-        flags = activeDragFlags,
-        onEndDragAction = onEndDragAction
-    )
+    return remember(
+        isDragSessionActive,
+        dragEdgeDirection,
+        hoverTarget,
+        previewReflowPositions,
+        activeDragFlags,
+        onEndDragAction
+    ) {
+        LauncherDragSession(
+            isDragSessionActive = isDragSessionActive,
+            dragEdgeDirection = dragEdgeDirection,
+            hoverTarget = hoverTarget,
+            previewReflowPositions = previewReflowPositions,
+            flags = activeDragFlags,
+            onEndDragAction = onEndDragAction
+        )
+    }
 }

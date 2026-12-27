@@ -33,7 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,6 +129,11 @@ private enum class SurfaceChannelTab(val label: String) {
     SECONDARY_TEXT("Secondary"),
     ACCENT_TEXT("Accent"),
     BORDER("Border")
+}
+
+private class UndoCoalesceState {
+    var lastKey: String? = null
+    var lastTimeMs: Long = 0L
 }
 
 private data class ThemeEditorSnapshot(
@@ -314,15 +319,14 @@ fun ThemeEditorScreen(
     // In-session Undo / Redo stack
     val undoStack = remember { mutableStateListOf<ThemeEditorSnapshot>() }
     val redoStack = remember { mutableStateListOf<ThemeEditorSnapshot>() }
-    var lastUndoKey by remember { mutableStateOf<String?>(null) }
-    var lastUndoTimeMs by remember { mutableLongStateOf(0L) }
+    val undoCoalesce = remember { UndoCoalesceState() }
 
     fun recordUndoPoint(coalesceKey: String? = null) {
         val now = android.os.SystemClock.uptimeMillis()
         val snap = captureThemeEditorSnapshot(stateHolder.state.settings)
         val shouldCoalesce = coalesceKey != null &&
-            coalesceKey == lastUndoKey &&
-            (now - lastUndoTimeMs) < SLIDER_UNDO_COALESCE_MS &&
+            coalesceKey == undoCoalesce.lastKey &&
+            (now - undoCoalesce.lastTimeMs) < SLIDER_UNDO_COALESCE_MS &&
             undoStack.isNotEmpty()
         if (!shouldCoalesce) {
             if (undoStack.lastOrNull() != snap) {
@@ -332,8 +336,8 @@ fun ThemeEditorScreen(
                 undoStack.add(snap)
             }
         }
-        lastUndoKey = coalesceKey
-        lastUndoTimeMs = now
+        undoCoalesce.lastKey = coalesceKey
+        undoCoalesce.lastTimeMs = now
         if (redoStack.isNotEmpty()) {
             redoStack.clear()
         }
@@ -343,7 +347,7 @@ fun ThemeEditorScreen(
         val prev = undoStack.removeLastOrNull() ?: return
         val current = captureThemeEditorSnapshot(stateHolder.state.settings)
         redoStack.add(current)
-        lastUndoKey = null
+        undoCoalesce.lastKey = null
         stateHolder.applyThemePresetConfig(prev.presetConfig)
     }
 
@@ -351,7 +355,7 @@ fun ThemeEditorScreen(
         val next = redoStack.removeLastOrNull() ?: return
         val current = captureThemeEditorSnapshot(stateHolder.state.settings)
         undoStack.add(current)
-        lastUndoKey = null
+        undoCoalesce.lastKey = null
         stateHolder.applyThemePresetConfig(next.presetConfig)
     }
 
@@ -882,6 +886,7 @@ private fun ThemeEditorKeyColorsTab(
     }
 
     ThemeColorRole.entries.forEach { role ->
+        key(role) {
         val roleSlots = remember(role) { ThemeToneSlot.forKeyRole(role) }
         val roleOverrideCount = overrides.countForRole(role)
         val isExpanded = expandedRole == role
@@ -1050,6 +1055,7 @@ private fun ThemeEditorKeyColorsTab(
                 }
             }
         }
+        }
     }
 }
 
@@ -1127,6 +1133,7 @@ private fun ThemeEditorSurfacesTab(
     }
 
     LauncherSurfaceTarget.entries.forEach { target ->
+        key(target) {
         val ov: SurfaceColorOverride = surfaceOverrides.forTarget(target)
         val liveSurfacePal = remember(homePreviewPalette, target, ov) {
             homePreviewPalette.withSurfaceOverride(target, ov)
@@ -1196,7 +1203,8 @@ private fun ThemeEditorSurfacesTab(
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary
                     )
-                    val summaryLine = buildList {
+                    val summaryLine = remember(ov, target) {
+                        buildList {
                         when {
                             ov.background != null && ov.backgroundOpacityPercent != null ->
                                 add("BG ${ov.background.keyRole.shortLabel} T${ov.background.tone} ${ov.backgroundOpacityPercent}%")
@@ -1239,7 +1247,8 @@ private fun ThemeEditorSurfacesTab(
                         }
                         ov.cornerRadiusDp?.let { add("${it}dp") }
                         ov.textScalePercent?.let { add("Size $it%") }
-                    }.joinToString(" • ").ifEmpty { "Auto (${target.subtitle})" }
+                        }.joinToString(" • ").ifEmpty { "Auto (${target.subtitle})" }
+                    }
                     Text(
                         text = summaryLine,
                         style = MaterialTheme.typography.labelSmall,
@@ -1392,7 +1401,10 @@ private fun ThemeEditorSurfacesTab(
                         )
                         ThemeColorRole.entries.forEach { role ->
                             val isSelected = activeRef?.keyRole == role
-                            val seedSwatch = homePreviewPalette.resolveKeyColorTone(role, if (homePreviewPalette.isDark) 70 else 45)
+                            val swatchTone = if (homePreviewPalette.isDark) 70 else 45
+                            val seedSwatch = remember(homePreviewPalette.keySeedFor(role), role, swatchTone) {
+                                homePreviewPalette.resolveKeyColorTone(role, swatchTone)
+                            }
                             val chipShape = MaterialTheme.shapes.small
                             Row(
                                 modifier = Modifier
@@ -1589,6 +1601,7 @@ private fun ThemeEditorSurfacesTab(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1874,6 +1887,7 @@ private fun ThemeEditorTextTab(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         LauncherSurfaceTarget.entries.forEachIndexed { idx, target ->
+            key(target) {
             if (idx > 0) {
                 HorizontalDivider(color = palette.divider)
             }
@@ -1887,6 +1901,7 @@ private fun ThemeEditorTextTab(
                     stateHolder.updateSurfaceTextScalePercent(target, nextPct, debounceSaveMs = debounceMs)
                 }
             )
+            }
         }
     }
 }

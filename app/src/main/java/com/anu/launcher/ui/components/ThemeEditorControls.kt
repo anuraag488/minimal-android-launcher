@@ -57,7 +57,7 @@ internal fun SurfaceContrastMeterRow(
         contrastRatio >= 3.0f -> "Large"
         else -> "Low"
     }
-    val ratioText = String.format(Locale.US, "%.1f:1", contrastRatio)
+    val ratioText = remember(contrastRatio) { String.format(Locale.US, "%.1f:1", contrastRatio) }
     val rowShape = MaterialTheme.shapes.small
     val containerBg = if (isLow) {
         palette.errorContainer.copy(alpha = 0.72f)
@@ -79,7 +79,7 @@ internal fun SurfaceContrastMeterRow(
     ) {
         Box(
             modifier = Modifier
-                .size(22.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(bgSample)
                 .border(0.75.dp, palette.borderStrong, CircleShape),
@@ -89,7 +89,9 @@ internal fun SurfaceContrastMeterRow(
                 text = "Aa",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = fgSample
+                color = fgSample,
+                maxLines = 1,
+                softWrap = false
             )
         }
         Column(modifier = Modifier.weight(1f)) {

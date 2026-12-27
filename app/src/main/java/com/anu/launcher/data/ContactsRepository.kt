@@ -25,6 +25,12 @@ import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.components.createIconMaskPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicInteger
 import android.content.ContentUris
 import android.content.Intent
 import android.os.Build
@@ -142,6 +148,8 @@ object ContactsRepository {
         val phoneKeysByContactId: Map<Long, Set<String>>
     )
 
+    private val indexLoadLock = Any()
+
     @Volatile
     private var cachedContactIndex: CachedContactIndex? = null
 
@@ -168,7 +176,12 @@ object ContactsRepository {
         if (!forceRefresh && existing != null && (nowElapsed - existing.loadedAtElapsedMs) < SEARCH_INDEX_TTL_MS) {
             return existing
         }
-        val phoneSnapshot = loadPrimaryPhonesByLookupKey(resolver)
+        return synchronized(indexLoadLock) {
+            val lockedExisting = cachedContactIndex
+            if (!forceRefresh && lockedExisting != null && (SystemClock.elapsedRealtime() - lockedExisting.loadedAtElapsedMs) < SEARCH_INDEX_TTL_MS) {
+                return@synchronized lockedExisting
+            }
+            val phoneSnapshot = loadPrimaryPhonesByLookupKey(resolver)
         val phonesByKey = phoneSnapshot.primaryByLookup
         val phonesById = phoneSnapshot.primaryById
 
@@ -237,8 +250,9 @@ object ContactsRepository {
             contactIdsByPhoneKey = phoneSnapshot.contactIdsByPhoneKey,
             phoneKeysByContactId = phoneSnapshot.phoneKeysByContactId
         )
-        cachedContactIndex = built
-        return built
+            cachedContactIndex = built
+            built
+        }
     }
 
     fun hasContactsPermission(context: Context): Boolean {
@@ -372,19 +386,31 @@ object ContactsRepository {
         if (contacts.isEmpty() || !hasContactsPermission(context)) return@withContext emptyMap()
         val resolver = context.contentResolver
         val sizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 256)
-        var loadedCount = 0
-        val out = contacts.mapValues { (_, cached) ->
-            loadBestContactPhoto(
-                resolver = resolver,
-                photoUri = cached.photoUri,
-                contactId = cached.contactId,
-                lookupKey = cached.lookupKey,
-                primaryPhone = cached.primaryPhone,
-                sizePx = sizePx,
-                iconShape = iconShape
-            )?.also { loadedCount++ }
+        val loadedCount = AtomicInteger(0)
+        val entries = contacts.entries.toList()
+        val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val limiter = Semaphore(workerCount)
+        val resolved = coroutineScope {
+            entries.map { (key, cached) ->
+                async(Dispatchers.IO) {
+                    limiter.withPermit {
+                        val bmp = loadBestContactPhoto(
+                            resolver = resolver,
+                            photoUri = cached.photoUri,
+                            contactId = cached.contactId,
+                            lookupKey = cached.lookupKey,
+                            primaryPhone = cached.primaryPhone,
+                            sizePx = sizePx,
+                            iconShape = iconShape
+                        )?.also { loadedCount.incrementAndGet() }
+                        key to bmp
+                    }
+                }
+            }.awaitAll()
         }
-        LauncherLogger.d(TAG, "Loaded contact photos: $loadedCount/${contacts.size} (shape=${iconShape.storageKey})")
+        val out = LinkedHashMap<String, ImageBitmap?>(resolved.size)
+        resolved.forEach { (k, v) -> out[k] = v }
+        LauncherLogger.d(TAG, "Loaded contact photos: ${loadedCount.get()}/${contacts.size} (shape=${iconShape.storageKey})")
         out
     }
 

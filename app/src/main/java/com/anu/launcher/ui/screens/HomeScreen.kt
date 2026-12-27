@@ -34,7 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.derivedStateOf
 import android.os.SystemClock
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,6 +84,7 @@ import com.anu.launcher.ui.components.LocalLauncherDispatch
 import com.anu.launcher.ui.components.BoundaryOverscrollTracker
 import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,15 +133,21 @@ fun HomeScreen(
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpHome)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownHome)
     val latestGetDragPosY by rememberUpdatedState(getDragPositionY)
+    val latestIsDragActive by rememberUpdatedState(isDragActive)
+    val latestResizingWidgetId by rememberUpdatedState(resizingWidgetId)
     val pinchHaptic = LocalHapticFeedback.current
-    var lastPagerScrollEndMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress) {
-            lastPagerScrollEndMs = SystemClock.uptimeMillis()
+    val lastPagerScrollEndMs = remember(pagerState) { longArrayOf(0L) }
+    LaunchedEffect(pagerState) {
+        var wasScrolling = false
+        snapshotFlow { pagerState.isScrollInProgress }.collect { scrolling ->
+            if (wasScrolling && !scrolling) {
+                lastPagerScrollEndMs[0] = SystemClock.uptimeMillis()
+            }
+            wasScrolling = scrolling
         }
     }
-    val isWidgetLongPressSuppressed: () -> Boolean = remember(pagerState) {
-        { pagerState.isScrollInProgress || (SystemClock.uptimeMillis() - lastPagerScrollEndMs) < 250L }
+    val isWidgetLongPressSuppressed: () -> Boolean = remember(pagerState, lastPagerScrollEndMs) {
+        { pagerState.isScrollInProgress || (SystemClock.uptimeMillis() - lastPagerScrollEndMs[0]) < 250L }
     }
     val guardedOnLongPressWidget: (String) -> Unit = remember(isWidgetLongPressSuppressed, dispatch) {
         { widgetId ->
@@ -166,7 +173,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(homeScrimBrush)
             .clipToBounds()
-            .pointerInput(resizingWidgetId, isDragActive, density) {
+            .pointerInput(density) {
                 val minPinchDeltaPx = with(density) { 46.dp.toPx() }
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -189,8 +196,8 @@ fun HomeScreen(
                         if (pressedCount == 0) break
                         if (!triggered &&
                             pressedCount >= 2 &&
-                            !isDragActive &&
-                            resizingWidgetId == null
+                            !latestIsDragActive &&
+                            latestResizingWidgetId == null
                         ) {
                             val span = (firstPos - secondPos).getDistance()
                             if (initialSpan < 0f) {
@@ -235,7 +242,7 @@ fun HomeScreen(
                     }
                 )
             }
-            .pointerInput(isDragActive, resizingWidgetId, isSwipeUpEnabled, isSwipeDownEnabled, density) {
+            .pointerInput(isSwipeUpEnabled, isSwipeDownEnabled, density) {
                 if (!isSwipeUpEnabled && !isSwipeDownEnabled) return@pointerInput
                 val swipeThresholdPx = with(density) { 48.dp.toPx() }
                 var accumulatedUp = 0f
@@ -248,7 +255,7 @@ fun HomeScreen(
                         triggeredInGesture = false
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (triggeredInGesture || isDragActive || resizingWidgetId != null) {
+                        if (triggeredInGesture || latestIsDragActive || latestResizingWidgetId != null) {
                             return@detectVerticalDragGestures
                         }
                         if (dragAmount < 0f && isSwipeUpEnabled) {
@@ -273,7 +280,9 @@ fun HomeScreen(
             }
             .systemBarsPadding()
     ) {
-        val activePageRemovePadding = state.pages.getOrNull(pagerState.currentPage)?.removePadding == true
+        val activePageRemovePadding by remember(state.pages, pagerState) {
+            derivedStateOf { state.pages.getOrNull(pagerState.currentPage)?.removePadding == true }
+        }
         val pagerHorizMarginPx = if (activePageRemovePadding) 0f else with(density) { state.settings.homeHorizontalMarginDp.dp.toPx() }
         val pagerVertMarginPx = if (activePageRemovePadding) 0f else with(density) { state.settings.homeVerticalMarginDp.dp.toPx() }
         val pagerHasIndicator = state.settings.showPageIndicator && state.pages.size > 1
@@ -388,7 +397,10 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize()
             ) { pageIndex ->
                 val page = state.pages.getOrNull(pageIndex) ?: return@HorizontalPager
-                CompositionLocalProvider(LocalIsCurrentHomePage provides (pagerState.currentPage == pageIndex)) {
+                val isCurrentPage by remember(pagerState, pageIndex) {
+                    derivedStateOf { pagerState.currentPage == pageIndex }
+                }
+                CompositionLocalProvider(LocalIsCurrentHomePage provides isCurrentPage) {
 
                 val pageCardShape = MaterialTheme.shapes.extraLarge
                 Column(
@@ -398,10 +410,10 @@ fun HomeScreen(
                             if (isDropTargetActive) {
                                 Modifier
                                     .clip(pageCardShape)
-                                    .background(palette.homeTextPrimary.copy(alpha = if (pagerState.currentPage == pageIndex) 0.07f else 0.03f))
+                                    .background(palette.homeTextPrimary.copy(alpha = if (isCurrentPage) 0.07f else 0.03f))
                                     .border(
-                                        width = if (pagerState.currentPage == pageIndex) 1.5.dp else 1.dp,
-                                        color = if (pagerState.currentPage == pageIndex) palette.primary.copy(alpha = 0.62f) else palette.homeTextPrimary.copy(alpha = 0.2f),
+                                        width = if (isCurrentPage) 1.5.dp else 1.dp,
+                                        color = if (isCurrentPage) palette.primary.copy(alpha = 0.62f) else palette.homeTextPrimary.copy(alpha = 0.2f),
                                         shape = pageCardShape
                                     )
                             } else {
@@ -439,9 +451,9 @@ fun HomeScreen(
                     LaunchedEffect(
                         page.verticalScrollEnabled,
                         isDropTargetActive,
-                        pagerState.currentPage == pageIndex
+                        isCurrentPage
                     ) {
-                        if (!page.verticalScrollEnabled || !isDropTargetActive || pagerState.currentPage != pageIndex) {
+                        if (!page.verticalScrollEnabled || !isDropTargetActive || !isCurrentPage) {
                             return@LaunchedEffect
                         }
                         while (true) {
@@ -488,7 +500,7 @@ fun HomeScreen(
                         val fullCols = state.settings.homeColumns
                         val fullRows = state.settings.homeRows
                         val showEditBuffer = !state.settings.lockLayoutEditing && (
-                            (isDropTargetActive && pagerState.currentPage == pageIndex) ||
+                            (isDropTargetActive && isCurrentPage) ||
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
                         val canvasSubRows = state.pageCanvasSubRows(page, includeEditBuffer = showEditBuffer)
@@ -600,10 +612,11 @@ fun HomeScreen(
                                 .height(baseCanvasHeightDp)
                         ) {
                         // Subtle grid cell guides while dragging over this page
-                        if (isDropTargetActive && pagerState.currentPage == pageIndex) {
+                        if (isDropTargetActive && isCurrentPage) {
                             val showSubDots = state.settings.subGridPositioning
                             val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
                             val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
+                            val guideCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 20)
                             val viewportHeightPx = with(density) { gridViewportHeightDp.toPx() }
                             Spacer(
                                 modifier = Modifier
@@ -612,7 +625,7 @@ fun HomeScreen(
                                         val cellW = size.width / fullCols
                                         val cellH = subCellHeightPx * HomeGridConfig.SUBGRID_SCALE
                                         val padPx = 4.dp.toPx()
-                                        val cornerPx = 14.dp.toPx()
+                                        val cornerPx = guideCornerDp.dp.toPx()
                                         val cornerRadius = CornerRadius(cornerPx, cornerPx)
                                         val stroke = Stroke(width = 0.5.dp.toPx())
                                         val dotRadius = 1.5.dp.toPx()
@@ -656,7 +669,7 @@ fun HomeScreen(
                         }
 
                         // Highlighted target drop ghost snapped to sub-grid / grid cells
-                        if (pagerState.currentPage == pageIndex && hoverTarget is HoverTarget.HomeGridSlot) {
+                        if (isCurrentPage && hoverTarget is HoverTarget.HomeGridSlot) {
                             val slot = hoverTarget.rect
                             val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else palette.danger.copy(alpha = 0.28f)
                             val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.85f) else palette.danger
@@ -770,7 +783,7 @@ fun HomeScreen(
                                 item = item,
                                 state = state,
                                 data = data,
-                                itemDrag = resolveItemDragState(item, pagerState.currentPage == pageIndex),
+                                itemDrag = resolveItemDragState(item, isCurrentPage),
                                 interactions = interactions,
                                 metrics = pageRenderMetrics,
                                 appIconByPackage = appIconByPackage,
@@ -820,7 +833,7 @@ fun HomeScreen(
                                             item = pinnedItem,
                                             state = state,
                                             data = data,
-                                            itemDrag = resolveItemDragState(pinnedItem, pagerState.currentPage == pageIndex),
+                                            itemDrag = resolveItemDragState(pinnedItem, isCurrentPage),
                                             interactions = interactions,
                                             metrics = pinnedPageMetrics,
                                             appIconByPackage = appIconByPackage,
@@ -883,6 +896,7 @@ fun HomeScreen(
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             allPagesPinnedEntries.forEach { (ownerPageIdx, pinnedItem) ->
+                                key(pinnedItem.id) {
                                 val ownerMetrics = remember(
                                     ownerPageIdx,
                                     state.subRows,
@@ -920,6 +934,7 @@ fun HomeScreen(
                                     isPageWidgetLongPressSuppressed = isWidgetLongPressSuppressed,
                                     guardedOnLongPressWidget = guardedOnLongPressWidget
                                 )
+                                }
                             }
                         }
                     }
@@ -929,47 +944,14 @@ fun HomeScreen(
 
             }
 
-            // Optional multi-page dot indicator (completely hidden & reclaimed when toggled off)
+            // Optional multi-page dot indicator (isolated scope avoids recomposing HomeScreen on swipes)
             if (state.settings.showPageIndicator && state.pages.size > 1) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(26.dp)
-                        .clickable { dispatch(LauncherCommand.OpenPagesOverview) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(state.pages.size) { index ->
-                            val active = pagerState.currentPage == index
-                            val isPrimary = index == state.safePrimaryPageIndex
-                            val dotWidth by animateDpAsState(
-                                targetValue = if (isPrimary) (if (active) 16.dp else 10.dp) else (if (active) 10.dp else 6.dp),
-                                animationSpec = transitions.spatialSpec(0.80f),
-                                label = "home_dot_w_$index"
-                            )
-                            val dotHeight by animateDpAsState(
-                                targetValue = if (active) 8.dp else 6.dp,
-                                animationSpec = transitions.spatialSpec(0.80f),
-                                label = "home_dot_h_$index"
-                            )
-                            val dotColor by animateColorAsState(
-                                targetValue = if (active) palette.homeDotActive else palette.homeDotInactive,
-                                animationSpec = transitions.effectsSpec(0.75f),
-                                label = "home_dot_c_$index"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .size(width = dotWidth, height = dotHeight)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                        }
-                    }
-                }
+                HomePageIndicator(
+                    pageCount = state.pages.size,
+                    primaryPageIndex = state.safePrimaryPageIndex,
+                    pagerState = pagerState,
+                    onClick = { dispatch(LauncherCommand.OpenPagesOverview) }
+                )
             }
         }
 
@@ -978,3 +960,54 @@ fun HomeScreen(
 
 
 
+
+@Composable
+private fun HomePageIndicator(
+    pageCount: Int,
+    primaryPageIndex: Int,
+    pagerState: PagerState,
+    onClick: () -> Unit
+) {
+    val palette = LocalLauncherPalette.current
+    val transitions = LocalLauncherTransitions.current
+    val currentPage = pagerState.currentPage
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(pageCount) { index ->
+                val active = currentPage == index
+                val isPrimary = index == primaryPageIndex
+                val dotWidth by animateDpAsState(
+                    targetValue = if (isPrimary) (if (active) 16.dp else 10.dp) else (if (active) 10.dp else 6.dp),
+                    animationSpec = transitions.spatialSpec(0.80f),
+                    label = "home_dot_w_$index"
+                )
+                val dotHeight by animateDpAsState(
+                    targetValue = if (active) 8.dp else 6.dp,
+                    animationSpec = transitions.spatialSpec(0.80f),
+                    label = "home_dot_h_$index"
+                )
+                val dotColor by animateColorAsState(
+                    targetValue = if (active) palette.homeDotActive else palette.homeDotInactive,
+                    animationSpec = transitions.effectsSpec(0.75f),
+                    label = "home_dot_c_$index"
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .size(width = dotWidth, height = dotHeight)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+        }
+    }
+}

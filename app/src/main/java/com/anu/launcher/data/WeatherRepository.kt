@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.LruCache
 import androidx.core.content.ContextCompat
@@ -357,7 +358,7 @@ object WeatherRepository {
     private const val NOMINATIM_MIN_INTERVAL_MS = 1_100L
     private val nominatimThrottleLock = Any()
     @Volatile
-    private var lastNominatimRequestMs: Long = 0L
+    private var lastNominatimRequestElapsedMs: Long = -NOMINATIM_MIN_INTERVAL_MS
 
     private val forwardGeocodeCache = LruCache<String, ResolvedCoordinates>(24)
     private val reverseGeocodeCache = LruCache<String, String>(24)
@@ -774,7 +775,7 @@ object WeatherRepository {
         }
     }
 
-    private fun fetchGoogleWeather(
+    private suspend fun fetchGoogleWeather(
         context: Context,
         coords: ResolvedCoordinates,
         trimmedKey: String,
@@ -799,6 +800,20 @@ object WeatherRepository {
             .toString()
 
         return executeWeatherFetch(trimmedKey, previous, "Unable to fetch weather") {
+            coroutineScope {
+            val sunDeferred = if (includeSunTimes) {
+                async(Dispatchers.IO) {
+                    fetchOrGetCachedSunTimes(
+                        context = context,
+                        apiKey = trimmedKey,
+                        latitude = coords.latitude,
+                        longitude = coords.longitude,
+                        forceRefresh = forceFreshLocation
+                    )
+                }
+            } else {
+                null
+            }
             val response = httpGet(requestUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
             val code = response.code
             val body = response.body
@@ -810,7 +825,8 @@ object WeatherRepository {
                     }.getOrNull(),
                     trimmedKey
                 )
-                return@executeWeatherFetch WeatherUiState.Error(
+                sunDeferred?.cancel()
+                return@coroutineScope WeatherUiState.Error(
                     message = apiMsg ?: "Google Weather API error (HTTP $code)",
                     previous = previous,
                     isTransientNetworkError = code == 429 || code in 500..599
@@ -820,7 +836,8 @@ object WeatherRepository {
             val root = LauncherJson.decodeFromString<GoogleCurrentConditionsResponse>(body)
             val degrees = root.temperature?.degrees ?: Double.NaN
             if (!degrees.isFinite()) {
-                return@executeWeatherFetch WeatherUiState.Error("Weather data unavailable", previous = previous)
+                sunDeferred?.cancel()
+                return@coroutineScope WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
             val feelsLike = root.feelsLikeTemperature?.degrees?.takeIf { it.isFinite() }
@@ -849,17 +866,7 @@ object WeatherRepository {
                 "${speed.roundToInt()} $windUnit"
             }
 
-            val sunEvents = if (includeSunTimes) {
-                fetchOrGetCachedSunTimes(
-                    context = context,
-                    apiKey = trimmedKey,
-                    latitude = coords.latitude,
-                    longitude = coords.longitude,
-                    forceRefresh = forceFreshLocation
-                )
-            } else {
-                CachedSunEvents()
-            }
+            val sunEvents = sunDeferred?.await() ?: CachedSunEvents()
 
             val canReusePrevSun = includeSunTimes && isSameWeatherDayAndLocation(previous, coords)
             val snapshot = WeatherSnapshot(
@@ -892,6 +899,7 @@ object WeatherRepository {
                 manualLocation = manualLocation.trim()
             )
             WeatherUiState.Loaded(snapshot)
+            }
         }
     }
 
@@ -1010,7 +1018,7 @@ object WeatherRepository {
         }
     }
 
-    private fun fetchOpenWeatherOneCall4(
+    private suspend fun fetchOpenWeatherOneCall4(
         context: Context,
         coords: ResolvedCoordinates,
         trimmedKey: String,
@@ -1035,6 +1043,20 @@ object WeatherRepository {
             .toString()
 
         return executeWeatherFetch(trimmedKey, previous, "Unable to fetch OpenWeather data") {
+            coroutineScope {
+            val dailyDeferred = if (includeDailySummary) {
+                async(Dispatchers.IO) {
+                    fetchOrGetCachedOwmDailySummary(
+                        apiKey = trimmedKey,
+                        latitude = coords.latitude,
+                        longitude = coords.longitude,
+                        unitsParam = unitsParam,
+                        forceRefresh = forceFreshLocation
+                    )
+                }
+            } else {
+                null
+            }
             val response = httpGet(currentUrl, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
             val code = response.code
             val body = response.body
@@ -1046,7 +1068,8 @@ object WeatherRepository {
                     }.getOrNull(),
                     trimmedKey
                 )
-                return@executeWeatherFetch WeatherUiState.Error(
+                dailyDeferred?.cancel()
+                return@coroutineScope WeatherUiState.Error(
                     message = apiMsg ?: "OpenWeather One Call 4.0 error (HTTP $code)",
                     previous = previous,
                     isTransientNetworkError = code == 429 || code in 500..599
@@ -1057,7 +1080,8 @@ object WeatherRepository {
             val current = root.data.firstOrNull()
             val degrees = current?.temp ?: Double.NaN
             if (!degrees.isFinite()) {
-                return@executeWeatherFetch WeatherUiState.Error("Weather data unavailable", previous = previous)
+                dailyDeferred?.cancel()
+                return@coroutineScope WeatherUiState.Error("Weather data unavailable", previous = previous)
             }
 
             val feelsLike = current?.feels_like?.takeIf { it.isFinite() }
@@ -1093,17 +1117,7 @@ object WeatherRepository {
                 else -> null
             }
 
-            val dailySummary = if (includeDailySummary) {
-                fetchOrGetCachedOwmDailySummary(
-                    apiKey = trimmedKey,
-                    latitude = coords.latitude,
-                    longitude = coords.longitude,
-                    unitsParam = unitsParam,
-                    forceRefresh = forceFreshLocation
-                )
-            } else {
-                CachedOwmDailySummary()
-            }
+            val dailySummary = dailyDeferred?.await() ?: CachedOwmDailySummary()
 
             val canReusePrevDaily = includeDailySummary && isSameWeatherDayAndLocation(previous, coords)
             val snapshot = WeatherSnapshot(
@@ -1136,6 +1150,7 @@ object WeatherRepository {
                 manualLocation = manualLocation.trim()
             )
             WeatherUiState.Loaded(snapshot)
+            }
         }
     }
 
@@ -1631,12 +1646,12 @@ object WeatherRepository {
     }
 
     private fun canIssueNominatimRequest(): Boolean {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         synchronized(nominatimThrottleLock) {
-            if (now - lastNominatimRequestMs < NOMINATIM_MIN_INTERVAL_MS) {
+            if (now - lastNominatimRequestElapsedMs < NOMINATIM_MIN_INTERVAL_MS) {
                 return false
             }
-            lastNominatimRequestMs = now
+            lastNominatimRequestElapsedMs = now
             return true
         }
     }

@@ -7,6 +7,7 @@ import android.content.Context
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.model.AppInfo
+import com.anu.launcher.model.LauncherState
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 /**
@@ -64,6 +65,9 @@ internal object LauncherAppSession {
             Triple(holder, host, manager)
         }
     }
+
+    fun loadedStateOrNull(): LauncherState? =
+        stateHolderInstance?.takeIf { it.isStateLoaded }?.state
 
     fun requestLauncherRestart() {
         pendingRestartFlag.set(true)

@@ -62,6 +62,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.withTimeoutOrNull
 
+private class FolderGridCoordsHolder {
+    var coords: LayoutCoordinates? = null
+}
+
 internal sealed interface RegularFolderTile {
     val orderToken: String
     val sortLabel: String
@@ -183,7 +187,7 @@ internal fun RegularFolderTilesGrid(
     selectedReorderToken: String?,
     onReorderTileTap: (String) -> Unit,
     canDirectDragReorder: Boolean = false,
-    folderPopupBounds: Rect? = null,
+    folderPopupBoundsProvider: () -> Rect? = { null },
     activeInFolderDragToken: String? = null,
     onInFolderDragTokenChange: (String?) -> Unit = {},
     onDirectReorderSwap: (fromToken: String, toToken: String) -> Unit = { _, _ -> },
@@ -216,7 +220,7 @@ internal fun RegularFolderTilesGrid(
     val exitMarginPx = with(density) { 18.dp.toPx() }
 
     val tileBounds = remember(folderId) { HashMap<String, Rect>() }
-    var gridCoords by remember(folderId) { mutableStateOf<LayoutCoordinates?>(null) }
+    val gridCoordsHolder = remember(folderId) { FolderGridCoordsHolder() }
     var activeDragRootPos by remember(folderId) { mutableStateOf<Offset?>(null) }
     var activeDragGrabOffset by remember(folderId) { mutableStateOf(Offset.Zero) }
 
@@ -226,7 +230,7 @@ internal fun RegularFolderTilesGrid(
     }
 
     val latestTiles by rememberUpdatedState(tiles)
-    val latestPopupBounds by rememberUpdatedState(folderPopupBounds)
+    val latestPopupBoundsProvider by rememberUpdatedState(folderPopupBoundsProvider)
     val latestOnTokenChange by rememberUpdatedState(onInFolderDragTokenChange)
     val latestOnSwap by rememberUpdatedState(onDirectReorderSwap)
     val latestStart by rememberUpdatedState(onStartFolderDrag)
@@ -251,13 +255,13 @@ internal fun RegularFolderTilesGrid(
 
     val gridPointerMod = if (directReorderActive) {
         Modifier
-            .onGloballyPositioned { gridCoords = it }
+            .onGloballyPositioned { gridCoordsHolder.coords = it }
             .pointerInput(folderId, true) {
                 val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val gCoords = gridCoords?.takeIf { it.isAttached } ?: return@awaitEachGesture
+                    val gCoords = gridCoordsHolder.coords?.takeIf { it.isAttached } ?: return@awaitEachGesture
                     val downRoot = gCoords.localToRoot(down.position)
                     val hitTile = latestTiles.firstOrNull { tile ->
                         tileBounds[tile.orderToken]?.contains(downRoot) == true
@@ -313,7 +317,7 @@ internal fun RegularFolderTilesGrid(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            val liveCoords = gridCoords?.takeIf { it.isAttached }
+                            val liveCoords = gridCoordsHolder.coords?.takeIf { it.isAttached }
                             val curRoot = liveCoords?.localToRoot(change.position)
                                 ?: (lastRootPos + (change.position - change.previousPosition))
                             if (!change.pressed) {
@@ -333,7 +337,7 @@ internal fun RegularFolderTilesGrid(
 
                             if (!handedOffToExternal) {
                                 activeDragRootPos = curRoot
-                                val popupBounds = latestPopupBounds
+                                val popupBounds = latestPopupBoundsProvider()
                                 val isOutsidePopup = popupBounds != null &&
                                     !popupBounds.inflate(exitMarginPx).contains(curRoot)
                                 if (isOutsidePopup) {
@@ -405,6 +409,7 @@ internal fun RegularFolderTilesGrid(
                 horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowTiles.forEach { tile ->
+                    key(tile.orderToken) {
                     val isReorderSelected = isReordering && selectedReorderToken == tile.orderToken
                     val tileKey = regularFolderTileKey(tile, folderId)
                     val tileContent: @Composable () -> Unit = {
@@ -529,6 +534,7 @@ internal fun RegularFolderTilesGrid(
                             tileContent()
                         }
                     }
+                    }
                 }
                 repeat(safeCols - rowTiles.size) {
                     Spacer(modifier = Modifier.weight(1f))
@@ -580,6 +586,7 @@ internal fun SmartFolderEntriesGrid(
                 horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 rowEntries.forEach { entry ->
+                    key(entry.usageKey) {
                     when (entry) {
                         is FrequentEntry.App -> {
                             val app = appsByKey[entry.appKey]
@@ -705,7 +712,8 @@ internal fun SmartFolderEntriesGrid(
                                         iconShape = iconShape,
                                         pinnedShortcuts = pinnedShortcuts,
                                         shortcutIcons = shortcutIcons,
-                                        cachedContacts = emptyMap(),
+                                        cachedContacts = cachedContacts,
+                                        allFolders = allFolders,
                                         cachedContactPhotos = cachedContactPhotos,
                                         showNotificationBadge = true
                                     )
@@ -716,6 +724,7 @@ internal fun SmartFolderEntriesGrid(
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
+                    }
                     }
                 }
                 repeat(safeCols - rowEntries.size) {

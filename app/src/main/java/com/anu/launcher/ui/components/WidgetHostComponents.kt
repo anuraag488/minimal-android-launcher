@@ -78,6 +78,7 @@ import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
+import com.anu.launcher.model.NotificationWidgetConfig
 import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -157,12 +158,14 @@ internal fun AppWidgetHostContent(
         }
     }
 
-    val isLongPressSuppressed: () -> Boolean = {
-        touchGuard.movedBeyondSlop || touchGuard.startedWhileSuppressed || latestSuppressLongPress()
+    val isLongPressSuppressed: () -> Boolean = remember(appWidgetId, touchGuard) {
+        { touchGuard.movedBeyondSlop || touchGuard.startedWhileSuppressed || latestSuppressLongPress() }
     }
-    val guardedLongPress: () -> Unit = {
-        if (!isLongPressSuppressed()) {
-            latestOnLongPress()
+    val guardedLongPress: () -> Unit = remember(appWidgetId, touchGuard) {
+        {
+            if (!isLongPressSuppressed()) {
+                latestOnLongPress()
+            }
         }
     }
 
@@ -377,9 +380,13 @@ fun GridWidgetCard(
         }
 
         if (!isResizing && showOutlineHighlight) {
+            val guideCornerRadiusDp = LocalLauncherCornerRadiusDp.current.coerceIn(
+                NotificationWidgetConfig.MIN_CORNER_RADIUS_DP,
+                NotificationWidgetConfig.MAX_CORNER_RADIUS_DP
+            ).dp
             WidgetGuideOutlineOverlay(
                 outerPad = outerPad,
-                cornerRadius = 18.dp,
+                cornerRadius = guideCornerRadiusDp,
                 label = null
             )
         }
@@ -488,8 +495,11 @@ fun FolderWidgetCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.primary
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SubGridNudgePill(
@@ -864,7 +874,7 @@ private fun ResizeHandleGrip(
 
     val palette = LocalLauncherPalette.current
     val fillColor = if (isActive) palette.secondary else palette.primary
-    val borderColor = palette.onPrimary
+    val borderColor = if (isActive) palette.onSecondary else palette.onPrimary
     val borderWidth = if (isActive) 2.dp else 1.5.dp
 
     Box(
@@ -1090,7 +1100,7 @@ private fun WidgetResizeFloatingDoneChip(
         modifier = modifier,
         shape = shape,
         color = palette.dialogSurface,
-        shadowElevation = 6.dp
+        shadowElevation = if (palette.isTransparentTheme) 0.dp else 6.dp
     ) {
         Row(
             modifier = Modifier
