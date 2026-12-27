@@ -43,6 +43,7 @@ import com.anu.launcher.model.IconBadgeConfig
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 
