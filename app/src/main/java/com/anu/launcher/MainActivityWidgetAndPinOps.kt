@@ -29,6 +29,8 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.PendingIntentCompat
 import com.anu.launcher.widget.WidgetRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal fun MainActivity.handleCreateShortcutResult(resultCode: Int, data: Intent?) {
     val fallbackPackage = pendingCreateShortcutPackage
@@ -367,24 +369,30 @@ internal fun MainActivity.commitWidget(
                 ?: "Popup Widget"
             val pkg = info?.provider?.packageName
                 ?: providerComponent?.substringBefore('/')
-            val iconDrawable = runCatching {
-                info?.loadIcon(this, DisplayMetrics.DENSITY_HIGH)
-            }.getOrNull() ?: pkg?.let { p ->
-                runCatching { packageManager.getApplicationIcon(p) }.getOrNull()
-            }
-            val iconBase64 = iconDrawable?.let { AppRepository.drawableToBase64Png(it, 144) }
-            val popupSc = LauncherBuiltinShortcuts.popupWidgetShortcut(
-                label = widgetLabel,
-                appWidgetId = widgetId,
-                providerComponent = providerComponent,
-                heightDp = heightDp.coerceIn(
-                    LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
-                    LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
-                ),
-                iconBase64 = iconBase64
+            val safeHeightDp = heightDp.coerceIn(
+                LauncherBuiltinShortcuts.MIN_POPUP_WIDGET_HEIGHT_DP,
+                LauncherBuiltinShortcuts.MAX_POPUP_WIDGET_HEIGHT_DP
             )
-            if (!commitPinnedShortcut(popupSc, destination.pinDestination, itemKind = "Popup widget")) {
-                runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
+            val pinDest = destination.pinDestination
+            runIoTask {
+                val iconDrawable = runCatching {
+                    info?.loadIcon(applicationContext, DisplayMetrics.DENSITY_HIGH)
+                }.getOrNull() ?: pkg?.let { p ->
+                    runCatching { packageManager.getApplicationIcon(p) }.getOrNull()
+                }
+                val iconBase64 = iconDrawable?.let { AppRepository.drawableToBase64Png(it, 144) }
+                val popupSc = LauncherBuiltinShortcuts.popupWidgetShortcut(
+                    label = widgetLabel,
+                    appWidgetId = widgetId,
+                    providerComponent = providerComponent,
+                    heightDp = safeHeightDp,
+                    iconBase64 = iconBase64
+                )
+                withContext(Dispatchers.Main) {
+                    if (!commitPinnedShortcut(popupSc, pinDest, itemKind = "Popup widget")) {
+                        runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
+                    }
+                }
             }
         }
         is WidgetDestination.RebindPopupWidgetShortcut -> {
@@ -460,6 +468,8 @@ internal fun MainActivity.launchCreateShortcutActivity(
     try {
         createShortcutLauncher.launch(intent)
     } catch (err: Throwable) {
+        pendingCreateShortcutPackage = ""
+        pendingCreateShortcutDestination = PinDestination.DrawerTarget
         if (err is kotlin.coroutines.cancellation.CancellationException) throw err
         LauncherLogger.e(MainActivity.ERROR_TAG, "Failed to open shortcut creator ${item.packageName}/${item.activityName}", err)
         showToast("Unable to open shortcut creator")

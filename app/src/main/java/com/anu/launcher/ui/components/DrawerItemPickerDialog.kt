@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -300,7 +301,7 @@ fun DrawerItemPickerDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(filteredEntries, key = { it.token }) { entry ->
+                    items(filteredEntries, key = { it.token }, contentType = { "drawer_picker_entry" }) { entry ->
                         val isChecked = when (entry) {
                             is DrawerPickerEntry.AppEntry -> entry.app.key in selectedApps
                             is DrawerPickerEntry.ShortcutEntry -> entry.shortcut.id in selectedShortcuts
@@ -774,7 +775,7 @@ private fun DrawerPickerFilterHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(MaterialTheme.shapes.small)
+                .clip(RoundedCornerShape(10.dp))
                 .background(palette.cardSurfaceSubtle)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -816,7 +817,7 @@ private fun DrawerPickerEntryRow(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (entry.isAlreadyPlaced) 0.55f else 1f)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = !entry.isAlreadyPlaced, onClick = onToggle)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -893,7 +894,7 @@ private fun DrawerPickerEntryRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.onWarningContainer,
                 modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(palette.warningContainer)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
@@ -905,7 +906,7 @@ private fun DrawerPickerEntryRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textMuted,
                 modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(palette.cardSurfaceSubtle)
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
@@ -920,7 +921,7 @@ private fun PickerActionChip(
     onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = MaterialTheme.shapes.small
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .clip(shape)
@@ -961,7 +962,7 @@ private fun PickerToggleChip(
     onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = MaterialTheme.shapes.small
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .clip(shape)

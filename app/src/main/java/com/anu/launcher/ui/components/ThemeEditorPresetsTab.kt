@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import android.content.ClipData
@@ -16,8 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -150,7 +153,7 @@ private fun shareThemeJson(context: Context, title: String, jsonText: String) {
     runQuietly {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Anu Launcher Theme: $title")
+            putExtra(Intent.EXTRA_SUBJECT, "Minimal Launcher Theme: $title")
             putExtra(Intent.EXTRA_TEXT, jsonText)
         }
         context.startActivity(Intent.createChooser(sendIntent, "Share theme JSON"))
@@ -355,7 +358,7 @@ internal fun ThemeEditorPresetsTab(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.primaryContainer)
                             .clickable {
                                 onRecordUndo(null)
@@ -456,7 +459,7 @@ internal fun ThemeEditorPresetsTab(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.primaryContainer)
                     .clickable {
                         onRecordUndo(null)
@@ -679,11 +682,16 @@ private fun PresetNameDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -722,10 +730,13 @@ private fun PresetNameDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = palette.textPrimary,
                                 unfocusedTextColor = palette.textPrimary,
+                                cursorColor = palette.primary,
                                 focusedBorderColor = palette.primary,
                                 unfocusedBorderColor = palette.borderSubtle,
                                 focusedLabelColor = palette.primary,
-                                unfocusedLabelColor = palette.textMuted
+                                unfocusedLabelColor = palette.textMuted,
+                                focusedPlaceholderColor = palette.textHint,
+                                unfocusedPlaceholderColor = palette.textHint
                             )
                         )
                         Row(
@@ -774,11 +785,16 @@ private fun ExportThemeJsonDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
                 .padding(horizontal = 18.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -880,11 +896,16 @@ private fun ImportThemeJsonDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
                 .padding(horizontal = 18.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -935,8 +956,11 @@ private fun ImportThemeJsonDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = palette.textPrimary,
                                 unfocusedTextColor = palette.textPrimary,
+                                cursorColor = palette.primary,
                                 focusedBorderColor = palette.primary,
-                                unfocusedBorderColor = palette.borderSubtle
+                                unfocusedBorderColor = palette.borderSubtle,
+                                focusedPlaceholderColor = palette.textHint,
+                                unfocusedPlaceholderColor = palette.textHint
                             )
                         )
 

@@ -4,12 +4,11 @@ import androidx.compose.runtime.Immutable
 
 @Serializable
 enum class NotificationSwipeAction(
-    val storageKey: String,
     val label: String
 ) {
-    OFF("off", "Off"),
-    DISMISS("dismiss", "Dismiss"),
-    SNOOZE("snooze", "Snooze")
+    OFF("Off"),
+    DISMISS("Dismiss"),
+    SNOOZE("Snooze")
 }
 
 object NotificationWidgetConfig {
@@ -78,11 +77,10 @@ object NotificationWidgetConfig {
 
 @Serializable
 enum class WeatherIconStyle(
-    val storageKey: String,
     val label: String
 ) {
-    COLOR_VECTOR("color_vector", "Vector"),
-    THEMED_VECTOR("themed_vector", "Themed")
+    COLOR_VECTOR("Vector"),
+    THEMED_VECTOR("Themed")
 }
 
 @Serializable
@@ -98,13 +96,12 @@ enum class WeatherProviderOption(
 
 @Serializable
 enum class WeatherTapAction(
-    val storageKey: String,
     val label: String
 ) {
-    FORECAST_SHEET("forecast_sheet", "Forecast"),
-    WEATHER_APP("weather_app", "App"),
-    WEB_FORECAST("web_forecast", "Web"),
-    REFRESH("refresh", "Refresh")
+    FORECAST_SHEET("Forecast"),
+    WEATHER_APP("App"),
+    WEB_FORECAST("Web"),
+    REFRESH("Refresh")
 }
 
 object WeatherConfig {
@@ -122,51 +119,48 @@ object WeatherConfig {
 
 @Serializable
 enum class NotificationTextMatchMode(
-    val storageKey: String,
     val label: String
 ) {
-    IGNORE("ignore", "Any"),
-    CONTAINS("contains", "Contains"),
-    STARTS_WITH("starts_with", "Starts with"),
-    REGEX("regex", "Regex")
+    IGNORE("Any"),
+    CONTAINS("Contains"),
+    STARTS_WITH("Starts with"),
+    REGEX("Regex")
 }
 
 @Serializable
 enum class NotificationFlagFilter(
-    val storageKey: String,
     val label: String
 ) {
-    ANY("any", "Any"),
-    ONGOING_ONLY("ongoing", "Ongoing"),
-    NON_ONGOING_ONLY("non_ongoing", "Non-ongoing"),
-    MEDIA_ONLY("media", "Media"),
-    NON_MEDIA_ONLY("non_media", "Non-media")
+    ANY("Any"),
+    ONGOING_ONLY("Ongoing"),
+    NON_ONGOING_ONLY("Non-ongoing"),
+    MEDIA_ONLY("Media"),
+    NON_MEDIA_ONLY("Non-media")
 }
 
 @Serializable
 enum class NotificationCategoryFilter(
-    val storageKey: String,
     val label: String,
     val androidCategory: String?
 ) {
-    ANY("any", "Any", null),
-    MESSAGE("msg", "Message", "msg"),
-    CALL("call", "Call", "call"),
-    EMAIL("email", "Email", "email"),
-    SOCIAL("social", "Social", "social"),
-    ALARM("alarm", "Alarm", "alarm"),
-    REMINDER("reminder", "Reminder", "reminder"),
-    EVENT("event", "Event", "event"),
-    PROMO("promo", "Promo", "promo"),
-    RECOMMENDATION("recommendation", "Recommendation", "recommendation"),
-    TRANSPORT("transport", "Media / Transport", "transport"),
-    PROGRESS("progress", "Progress", "progress"),
-    SERVICE("service", "Service", "service"),
-    STATUS("status", "Status", "status"),
-    SYSTEM("sys", "System", "sys"),
-    NAVIGATION("navigation", "Navigation", "navigation"),
-    ERROR("err", "Error", "err"),
-    UNCATEGORIZED("none", "Uncategorized", "");
+    ANY("Any", null),
+    MESSAGE("Message", "msg"),
+    CALL("Call", "call"),
+    EMAIL("Email", "email"),
+    SOCIAL("Social", "social"),
+    ALARM("Alarm", "alarm"),
+    REMINDER("Reminder", "reminder"),
+    EVENT("Event", "event"),
+    PROMO("Promo", "promo"),
+    RECOMMENDATION("Recommendation", "recommendation"),
+    TRANSPORT("Media / Transport", "transport"),
+    PROGRESS("Progress", "progress"),
+    SERVICE("Service", "service"),
+    STATUS("Status", "status"),
+    SYSTEM("System", "sys"),
+    NAVIGATION("Navigation", "navigation"),
+    ERROR("Error", "err"),
+    UNCATEGORIZED("Uncategorized", "");
 
     fun matchesCategory(notificationCategory: String?): Boolean = when (this) {
         ANY -> true
@@ -189,61 +183,56 @@ enum class NotificationCategoryFilter(
 
 @Serializable
 enum class ItemsWidgetSource(
-    val storageKey: String,
     val label: String
 ) {
-    PINNED("pinned", "Favourites"),
-    FREQUENT("frequent", "Frequent"),
-    FOLDERS("folders", "Folders"),
-    FOLDER_CONTENTS("folder_contents", "Folder contents"),
-    NOTIFICATIONS("notifications", "Notified Apps"),
-    NEWLY_INSTALLED("newly_installed", "Newly Installed"),
-    ALL_APPS("all_apps", "All Apps"),
-    MANUAL("manual", "Manual picks")
+    PINNED("Favourites"),
+    FREQUENT("Frequent"),
+    FOLDERS("Folders"),
+    FOLDER_CONTENTS("Folder contents"),
+    NOTIFICATIONS("Notified Apps"),
+    NEWLY_INSTALLED("Newly Installed"),
+    ALL_APPS("All Apps"),
+    MANUAL("Manual picks")
 }
 
 @Serializable
 enum class ItemsWidgetStyle(
-    val storageKey: String,
     val label: String
 ) {
-    GRID("grid", "Vertical grid"),
-    HORIZONTAL_ROW("horizontal_row", "Horizontal scroll"),
-    CHIPS("chips", "Vertical chips")
+    GRID("Vertical grid"),
+    HORIZONTAL_ROW("Horizontal scroll"),
+    CHIPS("Vertical chips")
 }
 
 @Serializable
 enum class ItemsWidgetHorizontalAlignment(
-    val storageKey: String,
     val label: String
 ) {
-    START("start", "Left"),
-    CENTER("center", "Center"),
-    END("end", "Right")
+    START("Left"),
+    CENTER("Center"),
+    END("Right")
 }
 
 @Serializable
 enum class ItemsWidgetVerticalAlignment(
-    val storageKey: String,
     val label: String
 ) {
-    TOP("top", "Top"),
-    CENTER("center", "Center"),
-    BOTTOM("bottom", "Bottom")
+    TOP("Top"),
+    CENTER("Center"),
+    BOTTOM("Bottom")
 }
 
 @Serializable
 enum class ItemsWidgetSortMode(
-    val storageKey: String,
     val label: String
 ) {
-    SOURCE_ORDER("source", "Default"),
-    FRECENCY("frecency", "Frecency"),
-    MOST_RECENT("most_recent", "Most Recent"),
-    MOST_USED("most_used", "Most Used"),
-    NAME_ASC("name_asc", "A–Z"),
-    NAME_DESC("name_desc", "Z–A"),
-    CUSTOM("custom", "Custom");
+    SOURCE_ORDER("Default"),
+    FRECENCY("Frecency"),
+    MOST_RECENT("Most Recent"),
+    MOST_USED("Most Used"),
+    NAME_ASC("A–Z"),
+    NAME_DESC("Z–A"),
+    CUSTOM("Custom");
 
     companion object {
         val perSourceEntries: List<ItemsWidgetSortMode> = listOf(

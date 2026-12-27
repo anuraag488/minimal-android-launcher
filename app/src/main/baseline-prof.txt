@@ -72,8 +72,8 @@ HSPLcom/anu/launcher/ui/screens/EmbeddedAppDrawerWidgetCard**->**(**)**
 
 Lcom/anu/launcher/ui/components/BuiltInHomeWidgetCard**
 HSPLcom/anu/launcher/ui/components/BuiltInHomeWidgetCard**->**(**)**
-Lcom/anu/launcher/ui/components/NotificationWeatherCalendarSection**
-HSPLcom/anu/launcher/ui/components/NotificationWeatherCalendarSection**->**(**)**
+Lcom/anu/launcher/ui/components/WeatherCalendarSection**
+HSPLcom/anu/launcher/ui/components/WeatherCalendarSection**->**(**)**
 Lcom/anu/launcher/ui/components/NotificationSectionViews**
 HSPLcom/anu/launcher/ui/components/NotificationSectionViews**->**(**)**
 Lcom/anu/launcher/ui/components/NotificationItemRow**
@@ -153,8 +153,8 @@ Lcom/anu/launcher/ui/components/LauncherThemedMenu**
 HPLcom/anu/launcher/ui/components/LauncherThemedMenu**->**(**)**
 Lcom/anu/launcher/ui/components/AppLongPressMenuOverlay**
 HPLcom/anu/launcher/ui/components/AppLongPressMenuOverlay**->**(**)**
-Lcom/anu/launcher/ui/components/HomeFloatingSearchFab**
-HPLcom/anu/launcher/ui/components/HomeFloatingSearchFab**->**(**)**
+Lcom/anu/launcher/ui/components/LauncherBottomDockRow**
+HPLcom/anu/launcher/ui/components/LauncherBottomDockRow**->**(**)**
 Lcom/anu/launcher/ui/components/HomePagesOverviewOverlay**
 HPLcom/anu/launcher/ui/components/HomePagesOverviewOverlay**->**(**)**
 Lcom/anu/launcher/data/LauncherStateGridEngine**
@@ -169,8 +169,8 @@ HPLcom/anu/launcher/data/LauncherStateFolderOps**->**(**)**
 # ---------------------------------------------------------------------------
 Lcom/anu/launcher/LauncherSettingsActivity**
 PLcom/anu/launcher/LauncherSettingsActivity**->**(**)**
-Lcom/anu/launcher/ui/components/LauncherSettingsDialog**
-PLcom/anu/launcher/ui/components/LauncherSettingsDialog**->**(**)**
+Lcom/anu/launcher/ui/components/LauncherSettingsScreen**
+PLcom/anu/launcher/ui/components/LauncherSettingsScreen**->**(**)**
 Lcom/anu/launcher/ui/components/ThemeEditorScreen**
 HPLcom/anu/launcher/ui/components/ThemeEditorScreen**->**(**)**
 Lcom/anu/launcher/ui/components/ThemeSettingsControls**

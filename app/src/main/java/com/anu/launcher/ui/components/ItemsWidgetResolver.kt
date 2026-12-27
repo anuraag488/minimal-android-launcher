@@ -286,29 +286,18 @@ internal fun resolveItemsWidgetTiles(
                     }
                     val effectiveFolderSort = folder.sortMode ?: state.settings.folderSortMode
                     val orderedFolderTiles = when (effectiveFolderSort) {
-                        FolderSortMode.NAME -> folderTiles.sortedBy { it.label.lowercase() }
-                        FolderSortMode.USAGE -> folderTiles.sortedWith(
-                            compareByDescending<ItemsWidgetTile> { tile ->
-                                itemsWidgetTileUsageScore(tile, state, nowMillis)
-                            }.thenBy { it.label.lowercase() }
-                        )
-                        FolderSortMode.USER_DEFINED -> {
-                            if (folder.customItemOrder.isEmpty()) {
-                                folderTiles
-                            } else {
-                                val orderIdx = HashMap<String, Int>(folder.customItemOrder.size)
-                                folder.customItemOrder.forEachIndexed { idx, tok ->
-                                    orderIdx.putIfAbsent(tok, idx)
-                                }
-                                folderTiles.withIndex()
-                                    .sortedWith(
-                                        compareBy<IndexedValue<ItemsWidgetTile>> {
-                                            orderIdx[it.value.uniqueKey] ?: Int.MAX_VALUE
-                                        }.thenBy { it.index }
-                                    )
-                                    .map { it.value }
-                            }
-                        }
+                        FolderSortMode.NAME -> folderTiles
+                            .map { it to it.label.lowercase() }
+                            .sortedBy { it.second }
+                            .map { it.first }
+                        FolderSortMode.USAGE -> folderTiles
+                            .map { tile -> Triple(tile, itemsWidgetTileUsageScore(tile, state, nowMillis), tile.label.lowercase()) }
+                            .sortedWith(
+                                compareByDescending<Triple<ItemsWidgetTile, Double, String>> { it.second }
+                                    .thenBy { it.third }
+                            )
+                            .map { it.first }
+                        FolderSortMode.USER_DEFINED -> sortTilesByCustomOrder(folderTiles, folder.customItemOrder)
                     }
                     orderedFolderTiles.forEach { addCandidate(it) }
                 }
@@ -402,37 +391,39 @@ internal fun resolveItemsWidgetTiles(
     ): List<ItemsWidgetTile> = when (mode) {
         ItemsWidgetSortMode.SOURCE_ORDER -> tiles
         ItemsWidgetSortMode.FRECENCY -> sortTilesByFrecency(tiles, frecencyCtx!!)
-        ItemsWidgetSortMode.MOST_RECENT -> tiles.sortedWith(
-            compareByDescending<ItemsWidgetTile> { tile ->
-                itemsWidgetTileLastLaunchMillis(tile, state)
-            }.thenByDescending { tile ->
-                itemsWidgetTileUsageScore(tile, state, nowMillis)
-            }.thenBy { it.label.lowercase() }
-        )
-        ItemsWidgetSortMode.MOST_USED -> tiles.sortedWith(
-            compareByDescending<ItemsWidgetTile> { tile ->
-                itemsWidgetTileUsageScore(tile, state, nowMillis)
-            }.thenBy { it.label.lowercase() }
-        )
-        ItemsWidgetSortMode.NAME_ASC -> tiles.sortedBy { it.label.lowercase() }
-        ItemsWidgetSortMode.NAME_DESC -> tiles.sortedByDescending { it.label.lowercase() }
-        ItemsWidgetSortMode.CUSTOM -> {
-            if (container.customItemOrder.isEmpty()) {
-                tiles
-            } else {
-                val orderIndex = HashMap<String, Int>(container.customItemOrder.size)
-                container.customItemOrder.forEachIndexed { idx, key ->
-                    orderIndex.putIfAbsent(key, idx)
-                }
-                tiles.withIndex()
-                    .sortedWith(
-                        compareBy<IndexedValue<ItemsWidgetTile>> {
-                            orderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
-                        }.thenBy { it.index }
-                    )
-                    .map { it.value }
+        ItemsWidgetSortMode.MOST_RECENT -> tiles
+            .map { tile ->
+                ItemsWidgetSortEntry(
+                    tile = tile,
+                    lastLaunchMs = itemsWidgetTileLastLaunchMillis(tile, state),
+                    usageScore = itemsWidgetTileUsageScore(tile, state, nowMillis),
+                    lowerLabel = tile.label.lowercase()
+                )
             }
-        }
+            .sortedWith(
+                compareByDescending<ItemsWidgetSortEntry> { it.lastLaunchMs }
+                    .thenByDescending { it.usageScore }
+                    .thenBy { it.lowerLabel }
+            )
+            .map { it.tile }
+        ItemsWidgetSortMode.MOST_USED -> tiles
+            .map { tile ->
+                Triple(tile, itemsWidgetTileUsageScore(tile, state, nowMillis), tile.label.lowercase())
+            }
+            .sortedWith(
+                compareByDescending<Triple<ItemsWidgetTile, Double, String>> { it.second }
+                    .thenBy { it.third }
+            )
+            .map { it.first }
+        ItemsWidgetSortMode.NAME_ASC -> tiles
+            .map { it to it.label.lowercase() }
+            .sortedBy { it.second }
+            .map { it.first }
+        ItemsWidgetSortMode.NAME_DESC -> tiles
+            .map { it to it.label.lowercase() }
+            .sortedByDescending { it.second }
+            .map { it.first }
+        ItemsWidgetSortMode.CUSTOM -> sortTilesByCustomOrder(tiles, container.customItemOrder)
     }
 
     // For Frequent + A-Z/Z-A, pick top frequent items first and alphabetize the selected slice
@@ -623,6 +614,58 @@ private fun buildFrecencyContext(
     )
 }
 
+private data class ItemsWidgetSortEntry(
+    val tile: ItemsWidgetTile,
+    val lastLaunchMs: Long,
+    val usageScore: Double,
+    val lowerLabel: String
+)
+
+private fun sortTilesByCustomOrder(
+    tiles: List<ItemsWidgetTile>,
+    customItemOrder: List<String>
+): List<ItemsWidgetTile> {
+    if (customItemOrder.isEmpty() || tiles.size <= 1) return tiles
+    val orderIndex = HashMap<String, Int>(customItemOrder.size)
+    customItemOrder.forEachIndexed { idx, key ->
+        orderIndex.putIfAbsent(key, idx)
+    }
+    return tiles.withIndex()
+        .sortedWith(
+            compareBy<IndexedValue<ItemsWidgetTile>> {
+                orderIndex[it.value.uniqueKey] ?: Int.MAX_VALUE
+            }.thenBy { it.index }
+        )
+        .map { it.value }
+}
+
+private fun folderLastLaunchMillisRecursive(
+    folderId: String,
+    state: LauncherState,
+    visited: MutableSet<String> = HashSet()
+): Long {
+    if (!visited.add(folderId)) return 0L
+    var latest = state.usageStats[UsageKeys.forFolder(folderId)]?.lastLaunchMillis ?: 0L
+    val folder = state.folders[folderId] ?: return latest
+    folder.appKeys.forEach { ak ->
+        val t = state.usageStats[ak]?.lastLaunchMillis ?: 0L
+        if (t > latest) latest = t
+    }
+    folder.shortcutIds.forEach { sid ->
+        val t = state.usageStats[UsageKeys.forShortcut(sid)]?.lastLaunchMillis ?: 0L
+        if (t > latest) latest = t
+    }
+    folder.contactLookupKeys.forEach { lk ->
+        val t = state.usageStats[UsageKeys.forContact(lk)]?.lastLaunchMillis ?: 0L
+        if (t > latest) latest = t
+    }
+    folder.childFolderIds.forEach { childId ->
+        val t = folderLastLaunchMillisRecursive(childId, state, visited)
+        if (t > latest) latest = t
+    }
+    return latest
+}
+
 private fun itemsWidgetTileLastLaunchMillis(
     tile: ItemsWidgetTile,
     state: LauncherState
@@ -630,23 +673,7 @@ private fun itemsWidgetTileLastLaunchMillis(
     is ItemsWidgetTile.AppTile -> state.usageStats[tile.app.key]?.lastLaunchMillis ?: 0L
     is ItemsWidgetTile.ShortcutTile -> state.usageStats[UsageKeys.forShortcut(tile.shortcut.id)]?.lastLaunchMillis ?: 0L
     is ItemsWidgetTile.ContactTile -> state.usageStats[UsageKeys.forContact(tile.contact.lookupKey)]?.lastLaunchMillis ?: 0L
-    is ItemsWidgetTile.FolderTile -> {
-        var latest = state.usageStats[UsageKeys.forFolder(tile.folder.id)]?.lastLaunchMillis ?: 0L
-        val folder = state.folders[tile.folder.id] ?: tile.folder
-        folder.appKeys.forEach { ak ->
-            val t = state.usageStats[ak]?.lastLaunchMillis ?: 0L
-            if (t > latest) latest = t
-        }
-        folder.shortcutIds.forEach { sid ->
-            val t = state.usageStats[UsageKeys.forShortcut(sid)]?.lastLaunchMillis ?: 0L
-            if (t > latest) latest = t
-        }
-        folder.contactLookupKeys.forEach { lk ->
-            val t = state.usageStats[UsageKeys.forContact(lk)]?.lastLaunchMillis ?: 0L
-            if (t > latest) latest = t
-        }
-        latest
-    }
+    is ItemsWidgetTile.FolderTile -> folderLastLaunchMillisRecursive(tile.folder.id, state)
 }
 
 private fun itemsWidgetTileFrecencyScore(
@@ -711,14 +738,19 @@ private fun sortTilesByFrecency(
     return tiles
         .map { tile ->
             val lastMs = itemsWidgetTileLastLaunchMillis(tile, ctx.state)
-            Triple(tile, itemsWidgetTileFrecencyScore(tile, ctx, lastMs), lastMs)
+            ItemsWidgetSortEntry(
+                tile = tile,
+                lastLaunchMs = lastMs,
+                usageScore = itemsWidgetTileFrecencyScore(tile, ctx, lastMs),
+                lowerLabel = tile.label.lowercase()
+            )
         }
         .sortedWith(
-            compareByDescending<Triple<ItemsWidgetTile, Double, Long>> { it.second }
-                .thenByDescending { it.third }
-                .thenBy { it.first.label.lowercase() }
+            compareByDescending<ItemsWidgetSortEntry> { it.usageScore }
+                .thenByDescending { it.lastLaunchMs }
+                .thenBy { it.lowerLabel }
         )
-        .map { it.first }
+        .map { it.tile }
 }
 
 private fun itemsWidgetTileUsageScore(

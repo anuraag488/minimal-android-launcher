@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -597,8 +598,7 @@ internal fun NotificationRowActions(
                             text = action.title,
                             style = metrics.actionLabelStyle,
                             color = fgColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
                 }
@@ -650,8 +650,7 @@ internal fun NotificationRowActions(
                             text = action.title,
                             style = metrics.actionLabelStyle,
                             color = actionFg,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
                 }
@@ -697,8 +696,7 @@ internal fun NotificationInlineDirectReply(
                         text = choice,
                         style = metrics.actionLabelStyle,
                         color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
             }
@@ -793,7 +791,7 @@ internal fun NotificationProgressSection(
 ) {
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
-    val pillShape = RoundedCornerShape(999.dp)
+    val pillShape = PillShape
 
     if (progress.indeterminate) {
         if (!isLauncherStarted) {

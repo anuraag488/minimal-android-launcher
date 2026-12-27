@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -391,7 +392,7 @@ fun LauncherLogViewerDialog(
                         .heightIn(min = 180.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(filteredEntries, key = { it.id }) { entry ->
+                    items(filteredEntries, key = { it.id }, contentType = { "log_entry" }) { entry ->
                         val isExpanded = expandedIds[entry.id] == true
                         val hasDetails = entry.details.isNotBlank()
                         val badgeBg = when (entry.level) {
@@ -419,9 +420,9 @@ fun LauncherLogViewerDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.medium)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, rowBorder, MaterialTheme.shapes.medium)
+                                .border(0.75.dp, rowBorder, RoundedCornerShape(12.dp))
                                 .clickable {
                                     if (hasDetails) {
                                         expandedIds[entry.id] = !isExpanded
@@ -437,7 +438,7 @@ fun LauncherLogViewerDialog(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clip(RoundedCornerShape(6.dp))
                                         .background(badgeBg)
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
@@ -490,7 +491,7 @@ fun LauncherLogViewerDialog(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(MaterialTheme.shapes.small)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(palette.cardSurfaceElevated)
                                             .padding(8.dp)
                                     ) {

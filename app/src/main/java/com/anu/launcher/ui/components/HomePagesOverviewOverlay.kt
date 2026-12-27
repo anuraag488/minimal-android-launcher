@@ -194,7 +194,7 @@ fun HomePagesOverviewOverlay(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(pages.size, key = { idx -> pages[idx].id }) { idx ->
+                items(pages.size, key = { idx -> pages[idx].id }, contentType = { "page_preview" }) { idx ->
                     val page = pages[idx]
                     val isCurrent = idx == currentPageIndex
                     val isPrimary = idx == primaryIdx
@@ -457,7 +457,7 @@ private fun PageOverviewCard(
                 if (onMoveLeft != null) {
                     Box(
                         modifier = Modifier
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(palette.cardSurfaceSubtle)
                             .clickable(onClick = onMoveLeft)
                             .padding(horizontal = 7.dp, vertical = 3.dp)
@@ -474,7 +474,7 @@ private fun PageOverviewCard(
                 if (onMoveRight != null) {
                     Box(
                         modifier = Modifier
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(palette.cardSurfaceSubtle)
                             .clickable(onClick = onMoveRight)
                             .padding(horizontal = 7.dp, vertical = 3.dp)
@@ -515,7 +515,7 @@ private fun MiniWidgetBlock(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = MaterialTheme.shapes.extraSmall
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier = modifier
             .clip(shape)

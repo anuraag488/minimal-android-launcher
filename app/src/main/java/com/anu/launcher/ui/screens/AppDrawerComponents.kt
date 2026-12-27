@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -298,8 +299,8 @@ internal fun DrawerSearchAndOverflowRow(
 
     if (!showExpandedField) {
         BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-            val neededW = (barHeight + 6.dp) * resolvedBarTokens.size
-            val needsScroll = resolvedBarTokens.size > 6 || neededW > maxWidth
+            val neededW = barHeight * resolvedBarTokens.size + 8.dp * (resolvedBarTokens.size - 1).coerceAtLeast(0)
+            val needsScroll = neededW > maxWidth
             Row(
                 modifier = if (needsScroll) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
@@ -308,7 +309,7 @@ internal fun DrawerSearchAndOverflowRow(
                 },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (needsScroll) {
-                    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    Arrangement.spacedBy(8.dp)
                 } else {
                     Arrangement.SpaceEvenly
                 }
@@ -566,12 +567,12 @@ internal fun DrawerSearchAndOverflowRow(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(PillShape)
                         .background(if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.primaryContainer else palette.cardSurfaceElevated)
                         .border(
                             width = 0.75.dp,
                             color = if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(999.dp)
+                            shape = PillShape
                         )
                         .clickable { onSwitchBuiltInKeyboardMode(nextMode) }
                         .padding(horizontal = 7.dp, vertical = 3.dp),
@@ -1325,9 +1326,9 @@ internal fun ContactSearchResultRow(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.cardSurfaceElevated)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.borderSubtle, PillShape)
                             .clickable {
                                 if (launchDynamicAction != null) {
                                     launchDynamicAction(contact.toCachedContact(), action)
@@ -1365,9 +1366,9 @@ internal fun ContactSearchResultRow(
                 if (extraActionCount > 0) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.cardSurfaceElevated)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.borderSubtle, PillShape)
                             .clickable(onClick = onOpen)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
@@ -1402,11 +1403,11 @@ internal fun DraggableDrawerTile(
     content: @Composable () -> Unit
 ) {
     val posHolder = remember(boundsKey) { DrawerTilePositionHolder() }
-    val disposeForKey = onDisposeBounds
+    val latestOnDisposeBounds by rememberUpdatedState(onDisposeBounds)
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
-        onDispose { disposeForKey() }
+        onDispose { latestOnDisposeBounds() }
     }
 
     Column(

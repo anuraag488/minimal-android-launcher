@@ -129,14 +129,19 @@ private fun renderAdaptiveWithShape(
         }
 
         val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val save = canvas.save()
-        canvas.clipPath(maskPath)
-        canvas.drawBitmap(unmasked, 0f, 0f, paint)
-        canvas.restoreToCount(save)
-        return output
+        try {
+            val canvas = Canvas(output)
+            val maskPath = createIconMaskPath(iconShape, sizePx.toFloat())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val save = canvas.save()
+            canvas.clipPath(maskPath)
+            canvas.drawBitmap(unmasked, 0f, 0f, paint)
+            canvas.restoreToCount(save)
+            return output
+        } catch (t: Throwable) {
+            output.recycle()
+            throw t
+        }
     } finally {
         unmasked.recycle()
     }

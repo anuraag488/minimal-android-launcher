@@ -96,13 +96,12 @@ data class GridRect(
 }
 
 enum class AppProfileType(
-    val storageKey: String,
     val label: String
 ) {
-    PERSONAL("personal", "Personal"),
-    WORK("work", "Work"),
-    PRIVATE("private", "Private Space"),
-    CLONE("clone", "Clone")
+    PERSONAL("Personal"),
+    WORK("Work"),
+    PRIVATE("Private Space"),
+    CLONE("Clone")
 }
 
 @Immutable
@@ -145,9 +144,8 @@ object NewlyInstalledConfig {
     const val MIN_WINDOW_DAYS = 1
     const val MAX_WINDOW_DAYS = 30
     const val DEFAULT_WINDOW_DAYS = 3
-    const val WINDOW_DAYS = 3L
     const val DAY_MS = 24L * 60L * 60L * 1000L
-    const val WINDOW_MS = WINDOW_DAYS * DAY_MS
+    const val WINDOW_MS = DEFAULT_WINDOW_DAYS.toLong() * DAY_MS
 
     fun isNewlyInstalled(
         app: AppInfo,
@@ -372,14 +370,13 @@ data class CachedContact(
 
 @Serializable
 enum class ContactDefaultActionType(
-    val storageKey: String,
     val label: String
 ) {
-    CALL("call", "Call"),
-    SMS("sms", "SMS"),
-    EMAIL("email", "Email"),
-    DYNAMIC_APP("dynamic_app", "App"),
-    OPEN_CARD("open_card", "Open in Contacts")
+    CALL("Call"),
+    SMS("SMS"),
+    EMAIL("Email"),
+    DYNAMIC_APP("App"),
+    OPEN_CARD("Open in Contacts")
 }
 
 @Immutable

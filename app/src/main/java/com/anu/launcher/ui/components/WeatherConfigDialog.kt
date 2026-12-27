@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -315,12 +315,12 @@ fun WeatherConfigDialog(
                         val selected = updateIntervalMinutes == mins
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(PillShape)
                                 .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (selected) 1.5.dp else 1.dp,
                                     color = if (selected) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(999.dp)
+                                    shape = PillShape
                                 )
                                 .clickable { updateIntervalMinutes = mins }
                                 .padding(horizontal = 11.dp, vertical = 6.dp)

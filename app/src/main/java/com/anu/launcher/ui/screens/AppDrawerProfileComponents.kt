@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.screens
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.ui.components.rememberLauncherIconShape
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -214,9 +214,9 @@ internal fun WorkProfilePausedBanner(
         Spacer(modifier = Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
+                .clip(PillShape)
                 .background(palette.primaryContainer)
-                .border(1.dp, palette.primary.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                .border(1.dp, palette.primary.copy(alpha = 0.6f), PillShape)
                 .clickable(onClick = onResumeWorkProfile)
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
@@ -316,9 +316,9 @@ internal fun PrivateSpaceDrawerCard(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.primaryContainer)
-                    .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.55f), PillShape)
                     .clickable { onToggleLock(!isLocked) }
                     .padding(horizontal = 11.dp, vertical = 6.dp)
             ) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,9 +51,9 @@ internal fun WidgetConfigEditorBottomBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(14.dp))
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -62,12 +63,12 @@ internal fun WidgetConfigEditorBottomBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) palette.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
                     .border(
                         width = if (selected) 1.dp else 0.dp,
                         color = if (selected) palette.primary else androidx.compose.ui.graphics.Color.Transparent,
-                        shape = MaterialTheme.shapes.small
+                        shape = RoundedCornerShape(10.dp)
                     )
                     .clickable { onSelectTab(tab) }
                     .padding(vertical = 8.dp, horizontal = 8.dp),
@@ -135,9 +136,9 @@ internal fun NotificationAppFilterPickerBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(12.dp))
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
+            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -194,12 +195,12 @@ internal fun NotificationAppFilterPickerBlock(
                     .heightIn(max = 200.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(filteredApps, key = { it.packageName }) { app ->
+                items(filteredApps, key = { it.packageName }, contentType = { "app_filter_row" }) { app ->
                     val isChecked = app.packageName in selectedSet
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { onTogglePackage(app.packageName) }
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically

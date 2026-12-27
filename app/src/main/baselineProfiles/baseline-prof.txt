@@ -1,5 +1,4 @@
-# Anu Launcher Baseline Profile (HRF for AGP profgen)
-# Updated for Phase 39 (unified Frequent/Frecency engine + built-in widget & drawer rewrites)
+# Minimal Launcher Baseline Profile (HRF for AGP profgen)
 
 # Cold-start activity, root shell, layout registry & data effects
 HSPLcom/anu/launcher/MainActivity;->**(**)**
@@ -30,9 +29,7 @@ HSPLcom/anu/launcher/data/AtomicJsonFileStore$**->**(**)**
 HSPLcom/anu/launcher/data/CoalescingDiskWriter;->**(**)**
 HSPLcom/anu/launcher/data/LauncherLogger;->**(**)**
 HSPLcom/anu/launcher/data/LauncherStorage;->**(**)**
-HSPLcom/anu/launcher/data/LauncherSettingsJsonCodecKt;->**(**)**
-HSPLcom/anu/launcher/data/LauncherHomeAndNotificationJsonCodecKt;->**(**)**
-HSPLcom/anu/launcher/data/JsonExtKt;->**(**)**
+HSPLcom/anu/launcher/data/LauncherJsonKt;->**(**)**
 HSPLcom/anu/launcher/data/LauncherStateHolder;->**(**)**
 HSPLcom/anu/launcher/data/LauncherStateSlicesKt;->**(**)**
 HSPLcom/anu/launcher/data/LauncherStateGridEngineKt;->**(**)**
@@ -94,8 +91,8 @@ HSPLcom/anu/launcher/ui/components/BuiltInHomeWidgetCardKt$**->**(**)**
 HSPLcom/anu/launcher/ui/components/ItemsWidgetCardKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/ItemsWidgetCardKt$**->**(**)**
 HSPLcom/anu/launcher/ui/components/ItemsWidgetResolverKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/HomeFloatingSearchFabKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/HomeFloatingSearchFabKt$**->**(**)**
+HSPLcom/anu/launcher/ui/components/LauncherBottomDockRowKt;->**(**)**
+HSPLcom/anu/launcher/ui/components/LauncherBottomDockRowKt$**->**(**)**
 HSPLcom/anu/launcher/ui/components/BuiltinWidgetBridge;->**(**)**
 HSPLcom/anu/launcher/ui/components/SharedNotificationWidgetPipelineKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/NotificationRuntimeStoresKt;->**(**)**
@@ -105,7 +102,7 @@ HSPLcom/anu/launcher/ui/components/NotificationItemRowKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/NotificationRowSubsectionsKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/NotificationSectionViewsKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/NotificationRichContentViewsKt;->**(**)**
-HSPLcom/anu/launcher/ui/components/NotificationWeatherCalendarSectionKt;->**(**)**
+HSPLcom/anu/launcher/ui/components/WeatherCalendarSectionKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/StickyHeaderContainerKt;->**(**)**
 HSPLcom/anu/launcher/ui/components/BoundaryOverscrollTracker;->**(**)**
 HPLcom/anu/launcher/ui/components/FolderOpenOverlayKt;->**(**)**

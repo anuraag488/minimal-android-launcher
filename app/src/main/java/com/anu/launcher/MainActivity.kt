@@ -500,10 +500,6 @@ class MainActivity : ComponentActivity() {
             ContactsRepository.clearMemoryCaches()
             WeatherRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
-        }
-        @Suppress("DEPRECATION")
-        val trimModerate = ComponentCallbacks2.TRIM_MEMORY_MODERATE
-        if (level >= trimModerate) {
             WallpaperBlurRepository.invalidateCache()
             AppRepository.clearRenderedIconCache()
             LauncherAppSession.cachedInstalledApps = emptyList()
@@ -523,6 +519,7 @@ class MainActivity : ComponentActivity() {
         }
         deviceAuthHelper.cancelAndClear()
         cleanupPendingWidget()
+        runQuietly { appWidgetHost.clearCachedViews() }
         stateHolder.flushPendingSave()
         activityIoScope.cancel()
         super.onDestroy()

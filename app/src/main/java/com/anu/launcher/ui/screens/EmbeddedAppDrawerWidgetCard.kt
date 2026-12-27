@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -491,7 +492,8 @@ internal fun EmbeddedAppDrawerWidgetCard(
                                 items(
                                     items = catalog.visibleAppShortcuts,
                                     key = { "emb_sc_${it.packageName}_${it.shortcutInfo.id}" },
-                                    span = { GridItemSpan(cols) }
+                                    span = { GridItemSpan(cols) },
+                                    contentType = { "shortcut_search_row" }
                                 ) { shortcutItem ->
                                     AppShortcutSearchResultRow(
                                         shortcut = shortcutItem,
@@ -518,7 +520,8 @@ internal fun EmbeddedAppDrawerWidgetCard(
                                 items(
                                     items = catalog.visibleContacts,
                                     key = { "emb_contact_${it.lookupKey}" },
-                                    span = { GridItemSpan(cols) }
+                                    span = { GridItemSpan(cols) },
+                                    contentType = { "contact_search_row" }
                                 ) { contact ->
                                     ContactSearchResultRow(
                                         contact = contact,
@@ -698,7 +701,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = cardPalette.textMuted,
                                                                 modifier = Modifier
-                                                                    .clip(RoundedCornerShape(999.dp))
+                                                                    .clip(PillShape)
                                                                     .clickable { dispatch(LauncherCommand.ClearUsageSuggestions) }
                                                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                                                             )
@@ -782,7 +785,11 @@ private fun LazyGridScope.embeddedFolderItems(
     keyPrefix: String,
     ctx: EmbeddedDrawerRenderContext
 ) {
-    items(items = folders, key = { "$keyPrefix${it.id}" }) { folder ->
+    items(
+        items = folders,
+        key = { "$keyPrefix${it.id}" },
+        contentType = { "drawer_folder_tile" }
+    ) { folder ->
         val state = ctx.bridge.launcherState
         val bKey = "${ctx.widgetId}:$keyPrefix${folder.id}"
         val boundsBox = remember(bKey) { DrawerBoundsBox() }
@@ -831,7 +838,11 @@ private fun LazyGridScope.embeddedTileItems(
     keyPrefix: String,
     ctx: EmbeddedDrawerRenderContext
 ) {
-    items(items = tiles, key = { "$keyPrefix${it.stableKey}" }) { tile ->
+    items(
+        items = tiles,
+        key = { "$keyPrefix${it.stableKey}" },
+        contentType = { it::class }
+    ) { tile ->
         val state = ctx.bridge.launcherState
         val bKey = "${ctx.widgetId}:$keyPrefix${tile.stableKey}"
         val boundsBox = remember(bKey) { DrawerBoundsBox() }

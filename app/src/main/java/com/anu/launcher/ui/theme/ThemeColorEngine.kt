@@ -124,15 +124,19 @@ internal fun mergeWallpaperSwatches(
     return merged
 }
 
-@Volatile
-private var cachedQuantizedWallpaperKey: String? = null
+private data class QuantizedSwatchCache(
+    val key: String?,
+    val swatches: List<Color>
+)
+
+private val quantizedSwatchGeneration = java.util.concurrent.atomic.AtomicInteger(0)
 
 @Volatile
-private var cachedQuantizedWallpaperSwatches: List<Color> = emptyList()
+private var cachedQuantizedWallpaper: QuantizedSwatchCache = QuantizedSwatchCache(null, emptyList())
 
 internal fun invalidateQuantizedWallpaperSwatchCache() {
-    cachedQuantizedWallpaperKey = null
-    cachedQuantizedWallpaperSwatches = emptyList()
+    quantizedSwatchGeneration.incrementAndGet()
+    cachedQuantizedWallpaper = QuantizedSwatchCache(null, emptyList())
 }
 
 @SuppressLint("MissingPermission")
@@ -145,6 +149,7 @@ internal suspend fun extractQuantizedWallpaperSwatches(
             invalidateQuantizedWallpaperSwatchCache()
             return@withContext emptyList()
         }
+        val genAtStart = quantizedSwatchGeneration.get()
         runCatching {
             val wm = WallpaperManager.getInstance(context.applicationContext)
             if (wm.wallpaperInfo != null) {
@@ -159,8 +164,9 @@ internal suspend fun extractQuantizedWallpaperSwatches(
             } else {
                 "ver:$wallpaperVersionKey"
             }
-            if (cachedQuantizedWallpaperKey == cacheKey) {
-                return@runCatching cachedQuantizedWallpaperSwatches
+            val currentCache = cachedQuantizedWallpaper
+            if (currentCache.key == cacheKey) {
+                return@runCatching currentCache.swatches
             }
             val drawable = wm.drawable ?: return@runCatching emptyList()
             val sampleSize = 64
@@ -169,7 +175,7 @@ internal suspend fun extractQuantizedWallpaperSwatches(
                 val canvas = Canvas(bmp)
                 if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
                     val rawBmp = drawable.bitmap
-                    val safeBmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && rawBmp.config == Bitmap.Config.HARDWARE) {
+                    val safeBmp = if (rawBmp.config == Bitmap.Config.HARDWARE) {
                         rawBmp.copy(Bitmap.Config.ARGB_8888, false)
                     } else {
                         rawBmp
@@ -202,8 +208,9 @@ internal suspend fun extractQuantizedWallpaperSwatches(
                         desired = ThemeAppearanceConfig.MAX_WALLPAPER_SWATCH_COUNT
                     ).map { argb -> Color(argb or (0xFF shl 24)) }
                 }
-                cachedQuantizedWallpaperKey = cacheKey
-                cachedQuantizedWallpaperSwatches = result
+                if (quantizedSwatchGeneration.get() == genAtStart) {
+                    cachedQuantizedWallpaper = QuantizedSwatchCache(cacheKey, result)
+                }
                 result
             } finally {
                 bmp.recycle()
@@ -1723,6 +1730,7 @@ internal fun LauncherPalette.withSurfaceOverride(
         out = out.copy(
             borderSubtle = bCol.copy(alpha = out.borderSubtle.alpha.coerceAtLeast(0.32f)),
             borderStrong = bCol.copy(alpha = out.borderStrong.alpha.coerceAtLeast(0.52f)),
+            divider = bCol.copy(alpha = out.divider.alpha.coerceAtLeast(0.24f)),
             folderIconBorder = bCol.copy(alpha = out.folderIconBorder.alpha.coerceAtLeast(0.38f)),
             glassRimTop = bCol.copy(alpha = out.glassRimTop.alpha.coerceAtLeast(0.42f)),
             glassRimMid = bCol.copy(alpha = out.glassRimMid.alpha.coerceAtLeast(0.28f)),
@@ -1738,6 +1746,7 @@ internal fun LauncherPalette.withSurfaceOverride(
             out.copy(
                 borderSubtle = Color.Transparent,
                 borderStrong = Color.Transparent,
+                divider = Color.Transparent,
                 folderIconBorder = Color.Transparent,
                 glassRimTop = Color.Transparent,
                 glassRimMid = Color.Transparent,
@@ -1747,6 +1756,7 @@ internal fun LauncherPalette.withSurfaceOverride(
             out.copy(
                 borderSubtle = out.borderSubtle.copy(alpha = a),
                 borderStrong = out.borderStrong.copy(alpha = (a * 1.15f).coerceAtMost(1f)),
+                divider = out.divider.copy(alpha = (a * 0.78f).coerceIn(0f, 1f)),
                 folderIconBorder = out.folderIconBorder.copy(alpha = a),
                 glassRimTop = out.glassRimTop.copy(alpha = a),
                 glassRimMid = out.glassRimMid.copy(alpha = (a * 0.72f).coerceIn(0f, 1f)),
@@ -1777,8 +1787,8 @@ internal fun LauncherPalette.toSolidSurfacePalette(): LauncherPalette {
     )
     val elevSolid = ColorMath.mixOklab(
         ColorMath.compositeOver(cardSurfaceElevated, baseBg),
-        Color.White,
-        if (isDark) 0.09f else 0.35f
+        liftTarget,
+        if (isDark) 0.065f else 0.05f
     )
     val subtleBorder = if (isTransparentTheme) textPrimary.copy(alpha = if (isDark) 0.16f else 0.14f) else borderSubtle
     val strongBorder = if (isTransparentTheme) textPrimary.copy(alpha = if (isDark) 0.32f else 0.28f) else borderStrong

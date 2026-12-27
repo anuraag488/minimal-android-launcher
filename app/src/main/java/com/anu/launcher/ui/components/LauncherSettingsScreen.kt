@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.ThemeAppearanceConfig
 
 
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -408,8 +410,8 @@ fun LauncherSettingsScreen(
         val (crash, err, dbg) = withContext(Dispatchers.IO) {
             Triple(
                 DebugLogExporter.hasSavedCrashLog(appCtx),
-                DebugLogExporter.hasSavedErrorLog(appCtx),
-                DebugLogExporter.hasSavedDebugLog(appCtx)
+                com.anu.launcher.data.LauncherLogger.hasSavedErrorLog(appCtx),
+                com.anu.launcher.data.LauncherLogger.hasSavedDebugLog(appCtx)
             )
         }
         hasSavedCrashLog = crash
@@ -631,7 +633,7 @@ private fun LauncherSettingsSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .heightIn(min = 42.dp)
                 .clip(settingsSearchShape)
                 .background(palette.cardSurfaceSubtle)
                 .border(
@@ -656,7 +658,7 @@ private fun LauncherSettingsSearchBar(
                 if (searchQuery.isEmpty()) {
                     Text(
                         text = "Search settings (blur, snooze, pad, swipe…)",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = palette.textHint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -703,9 +705,9 @@ private fun LauncherSettingsSearchBar(
                 searchMatches.take(8).forEach { match ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.primaryContainer.copy(alpha = 0.85f))
-                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), PillShape)
                             .clickable { onJumpToSection(match.section) }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {

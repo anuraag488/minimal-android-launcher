@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -277,7 +276,7 @@ fun AppLibraryFolderCard(
                     .then(folderSurfaceModifier)
             )
             ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
-            CompositionLocalProvider(LocalLauncherPalette provides palette) {
+            com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

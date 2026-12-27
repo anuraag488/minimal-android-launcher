@@ -170,11 +170,8 @@ internal fun LauncherFolderManagementDialogsHost(
     }
 
     moveWidgetDialog?.widgetItemId?.let { widgetItemId ->
-        val sortedFolders = remember(launcherState.folders) {
-            launcherState.folders.values.sortedBy { it.name.lowercase() }
-        }
         PickFolderForWidgetDialog(
-            folders = sortedFolders,
+            folders = launcherState.folders.values.sortedBy { it.name.lowercase() },
             currentPageIndex = currentPageIndex,
             onCreateFolder = createFolderForPicker,
             onDismiss = { ui.closeDialog<LauncherDialog.MoveWidgetToFolder>() },
@@ -308,16 +305,14 @@ internal fun LauncherFolderManagementDialogsHost(
             LaunchedEffect(childId) { ui.closeDialog<LauncherDialog.MoveFolderToParent>() }
         } else {
             val prevParent = launcherState.parentFolderIdOf(childId)
-            val eligibleParents = remember(launcherState.folders, childId, prevParent) {
-                launcherState.folders.values
-                    .filter { candidate ->
-                        candidate.id != childId &&
-                            candidate.id != prevParent &&
-                            !SmartFolders.isSmartFolder(candidate.id) &&
-                            !launcherState.isDescendantFolder(childId, candidate.id)
-                    }
-                    .sortedBy { it.name.lowercase() }
-            }
+            val eligibleParents = launcherState.folders.values
+                .filter { candidate ->
+                    candidate.id != childId &&
+                        candidate.id != prevParent &&
+                        !SmartFolders.isSmartFolder(candidate.id) &&
+                        !launcherState.isDescendantFolder(childId, candidate.id)
+                }
+                .sortedBy { it.name.lowercase() }
             PickExistingFolderDialog(
                 title = "Nest '${child.name}' Inside…",
                 subtitle = "Choose a parent folder",

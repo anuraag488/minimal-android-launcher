@@ -351,7 +351,16 @@ object WallpaperBlurRepository {
             }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
             synchronized(cropLock) {
-                val copyForBlur = cropped.copy(Bitmap.Config.ARGB_8888, true)
+                val copyForBlur = try {
+                    cropped.copy(Bitmap.Config.ARGB_8888, true)
+                } catch (t: Throwable) {
+                    if (!cropped.isRecycled) cropped.recycle()
+                    throw t
+                }
+                if (copyForBlur == null) {
+                    if (!cropped.isRecycled) cropped.recycle()
+                    return@synchronized null
+                }
                 if (cacheGeneration.get() == genAtStart) {
                     val oldCrop = cachedCrop
                     cachedCrop = CachedWallpaperCrop(

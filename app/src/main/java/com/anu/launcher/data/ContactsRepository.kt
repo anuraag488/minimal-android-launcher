@@ -1619,13 +1619,30 @@ object ContactsRepository {
 
         val bytes = runCatching {
             resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                afd.createInputStream().use { it.readBytes() }
+                afd.createInputStream().use { readPhotoBytesBounded(it) }
             }
         }.getOrNull() ?: runCatching {
-            resolver.openInputStream(uri)?.use { it.readBytes() }
+            resolver.openInputStream(uri)?.use { readPhotoBytesBounded(it) }
         }.getOrNull() ?: return null
 
         return decodeShapedBitmapFromBytes(bytes, targetDim, iconShape)
+    }
+
+    private fun readPhotoBytesBounded(
+        stream: java.io.InputStream,
+        maxBytes: Int = MAX_CONTACT_PHOTO_BYTES
+    ): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private fun decodeShapedBitmapFromBytes(
@@ -1667,22 +1684,29 @@ object ContactsRepository {
     ): Bitmap {
         val safeSize = sizePx.coerceAtLeast(32)
         val output = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val maskPath = createIconMaskPath(iconShape, safeSize.toFloat())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        try {
+            val canvas = Canvas(output)
+            val maskPath = createIconMaskPath(iconShape, safeSize.toFloat())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        val srcW = raw.width.coerceAtLeast(1)
-        val srcH = raw.height.coerceAtLeast(1)
-        val minDim = minOf(srcW, srcH)
-        val srcLeft = (srcW - minDim) / 2
-        val srcTop = (srcH - minDim) / 2
-        val srcRect = Rect(srcLeft, srcTop, srcLeft + minDim, srcTop + minDim)
-        val dstRect = Rect(0, 0, safeSize, safeSize)
+            val srcW = raw.width.coerceAtLeast(1)
+            val srcH = raw.height.coerceAtLeast(1)
+            val minDim = minOf(srcW, srcH)
+            val srcLeft = (srcW - minDim) / 2
+            val srcTop = (srcH - minDim) / 2
+            val srcRect = Rect(srcLeft, srcTop, srcLeft + minDim, srcTop + minDim)
+            val dstRect = Rect(0, 0, safeSize, safeSize)
 
-        val save = canvas.save()
-        canvas.clipPath(maskPath)
-        canvas.drawBitmap(raw, srcRect, dstRect, paint)
-        canvas.restoreToCount(save)
-        return output
+            val save = canvas.save()
+            canvas.clipPath(maskPath)
+            canvas.drawBitmap(raw, srcRect, dstRect, paint)
+            canvas.restoreToCount(save)
+            return output
+        } catch (t: Throwable) {
+            output.recycle()
+            throw t
+        }
     }
+
+    private const val MAX_CONTACT_PHOTO_BYTES = 8 * 1024 * 1024
 }

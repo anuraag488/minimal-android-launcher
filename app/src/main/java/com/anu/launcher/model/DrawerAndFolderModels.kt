@@ -129,12 +129,11 @@ object SmartFolders {
 
 @Serializable
 enum class FolderPreviewStyle(
-    val storageKey: String,
     val label: String
 ) {
-    GRID_2X2("grid_2x2", "2×2"),
-    GRID_3X3("grid_3x3", "3×3"),
-    APP_LIBRARY("app_library", "App Library")
+    GRID_2X2("2×2"),
+    GRID_3X3("3×3"),
+    APP_LIBRARY("App Library")
 }
 
 object DrawerLayoutConfig {
@@ -215,12 +214,11 @@ object FolderGridConfig {
 
 @Serializable
 enum class FolderSortMode(
-    val storageKey: String,
     val label: String
 ) {
-    USER_DEFINED("user_defined", "User-defined"),
-    NAME("name", "Name (A–Z)"),
-    USAGE("usage", "Usage")
+    USER_DEFINED("User-defined"),
+    NAME("Name (A–Z)"),
+    USAGE("Usage")
 }
 
 object FolderItemOrderKeys {
@@ -284,35 +282,32 @@ enum class DrawerFilterMode(
 
 @Serializable
 enum class DrawerSortMode(
-    val storageKey: String,
     val label: String
 ) {
-    SMART("smart", "Smart"),
-    NAME("name", "Name"),
-    RECENTLY_INSTALLED("recently_installed", "Recently Installed"),
-    RECENTLY_UPDATED("recently_updated", "Recently Updated")
+    SMART("Smart"),
+    NAME("Name"),
+    RECENTLY_INSTALLED("Recently Installed"),
+    RECENTLY_UPDATED("Recently Updated")
 }
 
 @Serializable
 enum class DrawerViewType(
-    val storageKey: String,
     val label: String
 ) {
-    GRID("grid", "Grid"),
-    APP_LIBRARY("app_library", "App Library")
+    GRID("Grid"),
+    APP_LIBRARY("App Library")
 }
 
 @Serializable
 enum class DrawerBrowseSection(
-    val storageKey: String,
     val label: String
 ) {
-    NEWLY_INSTALLED("newly_installed", "Newly Installed"),
-    NOTIFICATIONS("notifications", "Notifications"),
-    FAVOURITES("favourites", "Favourites"),
-    FREQUENT("frequent", "Frequent"),
-    FOLDERS("folders", "Folders"),
-    APPS("apps", "Apps");
+    NEWLY_INSTALLED("Newly Installed"),
+    NOTIFICATIONS("Notifications"),
+    FAVOURITES("Favourites"),
+    FREQUENT("Frequent"),
+    FOLDERS("Folders"),
+    APPS("Apps");
 
     companion object {
         val DEFAULT_ORDER: List<DrawerBrowseSection> = listOf(

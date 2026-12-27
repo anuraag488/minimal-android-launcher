@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -141,7 +142,7 @@ fun PickExistingFolderDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(folders, key = { it.id }) { candidate ->
+                    items(folders, key = { it.id }, contentType = { "folder_row" }) { candidate ->
                         val itemCount = candidate.appKeys.size +
                             candidate.childFolderIds.size +
                             candidate.shortcutIds.size +
@@ -474,9 +475,9 @@ fun FolderSettingsDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
+                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -642,7 +643,7 @@ private fun FolderGridStepperRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.onPrimaryContainer,
                         modifier = Modifier
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(palette.primaryContainer)
                             .clickable(onClick = onResetDefault)
                             .padding(horizontal = 7.dp, vertical = 2.dp)

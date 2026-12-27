@@ -191,13 +191,13 @@ internal fun DrawerBuiltInKeyboard(
                     modifier = Modifier.weight(1f)
                 )
                 KeyboardUtilityKey(
-                    label = if (hasQuery) "Clear" else "T9",
+                    label = if (hasQuery) "Clear" else "␣",
                     height = t9KeyHeight,
                     highlighted = false,
                     textColor = if (hasQuery) palette.danger else palette.textMuted,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (hasQuery) onClear() else onSwitchMode(DrawerKeyboardMode.QWERTY)
+                        if (hasQuery) onClear() else onAppend(" ")
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -392,7 +392,8 @@ private fun QwertyCharKey(
                 fontWeight = if (mutedText) FontWeight.Normal else FontWeight.Medium
             ),
             color = if (mutedText) palette.textMuted else palette.textPrimary,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -440,7 +441,8 @@ private fun T9DigitKey(
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = palette.textPrimary,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (letters.isNotEmpty() && letters != digit) {
                 Text(
@@ -452,7 +454,8 @@ private fun T9DigitKey(
                         letterSpacing = 0.6.sp
                     ),
                     color = palette.textMuted,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

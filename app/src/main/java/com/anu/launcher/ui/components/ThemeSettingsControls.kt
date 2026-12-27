@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -572,7 +573,7 @@ internal fun ThemeLivePreviewCard(
     val palette = LocalHomePreviewPalette.current
     val clampedRadiusDp = cornerRadiusDp.coerceIn(0, 32)
     val cardShape = remember(clampedRadiusDp) { RoundedCornerShape(clampedRadiusDp.dp) }
-    val chipShape = remember { RoundedCornerShape(999.dp) }
+    val chipShape = remember { PillShape }
     val previewWallpaperBrush = remember(palette.extractedWallpaperColors, palette.isDark, palette.primary) {
         val c1 = palette.extractedWallpaperColors.getOrNull(0) ?: palette.primary
         val c2 = palette.extractedWallpaperColors.getOrNull(1) ?: palette.secondary

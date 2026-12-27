@@ -1,6 +1,7 @@
 package com.anu.launcher.ui.components
 
 
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
@@ -157,7 +158,7 @@ internal fun NotificationsSectionHeader(
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(PillShape)
                         .background(palette.successContainer)
                         .then(
                             if (onMarkAllSeen != null) {
@@ -184,7 +185,7 @@ internal fun NotificationsSectionHeader(
             if (snoozedCount > 0) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(PillShape)
                         .background(palette.primaryContainer.copy(alpha = 0.85f))
                         .clickable { dispatch(LauncherCommand.OpenSnoozedQueue) }
                         .padding(horizontal = 7.dp, vertical = 3.dp),
@@ -208,7 +209,7 @@ internal fun NotificationsSectionHeader(
             }
             IconButton(
                 onClick = { dispatch(LauncherCommand.OpenNotificationHistory) },
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_history),
@@ -220,7 +221,7 @@ internal fun NotificationsSectionHeader(
             Spacer(modifier = Modifier.width(2.dp))
             IconButton(
                 onClick = { dispatch(LauncherCommand.OpenNotificationRules) },
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_filter_list),
@@ -232,7 +233,7 @@ internal fun NotificationsSectionHeader(
             Spacer(modifier = Modifier.width(2.dp))
             IconButton(
                 onClick = { onOpenSettings?.invoke() ?: dispatch(LauncherCommand.OpenNotificationsSectionSettings) },
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),
@@ -696,7 +697,8 @@ internal fun LazyListScope.notificationSectionItems(
         else -> {
             items(
                 items = groupedSlots,
-                key = { it.slotKey }
+                key = { it.slotKey },
+                contentType = { it::class }
             ) { slot ->
                 NotificationDisplaySlotItem(
                     cardId = cardId,
@@ -921,7 +923,7 @@ private fun GroupedAppNotificationCard(
                         Spacer(modifier = Modifier.width(5.dp))
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(PillShape)
                                 .background(palette.successContainer)
                                 .clickable { NotificationUiRuntimeStore.markNotificationsSeen(items) }
                                 .padding(horizontal = 6.dp, vertical = 1.dp)
@@ -931,7 +933,8 @@ private fun GroupedAppNotificationCard(
                                 style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.onSuccessContainer,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -941,7 +944,8 @@ private fun GroupedAppNotificationCard(
                             text = relTime,
                             style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                             color = palette.textHint,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

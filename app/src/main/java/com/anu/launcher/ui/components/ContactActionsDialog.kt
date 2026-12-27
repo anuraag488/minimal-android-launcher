@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -156,9 +157,9 @@ fun ContactActionsDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.cardSurfaceSubtle)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.borderSubtle, PillShape)
                             .clickable {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText(contact.displayName, activePhone))
@@ -180,7 +181,7 @@ fun ContactActionsDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
                         if (isPickingDefault) palette.primaryContainer
                         else palette.cardSurfaceSubtle
@@ -188,7 +189,7 @@ fun ContactActionsDialog(
                     .border(
                         width = if (isPickingDefault || defaultAction != null) 1.dp else 0.75.dp,
                         color = if (isPickingDefault || defaultAction != null) palette.primary.copy(alpha = 0.55f) else palette.borderSubtle,
-                        shape = MaterialTheme.shapes.medium
+                        shape = RoundedCornerShape(12.dp)
                     )
                     .clickable { isPickingDefault = !isPickingDefault }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -230,7 +231,7 @@ fun ContactActionsDialog(
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .clickable { onSetDefaultAction(null) }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
@@ -250,12 +251,12 @@ fun ContactActionsDialog(
                         val selected = idx == selectedPhoneIdx
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(PillShape)
                                 .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (selected) 1.25.dp else 0.75.dp,
                                     color = if (selected) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(999.dp)
+                                    shape = PillShape
                                 )
                                 .clickable { selectedPhoneIdx = idx }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -464,7 +465,7 @@ fun ContactActionsDialog(
                                         )
                                         Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
+                                                .clip(PillShape)
                                                 .background(
                                                     if (isChipDefault) palette.primaryContainer
                                                     else palette.cardSurfaceElevated
@@ -472,7 +473,7 @@ fun ContactActionsDialog(
                                                 .border(
                                                     width = if (isChipDefault) 1.25.dp else 0.75.dp,
                                                     color = if (isChipDefault) palette.primary else palette.borderSubtle,
-                                                    shape = RoundedCornerShape(999.dp)
+                                                    shape = PillShape
                                                 )
                                                 .combinedClickable(
                                                     onClick = {
@@ -525,12 +526,12 @@ fun ContactActionsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.medium)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (isEmailDefault) 1.25.dp else 0.75.dp,
                                     color = if (isEmailDefault) palette.primary else palette.borderSubtle,
-                                    shape = MaterialTheme.shapes.medium
+                                    shape = RoundedCornerShape(12.dp)
                                 )
                                 .combinedClickable(
                                     onClick = {

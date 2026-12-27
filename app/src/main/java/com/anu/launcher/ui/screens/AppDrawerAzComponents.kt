@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.screens
 
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -519,7 +520,7 @@ private fun AzPadStatusPill(
     val hoveredLabel = readHoveredLabel()
     val isAllHovered = hoveredLabel == AZ_PAD_ALL_SENTINEL
     val isLetterHovered = hoveredLabel != null && !isAllHovered
-    val pillShape = RoundedCornerShape(999.dp)
+    val pillShape = PillShape
 
     Surface(
         shape = pillShape,

@@ -220,7 +220,11 @@ internal fun DockEditorDialog(
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        itemsIndexed(currentTokens, key = { _, tok -> tok }) { idx, token ->
+                        itemsIndexed(
+                            items = currentTokens,
+                            key = { _, tok -> tok },
+                            contentType = { _, _ -> "dock_token_row" }
+                        ) { idx, token ->
                             val (label, subtitle) = describeDockToken(token, state, appsByKey)
                             Row(
                                 modifier = Modifier
@@ -367,7 +371,7 @@ internal fun DockEditorDialog(
                             .heightIn(max = 340.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(actionEntries, key = { it.first }) { (token, title, subtitle) ->
+                        items(actionEntries, key = { it.first }, contentType = { "dock_action" }) { (token, title, subtitle) ->
                             val isAdded = token in currentTokenSet
                             Row(
                                 modifier = Modifier
@@ -445,7 +449,7 @@ internal fun DockEditorDialog(
                             .heightIn(max = 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(filteredItemCandidates, key = { it.token }) { candidate ->
+                        items(filteredItemCandidates, key = { it.token }, contentType = { "dock_candidate" }) { candidate ->
                             val isAdded = candidate.token in currentTokenSet
                             Row(
                                 modifier = Modifier
@@ -483,8 +487,7 @@ internal fun DockEditorDialog(
                                         text = candidate.subtitle,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 1
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
