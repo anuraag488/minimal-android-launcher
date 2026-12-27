@@ -260,7 +260,7 @@ internal fun ItemsWidgetCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .combinedClickable(
                     onClick = { expanded = !expanded },
                     onLongClick = onLongPressCard
@@ -416,12 +416,12 @@ internal fun ItemsWidgetCard(
                                                 tileBoundsHolder.rootPosition = coords.positionInRoot()
                                                 onPositionedTile(coords.boundsInRoot())
                                             }
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(MaterialTheme.shapes.medium)
                                             .then(
                                                 if (isDropHighlighted) {
                                                     Modifier
                                                         .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                                        .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                                        .border(1.5.dp, palette.primary, MaterialTheme.shapes.medium)
                                                 } else {
                                                     Modifier
                                                 }
@@ -857,7 +857,7 @@ private fun ItemsWidgetAppLibraryFolderTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .itemsWidgetTileClickAndDrag(
                     tileKey = "${boundsKeyPrefix}_applib_label_${folderTile.uniqueKey}",
                     tile = folderTile,

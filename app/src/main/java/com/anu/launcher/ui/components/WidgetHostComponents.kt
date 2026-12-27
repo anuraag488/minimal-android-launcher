@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -306,7 +305,7 @@ fun GridWidgetCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(if (canRestore) palette.pillBackground else Color.Transparent)
                         .combinedClickable(
                             onClick = { if (canRestore) onRebindWidgetClick() },
@@ -532,7 +531,7 @@ fun FolderWidgetCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(80.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(if (canRestore) palette.pillBackground else Color.Transparent)
                     .clickable(enabled = canRestore, onClick = onRebindWidgetClick)
                     .padding(horizontal = 10.dp),
@@ -586,9 +585,9 @@ internal fun SubGridNudgePill(
     Box(
         modifier = Modifier
             .padding(horizontal = 2.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(bg)
-            .border(0.75.dp, borderColor, RoundedCornerShape(8.dp))
+            .border(0.75.dp, borderColor, MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center

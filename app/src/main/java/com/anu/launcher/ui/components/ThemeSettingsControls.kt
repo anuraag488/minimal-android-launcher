@@ -590,9 +590,9 @@ internal fun ThemeLivePreviewCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.large)
             .background(previewWallpaperBrush)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(16.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.large)
             .padding(10.dp)
     ) {
         val hasLiveBlurPreview = LocalWallpaperBlurRenderState.current.current != null

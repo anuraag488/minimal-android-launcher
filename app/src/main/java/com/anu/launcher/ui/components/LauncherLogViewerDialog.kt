@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -420,9 +419,9 @@ fun LauncherLogViewerDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, rowBorder, RoundedCornerShape(12.dp))
+                                .border(0.75.dp, rowBorder, MaterialTheme.shapes.medium)
                                 .clickable {
                                     if (hasDetails) {
                                         expandedIds[entry.id] = !isExpanded
@@ -438,7 +437,7 @@ fun LauncherLogViewerDialog(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(MaterialTheme.shapes.extraSmall)
                                         .background(badgeBg)
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
@@ -469,7 +468,7 @@ fun LauncherLogViewerDialog(
                                     onClick = {
                                         copyTextToClipboard("Launcher Log", formatEntryForCopy(entry), "Copied log entry")
                                     },
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_copy),
@@ -491,7 +490,7 @@ fun LauncherLogViewerDialog(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(MaterialTheme.shapes.small)
                                             .background(palette.cardSurfaceElevated)
                                             .padding(8.dp)
                                     ) {

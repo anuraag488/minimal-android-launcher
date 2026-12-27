@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -173,9 +172,9 @@ fun NotificationRulesSheetDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .clickable { onEditRule(rule) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
@@ -499,9 +498,9 @@ private fun RuleTargetAppsSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable(onClick = onToggleAppPicker)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -533,9 +532,9 @@ private fun RuleTargetAppsSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(8.dp)
     ) {
         PickerSearchField(
@@ -893,9 +892,9 @@ private fun RuleLiveTestSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable { showTestResults = !showTestResults }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -941,7 +940,7 @@ private fun RuleLiveTestSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(palette.cardSurfaceElevated)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                     ) {
@@ -1022,9 +1021,9 @@ private fun TimeStepperChip(
     val palette = LocalLauncherPalette.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.small)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

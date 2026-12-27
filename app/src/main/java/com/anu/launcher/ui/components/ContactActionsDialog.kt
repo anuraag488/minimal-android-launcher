@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -181,7 +180,7 @@ fun ContactActionsDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(
                         if (isPickingDefault) palette.primaryContainer
                         else palette.cardSurfaceSubtle
@@ -189,7 +188,7 @@ fun ContactActionsDialog(
                     .border(
                         width = if (isPickingDefault || defaultAction != null) 1.dp else 0.75.dp,
                         color = if (isPickingDefault || defaultAction != null) palette.primary.copy(alpha = 0.55f) else palette.borderSubtle,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     )
                     .clickable { isPickingDefault = !isPickingDefault }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -526,12 +525,12 @@ fun ContactActionsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (isEmailDefault) 1.25.dp else 0.75.dp,
                                     color = if (isEmailDefault) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = MaterialTheme.shapes.medium
                                 )
                                 .combinedClickable(
                                     onClick = {

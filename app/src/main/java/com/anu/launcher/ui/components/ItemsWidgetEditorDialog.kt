@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import com.anu.launcher.model.CompactChipConfig
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -202,9 +201,9 @@ fun ItemsWidgetEditorDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -362,9 +361,9 @@ fun ItemsWidgetEditorDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -604,12 +603,12 @@ fun ItemsWidgetEditorDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isSel) 1.5.dp else 1.dp,
                                         color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = MaterialTheme.shapes.medium
                                     )
                                     .clickable { style = option }
                                     .padding(vertical = 8.dp),

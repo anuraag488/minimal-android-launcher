@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -208,12 +207,12 @@ fun NotificationHistoryDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
                                 color = if (selected) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                             .clickable {
                                 filter = option
@@ -371,7 +370,7 @@ fun NotificationHistoryDialog(
                                 Spacer(modifier = Modifier.height(5.dp))
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .background(palette.primaryContainer.copy(alpha = 0.6f))
                                         .padding(horizontal = 7.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -509,7 +508,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(palette.primaryContainer.copy(alpha = 0.6f))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically

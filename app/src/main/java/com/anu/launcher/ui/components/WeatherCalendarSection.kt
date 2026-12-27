@@ -626,7 +626,7 @@ private fun WeatherLoadedContent(
                 )
                 IconButton(
                     onClick = onRefresh,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_refresh),
@@ -637,7 +637,7 @@ private fun WeatherLoadedContent(
                 }
                 IconButton(
                     onClick = onConfigure,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_settings),

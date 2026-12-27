@@ -1010,12 +1010,12 @@ fun ReorderPinnedDrawerItemsDialog(
                                     scaleY = if (isDragging) 1.02f else 1f
                                 }
                                 .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(if (isDragging) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (isDragging) 1.5.dp else 0.75.dp,
                                     color = if (isDragging) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = MaterialTheme.shapes.medium
                                 )
                                 .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1233,7 +1233,7 @@ fun ConfirmDeleteItemDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .clickable { onCheckboxCheckedChange(!checkboxChecked) }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1253,7 +1253,7 @@ fun ConfirmDeleteItemDialog(
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss) {

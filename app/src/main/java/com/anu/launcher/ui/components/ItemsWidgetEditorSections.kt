@@ -24,7 +24,6 @@ import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CompactChipConfig
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -151,9 +150,9 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -186,9 +185,9 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 120.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(palette.cardSurfaceElevated)
-                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+                        .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.small)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -398,9 +397,9 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -429,9 +428,9 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 150.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .background(palette.cardSurfaceElevated)
-                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.small)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -654,9 +653,9 @@ internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -789,9 +788,9 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -901,7 +900,7 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .clickable { showExcludedItemsPicker = !showExcludedItemsPicker }
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1084,9 +1083,9 @@ internal fun ItemsWidgetEditorDraft.SourceSplitSection() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
