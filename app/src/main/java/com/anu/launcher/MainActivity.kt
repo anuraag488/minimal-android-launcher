@@ -328,7 +328,17 @@ class MainActivity : ComponentActivity() {
                                             showToast("Unable to open shortcut")
                                         }
                                     }
-                                    runIfPackageUnlocked(pinned.packageName, pinned.label, launchBlock)
+                                    val resolvedPkg = pinned.packageName.ifBlank {
+                                        pinned.intentUri?.let { uriStr ->
+                                            runCatching {
+                                                val parsed = android.content.Intent.parseUri(uriStr, android.content.Intent.URI_INTENT_SCHEME)
+                                                parsed.component?.packageName
+                                                    ?: parsed.`package`
+                                                    ?: packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
+                                            }.getOrNull()
+                                        }.orEmpty()
+                                    }
+                                    runIfPackageUnlocked(resolvedPkg, pinned.label, launchBlock)
                                 }
                             },
                             onDismissSystemPinRequest = { pendingSystemPinRequest = null },
@@ -516,9 +526,9 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) {
             WeatherRepository.cancelInFlightFetches()
             com.anu.launcher.data.WeatherForecastRepository.cancelInFlightFetches()
+            cleanupPendingWidget()
         }
         deviceAuthHelper.cancelAndClear()
-        cleanupPendingWidget()
         runQuietly { appWidgetHost.clearCachedViews() }
         stateHolder.flushPendingSave()
         activityIoScope.cancel()

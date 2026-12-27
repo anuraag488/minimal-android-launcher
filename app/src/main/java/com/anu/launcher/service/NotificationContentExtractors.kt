@@ -566,12 +566,44 @@ private fun scaleBitmapPreservingAspect(
     }.getOrNull()
 }
 
-private const val MAX_NOTIF_URI_PREVIEW_BYTES = 8 * 1024 * 1024
+private const val MAX_NOTIF_URI_PREVIEW_BYTES = 4 * 1024 * 1024
+
+private val BLOCKED_PREVIEW_AUTHORITIES = setOf(
+    "com.android.contacts",
+    "contacts",
+    "com.android.calendar",
+    "calendar",
+    "com.android.providers.downloads",
+    "downloads",
+    "com.android.providers.downloads.documents",
+    "com.android.externalstorage.documents",
+    "com.android.providers.media.documents",
+    "settings",
+    "com.android.settings",
+    "call_log",
+    "telephony",
+    "sms",
+    "mms",
+    "mms-sms",
+    "user_dictionary",
+    "com.android.voicemail",
+    "browser"
+)
 
 internal fun LauncherNotificationListenerService.decodeSafeUriPreview(uri: Uri, maxDimPx: Int): ImageBitmap? {
     val scheme = uri.scheme
     if (scheme != ContentResolver.SCHEME_CONTENT && scheme != ContentResolver.SCHEME_ANDROID_RESOURCE) {
         return null
+    }
+    if (scheme == ContentResolver.SCHEME_CONTENT) {
+        val authority = uri.authority?.lowercase(java.util.Locale.ROOT).orEmpty()
+        if (authority.isEmpty() || authority in BLOCKED_PREVIEW_AUTHORITIES || authority.endsWith(".documents")) {
+            return null
+        }
+        val mime = runCatching { contentResolver.getType(uri) }.getOrNull()
+        if (mime != null && !mime.startsWith("image/", ignoreCase = true)) {
+            return null
+        }
     }
     return runCatching {
         val bytes = contentResolver.openInputStream(uri)?.use { input ->

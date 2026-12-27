@@ -34,6 +34,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -233,6 +238,18 @@ internal fun ThemeEditorHomePreviewCanvas(
                                     .clip(pillShape)
                                     .background(homePalette.dialogSurface.copy(alpha = 0.78f))
                                     .border(0.75.dp, homePalette.borderSubtle, pillShape)
+                                    .semantics(mergeDescendants = true) {
+                                        role = Role.Button
+                                        contentDescription = if (isComparing) {
+                                            "Showing original theme. Tap to return to edited theme."
+                                        } else {
+                                            "Hold or tap to compare original theme"
+                                        }
+                                        onClick {
+                                            onComparingChange(!isComparing)
+                                            true
+                                        }
+                                    }
                                     .pointerInput(Unit) {
                                         detectTapGestures(
                                             onPress = {
@@ -251,7 +268,7 @@ internal fun ThemeEditorHomePreviewCanvas(
                             ) {
                                 Icon(
                                     painter = painterResource(if (isComparing) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
-                                    contentDescription = "Hold to compare default",
+                                    contentDescription = null,
                                     tint = homePalette.textPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )

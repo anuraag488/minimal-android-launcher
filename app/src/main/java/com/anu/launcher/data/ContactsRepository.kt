@@ -519,7 +519,7 @@ object ContactsRepository {
                     for (preferHighRes in booleanArrayOf(true, false)) {
                         val bytes = runCatching {
                             ContactsContract.Contacts.openContactPhotoInputStream(resolver, sibContactUri, preferHighRes)
-                                ?.use { it.readBytes() }
+                                ?.use { readPhotoBytesBounded(it) }
                         }.getOrNull()
                         if (bytes != null && bytes.isNotEmpty()) {
                             decodeShapedBitmapFromBytes(bytes, sizePx, iconShape)?.let { bmp ->
@@ -1593,6 +1593,10 @@ object ContactsRepository {
         sizePx: Int,
         iconShape: IconShapeOption
     ): ImageBitmap? {
+        val scheme = uri.scheme
+        if (scheme != ContentResolver.SCHEME_CONTENT && scheme != ContentResolver.SCHEME_ANDROID_RESOURCE) {
+            return null
+        }
         val targetDim = sizePx.coerceAtLeast(32)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val decodedViaImageDecoder = runCatching {

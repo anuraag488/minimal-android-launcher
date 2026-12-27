@@ -288,8 +288,8 @@ class LauncherSettingsActivity : ComponentActivity() {
         var showReorderFavourites by remember { mutableStateOf(false) }
         var gestureShortcutPickerSlot by remember { mutableStateOf<HomeGestureSlot?>(null) }
         LaunchedEffect(navigationTick) {
-            showThemeEditor = openThemeEditorInitially
             if (navigationTick > 1) {
+                showThemeEditor = openThemeEditorInitially
                 showBackupExportConfirm = false
                 showManageLockedApps = false
                 showLogViewer = false

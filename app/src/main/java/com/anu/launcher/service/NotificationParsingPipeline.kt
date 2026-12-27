@@ -261,38 +261,55 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             skipHistory = skipHistory || matchedRules.any { it.actionSkipHistory }
             ruleMatchSummary = summarizeRuleMatches(matchedRules)
 
-            // 1. Auto-copy OTP (runs before snooze/dismiss so code is copied first!)
-            if (matchedRules.any { it.actionAutoCopyOtp }) {
+            // 1. Auto-copy OTP (runs before snooze/dismiss so code is copied first; skip Private Space)
+            if (profileType != AppProfileType.PRIVATE && matchedRules.any { it.actionAutoCopyOtp }) {
                 if (processedOtpFingerprints.putIfAbsent(baseFingerprint, nowRuleMs) == null) {
                     pruneFingerprintMap(processedOtpFingerprints)
                     val code = NotificationRuleEngine.extractOtpCode(
                         title = resolvedTitle,
                         body = text,
-                        allowBareDigitsFallback = true
+                        allowBareDigitsFallback = false
                     )
                     if (!code.isNullOrBlank()) {
                         LauncherLogger.i(LauncherNotificationListenerService.TAG, "Rule action: autoCopyOtp pkg=${sbn.packageName}")
                         val appCtx = applicationContext
+                        val codeCopy = code
                         mainHandler.post {
                             runQuietly {
                                 val cm = appCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                val clip = ClipData.newPlainText("OTP Code", code).apply {
+                                val clip = ClipData.newPlainText("OTP Code", codeCopy).apply {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         description.extras = PersistableBundle().apply {
                                             putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
                                         }
                                     }
                                 }
-                                cm?.setPrimaryClip(clip)
+                                val clipboard = cm ?: return@runQuietly
+                                clipboard.setPrimaryClip(clip)
                                 Toast.makeText(appCtx, "Verification code copied", Toast.LENGTH_SHORT).show()
+                                mainHandler.postDelayed({
+                                    runQuietly {
+                                        val current = clipboard.primaryClip
+                                        val currentText = if (current != null && current.itemCount > 0) {
+                                            current.getItemAt(0)?.text?.toString()
+                                        } else null
+                                        if (currentText == codeCopy && current?.description?.label == "OTP Code") {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                                clipboard.clearPrimaryClip()
+                                            } else {
+                                                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                                            }
+                                        }
+                                    }
+                                }, 60_000L)
                             }
                         }
                     }
                 }
             }
 
-            // 2. Auto-tap matching action button (check all matching auto-tap rules until one hits)
-            if (actions.isNotEmpty()) {
+            // 2. Auto-tap matching action button (skip Private Space)
+            if (profileType != AppProfileType.PRIVATE && actions.isNotEmpty()) {
                 for (autoTapRule in matchedRules) {
                     if (!autoTapRule.actionAutoTap || autoTapRule.autoTapActionQuery.isBlank()) continue
                     val query = autoTapRule.autoTapActionQuery.trim()

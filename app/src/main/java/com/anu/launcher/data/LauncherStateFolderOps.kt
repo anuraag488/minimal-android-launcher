@@ -59,17 +59,18 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     } else {
         emptySet()
     }
-    if (effectiveRemoveContents) {
-        targetPageSnapshot.items
-            .filterIsInstance<HomeItem.Widget>()
-            .forEach { safeDeleteWidgetId(it.appWidgetId) }
-        foldersToDelete.forEach { delId ->
-            state.folders[delId]?.widgets?.forEach { safeDeleteWidgetId(it.appWidgetId) }
-        }
-    }
+    val widgetIdsToDelete = mutableListOf<Int>()
     update { current ->
-        val targetPage = current.pages[pageIndex]
+        val targetPage = current.pages.getOrNull(pageIndex) ?: return@update current
         val fallbackIndex = if (pageIndex > 0) pageIndex - 1 else 1
+        if (effectiveRemoveContents) {
+            targetPage.items
+                .filterIsInstance<HomeItem.Widget>()
+                .forEach { widgetIdsToDelete.add(it.appWidgetId) }
+            foldersToDelete.forEach { delId ->
+                current.folders[delId]?.widgets?.forEach { widgetIdsToDelete.add(it.appWidgetId) }
+            }
+        }
         val nextPages = current.pages.filterIndexed { idx, _ -> idx != pageIndex }
         val nextPrimary = when {
             pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
@@ -137,6 +138,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
             mergedState
         }
     }
+    widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
     return true
 }
 
@@ -260,7 +262,7 @@ fun LauncherStateHolder.mergeAppsIntoHomeFolder(
                         colSpan = iconSpan,
                         rowSpan = iconSpan,
                         preferred = GridCell(col, row)
-                    ) ?: GridRect(0, 0, iconSpan, iconSpan)
+                    ) ?: return@update current
                     replaced + folderRef.copy(col = slot.col, row = slot.row)
                 }
                 page.copy(items = finalItems)

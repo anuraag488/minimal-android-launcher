@@ -174,7 +174,8 @@ object WallpaperBlurRepository {
                 return@withContext null
             }
             val wallpaperId = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
-            val thumbKey = "thumb:$wallpaperId:${cacheGeneration.get()}"
+            val startGen = cacheGeneration.get()
+            val thumbKey = "thumb:$wallpaperId:$startGen"
             cachedPreviewThumb?.takeIf { it.key == thumbKey }?.let { return@withContext it.imageBitmap }
 
             val fromCrop = synchronized(cropLock) {
@@ -188,7 +189,9 @@ object WallpaperBlurRepository {
                     }
             }
             if (fromCrop != null) {
-                cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, fromCrop)
+                if (cacheGeneration.get() == startGen) {
+                    cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, fromCrop)
+                }
                 return@withContext fromCrop
             }
 
@@ -205,7 +208,9 @@ object WallpaperBlurRepository {
                 renderCenterCroppedWallpaper(drawable, 360, 260)?.asImageBitmap()
             }.getOrNull() ?: return@withContext null
 
-            cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, rendered)
+            if (cacheGeneration.get() == startGen) {
+                cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, rendered)
+            }
             rendered
         }
     }
@@ -224,9 +229,11 @@ object WallpaperBlurRepository {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
     }
 
+    private val grainLock = Any()
+
     fun getFrostGrainBrush(): ShaderBrush? {
         cachedGrainBrush?.let { return it }
-        return synchronized(this) {
+        return synchronized(grainLock) {
             cachedGrainBrush?.let { return@synchronized it }
             val created = runCatching {
                 val bmp = Bitmap.createBitmap(GRAIN_TILE_SIZE, GRAIN_TILE_SIZE, Bitmap.Config.ARGB_8888)

@@ -145,7 +145,8 @@ internal fun LauncherWeatherSyncEffects(
         }
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val online = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 if (!online) return
                 SharedMainHandler.removeCallbacks(retryRunnable)
                 SharedMainHandler.postDelayed(retryRunnable, 250L)
@@ -291,7 +292,8 @@ internal fun LauncherWeatherSyncEffects(
         lastHandledWeatherScheduleTick = ui.weatherScheduleTick
 
         val existingDeferred = activeWeatherDeferred
-        val reuseInFlight = !isConfigChanged &&
+        val reuseInFlight = !isManualRefresh &&
+            !isConfigChanged &&
             existingDeferred?.isActive == true &&
             activeWeatherKey == configKey
         val weatherDeferred = if (reuseInFlight) {

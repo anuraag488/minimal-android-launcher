@@ -73,6 +73,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private var syncHandler: Handler? = null
     @Volatile
     internal var isServiceDestroyed: Boolean = false
+
+    @Volatile
+    internal var isConnected: Boolean = false
     private val syncPending = AtomicBoolean(false)
     private val incrementalFlushPending = AtomicBoolean(false)
     @Volatile
@@ -109,6 +112,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun scheduleSync(delayMs: Long = 35L) {
+        if (!isConnected || isServiceDestroyed) return
         val handler = ensureSyncHandler() ?: return
         handler.removeCallbacks(incrementalFlushRunnable)
         incrementalFlushPending.set(false)
@@ -336,6 +340,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        isConnected = true
         pendingCancelKeys.clear()
         NotificationHub.activeService = this
         LauncherLogger.i(TAG, "Notification listener connected")
@@ -361,7 +366,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             } finally {
                 isHydrationInProgress = false
                 lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
-                if (pendingDeltas.isNotEmpty() || pendingMediaKeys.isNotEmpty()) {
+                if (isConnected && (pendingDeltas.isNotEmpty() || pendingMediaKeys.isNotEmpty())) {
                     scheduleIncrementalFlush(35L)
                 }
             }
@@ -370,13 +375,13 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         LauncherLogger.i(TAG, "Notification listener disconnected")
+        isConnected = false
         pendingCancelKeys.clear()
         initialSyncDone = false
         isHydrationInProgress = false
         clearMediaSessions()
         clearIncrementalState()
         clearDisposableCaches()
-        clearRuleFingerprints()
         mainHandler.removeCallbacksAndMessages(null)
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
@@ -882,7 +887,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             .filterNot { pendingCancelKeys.containsKey(it.key) }
 
         if (fetchFailed) {
-            if (!isServiceDestroyed) {
+            if (isConnected && !isServiceDestroyed) {
                 scheduleSync(500L)
             }
             return

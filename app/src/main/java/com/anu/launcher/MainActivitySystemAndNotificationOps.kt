@@ -26,8 +26,7 @@ internal fun MainActivity.launchApp(app: AppInfo) {
     val timeoutSec = liveState.settings.appLockTimeoutSeconds
     if (
         liveState.isAppLocked(app.key) &&
-        !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec) &&
-        !AppLockSessionStore.isPackageUnlocked(app.packageName, timeoutSec)
+        !AppLockSessionStore.isAppUnlocked(app.key, timeoutSec)
     ) {
         authenticateDeviceUser(
             title = "Unlock ${app.label}",

@@ -66,24 +66,29 @@ class LauncherStateHolder(
     val appLockSlice: AppLockSlice by derivedStateOf { state.toAppLockSlice() }
     val contactDefaultsSlice: ContactDefaultsSlice by derivedStateOf { state.toContactDefaultsSlice() }
     val gestureSettingsSlice: GestureSettingsSlice by derivedStateOf { state.toGestureSettingsSlice() }
-    private var cachedHomePlacedPages: List<HomePage>? = null
-    private var cachedHomePlacedFolders: Map<String, LauncherFolder>? = null
-    private var cachedHomePlacedItems: HomeScreenPlacedItems = HomeScreenPlacedItems()
+    private class HomePlacedInputs(
+        val pages: List<HomePage>,
+        val folders: Map<String, LauncherFolder>
+    ) {
+        override fun equals(other: Any?): Boolean =
+            other is HomePlacedInputs && pages === other.pages && folders === other.folders
+
+        override fun hashCode(): Int =
+            System.identityHashCode(pages) * 31 + System.identityHashCode(folders)
+    }
+
+    private val homePlacedInputsSlice: HomePlacedInputs by derivedStateOf {
+        val current = state
+        HomePlacedInputs(current.pages, current.folders)
+    }
+
+    private val homePlacedItemsSlice: HomeScreenPlacedItems by derivedStateOf {
+        val inputs = homePlacedInputsSlice
+        LauncherState(pages = inputs.pages, folders = inputs.folders).homeScreenPlacedItems()
+    }
 
     val builtinWidgetBridgeSlice: BuiltinWidgetBridgeSlice by derivedStateOf {
-        val current = state
-        val pagesRef = current.pages
-        val foldersRef = current.folders
-        val homePlaced = if (cachedHomePlacedPages === pagesRef && cachedHomePlacedFolders === foldersRef) {
-            cachedHomePlacedItems
-        } else {
-            current.homeScreenPlacedItems().also {
-                cachedHomePlacedPages = pagesRef
-                cachedHomePlacedFolders = foldersRef
-                cachedHomePlacedItems = it
-            }
-        }
-        current.toBuiltinWidgetBridgeSlice(homePlaced)
+        state.toBuiltinWidgetBridgeSlice(homePlacedItemsSlice)
     }
     val azPadSettingsSlice: AzPadSettingsSlice by derivedStateOf { state.toAzPadSettingsSlice() }
     val pagesSlice: List<HomePage> by derivedStateOf { state.pages }
@@ -99,9 +104,15 @@ class LauncherStateHolder(
     @Volatile
     private var lastKnownDiskTimestamp: Long = if (loadAsync) 0L else storage.lastModifiedMillis()
 
+    @Volatile
+    private var stateMutationVersion: Long = 0L
+
     private val diskWriter = CoalescingDiskWriter<LauncherState>(
         onWrite = { snapshot ->
-            lastKnownDiskTimestamp = storage.save(snapshot)
+            val savedTs = storage.save(snapshot)
+            if (savedTs > lastKnownDiskTimestamp) {
+                lastKnownDiskTimestamp = savedTs
+            }
         },
         onError = { err ->
             LauncherLogger.e("LauncherStateHolder", "Async state save failed", err)
@@ -126,6 +137,7 @@ class LauncherStateHolder(
                     val queued = synchronized(preLoadUpdatesLock) {
                         if (isStateLoaded) return@withContext
                         state = loaded
+                        stateMutationVersion++
                         LauncherLogger.mirrorDebugToLogcat = loaded.settings.enableDebugLogging
                         lastKnownDiskTimestamp = diskMod
                         isStateLoaded = true
@@ -279,6 +291,7 @@ class LauncherStateHolder(
             next.notificationRules !== previousState.notificationRules ||
             next.savedThemePresets !== previousState.savedThemePresets
         state = next
+        stateMutationVersion++
         enqueueSave(
             nextState = next,
             debounceMs = debounceSaveMs,
@@ -295,22 +308,26 @@ class LauncherStateHolder(
 
     suspend fun reloadFromStorageSuspending() {
         if (!isStateLoaded || diskWriter.hasPendingWork()) return
+        val startVersion = stateMutationVersion
+        val startDiskTs = lastKnownDiskTimestamp
         val reloadedPair = withContext(Dispatchers.IO) {
             val diskMod = storage.lastModifiedMillis()
-            if (diskMod <= 0L || diskMod == lastKnownDiskTimestamp) return@withContext null
+            if (diskMod <= 0L || diskMod <= startDiskTs) return@withContext null
             LauncherLogger.d("LauncherStateHolder", "Reloading state from disk (diskMod=$diskMod)")
             storage.loadWithTimestamp()
         } ?: return
         withContext(Dispatchers.Main.immediate) {
             if (!isStateLoaded || diskWriter.hasPendingWork()) return@withContext
+            if (stateMutationVersion != startVersion) return@withContext
             val (reloaded, loadedMod) = reloadedPair
-            if (loadedMod <= 0L || loadedMod == lastKnownDiskTimestamp) return@withContext
+            if (loadedMod <= 0L || loadedMod <= lastKnownDiskTimestamp) return@withContext
             state = if (telemetryWriter.hasPendingWork()) {
                 val current = state
                 reloaded.copy(usageStats = current.usageStats)
             } else {
                 reloaded
             }
+            stateMutationVersion++
             lastKnownDiskTimestamp = loadedMod
             LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
         }
@@ -380,6 +397,7 @@ class LauncherStateHolder(
         initialLoadReady.complete(Unit)
         prepared.widgetIdsToDelete.forEach { safeDeleteWidgetId(it) }
         state = prepared.cleanedState
+        stateMutationVersion++
         LauncherLogger.mirrorDebugToLogcat = prepared.cleanedState.settings.enableDebugLogging
         enqueueSave(prepared.cleanedState)
         flushPendingSave()
