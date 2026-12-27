@@ -470,8 +470,8 @@ class MainActivity : ComponentActivity() {
         isActivityStarted = false
         hasStoppedSinceLaunch = true
         stateHolder.flushPendingSave()
-        val pm = getSystemService(PowerManager::class.java)
-        val km = getSystemService(KeyguardManager::class.java)
+        val pm = applicationContext.getSystemService(PowerManager::class.java)
+        val km = applicationContext.getSystemService(KeyguardManager::class.java)
         if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
             AppLockSessionStore.lockAllNow()
         }

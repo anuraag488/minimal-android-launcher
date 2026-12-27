@@ -1532,10 +1532,10 @@ internal fun LauncherPalette.withSurfaceOverride(
                 preferLighter = bgIsDark
             ).copy(alpha = 1f)
             out = out.copy(
-                textPrimary = autoInk,
-                textSecondary = if (override.secondaryText == null) autoSec else out.textSecondary,
-                textMuted = if (override.secondaryText == null) autoMuted else out.textMuted,
-                textHint = if (override.secondaryText == null) autoHint else out.textHint,
+                textPrimary = autoInk.copy(alpha = out.textPrimary.alpha),
+                textSecondary = if (override.secondaryText == null) autoSec.copy(alpha = out.textSecondary.alpha) else out.textSecondary,
+                textMuted = if (override.secondaryText == null) autoMuted.copy(alpha = out.textMuted.alpha) else out.textMuted,
+                textHint = if (override.secondaryText == null) autoHint.copy(alpha = out.textHint.alpha) else out.textHint,
                 borderSubtle = autoInk.copy(alpha = if (bgIsDark) 0.22f else 0.16f),
                 borderStrong = autoInk.copy(alpha = if (bgIsDark) 0.42f else 0.32f),
                 divider = autoInk.copy(alpha = if (bgIsDark) 0.16f else 0.12f),
@@ -1544,7 +1544,7 @@ internal fun LauncherPalette.withSurfaceOverride(
         }
     }
     override.text?.let { txtRef ->
-        val txt = resolveKeyColorTone(txtRef.keyRole, txtRef.tone).copy(alpha = 1f)
+        val txt = resolveKeyColorTone(txtRef.keyRole, txtRef.tone).copy(alpha = out.textPrimary.alpha)
         out = if (override.secondaryText == null) {
             val lightInk = txtRef.tone >= 50
             val secTone = if (lightInk) (txtRef.tone - 10).coerceAtLeast(10) else (txtRef.tone + 12).coerceAtMost(90)
@@ -1552,9 +1552,9 @@ internal fun LauncherPalette.withSurfaceOverride(
             val hintTone = if (lightInk) (txtRef.tone - 30).coerceAtLeast(10) else (txtRef.tone + 34).coerceAtMost(90)
             out.copy(
                 textPrimary = txt,
-                textSecondary = resolveKeyColorTone(txtRef.keyRole, secTone).copy(alpha = 1f),
-                textMuted = resolveKeyColorTone(txtRef.keyRole, mutedTone).copy(alpha = 1f),
-                textHint = resolveKeyColorTone(txtRef.keyRole, hintTone).copy(alpha = 1f)
+                textSecondary = resolveKeyColorTone(txtRef.keyRole, secTone).copy(alpha = out.textSecondary.alpha),
+                textMuted = resolveKeyColorTone(txtRef.keyRole, mutedTone).copy(alpha = out.textMuted.alpha),
+                textHint = resolveKeyColorTone(txtRef.keyRole, hintTone).copy(alpha = out.textHint.alpha)
             )
         } else {
             out.copy(textPrimary = txt)

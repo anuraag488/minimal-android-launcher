@@ -165,7 +165,7 @@ internal fun handleLauncherDragEnd(
         ui = ui,
         context = context,
         stateHolder = stateHolder,
-        liveState = liveState,
+        liveState = stateHolder.state,
         appsByKey = appsByKey,
         drag = drag,
         payload = effectivePayload,
@@ -222,6 +222,18 @@ private class DragDropExecutor(
         GridCell(it.rect.col, it.rect.row)
     }
 
+    private fun isAlreadyPlacedOnTarget(): Boolean {
+        val targetPage = stateHolder.state.pages.getOrNull(livePageIndex) ?: return false
+        return when (val e = entity) {
+            is DraggedEntity.Folder -> stateHolder.state.isFolderOnHome(e.folderId)
+            is DraggedEntity.App -> targetPage.items.any { it is HomeItem.AppShortcut && it.appKey == e.appKey }
+            is DraggedEntity.Shortcut -> targetPage.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == e.shortcutId }
+            is DraggedEntity.Contact -> targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == e.lookupKey }
+            is DraggedEntity.SearchContact -> targetPage.items.any { it is HomeItem.ContactRef && it.lookupKey == e.contact.lookupKey }
+            else -> false
+        }
+    }
+
     private fun closeDrawerAfterDrop(clearAutoFocus: Boolean = true) {
         ui.isDrawerOpen = false
         if (clearAutoFocus) ui.drawerAutoFocusSearch = false
@@ -250,14 +262,16 @@ private class DragDropExecutor(
         }
 
         // 3. Target Folder drops (HomeFolder or DrawerFolder)
-        val targetFolderId = when (val h = finalHover) {
-            is HoverTarget.HomeFolder -> h.folderId
-            is HoverTarget.DrawerFolder -> h.folderId
-            else -> null
-        }
-        if (targetFolderId != null) {
-            dropOnFolder(targetFolderId, finalHover!!)
-            return
+        when (val h = finalHover) {
+            is HoverTarget.HomeFolder -> {
+                dropOnFolder(h.folderId, h)
+                return
+            }
+            is HoverTarget.DrawerFolder -> {
+                dropOnFolder(h.folderId, h)
+                return
+            }
+            else -> Unit
         }
 
         // 4. Target App drops (merge into folder or swap Home tile)
@@ -594,9 +608,11 @@ private class DragDropExecutor(
             is DragOrigin.Drawer,
             is DragOrigin.Search -> {
                 closeDrawerAfterDrop()
-                (finalHover as? HoverTarget.HomeGridSlot)
-                    ?.takeIf { it.canPlace && it.reflowPositions.isNotEmpty() }
-                    ?.let { stateHolder.applyHomeGridReflow(livePageIndex, it.reflowPositions) }
+                if (!isAlreadyPlacedOnTarget()) {
+                    (finalHover as? HoverTarget.HomeGridSlot)
+                        ?.takeIf { it.canPlace && it.reflowPositions.isNotEmpty() }
+                        ?.let { stateHolder.applyHomeGridReflow(livePageIndex, it.reflowPositions) }
+                }
                 val cell = preferredGridCell()
                 when (entity) {
                     is DraggedEntity.Folder -> {
@@ -668,9 +684,11 @@ private class DragDropExecutor(
                     toast("No free space here — drop on a folder or another page")
                     return
                 }
-                (finalHover as? HoverTarget.HomeGridSlot)
-                    ?.takeIf { it.canPlace && it.reflowPositions.isNotEmpty() }
-                    ?.let { stateHolder.applyHomeGridReflow(livePageIndex, it.reflowPositions) }
+                if (!isAlreadyPlacedOnTarget()) {
+                    (finalHover as? HoverTarget.HomeGridSlot)
+                        ?.takeIf { it.canPlace && it.reflowPositions.isNotEmpty() }
+                        ?.let { stateHolder.applyHomeGridReflow(livePageIndex, it.reflowPositions) }
+                }
                 val cell = preferredGridCell()
                 when (entity) {
                     is DraggedEntity.App -> {
@@ -963,10 +981,11 @@ private fun hitTestHomePageItems(
     val subCellW = gridBounds.width / state.subColumns.coerceAtLeast(1)
     val subCellH = gridBounds.height / state.subRows.coerceAtLeast(1)
 
-    for (item in page.items) {
+    val effectivePageScroll = if (page.verticalScrollEnabled) pageScrollY else 0f
+    for (item in page.items.asReversed()) {
         if (item.id == excludedItemId) continue
         val left = gridBounds.left + item.col * subCellW
-        val effectiveScroll = if (item.pinMode.isPinned) 0f else pageScrollY
+        val effectiveScroll = if (item.pinMode.isPinned) 0f else effectivePageScroll
         val top = gridBounds.top + item.row * subCellH - effectiveScroll
         val rect = Rect(left, top, left + item.colSpan * subCellW, top + item.rowSpan * subCellH)
         if (!rect.contains(pos)) continue

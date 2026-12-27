@@ -888,7 +888,7 @@ private fun rememberWallpaperBlurBackdropState(
             delay(80L)
         }
         val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(
-            context = appCtx,
+            context = context,
             enabled = true,
             blurRadiusDp = widgetBlurRadiusDp,
             vibrancyPercent = widgetBlurVibrancyPercent,

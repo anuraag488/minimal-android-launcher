@@ -339,7 +339,26 @@ internal fun reflowHomeGridSize(
                     colSpan = cSpan,
                     rowSpan = rSpan
                 )
-                placedOnPage.add(withPosition(item, clamped))
+                val overlapsOnlyWidgets = placedOnPage.none {
+                    it !is HomeItem.Resizable && it.gridRect().overlaps(clamped)
+                }
+                if (item is HomeItem.Resizable || overlapsOnlyWidgets) {
+                    placedOnPage.add(withPosition(item, clamped))
+                } else {
+                    val slot = findFreeCellInList(
+                        items = placedOnPage.filter { it !is HomeItem.Resizable },
+                        subColumns = subCols,
+                        subRows = pageSubRows,
+                        colSpan = cSpan,
+                        rowSpan = rSpan,
+                        preferred = GridCell(clamped.col, clamped.row)
+                    )
+                    if (slot != null) {
+                        placedOnPage.add(withPosition(item, slot))
+                    } else {
+                        overflowItems.add(withPosition(item, GridRect(0, 0, cSpan, rSpan)))
+                    }
+                }
             } else {
                 val slot = findFreeCellInList(
                     items = placedOnPage,

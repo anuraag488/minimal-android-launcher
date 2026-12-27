@@ -439,7 +439,7 @@ object WeatherRepository {
         var total = 0
         while (true) {
             val read = stream.read(buf)
-            if (read <= 0) break
+            if (read < 0) break
             total += read
             if (total > maxBytes) return null
             out.write(buf, 0, read)

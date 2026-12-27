@@ -435,6 +435,7 @@ object DebugLogExporter {
                 finished = process.waitFor(LOGCAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 if (!finished) {
                     process.destroyForcibly()
+                    runQuietly { process.inputStream.close() }
                 }
                 readerThread.join(1000L)
                 succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)

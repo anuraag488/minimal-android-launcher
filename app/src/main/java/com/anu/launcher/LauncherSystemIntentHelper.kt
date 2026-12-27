@@ -90,7 +90,8 @@ internal object LauncherSystemIntentHelper {
     ) {
         val pkg = app.packageName.trim()
         if (pkg.isEmpty()) return
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+        val encodedPkg = Uri.encode(pkg)
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$encodedPkg")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val pm = context.packageManager
@@ -124,7 +125,7 @@ internal object LauncherSystemIntentHelper {
 
         val webIntent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+            Uri.parse("https://play.google.com/store/apps/details?id=$encodedPkg")
         ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -141,8 +142,14 @@ internal object LauncherSystemIntentHelper {
         val pkgUri = Uri.fromParts("package", app.packageName, null)
         if (!app.isPersonalProfile && app.userSerialNumber >= 0L) {
             val userHandle = UserProfileRepository.resolveUserHandle(context, app.userSerialNumber)
+            if (userHandle == android.os.Process.myUserHandle()) {
+                onShowToast("Opening App Info to uninstall")
+                openAppInfo(context, app)
+                return
+            }
             val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri).apply {
                 putExtra(Intent.EXTRA_USER, userHandle)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             if (runCatching { context.startActivity(deleteIntent) }.isFailure) {
                 onShowToast("Opening App Info to uninstall")
@@ -160,7 +167,9 @@ internal object LauncherSystemIntentHelper {
             openAppInfo(context, app)
             return
         }
-        val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri)
+        val deleteIntent = Intent(Intent.ACTION_DELETE, pkgUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         if (runCatching { context.startActivity(deleteIntent) }.isFailure) {
             onShowToast("Opening App Info to uninstall")
             openAppInfo(context, app)
@@ -170,7 +179,10 @@ internal object LauncherSystemIntentHelper {
     fun openWallpaperPicker(context: Context, onShowToast: (String) -> Unit) {
         val intent = Intent(Intent.ACTION_SET_WALLPAPER)
         try {
-            context.startActivity(Intent.createChooser(intent, "Select Wallpaper"))
+            val chooser = Intent.createChooser(intent, "Select Wallpaper").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
         } catch (t: Throwable) {
             if (t is kotlin.coroutines.cancellation.CancellationException) throw t
             onShowToast("No wallpaper picker found")

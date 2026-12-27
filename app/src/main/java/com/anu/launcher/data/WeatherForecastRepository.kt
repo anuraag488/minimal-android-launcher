@@ -384,10 +384,10 @@ object WeatherForecastRepository {
                 "API key required for ${provider.label} forecast"
             )
         }
-        val requestKey = "$cacheKey|$forceRefresh"
+        val requestKey = "$cacheKey|${trimmedKey.hashCode()}|$forceRefresh"
         val deferred = synchronized(inFlightLock) {
-            inFlightFetches[requestKey]?.takeIf { it.isActive } ?: fetchScope.async {
-                try {
+            inFlightFetches[requestKey]?.takeIf { it.isActive } ?: run {
+                val created = fetchScope.async {
                     val result = try {
                         when (provider) {
                             WeatherProviderOption.OPEN_METEO -> fetchOpenMeteoForecast(
@@ -422,10 +422,17 @@ object WeatherForecastRepository {
                         cachedEntry = CachedForecastEntry(cacheKey = cacheKey, forecast = result.forecast)
                     }
                     result
-                } finally {
-                    synchronized(inFlightLock) { inFlightFetches.remove(requestKey) }
                 }
-            }.also { inFlightFetches[requestKey] = it }
+                inFlightFetches[requestKey] = created
+                created.invokeOnCompletion {
+                    synchronized(inFlightLock) {
+                        if (inFlightFetches[requestKey] === created) {
+                            inFlightFetches.remove(requestKey)
+                        }
+                    }
+                }
+                created
+            }
         }
         deferred.await()
     }

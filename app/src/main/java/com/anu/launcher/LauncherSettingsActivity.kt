@@ -178,10 +178,11 @@ class LauncherSettingsActivity : ComponentActivity() {
         val pkg = pendingGestureShortcutPkg
         pendingGestureShortcutSlot = null
         pendingGestureShortcutPkg = ""
-        if (slot != null && result.resultCode == Activity.RESULT_OK && result.data != null) {
+        val resultData = result.data
+        if (slot != null && result.resultCode == Activity.RESULT_OK && resultData != null) {
             val pinned = AppRepository.buildPinnedShortcutFromCreateResult(
                 context = this,
-                resultData = result.data!!,
+                resultData = resultData,
                 fallbackPackage = pkg
             )
             if (pinned != null) {

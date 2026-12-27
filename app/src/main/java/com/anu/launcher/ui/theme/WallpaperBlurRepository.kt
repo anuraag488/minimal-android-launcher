@@ -178,12 +178,14 @@ object WallpaperBlurRepository {
             cachedPreviewThumb?.takeIf { it.key == thumbKey }?.let { return@withContext it.imageBitmap }
 
             val fromCrop = synchronized(cropLock) {
-                cachedCrop?.takeIf { !it.bitmap.isRecycled }?.bitmap?.let { bmp ->
-                    runCatching {
-                        val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
-                        copy?.asImageBitmap()
-                    }.getOrNull()
-                }
+                cachedCrop
+                    ?.takeIf { !it.bitmap.isRecycled && (wallpaperId < 0 || it.key.startsWith("id:$wallpaperId|")) }
+                    ?.bitmap?.let { bmp ->
+                        runCatching {
+                            val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                            copy?.asImageBitmap()
+                        }.getOrNull()
+                    }
             }
             if (fromCrop != null) {
                 cachedPreviewThumb = CachedPreviewThumbnail(thumbKey, fromCrop)
@@ -251,9 +253,9 @@ object WallpaperBlurRepository {
 
     fun resolveDisplaySizePx(context: Context): Pair<Int, Int> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = runCatching {
-                context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds
-            }.getOrNull()
+            val wm = context.getSystemService(WindowManager::class.java)
+            val bounds = runCatching { wm?.currentWindowMetrics?.bounds }.getOrNull()
+                ?: runCatching { wm?.maximumWindowMetrics?.bounds }.getOrNull()
             if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
                 return bounds.width() to bounds.height()
             }

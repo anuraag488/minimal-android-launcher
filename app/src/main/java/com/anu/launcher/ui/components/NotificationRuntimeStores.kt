@@ -132,11 +132,9 @@ object NotificationUiRuntimeStore {
 
     fun pruneOrphanedCardStates(context: Context, activeCardIds: Set<String>) {
         if (!loadedFromPrefs) return
-        val orphanKeys = cardExpandedMap.keys.filterNot { keyBelongsToAnyCard(it, activeCardIds) }
-        if (orphanKeys.isNotEmpty()) {
-            runOnMain {
-                orphanKeys.forEach { cardExpandedMap.remove(it) }
-            }
+        runOnMain {
+            val orphanKeys = cardExpandedMap.keys.filterNot { keyBelongsToAnyCard(it, activeCardIds) }
+            orphanKeys.forEach { cardExpandedMap.remove(it) }
         }
         val appCtx = context.applicationContext
         prefsIoQueue.execute {
@@ -299,6 +297,8 @@ object NotificationSnoozeStore {
 
     @Volatile
     private var loadedFromPrefs = false
+    @Volatile
+    private var pendingPersistAfterLoad = false
     private val preloadStarted = AtomicBoolean(false)
     private val removedKeysBeforeLoad = ConcurrentHashMap.newKeySet<String>()
     private val persistWriter = CoalescingDiskWriter<Pair<Context, List<SnoozedNotificationEntry>>>(
@@ -358,7 +358,9 @@ object NotificationSnoozeStore {
             }
         }
         removedKeysBeforeLoad.clear()
-        if (needsPersist) {
+        val shouldPersist = needsPersist || pendingPersistAfterLoad
+        pendingPersistAfterLoad = false
+        if (shouldPersist) {
             persist(appCtx)
         }
     }
@@ -407,6 +409,10 @@ object NotificationSnoozeStore {
 
     private fun persist(context: Context?) {
         val appCtx = context?.applicationContext ?: return
+        if (!loadedFromPrefs) {
+            pendingPersistAfterLoad = true
+            return
+        }
         persistWriter.enqueue(appCtx to entries.toList())
     }
 

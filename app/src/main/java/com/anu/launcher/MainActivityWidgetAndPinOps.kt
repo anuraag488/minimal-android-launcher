@@ -375,21 +375,26 @@ internal fun MainActivity.commitWidget(
             )
             val pinDest = destination.pinDestination
             runIoTask {
-                val iconDrawable = runCatching {
-                    info?.loadIcon(applicationContext, DisplayMetrics.DENSITY_HIGH)
-                }.getOrNull() ?: pkg?.let { p ->
-                    runCatching { packageManager.getApplicationIcon(p) }.getOrNull()
-                }
-                val iconBase64 = iconDrawable?.let { AppRepository.drawableToBase64Png(it, 144) }
-                val popupSc = LauncherBuiltinShortcuts.popupWidgetShortcut(
-                    label = widgetLabel,
-                    appWidgetId = widgetId,
-                    providerComponent = providerComponent,
-                    heightDp = safeHeightDp,
-                    iconBase64 = iconBase64
-                )
-                withContext(Dispatchers.Main) {
-                    if (!commitPinnedShortcut(popupSc, pinDest, itemKind = "Popup widget")) {
+                var committed = false
+                try {
+                    val iconDrawable = runCatching {
+                        info?.loadIcon(applicationContext, DisplayMetrics.DENSITY_HIGH)
+                    }.getOrNull() ?: pkg?.let { p ->
+                        runCatching { packageManager.getApplicationIcon(p) }.getOrNull()
+                    }
+                    val iconBase64 = iconDrawable?.let { AppRepository.drawableToBase64Png(it, 144) }
+                    val popupSc = LauncherBuiltinShortcuts.popupWidgetShortcut(
+                        label = widgetLabel,
+                        appWidgetId = widgetId,
+                        providerComponent = providerComponent,
+                        heightDp = safeHeightDp,
+                        iconBase64 = iconBase64
+                    )
+                    withContext(Dispatchers.Main) {
+                        committed = commitPinnedShortcut(popupSc, pinDest, itemKind = "Popup widget")
+                    }
+                } finally {
+                    if (!committed) {
                         runQuietly { appWidgetHost.deleteAppWidgetId(widgetId) }
                     }
                 }

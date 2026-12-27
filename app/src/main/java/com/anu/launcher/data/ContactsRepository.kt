@@ -439,7 +439,7 @@ object ContactsRepository {
             for (preferHighRes in booleanArrayOf(true, false)) {
                 val bytes = runCatching {
                     ContactsContract.Contacts.openContactPhotoInputStream(resolver, targetUri, preferHighRes)
-                        ?.use { it.readBytes() }
+                        ?.use { readPhotoBytesBounded(it) }
                 }.getOrNull()
                 if (bytes != null && bytes.isNotEmpty()) {
                     decodeShapedBitmapFromBytes(bytes, sizePx, iconShape)?.let { bmp ->
@@ -1637,7 +1637,7 @@ object ContactsRepository {
         var total = 0
         while (true) {
             val read = stream.read(buffer)
-            if (read <= 0) break
+            if (read < 0) break
             total += read
             if (total > maxBytes) return null
             out.write(buffer, 0, read)
