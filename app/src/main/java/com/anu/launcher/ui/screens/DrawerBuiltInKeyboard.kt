@@ -191,13 +191,13 @@ internal fun DrawerBuiltInKeyboard(
                     modifier = Modifier.weight(1f)
                 )
                 KeyboardUtilityKey(
-                    label = if (hasQuery) "Clear" else "T9",
+                    label = if (hasQuery) "Clear" else "␣",
                     height = t9KeyHeight,
                     highlighted = false,
                     textColor = if (hasQuery) palette.danger else palette.textMuted,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (hasQuery) onClear() else onSwitchMode(DrawerKeyboardMode.QWERTY)
+                        if (hasQuery) onClear() else onAppend(" ")
                     },
                     modifier = Modifier.weight(1f)
                 )

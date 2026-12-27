@@ -176,14 +176,14 @@ fun ProvideSurfaceTextScale(
     }
 }
 
-val LocalHomePreviewPalette = staticCompositionLocalOf {
+private fun defaultDarkLauncherPalette(): LauncherPalette {
     val defaultScheme = buildTonalColorScheme(
         seeds = DefaultDarkSeeds,
         isDark = true,
         isAmoled = false,
         contrast = ThemeContrastOption.STANDARD
     )
-    buildPaletteFromColorScheme(
+    return buildPaletteFromColorScheme(
         scheme = defaultScheme,
         isDark = true,
         isAmoled = false,
@@ -194,23 +194,9 @@ val LocalHomePreviewPalette = staticCompositionLocalOf {
     )
 }
 
-val LocalLauncherPalette = staticCompositionLocalOf {
-    val defaultScheme = buildTonalColorScheme(
-        seeds = DefaultDarkSeeds,
-        isDark = true,
-        isAmoled = false,
-        contrast = ThemeContrastOption.STANDARD
-    )
-    buildPaletteFromColorScheme(
-        scheme = defaultScheme,
-        isDark = true,
-        isAmoled = false,
-        homeUsesDarkText = false,
-        surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
-        contrast = ThemeContrastOption.STANDARD,
-        extractedWallpaperColors = emptyList()
-    )
-}
+val LocalHomePreviewPalette = staticCompositionLocalOf { defaultDarkLauncherPalette() }
+
+val LocalLauncherPalette = staticCompositionLocalOf { defaultDarkLauncherPalette() }
 
 /**
  * Applies a layered physical Frosted Glass finish (ambient tinted body + diagonal specular sheen +

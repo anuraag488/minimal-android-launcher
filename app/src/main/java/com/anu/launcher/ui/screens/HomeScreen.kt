@@ -174,14 +174,25 @@ fun HomeScreen(
                     var triggered = false
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val pressed = event.changes.filter { it.pressed }
-                        if (pressed.isEmpty()) break
+                        val changes = event.changes
+                        var pressedCount = 0
+                        var firstPos = Offset.Zero
+                        var secondPos = Offset.Zero
+                        for (i in changes.indices) {
+                            val c = changes[i]
+                            if (c.pressed) {
+                                if (pressedCount == 0) firstPos = c.position
+                                else if (pressedCount == 1) secondPos = c.position
+                                pressedCount++
+                            }
+                        }
+                        if (pressedCount == 0) break
                         if (!triggered &&
-                            pressed.size >= 2 &&
+                            pressedCount >= 2 &&
                             !isDragActive &&
                             resizingWidgetId == null
                         ) {
-                            val span = (pressed[0].position - pressed[1].position).getDistance()
+                            val span = (firstPos - secondPos).getDistance()
                             if (initialSpan < 0f) {
                                 if (span > minPinchDeltaPx) {
                                     initialSpan = span

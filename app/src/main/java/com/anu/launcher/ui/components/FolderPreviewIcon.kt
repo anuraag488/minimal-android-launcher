@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 import com.anu.launcher.model.computeFolderUsageScoreRecursive
-import androidx.compose.runtime.CompositionLocalProvider
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -299,7 +298,7 @@ fun FolderPreviewIcon(
     val useGlassRim = !hideFolderBorder && palette.isTransparentTheme && !useAccentBorder
 
     ProvideSurfaceTextScale(LauncherSurfaceTarget.FOLDER) {
-    CompositionLocalProvider(LocalLauncherPalette provides palette) {
+    com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
     Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier

@@ -118,13 +118,14 @@ internal fun QuickIconAction(
     val shape = MaterialTheme.shapes.small
     val iconContainerBg = when {
         armed -> palette.onDangerContainer.copy(alpha = 0.20f)
-        tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+        tint == palette.danger -> palette.errorContainer
         tint == palette.warning -> palette.warningContainer
         tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
     }
     val iconTint = when {
         armed -> palette.onDangerContainer
+        tint == palette.danger -> palette.onErrorContainer
         tint == palette.warning -> palette.onWarningContainer
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint
@@ -555,13 +556,14 @@ internal fun ActionMenuRow(
     val effectiveTint = if (armed) palette.onDangerContainer else tint
     val iconContainerBg = when {
         armed -> palette.onDangerContainer.copy(alpha = 0.20f)
-        tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+        tint == palette.danger -> palette.errorContainer
         tint == palette.warning -> palette.warningContainer
         tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
     }
     val iconTint = when {
         armed -> palette.onDangerContainer
+        tint == palette.danger -> palette.onErrorContainer
         tint == palette.warning -> palette.onWarningContainer
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint

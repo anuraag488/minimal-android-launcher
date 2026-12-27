@@ -432,13 +432,20 @@ object DebugLogExporter {
                 start()
             }
 
-            val finished = process.waitFor(LOGCAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroyForcibly()
+            val finished: Boolean
+            val succeeded: Boolean
+            try {
+                finished = process.waitFor(LOGCAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                if (!finished) {
+                    process.destroyForcibly()
+                }
+                readerThread.join(1000L)
+                succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
+            } finally {
+                runQuietly { process.outputStream.close() }
+                runQuietly { process.inputStream.close() }
+                runQuietly { process.errorStream.close() }
             }
-            readerThread.join(1000L)
-
-            val succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
             val snapshot = synchronized(ringLock) { ring.toList() }
             succeeded to snapshot
         }.getOrElse { err ->

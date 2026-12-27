@@ -931,7 +931,8 @@ private fun GroupedAppNotificationCard(
                                 style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.onSuccessContainer,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -941,7 +942,8 @@ private fun GroupedAppNotificationCard(
                             text = relTime,
                             style = MaterialTheme.typography.labelSmall.scaledBy(groupHeaderTextScale),
                             color = palette.textHint,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

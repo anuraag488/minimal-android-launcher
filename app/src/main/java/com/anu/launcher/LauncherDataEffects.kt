@@ -166,8 +166,9 @@ private fun LauncherPackageAndAppSyncEffects(
     val iconStyle = stateHolder.iconStyleSlice
     val pinnedShortcuts = stateHolder.pinnedShortcutsSlice
     val cachedContacts = stateHolder.cachedContactsSlice
-    val pendingPackageEvents = remember { LinkedHashMap<Pair<String, Long>, PendingPackageEvent>() }
-    val packageEventSignal = remember { Channel<Unit>(Channel.CONFLATED) }
+    val appCtx = context.applicationContext
+    val pendingPackageEvents = remember(appCtx) { LinkedHashMap<Pair<String, Long>, PendingPackageEvent>() }
+    val packageEventSignal = remember(appCtx) { Channel<Unit>(Channel.CONFLATED) }
     val latestIconStyle by rememberUpdatedState(iconStyle)
 
     fun enqueuePackageEvent(pkg: String, userSerial: Long, incoming: PendingPackageEvent) {
@@ -195,7 +196,6 @@ private fun LauncherPackageAndAppSyncEffects(
         packageEventSignal.trySend(Unit)
     }
 
-    val appCtx = context.applicationContext
     DisposableEffect(appCtx) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {

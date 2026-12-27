@@ -145,9 +145,8 @@ object NewlyInstalledConfig {
     const val MIN_WINDOW_DAYS = 1
     const val MAX_WINDOW_DAYS = 30
     const val DEFAULT_WINDOW_DAYS = 3
-    const val WINDOW_DAYS = 3L
     const val DAY_MS = 24L * 60L * 60L * 1000L
-    const val WINDOW_MS = WINDOW_DAYS * DAY_MS
+    const val WINDOW_MS = DEFAULT_WINDOW_DAYS.toLong() * DAY_MS
 
     fun isNewlyInstalled(
         app: AppInfo,

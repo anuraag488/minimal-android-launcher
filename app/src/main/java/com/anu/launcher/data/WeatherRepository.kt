@@ -403,7 +403,7 @@ object WeatherRepository {
         timeoutMs: Long,
         block: () -> Address?
     ): Address? {
-        val deferred = AtomicJsonFileStore.ioScope.async {
+        val deferred = fetchScope.async {
             runCatching(block).getOrNull()
         }
         return try {

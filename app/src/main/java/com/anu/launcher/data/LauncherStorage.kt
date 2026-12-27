@@ -157,7 +157,7 @@ class LauncherStorage(context: Context) {
             LauncherJson.decodeFromString<LauncherState>(raw).sanitized()
         } ?: LauncherState()
 
-        val telemetry = loadTelemetryIfPresent() ?: return@synchronized baseState
+        val telemetry = loadTelemetryIfPresent().orEmpty()
         baseState.copy(usageStats = telemetry)
     }
 
@@ -166,9 +166,6 @@ class LauncherStorage(context: Context) {
     }
 
     fun save(state: LauncherState): Long = synchronized(ioLock) {
-        if (!telemetryFile.exists() && state.usageStats.isNotEmpty()) {
-            saveTelemetry(state)
-        }
         runCatching {
             val payload = LauncherJson.encodeToString(
                 state.copy(
@@ -721,8 +718,8 @@ private fun LauncherState.sanitized(): LauncherState {
                         )
                     }
                     is HomeItem.BuiltinWidget -> {
-                        val minC = if (item.type == BuiltinWidgetType.APP_DRAWER) 4.coerceAtMost(subCols) else 2.coerceAtMost(subCols)
-                        val minR = if (item.type == BuiltinWidgetType.APP_DRAWER) 4.coerceAtMost(maxSubRows) else 2.coerceAtMost(maxSubRows)
+                        val minC = item.type.minHomeColSpan(subCols)
+                        val minR = item.type.minHomeRowSpan(maxSubRows)
                         val cSpan = item.colSpan.coerceIn(minC, subCols)
                         val rSpan = item.rowSpan.coerceIn(minR, maxSubRows)
                         val cfg = if (item.type == BuiltinWidgetType.ITEMS) {

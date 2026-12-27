@@ -159,8 +159,8 @@ internal fun LauncherBottomDockRow(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val neededWidth = (btnSize + 6.dp) * resolvedDockTokens.size
-        val needsHorizontalScroll = resolvedDockTokens.size > 6 || neededWidth > maxWidth
+        val neededWidth = btnSize * resolvedDockTokens.size + 8.dp * (resolvedDockTokens.size - 1).coerceAtLeast(0)
+        val needsHorizontalScroll = neededWidth > maxWidth
         val rowModifier = if (needsHorizontalScroll) {
             Modifier
                 .fillMaxWidth()
@@ -173,7 +173,7 @@ internal fun LauncherBottomDockRow(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (needsHorizontalScroll) {
-            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            Arrangement.spacedBy(8.dp)
         } else {
             Arrangement.SpaceEvenly
         }

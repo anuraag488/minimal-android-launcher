@@ -40,6 +40,10 @@ class LauncherAppWidgetHost(
         return LauncherAppWidgetHostView(context)
     }
 
+    fun clearCachedViews() {
+        clearViews()
+    }
+
     companion object {
         const val HOST_ID = 1024
     }

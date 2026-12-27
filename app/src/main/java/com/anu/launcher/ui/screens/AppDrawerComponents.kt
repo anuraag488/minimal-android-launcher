@@ -298,8 +298,8 @@ internal fun DrawerSearchAndOverflowRow(
 
     if (!showExpandedField) {
         BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-            val neededW = (barHeight + 6.dp) * resolvedBarTokens.size
-            val needsScroll = resolvedBarTokens.size > 6 || neededW > maxWidth
+            val neededW = barHeight * resolvedBarTokens.size + 8.dp * (resolvedBarTokens.size - 1).coerceAtLeast(0)
+            val needsScroll = neededW > maxWidth
             Row(
                 modifier = if (needsScroll) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
@@ -308,7 +308,7 @@ internal fun DrawerSearchAndOverflowRow(
                 },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (needsScroll) {
-                    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    Arrangement.spacedBy(8.dp)
                 } else {
                     Arrangement.SpaceEvenly
                 }
@@ -1402,11 +1402,11 @@ internal fun DraggableDrawerTile(
     content: @Composable () -> Unit
 ) {
     val posHolder = remember(boundsKey) { DrawerTilePositionHolder() }
-    val disposeForKey = onDisposeBounds
+    val latestOnDisposeBounds by rememberUpdatedState(onDisposeBounds)
     val latestBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
     DisposableEffect(boundsKey) {
-        onDispose { disposeForKey() }
+        onDispose { latestOnDisposeBounds() }
     }
 
     Column(

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -631,7 +632,7 @@ private fun LauncherSettingsSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .heightIn(min = 42.dp)
                 .clip(settingsSearchShape)
                 .background(palette.cardSurfaceSubtle)
                 .border(
@@ -656,7 +657,7 @@ private fun LauncherSettingsSearchBar(
                 if (searchQuery.isEmpty()) {
                     Text(
                         text = "Search settings (blur, snooze, pad, swipe…)",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = palette.textHint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

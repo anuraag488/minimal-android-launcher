@@ -150,7 +150,7 @@ private fun shareThemeJson(context: Context, title: String, jsonText: String) {
     runQuietly {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Anu Launcher Theme: $title")
+            putExtra(Intent.EXTRA_SUBJECT, "Minimal Launcher Theme: $title")
             putExtra(Intent.EXTRA_TEXT, jsonText)
         }
         context.startActivity(Intent.createChooser(sendIntent, "Share theme JSON"))
