@@ -265,6 +265,8 @@ fun DrawerItemPickerDialog(
                     onValueChange = { folderName = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = launcherOutlinedTextFieldColors(),
                     label = { Text("Folder name") },
                     placeholder = { Text("e.g. Social, Work, Tools") }
                 )

@@ -283,6 +283,8 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
                     onValueChange = { folderSourceSearch = it },
                     placeholder = { Text("Search folders…") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = launcherOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -521,6 +523,8 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
             onValueChange = { manualSearch = it },
             placeholder = { Text("Search apps, folders, shortcuts, contacts…") },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = launcherOutlinedTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
         LazyColumn(
@@ -974,6 +978,8 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                     onValueChange = { excludeItemSearch = it },
                     placeholder = { Text("Search items to hide…") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = launcherOutlinedTextFieldColors(),
                     modifier = Modifier.weight(1f)
                 )
                 if (excludedItemTokens.isNotEmpty()) {

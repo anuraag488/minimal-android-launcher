@@ -15,9 +15,11 @@ data class NotificationRuleDisplayResult(
 
 object NotificationRuleEngine {
 
-    private val OTP_KEYWORD_REGEX = Regex(
-        "(?i)(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time|token)"
-    )
+    private const val OTP_KEYWORD_PATTERN =
+        "(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time|token)"
+    private val OTP_KEYWORD_REGEX = Regex("(?i)$OTP_KEYWORD_PATTERN")
+    private val OTP_AFTER_KEYWORD_REGEX = Regex("(?i)$OTP_KEYWORD_PATTERN[^\\d\\n]{0,24}\\b(\\d{4,8})\\b")
+    private val OTP_BEFORE_KEYWORD_REGEX = Regex("(?i)\\b(\\d{4,8})\\b[^\\d\\n]{0,24}$OTP_KEYWORD_PATTERN")
     private val OTP_DIGITS_REGEX = Regex("\\b(\\d{4,8})\\b")
     private const val MAX_CACHED_REGEX = 64
     private const val MAX_REGEX_PATTERN_LENGTH = 256
@@ -129,6 +131,8 @@ object NotificationRuleEngine {
     fun extractOtpCode(title: String, body: String, allowBareDigitsFallback: Boolean = false): String? {
         val combined = "$title\n$body"
         if (OTP_KEYWORD_REGEX.containsMatchIn(combined)) {
+            OTP_AFTER_KEYWORD_REGEX.find(combined)?.groupValues?.getOrNull(1)?.let { return it }
+            OTP_BEFORE_KEYWORD_REGEX.find(combined)?.groupValues?.getOrNull(1)?.let { return it }
             OTP_DIGITS_REGEX.find(combined)?.groupValues?.getOrNull(1)?.let { return it }
         }
         if (allowBareDigitsFallback) {

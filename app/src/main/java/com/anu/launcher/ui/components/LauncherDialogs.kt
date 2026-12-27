@@ -713,6 +713,7 @@ internal fun FolderPickerWithCreateSection(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = MaterialTheme.shapes.small,
+                        colors = launcherOutlinedTextFieldColors(),
                         placeholder = { Text("Folder name", color = palette.textHint) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { submitCreate() })

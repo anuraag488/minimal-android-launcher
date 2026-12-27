@@ -1,5 +1,7 @@
 package com.anu.launcher.ui.components
 
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -245,4 +247,40 @@ internal fun Modifier.launcherLongPressDrag(
             }
         )
     }
+}
+
+@Composable
+fun launcherOutlinedTextFieldColors(
+    focusedContainerColor: Color = Color.Transparent,
+    unfocusedContainerColor: Color = Color.Transparent
+): TextFieldColors {
+    val palette = LocalLauncherPalette.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
+        disabledTextColor = palette.textMuted,
+        errorTextColor = palette.textPrimary,
+        focusedContainerColor = focusedContainerColor,
+        unfocusedContainerColor = unfocusedContainerColor,
+        disabledContainerColor = unfocusedContainerColor,
+        errorContainerColor = focusedContainerColor,
+        cursorColor = palette.primary,
+        errorCursorColor = palette.danger,
+        focusedBorderColor = palette.primary,
+        unfocusedBorderColor = palette.borderSubtle,
+        disabledBorderColor = palette.borderSubtle.copy(alpha = 0.5f),
+        errorBorderColor = palette.danger,
+        focusedLeadingIconColor = palette.textSecondary,
+        unfocusedLeadingIconColor = palette.textMuted,
+        focusedTrailingIconColor = palette.textSecondary,
+        unfocusedTrailingIconColor = palette.textMuted,
+        focusedLabelColor = palette.primary,
+        unfocusedLabelColor = palette.textMuted,
+        errorLabelColor = palette.danger,
+        focusedPlaceholderColor = palette.textHint,
+        unfocusedPlaceholderColor = palette.textHint,
+        focusedSupportingTextColor = palette.textMuted,
+        unfocusedSupportingTextColor = palette.textMuted,
+        errorSupportingTextColor = palette.danger
+    )
 }

@@ -291,22 +291,21 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
                 }
             }
 
-            // 2. Auto-tap matching action button (once per notification content fingerprint)
-            val autoTapRule = matchedRules.firstOrNull {
-                it.actionAutoTap && it.autoTapActionQuery.isNotBlank()
-            }
-            if (autoTapRule != null && actions.isNotEmpty()) {
-                val query = autoTapRule.autoTapActionQuery.trim()
-                val targetAction = actions.firstOrNull { act ->
-                    !act.hasRemoteInput && act.title.contains(query, ignoreCase = true)
-                }
-                if (targetAction != null) {
+            // 2. Auto-tap matching action button (check all matching auto-tap rules until one hits)
+            if (actions.isNotEmpty()) {
+                for (autoTapRule in matchedRules) {
+                    if (!autoTapRule.actionAutoTap || autoTapRule.autoTapActionQuery.isBlank()) continue
+                    val query = autoTapRule.autoTapActionQuery.trim()
+                    val targetAction = actions.firstOrNull { act ->
+                        !act.hasRemoteInput && act.title.contains(query, ignoreCase = true)
+                    } ?: continue
                     val tapKey = baseFingerprint.copy(ruleId = autoTapRule.id)
                     if (processedAutoTapFingerprints.putIfAbsent(tapKey, nowRuleMs) == null) {
                         pruneFingerprintMap(processedAutoTapFingerprints)
                         LauncherLogger.i(LauncherNotificationListenerService.TAG, "Rule action: autoTap rule='${autoTapRule.name}' pkg=${sbn.packageName}")
                         triggerActionPendingIntent(targetAction.actionIntent)
                     }
+                    break
                 }
             }
 

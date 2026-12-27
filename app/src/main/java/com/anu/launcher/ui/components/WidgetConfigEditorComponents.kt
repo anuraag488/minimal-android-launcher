@@ -178,6 +178,8 @@ internal fun NotificationAppFilterPickerBlock(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = launcherOutlinedTextFieldColors(),
                 placeholder = { Text("Search apps…", style = MaterialTheme.typography.bodySmall) },
                 leadingIcon = {
                     Icon(

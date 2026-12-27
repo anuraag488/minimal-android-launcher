@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -729,18 +728,9 @@ private fun PresetNameDialog(
                             },
                             singleLine = true,
                             label = { Text("Preset name") },
+                            shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = palette.textPrimary,
-                                unfocusedTextColor = palette.textPrimary,
-                                cursorColor = palette.primary,
-                                focusedBorderColor = palette.primary,
-                                unfocusedBorderColor = palette.borderSubtle,
-                                focusedLabelColor = palette.primary,
-                                unfocusedLabelColor = palette.textMuted,
-                                focusedPlaceholderColor = palette.textHint,
-                                unfocusedPlaceholderColor = palette.textHint
-                            )
+                            colors = launcherOutlinedTextFieldColors()
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -962,16 +952,9 @@ private fun ImportThemeJsonDialog(
                                 minLines = 4,
                                 maxLines = 7,
                                 textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = palette.textPrimary,
-                                    unfocusedTextColor = palette.textPrimary,
-                                    cursorColor = palette.primary,
-                                    focusedBorderColor = palette.primary,
-                                    unfocusedBorderColor = palette.borderSubtle,
-                                    focusedPlaceholderColor = palette.textHint,
-                                    unfocusedPlaceholderColor = palette.textHint
-                                )
+                                colors = launcherOutlinedTextFieldColors()
                             )
 
                             if (parsedPair != null) {

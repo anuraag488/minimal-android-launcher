@@ -1,5 +1,6 @@
 package com.anu.launcher.service
 
+import android.content.ContentResolver
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
@@ -491,7 +492,7 @@ private fun LauncherNotificationListenerService.loadIconPreservingAspect(
         }
     }
     val drawable = runCatching {
-        icon.loadDrawable(this)
+        icon.loadDrawable(applicationContext)
     }.getOrNull() ?: return null
     return drawableToImageBitmapPreservingAspect(drawable, maxDimPx)
 }
@@ -568,6 +569,10 @@ private fun scaleBitmapPreservingAspect(
 private const val MAX_NOTIF_URI_PREVIEW_BYTES = 8 * 1024 * 1024
 
 internal fun LauncherNotificationListenerService.decodeSafeUriPreview(uri: Uri, maxDimPx: Int): ImageBitmap? {
+    val scheme = uri.scheme
+    if (scheme != ContentResolver.SCHEME_CONTENT && scheme != ContentResolver.SCHEME_ANDROID_RESOURCE) {
+        return null
+    }
     return runCatching {
         val bytes = contentResolver.openInputStream(uri)?.use { input ->
             val out = java.io.ByteArrayOutputStream()

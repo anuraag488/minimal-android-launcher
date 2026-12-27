@@ -748,6 +748,7 @@ fun RenameFolderDialog(
                 onValueChange = { name = it },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
+                colors = launcherOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))

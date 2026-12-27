@@ -137,6 +137,8 @@ fun ItemsWidgetEditorDialog(
                         label = { Text("Widget title") },
                         placeholder = { Text(resolvedTitle) },
                         singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = launcherOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
 

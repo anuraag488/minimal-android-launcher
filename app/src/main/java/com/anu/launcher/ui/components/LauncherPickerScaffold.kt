@@ -125,6 +125,7 @@ internal fun PickerSearchField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
+        colors = launcherOutlinedTextFieldColors(),
         placeholder = { Text(placeholder, color = palette.textHint) },
         leadingIcon = if (showLeadingIcon) {
             {

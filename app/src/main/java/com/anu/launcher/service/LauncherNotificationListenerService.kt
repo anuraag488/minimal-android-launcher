@@ -1,4 +1,5 @@
 package com.anu.launcher.service
+import java.util.concurrent.atomic.AtomicBoolean
 import com.anu.launcher.runQuietly
 
 import android.content.pm.LauncherApps
@@ -29,7 +30,7 @@ private class CachedBox<T>(val value: T)
 
 private sealed interface PendingNotifDelta {
     data class Posted(val sbn: StatusBarNotification) : PendingNotifDelta
-    data object Removed : PendingNotifDelta
+    data class Removed(val groupId: Pair<String, String>? = null) : PendingNotifDelta
 }
 
 class LauncherNotificationListenerService : NotificationListenerService() {
@@ -72,16 +73,14 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private var syncHandler: Handler? = null
     @Volatile
     internal var isServiceDestroyed: Boolean = false
-    @Volatile
-    private var syncPending: Boolean = false
-    @Volatile
-    private var incrementalFlushPending: Boolean = false
+    private val syncPending = AtomicBoolean(false)
+    private val incrementalFlushPending = AtomicBoolean(false)
     @Volatile
     private var lastSyncCompletedElapsedMs: Long = 0L
     @Volatile
     private var lastLoggedSyncSummary: String = ""
     private val syncRunnable = Runnable {
-        syncPending = false
+        syncPending.set(false)
         try {
             syncActiveNotificationsInternal()
         } finally {
@@ -89,7 +88,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         }
     }
     private val incrementalFlushRunnable = Runnable {
-        incrementalFlushPending = false
+        incrementalFlushPending.set(false)
         try {
             flushIncrementalUpdatesInternal()
         } finally {
@@ -112,15 +111,14 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal fun scheduleSync(delayMs: Long = 35L) {
         val handler = ensureSyncHandler() ?: return
         handler.removeCallbacks(incrementalFlushRunnable)
-        incrementalFlushPending = false
+        incrementalFlushPending.set(false)
         if (delayMs <= 0L) {
             handler.removeCallbacks(syncRunnable)
-            syncPending = true
+            syncPending.set(true)
             handler.post(syncRunnable)
             return
         }
-        if (syncPending) return
-        syncPending = true
+        if (!syncPending.compareAndSet(false, true)) return
         val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
         val effectiveDelay = if (elapsed in 0L until MIN_SYNC_INTERVAL_MS) {
             (MIN_SYNC_INTERVAL_MS - elapsed).coerceAtLeast(delayMs)
@@ -132,8 +130,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun scheduleIncrementalFlush(delayMs: Long = 35L) {
         val handler = ensureSyncHandler() ?: return
-        if (syncPending || incrementalFlushPending || isHydrationInProgress) return
-        incrementalFlushPending = true
+        if (syncPending.get() || isHydrationInProgress) return
+        if (!incrementalFlushPending.compareAndSet(false, true)) return
         val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
         val effectiveDelay = if (elapsed in 0L until MIN_SYNC_INTERVAL_MS) {
             (MIN_SYNC_INTERVAL_MS - elapsed).coerceAtLeast(delayMs)
@@ -148,7 +146,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         scheduleIncrementalFlush(delayMs)
     }
 
-    private fun clearCaches() {
+    private fun clearDisposableCaches() {
         synchronized(cacheLock) {
             appLabelCache.evictAll()
             iconCache.evictAll()
@@ -156,6 +154,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             iconColorCache.evictAll()
             packageResourcesCache.evictAll()
         }
+    }
+
+    private fun clearRuleFingerprints() {
         processedOtpFingerprints.clear()
         processedAutoTapFingerprints.clear()
         processedSnoozeFingerprints.clear()
@@ -282,8 +283,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         connectionEpoch.incrementAndGet()
         syncHandler?.removeCallbacks(syncRunnable)
         syncHandler?.removeCallbacks(incrementalFlushRunnable)
-        syncPending = false
-        incrementalFlushPending = false
+        syncPending.set(false)
+        incrementalFlushPending.set(false)
         val keys = mediaSessions.keys.toList()
         keys.forEach { k ->
             mediaSessions.remove(k)?.let { handle ->
@@ -363,7 +364,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         isHydrationInProgress = false
         clearMediaSessions()
         clearIncrementalState()
-        clearCaches()
+        clearDisposableCaches()
+        clearRuleFingerprints()
         mainHandler.removeCallbacksAndMessages(null)
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
@@ -389,9 +391,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             return
         }
         val key = sbn.key
+        val removedGroupId = if (!isGroupSummary(sbn)) groupIdOf(sbn) else null
         pendingCancelKeys.remove(key)
         pendingMediaKeys.remove(key)
-        pendingDeltas[key] = PendingNotifDelta.Removed
+        pendingDeltas[key] = PendingNotifDelta.Removed(removedGroupId)
         mediaSessions.remove(key)?.let { handle ->
             runQuietly { handle.controller.unregisterCallback(handle.callback) }
         }
@@ -413,28 +416,30 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            clearCaches()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            clearDisposableCaches()
         }
     }
 
     @Suppress("DEPRECATION")
     override fun onLowMemory() {
         super.onLowMemory()
-        clearCaches()
+        clearDisposableCaches()
     }
 
     override fun onDestroy() {
+        isServiceDestroyed = true
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null
             NotificationHub.publish(emptyList())
         }
         pendingCancelKeys.clear()
         clearMediaSessions()
-        clearCaches()
+        clearDisposableCaches()
+        clearRuleFingerprints()
         mainHandler.removeCallbacksAndMessages(null)
-        syncPending = false
-        incrementalFlushPending = false
+        syncPending.set(false)
+        incrementalFlushPending.set(false)
         pendingDeltas.clear()
         pendingMediaKeys.clear()
         initialSyncDone = false
@@ -643,7 +648,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pruneExpiredPendingCancels()
 
         val drainedPosted = LinkedHashMap<String, StatusBarNotification>()
-        val drainedRemoved = LinkedHashSet<String>()
+        val drainedRemoved = LinkedHashMap<String, Pair<String, String>?>()
         pendingDeltas.keys.toList().forEach { key ->
             when (val delta = pendingDeltas.remove(key)) {
                 is PendingNotifDelta.Posted -> {
@@ -651,7 +656,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
                         drainedPosted[key] = delta.sbn
                     }
                 }
-                PendingNotifDelta.Removed -> drainedRemoved.add(key)
+                is PendingNotifDelta.Removed -> drainedRemoved[key] = delta.groupId
                 null -> Unit
             }
         }
@@ -674,15 +679,16 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         var stateChanged = false
 
         // 1. Apply removals (O(1) per removed key)
-        drainedRemoved.forEach { key ->
+        drainedRemoved.forEach { (key, removedGroupId) ->
             val oldRaw = rawActiveByKey.remove(key)
             val oldParsed = parsedByKey.remove(key)
             unregisterMediaSession(key)
             if (oldRaw != null || oldParsed != null) {
                 stateChanged = true
             }
-            if (oldRaw != null && !isGroupSummary(oldRaw)) {
-                groupIdOf(oldRaw)?.let { affectedGroups.add(it) }
+            val gid = removedGroupId ?: oldRaw?.takeIf { !isGroupSummary(it) }?.let { groupIdOf(it) }
+            if (gid != null) {
+                affectedGroups.add(gid)
             }
         }
 

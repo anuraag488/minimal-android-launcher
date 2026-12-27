@@ -172,6 +172,7 @@ fun NotificationHistoryDialog(
                 modifier = Modifier.fillMaxWidth(),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = MaterialTheme.shapes.medium,
+                colors = launcherOutlinedTextFieldColors(),
                 placeholder = { Text("Search app, title, or message…") },
                 leadingIcon = {
                     Icon(

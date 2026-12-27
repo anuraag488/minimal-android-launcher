@@ -246,6 +246,8 @@ fun WeatherConfigDialog(
                             onValueChange = { googleApiKey = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = launcherOutlinedTextFieldColors(),
                             label = { Text("Google Weather API Key") },
                             placeholder = { Text("AIza...") }
                         )
@@ -255,6 +257,8 @@ fun WeatherConfigDialog(
                             onValueChange = { openWeatherApiKey = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = launcherOutlinedTextFieldColors(),
                             label = { Text("OpenWeatherMap API Key") },
                             placeholder = { Text("32-character API key") }
                         )
@@ -267,6 +271,8 @@ fun WeatherConfigDialog(
                     onValueChange = { manualLocation = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = launcherOutlinedTextFieldColors(),
                     label = { Text("City or lat,lon (optional)") },
                     placeholder = { Text("Leave blank for device location") }
                 )
@@ -560,6 +566,8 @@ fun WeatherConfigDialog(
                             onValueChange = { tapAppQuery = it },
                             label = { Text("Filter apps") },
                             singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = launcherOutlinedTextFieldColors(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(6.dp))

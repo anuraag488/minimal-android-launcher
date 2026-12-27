@@ -382,6 +382,8 @@ internal fun CustomAccentColorEditor(
                 label = { Text("Custom seed hex (#RRGGBB)") },
                 singleLine = true,
                 isError = hexText.isNotEmpty() && !isHexValid,
+                shape = MaterialTheme.shapes.medium,
+                colors = launcherOutlinedTextFieldColors(),
                 modifier = Modifier.weight(1f)
             )
         }

@@ -392,6 +392,8 @@ fun NotificationRuleEditorSheetDialog(
                     onValueChange = { updateDraft { copy(name = it) } },
                     label = { Text("Rule name") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    colors = launcherOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -645,6 +647,8 @@ private fun RuleTextFilterBlock(
                 { Text(err, color = palette.danger, style = MaterialTheme.typography.labelSmall) }
             },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = launcherOutlinedTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -817,6 +821,8 @@ private fun RuleActionsSection(
                 null
             },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = launcherOutlinedTextFieldColors(),
             modifier = Modifier.fillMaxWidth()
         )
     }

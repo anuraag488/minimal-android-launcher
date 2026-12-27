@@ -253,6 +253,8 @@ fun LauncherLogViewerDialog(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search message, tag, or stack trace…") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                colors = launcherOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
