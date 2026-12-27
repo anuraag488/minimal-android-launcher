@@ -280,7 +280,7 @@ internal fun ExpressiveOptionChip(
         animationSpec = transitions.effectsSpec(0.75f),
         label = "expr_chip_border"
     )
-    val chipShape = RoundedCornerShape(chipRadius)
+    val chipShape = remember(chipRadius) { RoundedCornerShape(chipRadius) }
     Box(
         modifier = modifier
             .clip(chipShape)
@@ -315,9 +315,11 @@ internal fun <T> SettingsSegmentedOptionRow(
     horizontalPadding: Dp = 4.dp
 ) {
     val palette = LocalLauncherPalette.current
+    val isDenseRow = options.size >= 4
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isDenseRow) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         options.forEach { option ->
             ExpressiveOptionChip(
@@ -327,6 +329,7 @@ internal fun <T> SettingsSegmentedOptionRow(
                 unselectedSurface = palette.cardSurfaceElevated,
                 horizontalPadding = horizontalPadding,
                 verticalPadding = 8.dp,
+                compactText = isDenseRow,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -365,7 +368,7 @@ internal fun SettingsFilterChip(
         animationSpec = transitions.effectsSpec(0.75f),
         label = "filter_chip_border"
     )
-    val chipShape = RoundedCornerShape(chipRadius)
+    val chipShape = remember(chipRadius) { RoundedCornerShape(chipRadius) }
     Row(
         modifier = modifier
             .clip(chipShape)

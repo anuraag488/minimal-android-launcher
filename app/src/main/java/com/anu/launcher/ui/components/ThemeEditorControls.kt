@@ -286,6 +286,7 @@ internal fun RoleSeedHueChromaEditor(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -300,7 +301,9 @@ internal fun RoleSeedHueChromaEditor(
                     text = "${role.label} seed hue & chroma",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (!seedAdjustment.isEmpty) {
@@ -409,7 +412,10 @@ internal fun TonalPaletteStripAndSlider(
             text = if (selectedTone != null) "$title: T$selectedTone" else "$title: Auto (~T$fallbackTone)",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         if (selectedTone != null) {
             TextButton(onClick = { onSelectTone(null, 0L) }) {

@@ -708,7 +708,7 @@ private fun StandaloneNotificationsCard(
 
         menuNotification?.let { selected ->
             val liveSelected = notifications.firstOrNull { it.key == selected.key } ?: selected
-            CompositionLocalProvider(LocalLauncherPalette provides basePalette) {
+            com.anu.launcher.ui.theme.ProvideSurfacePalette(basePalette) {
                 NotificationItemOptionsDialog(
                     notification = liveSelected,
                     onDismiss = { menuNotification = null },

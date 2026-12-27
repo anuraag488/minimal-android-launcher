@@ -152,7 +152,7 @@ fun ConfirmExternalPinDialog(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = { pickingFolder = false }) {
-                            Text("Back")
+                            Text("Back", color = LocalLauncherPalette.current.textSecondary)
                         }
                     }
                 } else {
@@ -190,7 +190,7 @@ fun ConfirmExternalPinDialog(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.cancel))
+                            Text(stringResource(R.string.cancel), color = LocalLauncherPalette.current.textSecondary)
                         }
                     }
                 }

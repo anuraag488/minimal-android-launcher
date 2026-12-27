@@ -404,7 +404,7 @@ fun NotificationHistoryDialog(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.done))
+                    Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
                 }
             }
         }
@@ -730,7 +730,7 @@ fun AllNotificationsSheetDialog(
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.done))
+                    Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
                 }
             }
         }
@@ -943,7 +943,7 @@ fun SnoozedNotificationsSheetDialog(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.done))
+                    Text(text = stringResource(R.string.done), fontWeight = FontWeight.SemiBold, color = palette.primary)
                 }
             }
         }

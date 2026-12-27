@@ -434,13 +434,6 @@ fun WeatherConfigDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SettingsFilterChip(
-                        label = "Wind",
-                        iconRes = R.drawable.ic_weather,
-                        selected = showWind,
-                        onClick = { showWind = !showWind },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SettingsFilterChip(
                         label = "Sunrise",
                         iconRes = R.drawable.ic_weather,
                         selected = showSunrise,
@@ -454,6 +447,20 @@ fun WeatherConfigDialog(
                         onClick = { showSunset = !showSunset },
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingsFilterChip(
+                        label = "Wind",
+                        iconRes = R.drawable.ic_weather,
+                        selected = showWind,
+                        onClick = { showWind = !showWind },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

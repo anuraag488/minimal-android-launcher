@@ -261,7 +261,11 @@ fun NotificationRulesSheetDialog(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.done))
+                    Text(
+                        text = stringResource(R.string.done),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
                 }
             }
         }
@@ -455,7 +459,7 @@ fun NotificationRuleEditorSheetDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
+                    Text(stringResource(R.string.cancel), color = palette.textSecondary)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 val hasInvalidRegex = titleRegexError != null || textRegexError != null

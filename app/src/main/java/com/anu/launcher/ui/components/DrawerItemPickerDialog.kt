@@ -345,7 +345,7 @@ fun DrawerItemPickerDialog(
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -355,11 +355,14 @@ fun DrawerItemPickerDialog(
                         "$totalSelectedCount selected"
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
+                        Text(stringResource(R.string.cancel), color = palette.textSecondary)
                     }
                     val canConfirm = !requireNonEmptySelection || totalSelectedCount > 0
                     TextButton(
@@ -388,7 +391,12 @@ fun DrawerItemPickerDialog(
                         } else {
                             confirmLabel
                         }
-                        Text(resolvedConfirm)
+                        Text(
+                            text = resolvedConfirm,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (canConfirm) palette.primary else palette.textMuted,
+                            maxLines = 1
+                        )
                     }
                 }
             }

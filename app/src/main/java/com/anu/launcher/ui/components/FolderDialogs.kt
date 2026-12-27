@@ -93,7 +93,7 @@ fun PickFolderForWidgetDialog(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
+                    Text(stringResource(R.string.cancel), color = palette.textSecondary)
                 }
             }
         }
@@ -202,7 +202,7 @@ fun PickExistingFolderDialog(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
+                    Text(stringResource(R.string.cancel), color = palette.textSecondary)
                 }
             }
         }
@@ -754,10 +754,11 @@ fun RenameFolderDialog(
             Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
+                    Text(stringResource(R.string.cancel), color = palette.textSecondary)
                 }
                 TextButton(
                     onClick = {
@@ -765,7 +766,11 @@ fun RenameFolderDialog(
                         if (trimmed.isNotEmpty()) onConfirm(trimmed)
                     }
                 ) {
-                    Text(stringResource(R.string.save))
+                    Text(
+                        text = stringResource(R.string.save),
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
                 }
             }
         }

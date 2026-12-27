@@ -589,7 +589,7 @@ internal fun InlineFolderPickerPanel(
         horizontalArrangement = Arrangement.End
     ) {
         TextButton(onClick = onBack) {
-            Text("Back")
+            Text("Back", color = palette.textSecondary)
         }
     }
 }

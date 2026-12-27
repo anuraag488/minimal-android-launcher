@@ -769,10 +769,11 @@ fun ItemsWidgetEditorDialog(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
+                        Text(stringResource(R.string.cancel), color = palette.textSecondary)
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(

@@ -242,7 +242,8 @@ internal fun NotificationRowHeader(
                 Text(
                     text = "Pinned",
                     style = metrics.headerLabelStyle,
-                    color = palette.onWarningContainer
+                    color = palette.onWarningContainer,
+                    maxLines = 1
                 )
             }
         }

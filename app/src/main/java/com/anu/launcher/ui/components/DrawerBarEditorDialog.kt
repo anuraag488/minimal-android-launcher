@@ -3,10 +3,13 @@ package com.anu.launcher.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -135,35 +138,54 @@ internal fun DrawerBarEditorDialog(
                         text = "Customize Drawer Bar",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${currentTokens.size}/${DrawerBarTokens.MAX_TOKENS} buttons • align Search to your thumb",
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.textMuted
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 TextButton(
                     onClick = {
                         stateHolder.matchDrawerBarToDock()
                         onShowToast("Aligned Drawer bar & size to Home Dock")
-                    }
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text("Match Dock", color = palette.primary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Match Dock",
+                        color = palette.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Live interactive preview strip
+            // Live interactive preview strip (scrolls cleanly when > 6 buttons)
+            val previewScrollable = currentTokens.size > 6
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(palette.cardSurfaceSubtle)
                     .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                    .then(
+                        if (previewScrollable) Modifier.horizontalScroll(rememberScrollState())
+                        else Modifier
+                    )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = if (previewScrollable) {
+                    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                } else {
+                    Arrangement.SpaceEvenly
+                },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 currentTokens.forEach { tok ->

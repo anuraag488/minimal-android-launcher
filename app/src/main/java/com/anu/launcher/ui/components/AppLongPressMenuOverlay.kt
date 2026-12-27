@@ -283,7 +283,7 @@ private fun AppLongPressFolderPickerSection(
         horizontalArrangement = Arrangement.End
     ) {
         TextButton(onClick = onBack) {
-            Text("Back")
+            Text("Back", color = LocalLauncherPalette.current.textSecondary)
         }
     }
 }
@@ -421,7 +421,7 @@ private fun AppLongPressWidgetsSection(
         horizontalArrangement = Arrangement.End
     ) {
         TextButton(onClick = onBack) {
-            Text("Back")
+            Text("Back", color = LocalLauncherPalette.current.textSecondary)
         }
     }
 }

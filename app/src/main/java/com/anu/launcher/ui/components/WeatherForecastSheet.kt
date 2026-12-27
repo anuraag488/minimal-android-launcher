@@ -9,9 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -409,7 +411,9 @@ internal fun WeatherForecastSheetDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             detailTiles.chunked(2).forEach { pair ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     pair.forEach { (label, value, sub) ->
@@ -418,7 +422,9 @@ internal fun WeatherForecastSheetDialog(
                                             value = value,
                                             subtitle = sub,
                                             shape = chipShape,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
                                         )
                                     }
                                     if (pair.size == 1) {
@@ -496,19 +502,24 @@ internal fun WeatherForecastSheetDialog(
                         if (forecast.hourly.isNotEmpty()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Next 24 hours",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = palette.primary
+                                    color = palette.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = "Tap an hour for details",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             LazyRow(
@@ -557,19 +568,24 @@ internal fun WeatherForecastSheetDialog(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "${forecast.daily.size}-day forecast",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = palette.primary
+                                    color = palette.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = "Tap a day to expand",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Column(
@@ -612,10 +628,11 @@ internal fun WeatherForecastSheetDialog(
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -624,7 +641,8 @@ internal fun WeatherForecastSheetDialog(
                             onClick = {
                                 onDismiss()
                                 onOpenWeatherApp()
-                            }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_apps),
@@ -636,7 +654,9 @@ internal fun WeatherForecastSheetDialog(
                             Text(
                                 text = "Weather app",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.textSecondary
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -644,7 +664,8 @@ internal fun WeatherForecastSheetDialog(
                         onClick = {
                             onDismiss()
                             onOpenWebForecast()
-                        }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_link),
@@ -656,15 +677,21 @@ internal fun WeatherForecastSheetDialog(
                         Text(
                             text = "Browser",
                             style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
                     Text(
                         text = stringResource(R.string.done),
                         fontWeight = FontWeight.SemiBold,
-                        color = palette.primary
+                        color = palette.primary,
+                        maxLines = 1
                     )
                 }
             }
@@ -1003,12 +1030,12 @@ private fun DailyForecastRow(
                 color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(86.dp)
+                modifier = Modifier.width(82.dp)
             )
             Row(
-                modifier = Modifier.width(56.dp),
+                modifier = Modifier.width(54.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 WeatherConditionIcon(
                     conditionType = day.conditionType,
@@ -1023,7 +1050,8 @@ private fun DailyForecastRow(
                         text = "$rain%",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.primary,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -1032,7 +1060,9 @@ private fun DailyForecastRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textMuted,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(32.dp)
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.width(36.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Canvas(
@@ -1079,7 +1109,9 @@ private fun DailyForecastRow(
                 fontWeight = FontWeight.SemiBold,
                 color = palette.textPrimary,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(32.dp)
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.width(36.dp)
             )
         }
 
