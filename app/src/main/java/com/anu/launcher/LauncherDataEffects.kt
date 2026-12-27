@@ -373,6 +373,7 @@ private fun LauncherPackageAndAppSyncEffects(
                     when (safeEvent) {
                         PendingPackageEvent.Removed -> {
                             AppRepository.evictPackageCache(pkg, userSerial)
+                            NotificationHub.evictPackageCaches(pkg)
                             if (isPersonalEvent) updatedPackages.add(pkg)
                             if (existingForPkg.isNotEmpty()) {
                                 currentApps = currentApps.filterNot(::matchesTargetProfile)
@@ -389,6 +390,7 @@ private fun LauncherPackageAndAppSyncEffects(
                             )
                         }
                         PendingPackageEvent.Added -> {
+                            NotificationHub.evictPackageCaches(pkg)
                             val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
                                 context = appCtx,
                                 packageName = pkg,
@@ -416,6 +418,9 @@ private fun LauncherPackageAndAppSyncEffects(
                             )
                         }
                         is PendingPackageEvent.Changed -> {
+                            if (safeEvent.components == null) {
+                                NotificationHub.evictPackageCaches(pkg)
+                            }
                             val reloadedForPkg = AppRepository.loadLaunchableAppsForPackage(
                                 context = appCtx,
                                 packageName = pkg,

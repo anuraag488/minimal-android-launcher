@@ -71,11 +71,12 @@ object AppRepository {
         val items: List<IndexedAppShortcut>
     )
 
+    private const val MAX_RENDERED_APP_ICONS = 512
     private const val MAX_RENDERED_SHORTCUT_ICONS = 128
 
     private val iconCacheLock = Any()
     private var cachedIconStyle: AppIconStyleKey? = null
-    private val renderedAppIconCache = ConcurrentHashMap<String, CachedRenderedAppIcon>()
+    private val renderedAppIconCache = LruCache<String, CachedRenderedAppIcon>(MAX_RENDERED_APP_ICONS)
     private val renderedShortcutIconCache = LruCache<String, ImageBitmap>(MAX_RENDERED_SHORTCUT_ICONS)
 
     @Volatile
@@ -107,7 +108,7 @@ object AppRepository {
 
     fun clearRenderedIconCache() {
         synchronized(iconCacheLock) {
-            renderedAppIconCache.clear()
+            renderedAppIconCache.evictAll()
             cachedIconStyle = null
             renderedShortcutIconCache.evictAll()
         }
@@ -160,7 +161,7 @@ object AppRepository {
         invalidateShortcutSearchCache()
         synchronized(iconCacheLock) {
             if (cachedIconStyle != styleKey) {
-                renderedAppIconCache.clear()
+                renderedAppIconCache.evictAll()
                 cachedIconStyle = styleKey
             }
         }
@@ -289,7 +290,7 @@ object AppRepository {
                             Triple(item.firstInstallTime, item.lastUpdateTime, item.userSerial)
                         }
                         val cached = synchronized(iconCacheLock) {
-                            if (cachedIconStyle == styleKey) renderedAppIconCache[item.appKey] else null
+                            if (cachedIconStyle == styleKey) renderedAppIconCache.get(item.appKey) else null
                         }
                         val iconBitmap = if (
                             cached != null &&
@@ -311,10 +312,13 @@ object AppRepository {
                             if (fresh != null && lastUpdateTime > 0L) {
                                 synchronized(iconCacheLock) {
                                     if (cachedIconStyle == styleKey) {
-                                        renderedAppIconCache[item.appKey] = CachedRenderedAppIcon(
-                                            lastUpdateTime = lastUpdateTime,
-                                            versionCode = versionCode,
-                                            bitmap = fresh
+                                        renderedAppIconCache.put(
+                                            item.appKey,
+                                            CachedRenderedAppIcon(
+                                                lastUpdateTime = lastUpdateTime,
+                                                versionCode = versionCode,
+                                                bitmap = fresh
+                                            )
                                         )
                                     }
                                 }
@@ -342,7 +346,11 @@ object AppRepository {
         // Prune cache entries for uninstalled/removed activities only if style is still current
         synchronized(iconCacheLock) {
             if (cachedIconStyle == styleKey) {
-                renderedAppIconCache.keys.retainAll(activeKeys)
+                renderedAppIconCache.snapshot().keys.forEach { key ->
+                    if (key !in activeKeys) {
+                        renderedAppIconCache.remove(key)
+                    }
+                }
             }
         }
         apps
@@ -359,11 +367,14 @@ object AppRepository {
         val serialSuffix = if (userSerialNumber >= 0L) "#u$userSerialNumber" else null
         val shortcutPkgToken = "|$packageName|"
         synchronized(iconCacheLock) {
-            renderedAppIconCache.keys.removeAll { key ->
-                key.startsWith(pkgPrefix) && if (serialSuffix != null) {
+            renderedAppIconCache.snapshot().keys.forEach { key ->
+                val matches = key.startsWith(pkgPrefix) && if (serialSuffix != null) {
                     key.endsWith(serialSuffix)
                 } else {
                     "#u" !in key
+                }
+                if (matches) {
+                    renderedAppIconCache.remove(key)
                 }
             }
             if (userSerialNumber < 0L) {
@@ -526,14 +537,17 @@ object AppRepository {
         val serialSuffix = if (resolvedSerial >= 0L) "#u$resolvedSerial" else null
         synchronized(iconCacheLock) {
             if (cachedIconStyle != styleKey) {
-                renderedAppIconCache.clear()
+                renderedAppIconCache.evictAll()
                 cachedIconStyle = styleKey
             } else {
-                renderedAppIconCache.keys.removeAll { key ->
-                    key.startsWith(pkgPrefix) && if (serialSuffix != null) {
+                renderedAppIconCache.snapshot().keys.forEach { key ->
+                    val matches = key.startsWith(pkgPrefix) && if (serialSuffix != null) {
                         key.endsWith(serialSuffix)
                     } else {
                         "#u" !in key
+                    }
+                    if (matches) {
+                        renderedAppIconCache.remove(key)
                     }
                 }
             }
@@ -564,10 +578,13 @@ object AppRepository {
             if (iconBitmap != null && lastUpdateTime > 0L) {
                 synchronized(iconCacheLock) {
                     if (cachedIconStyle == styleKey) {
-                        renderedAppIconCache[entry.appKey] = CachedRenderedAppIcon(
-                            lastUpdateTime = lastUpdateTime,
-                            versionCode = versionCode,
-                            bitmap = iconBitmap
+                        renderedAppIconCache.put(
+                            entry.appKey,
+                            CachedRenderedAppIcon(
+                                lastUpdateTime = lastUpdateTime,
+                                versionCode = versionCode,
+                                bitmap = iconBitmap
+                            )
                         )
                     }
                 }

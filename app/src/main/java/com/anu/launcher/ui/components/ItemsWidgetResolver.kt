@@ -30,7 +30,8 @@ internal fun resolveItemsWidgetTiles(
     applyMaxLimit: Boolean = true,
     externalExcludedKeys: Set<String> = emptySet(),
     nowMillis: Long = System.currentTimeMillis(),
-    visitedWidgetIds: Set<String> = emptySet()
+    visitedWidgetIds: Set<String> = emptySet(),
+    resolvedMemo: MutableMap<String, List<ItemsWidgetTile>> = HashMap()
 ): List<ItemsWidgetTile> {
     val state = bridge.launcherState
     val appsByKey = bridge.appsByKey
@@ -70,14 +71,18 @@ internal fun resolveItemsWidgetTiles(
                         ?.takeIf { it.type == BuiltinWidgetType.ITEMS }
                         ?.itemsConfig
                     if (otherCfg != null && otherCfg.id in targetIds) {
-                        resolveItemsWidgetTiles(
-                            container = otherCfg,
-                            bridge = bridge,
-                            applyMaxLimit = true,
-                            externalExcludedKeys = emptySet(),
-                            nowMillis = nowMillis,
-                            visitedWidgetIds = nextVisited
-                        ).forEach { excludedKeys.add(it.uniqueKey) }
+                        val otherTiles = resolvedMemo.getOrPut(otherCfg.id) {
+                            resolveItemsWidgetTiles(
+                                container = otherCfg,
+                                bridge = bridge,
+                                applyMaxLimit = true,
+                                externalExcludedKeys = emptySet(),
+                                nowMillis = nowMillis,
+                                visitedWidgetIds = nextVisited,
+                                resolvedMemo = resolvedMemo
+                            )
+                        }
+                        otherTiles.forEach { excludedKeys.add(it.uniqueKey) }
                     }
                 }
             }
@@ -97,7 +102,8 @@ internal fun resolveItemsWidgetTiles(
             applyMaxLimit = false,
             externalExcludedKeys = emptySet(),
             nowMillis = nowMillis,
-            visitedWidgetIds = nextVisited
+            visitedWidgetIds = nextVisited,
+            resolvedMemo = resolvedMemo
         ).forEach { excludedKeys.add(it.uniqueKey) }
     }
 

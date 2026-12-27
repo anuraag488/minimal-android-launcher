@@ -188,11 +188,29 @@ object NotificationUiRuntimeStore {
     }
 
     fun pruneSeenNotifications(activeItems: List<ActiveNotificationItem>) {
-        if (seenNotificationSignatures.isEmpty()) return
-        val activeSigs = activeItems.mapTo(HashSet()) { notificationSeenSignature(it) }
+        val hasSeen = seenNotificationSignatures.isNotEmpty()
+        val hasConv = conversationExpandedMap.isNotEmpty()
+        val hasGroups = appGroupExpandedMap.isNotEmpty()
+        if (!hasSeen && !hasConv && !hasGroups) return
+        val activeSigs = if (hasSeen) activeItems.mapTo(HashSet(activeItems.size)) { notificationSeenSignature(it) } else emptySet()
+        val activeKeys = if (hasConv) activeItems.mapTo(HashSet(activeItems.size)) { it.key } else emptySet()
+        val activePackages = if (hasGroups) activeItems.mapTo(HashSet(activeItems.size)) { it.packageName } else emptySet()
         runOnMain {
-            seenNotificationSignatures.keys.toList().forEach { sig ->
-                if (sig !in activeSigs) seenNotificationSignatures.remove(sig)
+            if (seenNotificationSignatures.isNotEmpty()) {
+                seenNotificationSignatures.keys.toList().forEach { sig ->
+                    if (sig !in activeSigs) seenNotificationSignatures.remove(sig)
+                }
+            }
+            if (conversationExpandedMap.isNotEmpty()) {
+                conversationExpandedMap.keys.toList().forEach { k ->
+                    if (k !in activeKeys) conversationExpandedMap.remove(k)
+                }
+            }
+            if (appGroupExpandedMap.isNotEmpty()) {
+                appGroupExpandedMap.keys.toList().forEach { k ->
+                    val pkg = k.substringAfterLast('|', "")
+                    if (pkg.isEmpty() || pkg !in activePackages) appGroupExpandedMap.remove(k)
+                }
             }
         }
     }

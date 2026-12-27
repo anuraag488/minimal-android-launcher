@@ -108,10 +108,13 @@ private fun previewColorsForConfig(config: ThemePresetConfig): List<Color> {
     val isLightPreset = config.themeMode == com.anu.launcher.model.ThemeModeOption.LIGHT
     val baseSeed = when (config.themeAccent) {
         ThemeAccentOption.CUSTOM -> Color(config.customAccentColorArgb or (0xFF shl 24))
-        ThemeAccentOption.MONO -> if (isLightPreset) Color(0xFF1A202C) else Color(0xFFE6EAF2)
+        ThemeAccentOption.MONO -> Color(
+            (if (isLightPreset) ThemeAccentOption.MONO.lightPrimaryArgb else ThemeAccentOption.MONO.darkPrimaryArgb)!!
+        )
         else -> {
+            val fallbackArgb = (if (isLightPreset) ThemeAccentOption.COBALT.lightPrimaryArgb else ThemeAccentOption.COBALT.darkPrimaryArgb)!!
             val argb = if (isLightPreset) config.themeAccent.lightPrimaryArgb else config.themeAccent.darkPrimaryArgb
-            argb?.let { Color(it) } ?: if (isLightPreset) Color(0xFF2563EB) else Color(0xFF6EA8FF)
+            Color(argb ?: fallbackArgb)
         }
     }
     val modeOverrides = if (isLightPreset) {

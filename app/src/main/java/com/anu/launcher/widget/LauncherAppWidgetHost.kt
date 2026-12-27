@@ -63,6 +63,10 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
 
     var onWidgetLongPress: (() -> Unit)? = null
     var shouldSuppressLongPress: (() -> Boolean)? = null
+    var errorBgArgb: Int? = null
+    var errorTextArgb: Int? = null
+    var errorBorderArgb: Int? = null
+    var errorCornerRadiusDp: Float = 12f
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
@@ -149,14 +153,20 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     override fun getErrorView(): View {
         val isNight = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val density = context.resources.displayMetrics.density
+        val bgColor = errorBgArgb ?: if (isNight) 0xCC1E293B.toInt() else 0xCCF1F5F9.toInt()
+        val textColor = errorTextArgb ?: if (isNight) 0xFFF8FAFC.toInt() else 0xFF0F172A.toInt()
         val bg = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = 12f * context.resources.displayMetrics.density
-            setColor(if (isNight) 0xCC1E293B.toInt() else 0xCCF1F5F9.toInt())
+            cornerRadius = errorCornerRadiusDp.coerceAtLeast(0f) * density
+            setColor(bgColor)
+            errorBorderArgb?.let { borderCol ->
+                setStroke((1f * density).toInt().coerceAtLeast(1), borderCol)
+            }
         }
         return TextView(context).apply {
             text = "Widget failed to load"
-            setTextColor(if (isNight) 0xFFF8FAFC.toInt() else 0xFF0F172A.toInt())
+            setTextColor(textColor)
             background = bg
             gravity = Gravity.CENTER
             setPadding(24, 24, 24, 24)

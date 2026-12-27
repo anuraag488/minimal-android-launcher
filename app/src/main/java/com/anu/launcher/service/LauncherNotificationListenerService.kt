@@ -4,6 +4,7 @@ import com.anu.launcher.runQuietly
 import android.content.pm.LauncherApps
 import android.os.UserManager
 import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -158,6 +159,22 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         processedOtpFingerprints.clear()
         processedAutoTapFingerprints.clear()
         processedSnoozeFingerprints.clear()
+    }
+
+    internal fun evictPackageCaches(packageName: String) {
+        if (packageName.isBlank()) return
+        val resPrefix = "res:$packageName:"
+        synchronized(cacheLock) {
+            appLabelCache.remove(packageName)
+            iconCache.remove(packageName)
+            iconColorCache.remove(packageName)
+            packageResourcesCache.remove(packageName)
+            actionResIconCache.snapshot().keys.forEach { key ->
+                if (key.startsWith(resPrefix)) {
+                    actionResIconCache.remove(key)
+                }
+            }
+        }
     }
 
     internal fun getCachedAppLabel(packageName: String): String {
@@ -379,6 +396,19 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             runQuietly { handle.controller.unregisterCallback(handle.callback) }
         }
         scheduleIncrementalFlush(35L)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        synchronized(cacheLock) {
+            iconCache.evictAll()
+            actionResIconCache.evictAll()
+            iconColorCache.evictAll()
+            packageResourcesCache.evictAll()
+        }
+        if (initialSyncDone && !isServiceDestroyed) {
+            scheduleSync(120L)
+        }
     }
 
     override fun onTrimMemory(level: Int) {

@@ -260,6 +260,11 @@ object NotificationHub {
         activeService?.scheduleSync(0L)
     }
 
+    fun evictPackageCaches(packageName: String) {
+        if (packageName.isBlank()) return
+        activeService?.evictPackageCaches(packageName)
+    }
+
     fun refreshIfNeeded() {
         val service = activeService ?: return
         if (!service.isHydrated && !service.isHydrationInProgress) {

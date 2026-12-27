@@ -567,45 +567,47 @@ internal fun ThemeEditorHomePreviewCanvas(
                             }
                         }
 
-                        val dockBg = if (
-                            dockPal.isTransparentTheme &&
-                            surfaceOverrides.dock.background == null &&
-                            surfaceOverrides.dock.backgroundOpacityPercent == null
-                        ) {
-                            dockPal.cardSurfaceSubtle
-                        } else {
-                            dockPal.cardSurface
-                        }
-                        Row(
-                            modifier = Modifier
-                                .frostedGlassSurface(
-                                    palette = dockPal,
-                                    shape = dockShape,
-                                    surfaceColor = dockBg,
-                                    borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.DOCK, if (showWidgetBorders) 1f else 0f),
-                                    elevatedSheen = false
-                                )
-                                .focusRing(LauncherSurfaceTarget.DOCK, dockShape)
-                                .clickable { onTapSurface(LauncherSurfaceTarget.DOCK) }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf(R.drawable.ic_apps, R.drawable.ic_search, R.drawable.ic_settings).forEachIndexed { idx, iconRes ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .clip(CircleShape)
-                                        .background(if (idx == 0) dockPal.primaryContainer else dockPal.cardSurfaceSubtle)
-                                        .border(0.75.dp, dockPal.borderSubtle, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(iconRes),
-                                        contentDescription = null,
-                                        tint = if (idx == 0) dockPal.onPrimaryContainer else dockPal.textPrimary,
-                                        modifier = Modifier.size(12.dp)
+                        ProvideSurfaceTextScale(LauncherSurfaceTarget.DOCK) {
+                            val dockBg = if (
+                                dockPal.isTransparentTheme &&
+                                surfaceOverrides.dock.background == null &&
+                                surfaceOverrides.dock.backgroundOpacityPercent == null
+                            ) {
+                                dockPal.cardSurfaceSubtle
+                            } else {
+                                dockPal.cardSurface
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .frostedGlassSurface(
+                                        palette = dockPal,
+                                        shape = dockShape,
+                                        surfaceColor = dockBg,
+                                        borderWidth = previewBorderWidthFor(LauncherSurfaceTarget.DOCK, if (showWidgetBorders) 1f else 0f),
+                                        elevatedSheen = false
                                     )
+                                    .focusRing(LauncherSurfaceTarget.DOCK, dockShape)
+                                    .clickable { onTapSurface(LauncherSurfaceTarget.DOCK) }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(R.drawable.ic_apps, R.drawable.ic_search, R.drawable.ic_settings).forEachIndexed { idx, iconRes ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(21.dp)
+                                            .clip(CircleShape)
+                                            .background(if (idx == 0) dockPal.primaryContainer else dockPal.cardSurfaceSubtle)
+                                            .border(0.75.dp, dockPal.borderSubtle, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = null,
+                                            tint = if (idx == 0) dockPal.onPrimaryContainer else dockPal.textPrimary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

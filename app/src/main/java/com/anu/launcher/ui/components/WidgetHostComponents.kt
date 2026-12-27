@@ -78,6 +78,8 @@ import com.anu.launcher.model.FolderWidget
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.LayoutSpacingConfig
+import androidx.compose.ui.graphics.toArgb
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
@@ -106,6 +108,12 @@ internal fun AppWidgetHostContent(
     suppressLongPress: () -> Boolean = { false },
     onLongPress: () -> Unit
 ) {
+    val palette = LocalLauncherPalette.current
+    val cornerRadiusDp = LocalLauncherCornerRadiusDp.current
+    val errorBgArgb = palette.cardSurfaceElevated.toArgb()
+    val errorTextArgb = palette.textPrimary.toArgb()
+    val errorBorderArgb = palette.borderSubtle.toArgb()
+    val errorRadiusDp = cornerRadiusDp.toFloat()
     val latestOnLongPress by rememberUpdatedState(onLongPress)
     val latestSuppressLongPress by rememberUpdatedState(suppressLongPress)
     val touchGuard = remember(appWidgetId) { WidgetLongPressTouchGuard() }
@@ -200,17 +208,33 @@ internal fun AppWidgetHostContent(
                 }.onFailure { err ->
                     LauncherLogger.w("AppWidgetHostContent", "createView failed for id=$appWidgetId", err)
                 }.getOrElse {
-                    LauncherAppWidgetHostView(ctx).apply { showErrorPlaceholder() }
+                    LauncherAppWidgetHostView(ctx).apply {
+                        this.errorBgArgb = errorBgArgb
+                        this.errorTextArgb = errorTextArgb
+                        this.errorBorderArgb = errorBorderArgb
+                        this.errorCornerRadiusDp = errorRadiusDp
+                        showErrorPlaceholder()
+                    }
                 }.apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     setPadding(0, 0, 0, 0)
                     if (this is LauncherAppWidgetHostView) {
+                        this.errorBgArgb = errorBgArgb
+                        this.errorTextArgb = errorTextArgb
+                        this.errorBorderArgb = errorBorderArgb
+                        this.errorCornerRadiusDp = errorRadiusDp
                         onWidgetLongPress = guardedLongPress
                         shouldSuppressLongPress = isLongPressSuppressed
                     }
                 }
             },
             update = { hostView ->
+                if (hostView is LauncherAppWidgetHostView) {
+                    hostView.errorBgArgb = errorBgArgb
+                    hostView.errorTextArgb = errorTextArgb
+                    hostView.errorBorderArgb = errorBorderArgb
+                    hostView.errorCornerRadiusDp = errorRadiusDp
+                }
                 if (appliedState.lastView !== hostView) {
                     hostView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     hostView.setPadding(0, 0, 0, 0)
