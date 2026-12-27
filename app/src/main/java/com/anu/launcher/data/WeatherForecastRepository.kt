@@ -859,7 +859,7 @@ object WeatherForecastRepository {
             parsed?.data?.forEach { d ->
                 val dt = d.dt?.takeIf { it > 0L } ?: return@forEach
                 val maxT = d.temp?.max?.takeIf { it.isFinite() } ?: return@forEach
-                val minT = d.temp?.min?.takeIf { it.isFinite() } ?: return@forEach
+                val minT = d.temp.min?.takeIf { it.isFinite() } ?: return@forEach
                 val w = d.weather.firstOrNull()
                 val rawDesc = w?.description?.trim().orEmpty().ifEmpty { w?.main?.trim().orEmpty() }
                 val condText = rawDesc.replaceFirstChar { ch ->
