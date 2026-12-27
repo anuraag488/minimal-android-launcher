@@ -316,9 +316,20 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         scheduleMediaKeyUpdate(key, 160L)
     }
 
+    private var lastConfigNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
+    private var lastConfigDensityDpi: Int = 0
+    private var lastConfigLocaleTags: String = ""
+
+    private fun captureConfigurationFingerprint(config: Configuration) {
+        lastConfigNightMode = config.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        lastConfigDensityDpi = config.densityDpi
+        lastConfigLocaleTags = config.locales.toLanguageTags()
+    }
+
     override fun onCreate() {
         super.onCreate()
         isServiceDestroyed = false
+        captureConfigurationFingerprint(resources.configuration)
         LauncherLogger.init(applicationContext)
         ensureSyncHandler()
     }
@@ -403,7 +414,22 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val newDensityDpi = newConfig.densityDpi
+        val newLocaleTags = newConfig.locales.toLanguageTags()
+        val nightChanged = newNightMode != lastConfigNightMode
+        val densityChanged = newDensityDpi != lastConfigDensityDpi
+        val localeChanged = newLocaleTags != lastConfigLocaleTags
+        if (!nightChanged && !densityChanged && !localeChanged) {
+            return
+        }
+        lastConfigNightMode = newNightMode
+        lastConfigDensityDpi = newDensityDpi
+        lastConfigLocaleTags = newLocaleTags
         synchronized(cacheLock) {
+            if (localeChanged) {
+                appLabelCache.evictAll()
+            }
             iconCache.evictAll()
             actionResIconCache.evictAll()
             iconColorCache.evictAll()

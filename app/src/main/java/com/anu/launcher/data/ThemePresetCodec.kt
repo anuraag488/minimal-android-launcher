@@ -45,15 +45,20 @@ object ThemePresetCodec {
         return LauncherPrettyJson.encodeToString(envelope)
     }
 
+    private const val MAX_PRESET_JSON_CHARS = 256 * 1024
+
     fun decodeFromJson(rawJson: String): Result<Pair<String, ThemePresetConfig>> {
+        if (rawJson.length > MAX_PRESET_JSON_CHARS) {
+            return Result.failure(IllegalArgumentException("Theme JSON is too large"))
+        }
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) {
             return Result.failure(IllegalArgumentException("JSON is empty"))
         }
         val envelopeResult = runCatching {
             val env = LauncherJson.decodeFromString<ThemePresetExchangeEnvelope>(trimmed)
-            if (env.format.isNotBlank() && env.format != ThemeAppearanceConfig.THEME_PRESET_JSON_FORMAT) {
-                error("Unsupported theme format: ${env.format}")
+            if (env.format != ThemeAppearanceConfig.THEME_PRESET_JSON_FORMAT) {
+                error("Unsupported theme format: ${env.format.ifBlank { "(missing)" }}")
             }
             val cleanName = env.name.trim()
                 .take(ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH)

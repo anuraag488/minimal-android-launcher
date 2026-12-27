@@ -695,8 +695,11 @@ private fun LauncherSearchAndPickerEffects(
     LaunchedEffect(widgetPickerDest) {
         if (widgetPickerDest != null) {
             ui.isLoadingWidgets = true
-            ui.availableWidgets = WidgetRepository.loadAvailableWidgets(appCtx, appWidgetManager)
-            ui.isLoadingWidgets = false
+            try {
+                ui.availableWidgets = WidgetRepository.loadAvailableWidgets(appCtx, appWidgetManager)
+            } finally {
+                ui.isLoadingWidgets = false
+            }
         } else {
             ui.isLoadingWidgets = false
             if (ui.availableWidgets.isNotEmpty()) {
@@ -711,20 +714,32 @@ private fun LauncherSearchAndPickerEffects(
     LaunchedEffect(shortcutPickerDest) {
         if (shortcutPickerDest != null) {
             ui.isLoadingShortcuts = true
-            ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(appCtx)
-            ui.availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
-                context = appCtx,
-                iconShape = iconStyle.iconShape,
-                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                normalizeIconSizes = iconStyle.normalizeIconSizes
-            )
-            ui.availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
-                context = appCtx,
-                iconShape = iconStyle.iconShape,
-                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                normalizeIconSizes = iconStyle.normalizeIconSizes
-            )
-            ui.isLoadingShortcuts = false
+            try {
+                ui.shortcutPickerHasHostPerm = AppRepository.hasShortcutPermission(appCtx)
+                val (appShortcuts, createShortcuts) = coroutineScope {
+                    val scDeferred = async {
+                        AppRepository.loadAllAvailableAppShortcuts(
+                            context = appCtx,
+                            iconShape = iconStyle.iconShape,
+                            reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                            normalizeIconSizes = iconStyle.normalizeIconSizes
+                        )
+                    }
+                    val createDeferred = async {
+                        AppRepository.loadCreateShortcutActivities(
+                            context = appCtx,
+                            iconShape = iconStyle.iconShape,
+                            reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                            normalizeIconSizes = iconStyle.normalizeIconSizes
+                        )
+                    }
+                    scDeferred.await() to createDeferred.await()
+                }
+                ui.availableAppShortcuts = appShortcuts
+                ui.availableCreateShortcuts = createShortcuts
+            } finally {
+                ui.isLoadingShortcuts = false
+            }
         } else {
             ui.isLoadingShortcuts = false
             if (ui.availableAppShortcuts.isNotEmpty()) {
@@ -748,11 +763,14 @@ private fun LauncherSearchAndPickerEffects(
     ) {
         if (contactPickerDest != null && hasContactsPermission) {
             ui.isLoadingContacts = true
-            ui.availableContacts = ContactsRepository.loadAllContacts(
-                context = appCtx,
-                iconShape = iconStyle.iconShape
-            )
-            ui.isLoadingContacts = false
+            try {
+                ui.availableContacts = ContactsRepository.loadAllContacts(
+                    context = appCtx,
+                    iconShape = iconStyle.iconShape
+                )
+            } finally {
+                ui.isLoadingContacts = false
+            }
         } else if (contactPickerDest == null) {
             ui.isLoadingContacts = false
             if (ui.availableContacts.isNotEmpty()) {

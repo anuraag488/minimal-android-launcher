@@ -156,14 +156,15 @@ internal fun rememberLauncherDragSession(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent - 1)
                 } else if (liveCount < HomeGridConfig.MAX_PAGES && firstHasContent) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    stateHolder.addHomePageAtLeft()
-                    ui.activeDrag = ui.activeDrag?.let { active ->
-                        active.copy(payload = active.payload.shiftSourcePageIndex(+1))
+                    if (stateHolder.addHomePageAtLeft()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        ui.activeDrag = ui.activeDrag?.let { active ->
+                            active.copy(payload = active.payload.shiftSourcePageIndex(+1))
+                        }
+                        callbacks.onShowToast("Added page on left")
+                        delay(16L)
+                        pagerState.animateScrollToPage(0)
                     }
-                    callbacks.onShowToast("Added page on left")
-                    delay(16L)
-                    pagerState.animateScrollToPage(0)
                     break
                 } else {
                     break
@@ -173,9 +174,13 @@ internal fun rememberLauncherDragSession(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     pagerState.animateScrollToPage(liveCurrent + 1)
                 } else if (liveCount < HomeGridConfig.MAX_PAGES && liveCurHasContent) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val prevCount = stateHolder.state.pages.size
                     val newIdx = stateHolder.addHomePage()
-                    pagerState.animateScrollToPage(newIdx)
+                    if (stateHolder.state.pages.size > prevCount) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        delay(16L)
+                        pagerState.animateScrollToPage(newIdx)
+                    }
                     break
                 } else {
                     break

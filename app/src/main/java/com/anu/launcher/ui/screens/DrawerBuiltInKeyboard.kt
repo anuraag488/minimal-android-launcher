@@ -120,7 +120,7 @@ internal fun DrawerBuiltInKeyboard(
                             letters = spec.letters,
                             height = t9KeyHeight,
                             compact = compact,
-                        shape = utilKeyShape,
+                            shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onAppend(spec.digit)
@@ -133,7 +133,7 @@ internal fun DrawerBuiltInKeyboard(
                             label = "⌫",
                             height = t9KeyHeight,
                             highlighted = false,
-                        shape = utilKeyShape,
+                            shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onBackspace()
@@ -148,7 +148,7 @@ internal fun DrawerBuiltInKeyboard(
                             label = "ABC",
                             height = t9KeyHeight,
                             highlighted = false,
-                        shape = utilKeyShape,
+                            shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSwitchMode(DrawerKeyboardMode.QWERTY)
@@ -159,7 +159,7 @@ internal fun DrawerBuiltInKeyboard(
                             label = "Sys",
                             height = t9KeyHeight,
                             highlighted = false,
-                        shape = utilKeyShape,
+                            shape = utilKeyShape,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSwitchMode(DrawerKeyboardMode.SYSTEM)
@@ -191,7 +191,7 @@ internal fun DrawerBuiltInKeyboard(
                     letters = "␣",
                     height = t9KeyHeight,
                     compact = compact,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onAppend("0")
@@ -206,7 +206,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (hasQuery) "Clear" else "␣",
                     height = t9KeyHeight,
                     highlighted = false,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     textColor = if (hasQuery) palette.danger else palette.textMuted,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -218,7 +218,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (hasQuery && topResultLabel != null) "Go" else "↵",
                     height = t9KeyHeight,
                     highlighted = hasQuery && topResultLabel != null,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (hasQuery) onSubmit() else onHide()
@@ -283,7 +283,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "T9",
                     height = keyHeight,
                     highlighted = false,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSwitchMode(DrawerKeyboardMode.T9)
@@ -307,7 +307,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "⌫",
                     height = keyHeight,
                     highlighted = false,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onBackspace()
@@ -329,7 +329,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (symbolsMode) "ABC" else "123",
                     height = keyHeight,
                     highlighted = symbolsMode,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         symbolsMode = !symbolsMode
@@ -340,7 +340,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "Sys",
                     height = keyHeight,
                     highlighted = false,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSwitchMode(DrawerKeyboardMode.SYSTEM)
@@ -351,7 +351,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = "space",
                     height = keyHeight,
                     compact = true,
-                        shape = charKeyShape,
+                    shape = charKeyShape,
                     mutedText = true,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -374,7 +374,7 @@ internal fun DrawerBuiltInKeyboard(
                     label = if (hasQuery && topResultLabel != null) "Go" else "↵",
                     height = keyHeight,
                     highlighted = hasQuery && topResultLabel != null,
-                        shape = utilKeyShape,
+                    shape = utilKeyShape,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (hasQuery) onSubmit() else onHide()

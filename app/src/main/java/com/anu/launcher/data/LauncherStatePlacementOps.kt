@@ -81,6 +81,9 @@ fun LauncherStateHolder.moveHomeItemToCell(
     if (sourcePageIndex == -1) return false
     val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
     val targetIdx = safePageIndex(state, targetPageIndex)
+    if (sourcePageIndex != targetIdx && pageContainsDuplicateOf(state.pages[targetIdx], item)) {
+        return false
+    }
     val subCols = state.subColumns
     val subRows = if (item.pinMode.isPinned) state.subRows else state.pageMaxSubRows(state.pages[targetIdx])
     if (item.colSpan > subCols || item.rowSpan > subRows) return false

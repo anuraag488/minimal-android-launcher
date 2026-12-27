@@ -385,7 +385,7 @@ internal fun reflowHomeGridSize(
     return result
 }
 
-private fun pageContainsDuplicateOf(page: HomePage, candidate: HomeItem): Boolean = when (candidate) {
+internal fun pageContainsDuplicateOf(page: HomePage, candidate: HomeItem): Boolean = when (candidate) {
     is HomeItem.AppShortcut -> page.items.any { it is HomeItem.AppShortcut && it.appKey == candidate.appKey }
     is HomeItem.FolderRef -> page.items.any { it is HomeItem.FolderRef && it.folderId == candidate.folderId }
     is HomeItem.PinnedShortcutRef -> page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == candidate.shortcutId }

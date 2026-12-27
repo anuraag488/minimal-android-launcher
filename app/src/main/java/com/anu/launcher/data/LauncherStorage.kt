@@ -640,10 +640,10 @@ private fun LauncherState.sanitized(): LauncherState {
         if (childIds.isNotEmpty()) rawChildFolderIds[f.id] = childIds
         foldersMap[f.id] = f.copy(
             name = f.name.ifBlank { "Folder" },
-            appKeys = f.appKeys.filter { it.isNotBlank() },
+            appKeys = f.appKeys.filter { it.isNotBlank() }.distinct(),
             widgets = cleanWidgets,
-            shortcutIds = f.shortcutIds.filter { it in shortcutsMap },
-            contactLookupKeys = f.contactLookupKeys.filter { it in contactsMap },
+            shortcutIds = f.shortcutIds.filter { it in shortcutsMap }.distinct(),
+            contactLookupKeys = f.contactLookupKeys.filter { it in contactsMap }.distinct(),
             childFolderIds = emptyList(),
             gridColumns = f.gridColumns?.let(FolderGridConfig::sanitizeColumns),
             gridRows = f.gridRows?.let(FolderGridConfig::sanitizeRows)
@@ -695,7 +695,7 @@ private fun LauncherState.sanitized(): LauncherState {
                         col = item.col.coerceIn(0, (subCols - iconSpan).coerceAtLeast(0)),
                         row = item.row.coerceIn(0, (maxSubRows - iconSpan).coerceAtLeast(0))
                     )
-                    is HomeItem.FolderRef -> if (item.folderId !in foldersMap) null else {
+                    is HomeItem.FolderRef -> if (item.folderId !in foldersMap && !SmartFolders.isSmartFolder(item.folderId)) null else {
                         val cSpan = item.colSpan.coerceIn(iconSpan, subCols)
                         val rSpan = item.rowSpan.coerceIn(iconSpan, maxSubRows)
                         item.copy(
