@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -180,9 +179,9 @@ internal fun IconsAppearanceSettingsSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -231,12 +230,12 @@ internal fun IconsAppearanceSettingsSection(
                             val isSel = corner == currentCorner
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(MaterialTheme.shapes.extraSmall)
                                     .background(if (isSel) palette.primaryContainer else palette.cardSurfaceElevated)
                                     .border(
                                         width = if (isSel) 1.dp else 0.75.dp,
                                         color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(6.dp)
+                                        shape = MaterialTheme.shapes.extraSmall
                                     )
                                     .clickable { stateHolder.setBadgeCorner(badge, corner) }
                                     .padding(horizontal = 6.dp, vertical = 3.dp),
@@ -507,9 +506,9 @@ internal fun AppDrawerSettingsSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -532,7 +531,7 @@ internal fun AppDrawerSettingsSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .clickable { stateHolder.toggleDrawerSectionHidden(section) }
                             .padding(horizontal = 4.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically

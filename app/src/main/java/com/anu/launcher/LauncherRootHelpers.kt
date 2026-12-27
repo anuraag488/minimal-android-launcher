@@ -779,6 +779,9 @@ internal fun rememberLauncherNotificationUiState(
 
     LaunchedEffect(visibleNotifications) {
         NotificationUiRuntimeStore.pruneSeenNotifications(visibleNotifications)
+        NotificationUiRuntimeStore.pruneInactiveConversations(
+            visibleNotifications.mapTo(HashSet(visibleNotifications.size)) { it.key }
+        )
     }
 
     val notificationBadgesByPackage by remember(

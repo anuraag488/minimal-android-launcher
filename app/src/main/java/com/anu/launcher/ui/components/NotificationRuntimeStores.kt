@@ -131,11 +131,12 @@ object NotificationUiRuntimeStore {
     }
 
     fun pruneOrphanedCardStates(context: Context, activeCardIds: Set<String>) {
-        if (!loadedFromPrefs) return
-        val orphanKeys = cardExpandedMap.keys.filterNot { keyBelongsToAnyCard(it, activeCardIds) }
-        if (orphanKeys.isNotEmpty()) {
-            runOnMain {
-                orphanKeys.forEach { cardExpandedMap.remove(it) }
+        if (loadedFromPrefs) {
+            val orphanKeys = cardExpandedMap.keys.filterNot { keyBelongsToAnyCard(it, activeCardIds) }
+            if (orphanKeys.isNotEmpty()) {
+                runOnMain {
+                    orphanKeys.forEach { cardExpandedMap.remove(it) }
+                }
             }
         }
         val appCtx = context.applicationContext

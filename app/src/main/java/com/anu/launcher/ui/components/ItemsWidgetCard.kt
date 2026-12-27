@@ -61,7 +61,6 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.ItemsWidgetDefaults
 import com.anu.launcher.model.ItemsWidgetHorizontalAlignment
 import com.anu.launcher.model.ItemsWidgetSortMode
-import com.anu.launcher.model.ItemsWidgetSource
 import com.anu.launcher.model.ItemsWidgetStyle
 import com.anu.launcher.model.ItemsWidgetVerticalAlignment
 import com.anu.launcher.model.ItemsWidgetConfig
@@ -166,32 +165,14 @@ internal fun ItemsWidgetCard(
     val usesFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
         (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
             container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
-    val usesUsageStats = usesFrecency ||
-        ItemsWidgetSource.FREQUENT in container.sources ||
-        ItemsWidgetSource.FREQUENT in container.excludedSources ||
-        ItemsWidgetSource.NEWLY_INSTALLED in container.sources ||
-        container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
-        container.sortMode == ItemsWidgetSortMode.MOST_USED ||
-        container.sourceSortModes.values.any {
-            it == ItemsWidgetSortMode.MOST_RECENT || it == ItemsWidgetSortMode.MOST_USED
-        }
-    val usesNotifications = usesFrecency ||
-        ItemsWidgetSource.NOTIFICATIONS in container.sources ||
-        ItemsWidgetSource.NOTIFICATIONS in container.excludedSources
-    val usesPages = container.excludedContainerIds.isNotEmpty()
-    val usesHomePlaced = container.excludeHomeApps
     val frecencyRefreshKey = if (usesFrecency) isLauncherStarted else false
-    val usageKey = if (usesUsageStats) state.usageStats else null
-    val notifiedKey = if (usesNotifications) bridge.notifiedAppKeys else null
-    val pagesKey = if (usesPages) state.pages else null
-    val homePlacedKey = if (usesHomePlaced) bridge.homeScreenPlacedItems else null
     val items = preResolvedItems ?: remember(
         container,
         state.folders,
-        pagesKey,
+        state.pages,
         state.pinnedShortcuts,
         state.cachedContacts,
-        usageKey,
+        state.usageStats,
         state.pinnedDrawerItemOrder,
         state.drawerFolderIds,
         state.drawerShortcutIds,
@@ -207,8 +188,8 @@ internal fun ItemsWidgetCard(
         state.settings.frequentIncludeFolders,
         state.settings.frequentFolderLimit,
         bridge.allApps,
-        notifiedKey,
-        homePlacedKey,
+        bridge.notifiedAppKeys,
+        bridge.homeScreenPlacedItems,
         frecencyRefreshKey
     ) {
         resolveItemsWidgetTiles(container, bridge)
@@ -260,7 +241,7 @@ internal fun ItemsWidgetCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .combinedClickable(
                     onClick = { expanded = !expanded },
                     onLongClick = onLongPressCard
@@ -416,12 +397,12 @@ internal fun ItemsWidgetCard(
                                                 tileBoundsHolder.rootPosition = coords.positionInRoot()
                                                 onPositionedTile(coords.boundsInRoot())
                                             }
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(shape)
                                             .then(
                                                 if (isDropHighlighted) {
                                                     Modifier
                                                         .background(palette.primaryContainer.copy(alpha = 0.72f))
-                                                        .border(1.5.dp, palette.primary, RoundedCornerShape(12.dp))
+                                                        .border(1.5.dp, palette.primary, shape)
                                                 } else {
                                                     Modifier
                                                 }
@@ -857,7 +838,7 @@ private fun ItemsWidgetAppLibraryFolderTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .itemsWidgetTileClickAndDrag(
                     tileKey = "${boundsKeyPrefix}_applib_label_${folderTile.uniqueKey}",
                     tile = folderTile,

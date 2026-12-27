@@ -1,7 +1,5 @@
 package com.anu.launcher.ui.components
 
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import android.appwidget.AppWidgetManager
@@ -89,10 +87,7 @@ fun PopupWidgetDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
             modifier = Modifier
@@ -101,9 +96,7 @@ fun PopupWidgetDialog(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismiss
-                )
-                .systemBarsPadding()
-                .imePadding(),
+                ),
             contentAlignment = Alignment.Center
         ) {
             Surface(

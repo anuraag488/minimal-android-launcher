@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.screens
 
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -160,7 +159,6 @@ fun AppDrawerOverlay(
     var activeKeyboardModeOverride by remember { mutableStateOf<DrawerKeyboardMode?>(null) }
     var systemKeyboardRequestTick by remember { mutableIntStateOf(0) }
     var activeAzPadOverlay by remember { mutableStateOf<ActiveAzPadOverlayState?>(null) }
-    val activeAzPadHoveredLabel = remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.settings.drawerKeyboardMode) {
         activeKeyboardModeOverride = null
@@ -266,10 +264,7 @@ fun AppDrawerOverlay(
             { isBuiltInKeyboardVisible || activeAzPadOverlay != null || isSearchExpanded },
             {
                 when {
-                    activeAzPadOverlay != null -> {
-                        activeAzPadHoveredLabel.value = null
-                        activeAzPadOverlay = null
-                    }
+                    activeAzPadOverlay != null -> activeAzPadOverlay = null
                     isBuiltInKeyboardVisible -> {
                         clearSearchFocus()
                         if (data.searchQuery.isEmpty()) isSearchExpanded = false
@@ -774,19 +769,7 @@ fun AppDrawerOverlay(
                             if (overlay != null) {
                                 clearSearchFocus()
                             }
-                            activeAzPadHoveredLabel.value = overlay?.hoveredLabel
-                            val nextCore = overlay?.copy(hoveredLabel = null)
-                            val curCore = activeAzPadOverlay
-                            if (
-                                nextCore == null ||
-                                curCore == null ||
-                                curCore.rows !== nextCore.rows ||
-                                curCore.activeAzLetter != nextCore.activeAzLetter ||
-                                curCore.anchorButtonRect != nextCore.anchorButtonRect ||
-                                curCore.boundsHolder !== nextCore.boundsHolder
-                            ) {
-                                activeAzPadOverlay = nextCore
-                            }
+                            activeAzPadOverlay = overlay
                         },
                         filterMode = data.filterMode,
                         foldersCount = catalog.totalFoldersCount,
@@ -890,7 +873,7 @@ fun AppDrawerOverlay(
                             modifier = Modifier
                                 .width(38.dp)
                                 .height(4.dp)
-                                .clip(PillShape)
+                                .clip(RoundedCornerShape(999.dp))
                                 .background(palette.textMuted.copy(alpha = 0.42f))
                         )
                     }
@@ -1167,9 +1150,9 @@ fun AppDrawerOverlay(
                                                 fontWeight = FontWeight.Medium,
                                                 color = palette.primary,
                                                 modifier = Modifier
-                                                    .clip(PillShape)
+                                                    .clip(RoundedCornerShape(999.dp))
                                                     .background(palette.pillBackground)
-                                                    .border(0.75.dp, palette.borderSubtle, PillShape)
+                                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
                                                     .clickable { actions.onSelectAzLetter(null) }
                                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
@@ -1233,8 +1216,7 @@ fun AppDrawerOverlay(
                                         items(
                                             items = catalog.visibleAppShortcuts,
                                             key = { "sc_res_${it.packageName}_${it.shortcutInfo.id}" },
-                                            span = { GridItemSpan(cols) },
-                                            contentType = { "shortcut_search_row" }
+                                            span = { GridItemSpan(cols) }
                                         ) { shortcutItem ->
                                             AppShortcutSearchResultRow(
                                                 shortcut = shortcutItem,
@@ -1268,8 +1250,7 @@ fun AppDrawerOverlay(
                                         items(
                                             items = catalog.visibleContacts,
                                             key = { "contact_res_${it.lookupKey}" },
-                                            span = { GridItemSpan(cols) },
-                                            contentType = { "contact_search_row" }
+                                            span = { GridItemSpan(cols) }
                                         ) { contact ->
                                             ContactSearchResultRow(
                                                 contact = contact,
@@ -1455,7 +1436,7 @@ fun AppDrawerOverlay(
                                                                             fontWeight = FontWeight.SemiBold,
                                                                             color = palette.primary,
                                                                             modifier = Modifier
-                                                                                .clip(PillShape)
+                                                                                .clip(RoundedCornerShape(999.dp))
                                                                                 .clickable(onClick = actions.onReorderFavourites)
                                                                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                                                                         )
@@ -1485,7 +1466,7 @@ fun AppDrawerOverlay(
                                                                         style = MaterialTheme.typography.labelSmall,
                                                                         color = palette.textMuted,
                                                                         modifier = Modifier
-                                                                            .clip(PillShape)
+                                                                            .clip(RoundedCornerShape(999.dp))
                                                                             .clickable(onClick = actions.onClearUsageSuggestions)
                                                                             .padding(horizontal = 6.dp, vertical = 1.dp)
                                                                     )
@@ -1644,7 +1625,7 @@ fun AppDrawerOverlay(
                 boundsHolder = padState.boundsHolder,
                 dimBackground = state.settings.drawerAzPadDimBackground,
                 widthPercent = state.settings.drawerAzPadWidthPercent,
-                hoveredLabelProvider = { activeAzPadHoveredLabel.value },
+                hoveredLabelProvider = { activeAzPadOverlay?.hoveredLabel },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1680,11 +1661,7 @@ private fun LazyGridScope.drawerFolderGridItems(
     boundsPrefix: String,
     ctx: DrawerGridRenderContext
 ) {
-    items(
-        items = folders,
-        key = { "$keyPrefix${it.id}" },
-        contentType = { "drawer_folder_tile" }
-    ) { folder ->
+    items(items = folders, key = { "$keyPrefix${it.id}" }) { folder ->
         val isHighlighted = ctx.drag.hoverTarget is HoverTarget.DrawerFolder && ctx.drag.hoverTarget.folderId == folder.id
         val bKey = "$boundsPrefix${folder.id}"
         DraggableDrawerTile(
@@ -1726,11 +1703,7 @@ private fun LazyGridScope.drawerTileGridItems(
     boundsSection: DrawerBoundsSection,
     ctx: DrawerGridRenderContext
 ) {
-    items(
-        items = tiles,
-        key = { "$keyPrefix${it.stableKey}" },
-        contentType = { it::class }
-    ) { tile ->
+    items(items = tiles, key = { "$keyPrefix${it.stableKey}" }) { tile ->
         val payload: DragPayload
         val bKey: String
         val isDragged: Boolean

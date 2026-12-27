@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -105,7 +105,7 @@ fun AppNotificationsPreviewDialog(
                 if (clearableCount > 1) {
                     Box(
                         modifier = Modifier
-                            .clip(PillShape)
+                            .clip(RoundedCornerShape(999.dp))
                             .background(palette.primaryContainer)
                             .clickable(onClick = onClearAllForApp)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -142,7 +142,7 @@ fun AppNotificationsPreviewDialog(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(items = notifications, key = { it.key }, contentType = { "app_notif" }) { notif ->
+                    items(items = notifications, key = { it.key }) { notif ->
                         SwipeableNotificationRow(
                             notification = notif,
                             swipeLeftAction = rowConfig.swipeLeftAction,

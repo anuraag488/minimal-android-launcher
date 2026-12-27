@@ -174,39 +174,25 @@ fun HomeScreen(
                     var triggered = false
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val changes = event.changes
-                        var pressedCount = 0
-                        var firstPos = Offset.Zero
-                        var secondPos = Offset.Zero
-                        for (i in changes.indices) {
-                            val c = changes[i]
-                            if (c.pressed) {
-                                if (pressedCount == 0) firstPos = c.position
-                                else if (pressedCount == 1) secondPos = c.position
-                                pressedCount++
-                            }
-                        }
-                        if (pressedCount == 0) break
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
                         if (!triggered &&
-                            pressedCount >= 2 &&
+                            pressed.size >= 2 &&
                             !isDragActive &&
                             resizingWidgetId == null
                         ) {
-                            val span = (firstPos - secondPos).getDistance()
+                            val span = (pressed[0].position - pressed[1].position).getDistance()
                             if (initialSpan < 0f) {
                                 if (span > minPinchDeltaPx) {
                                     initialSpan = span
                                 }
                             } else if (span < initialSpan * 0.72f && (initialSpan - span) >= minPinchDeltaPx) {
                                 triggered = true
-                                for (i in changes.indices) {
-                                    val c = changes[i]
-                                    if (c.pressed) c.consume()
-                                }
+                                pressed.forEach { it.consume() }
                                 pinchHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 dispatch(LauncherCommand.OpenPagesOverview)
                             }
-                        } else if (pressedCount < 2) {
+                        } else if (pressed.size < 2) {
                             initialSpan = -1f
                         }
                     }

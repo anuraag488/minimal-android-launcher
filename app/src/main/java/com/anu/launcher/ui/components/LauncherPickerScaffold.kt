@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -125,7 +124,7 @@ internal fun PickerSearchField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
-        placeholder = { Text(placeholder, color = palette.textHint) },
+        placeholder = { Text(placeholder) },
         leadingIcon = if (showLeadingIcon) {
             {
                 Icon(
@@ -176,12 +175,12 @@ internal fun <T> PickerFilterChipStrip(
             val isSelected = opt == selected
             Box(
                 modifier = Modifier
-                    .clip(PillShape)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(if (isSelected) palette.primaryContainer else palette.cardSurfaceSubtle)
                     .border(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = if (isSelected) palette.primary else palette.borderSubtle,
-                        shape = PillShape
+                        shape = RoundedCornerShape(999.dp)
                     )
                     .clickable { onSelect(opt) }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -483,7 +482,7 @@ internal fun <B, E> PickerGroupedSheet(
                                 )
                             }
                             if (launcherExpanded) {
-                                items(items = builtInItems, key = { "${keyPrefix}_b_${builtInKeyOf(it)}" }, contentType = { "builtin_item" }) { opt ->
+                                items(items = builtInItems, key = { "${keyPrefix}_b_${builtInKeyOf(it)}" }) { opt ->
                                     builtInRow(opt)
                                 }
                             }
@@ -512,7 +511,7 @@ internal fun <B, E> PickerGroupedSheet(
                                 )
                             }
                             if (isExpanded) {
-                                items(items = group.entries, key = { entryKeyOf(it) }, contentType = { "group_entry" }) { entry ->
+                                items(items = group.entries, key = { entryKeyOf(it) }) { entry ->
                                     entryRow(entry)
                                 }
                             }

@@ -3,6 +3,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class BuiltinWidgetType(
+    val storageKey: String,
     val defaultTitle: String,
     val subtitle: String,
     val defaultHomeRowSpan: Int = 2 * HomeGridConfig.SUBGRID_SCALE,
@@ -10,6 +11,7 @@ enum class BuiltinWidgetType(
     val pickerSearchKeywords: String = defaultTitle.lowercase()
 ) {
     WEATHER_CALENDAR(
+        storageKey = "weather_calendar",
         defaultTitle = "Weather & Calendar",
         subtitle = "Live weather forecast & upcoming calendar events",
         defaultHomeRowSpan = 3,
@@ -17,6 +19,7 @@ enum class BuiltinWidgetType(
         pickerSearchKeywords = "weather forecast temperature calendar events schedule agenda date"
     ),
     NOTIFICATIONS(
+        storageKey = "notifications",
         defaultTitle = "Notifications",
         subtitle = "Live notifications, media controls & quick replies",
         defaultHomeRowSpan = 2 * HomeGridConfig.SUBGRID_SCALE,
@@ -24,6 +27,7 @@ enum class BuiltinWidgetType(
         pickerSearchKeywords = "notifications alerts messages media reply snooze"
     ),
     ITEMS(
+        storageKey = "items",
         defaultTitle = "Items Widget",
         subtitle = "Horizontal or vertical apps, folders, notifications & frequent items",
         defaultHomeRowSpan = 2 * HomeGridConfig.SUBGRID_SCALE,
@@ -31,6 +35,7 @@ enum class BuiltinWidgetType(
         pickerSearchKeywords = "items apps folders folder contents notifications frequent frecency most used recent newly installed favourites strip grid chips dock"
     ),
     APP_DRAWER(
+        storageKey = "app_drawer",
         defaultTitle = "App Drawer",
         subtitle = "Embedded searchable App Drawer with A–Z pad, sort & filter",
         defaultHomeRowSpan = 4 * HomeGridConfig.SUBGRID_SCALE,
@@ -38,6 +43,7 @@ enum class BuiltinWidgetType(
         pickerSearchKeywords = "app drawer all apps search az pad sort filter library folders embedded"
     ),
     DOCK(
+        storageKey = "dock",
         defaultTitle = "Dock",
         subtitle = "Customizable bar with Search (A–Z pad), App Drawer, Sort, Filter, Actions & Items",
         defaultHomeRowSpan = HomeGridConfig.SUBGRID_SCALE,
@@ -45,24 +51,11 @@ enum class BuiltinWidgetType(
         pickerSearchKeywords = "dock bar bottom search az pad app drawer sort filter menu actions shortcuts favourites"
     ),
     EMPTY(
+        storageKey = "empty",
         defaultTitle = "Empty Widget",
         subtitle = "Transparent spacer widget of any size with no background",
         defaultHomeRowSpan = HomeGridConfig.SUBGRID_SCALE,
         pickerSubtitle = "Any size (0.5×0.5 up to full page) • Transparent spacer with no background",
         pickerSearchKeywords = "empty blank spacer transparent invisible placeholder gap padding"
-    );
-
-    fun minHomeColSpan(maxSubColumns: Int): Int = when (this) {
-        EMPTY -> 1
-        DOCK -> 2.coerceAtMost(maxSubColumns)
-        ITEMS -> 2.coerceAtMost(maxSubColumns)
-        APP_DRAWER -> 4.coerceAtMost(maxSubColumns)
-        WEATHER_CALENDAR, NOTIFICATIONS -> 3.coerceAtMost(maxSubColumns)
-    }
-
-    fun minHomeRowSpan(maxSubRows: Int): Int = when (this) {
-        EMPTY, DOCK -> 1
-        APP_DRAWER -> 4.coerceAtMost(maxSubRows)
-        WEATHER_CALENDAR, NOTIFICATIONS, ITEMS -> 2.coerceAtMost(maxSubRows)
-    }
+    )
 }

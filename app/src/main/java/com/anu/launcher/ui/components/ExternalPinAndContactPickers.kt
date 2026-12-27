@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,7 +87,7 @@ fun ConfirmExternalPinDialog(
                             contentDescription = title,
                             modifier = Modifier
                                 .size(if (isWidget) 56.dp else 44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                         )
                     } else {
                         Box(
@@ -246,9 +245,9 @@ fun ContactPickerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(palette.primaryContainer)
-                        .border(0.75.dp, palette.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
                         .clickable { onCreateNewContact() }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -306,8 +305,7 @@ fun ContactPickerDialog(
                             ) {
                                 items(
                                     items = filtered,
-                                    key = { it.lookupKey },
-                                    contentType = { "contact_row" }
+                                    key = { it.lookupKey }
                                 ) { contact ->
                                     val rowContext = LocalContext.current
                                     var rowPhoto by remember(contact.lookupKey, contact.photoUri, iconShape) {
@@ -332,7 +330,7 @@ fun ContactPickerDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(MaterialTheme.shapes.medium)
                                             .background(palette.cardSurfaceSubtle)
                                             .clickable { hideImeAnd { onSelectContact(contact) } }
                                             .padding(horizontal = 12.dp, vertical = 9.dp),

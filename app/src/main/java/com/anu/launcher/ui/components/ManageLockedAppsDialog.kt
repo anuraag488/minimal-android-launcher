@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -95,9 +94,9 @@ fun ManageLockedAppsDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(palette.warningContainer)
-                        .border(0.75.dp, palette.warning.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .border(0.75.dp, palette.warning.copy(alpha = 0.5f), MaterialTheme.shapes.medium)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
@@ -122,17 +121,17 @@ fun ManageLockedAppsDialog(
                     .heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filteredApps, key = { it.key }, contentType = { "locked_app_row" }) { app ->
+                items(filteredApps, key = { it.key }) { app ->
                     val isLocked = app.key in lockedAppKeys
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(if (isLocked) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
                             .border(
                                 width = if (isLocked) 1.dp else 0.75.dp,
                                 color = if (isLocked) palette.primary.copy(alpha = 0.5f) else palette.borderSubtle,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                             .clickable { onToggleAppLocked(app, !isLocked) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),

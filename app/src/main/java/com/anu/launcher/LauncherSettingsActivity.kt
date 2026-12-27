@@ -810,9 +810,6 @@ class LauncherSettingsActivity : ComponentActivity() {
             ContactsRepository.clearMemoryCaches()
             WeatherRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
-            com.anu.launcher.ui.theme.WallpaperBlurRepository.invalidateCache()
-            AppRepository.clearRenderedIconCache()
-            LauncherAppSession.cachedInstalledApps = emptyList()
         }
     }
 

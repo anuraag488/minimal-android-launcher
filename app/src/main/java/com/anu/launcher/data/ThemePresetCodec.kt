@@ -60,7 +60,18 @@ object ThemePresetCodec {
                 .ifBlank { "Imported Theme" }
             cleanName to env.theme.sanitized()
         }
-        return envelopeResult
+        if (envelopeResult.isSuccess) return envelopeResult
+
+        val bareConfigResult = runCatching {
+            val cfg = LauncherJson.decodeFromString<ThemePresetConfig>(trimmed).sanitized()
+            "Imported Theme" to cfg
+        }
+        if (bareConfigResult.isSuccess) return bareConfigResult
+
+        return Result.failure(
+            envelopeResult.exceptionOrNull()
+                ?: IllegalArgumentException("Could not parse theme JSON")
+        )
     }
 
     val builtInPresets: List<BuiltInThemePreset> = listOf(

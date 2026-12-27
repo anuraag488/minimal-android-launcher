@@ -72,6 +72,9 @@ object DebugLogExporter {
         return runCatching { file.readText(Charsets.UTF_8).trimEnd() }.getOrDefault("")
     }
 
+    fun hasSavedErrorLog(context: Context): Boolean = LauncherLogger.hasSavedErrorLog(context)
+
+    fun hasSavedDebugLog(context: Context): Boolean = LauncherLogger.hasSavedDebugLog(context)
 
     private fun clearSavedCrashLog(context: Context): Boolean {
         val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
@@ -151,7 +154,7 @@ object DebugLogExporter {
                     appendLine("  Home widget id=${w.appWidgetId} bound=$bound span=${w.colSpan}x${w.rowSpan} pin=${w.pinMode.storageKey} provider=${w.providerComponent ?: "unknown"}")
                 }
                 builtinWidgets.forEach { bw ->
-                    appendLine("  Builtin widget type=${bw.type.name.lowercase()} span=${bw.colSpan}x${bw.rowSpan} pin=${bw.pinMode.storageKey}")
+                    appendLine("  Builtin widget type=${bw.type.storageKey} span=${bw.colSpan}x${bw.rowSpan} pin=${bw.pinMode.storageKey}")
                 }
                 folderWidgets.forEach { fw ->
                     val bound = appWidgetManager?.getAppWidgetInfo(fw.appWidgetId) != null
@@ -429,20 +432,13 @@ object DebugLogExporter {
                 start()
             }
 
-            val finished: Boolean
-            val succeeded: Boolean
-            try {
-                finished = process.waitFor(LOGCAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                if (!finished) {
-                    process.destroyForcibly()
-                }
-                readerThread.join(1000L)
-                succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
-            } finally {
-                runQuietly { process.outputStream.close() }
-                runQuietly { process.inputStream.close() }
-                runQuietly { process.errorStream.close() }
+            val finished = process.waitFor(LOGCAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
             }
+            readerThread.join(1000L)
+
+            val succeeded = finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
             val snapshot = synchronized(ringLock) { ring.toList() }
             succeeded to snapshot
         }.getOrElse { err ->

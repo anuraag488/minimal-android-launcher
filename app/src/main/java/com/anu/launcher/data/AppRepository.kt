@@ -1266,7 +1266,7 @@ object AppRepository {
 
     fun bitmapToBase64Png(bitmap: Bitmap, maxSizePx: Int = 144): String? {
         return runCatching {
-            val safeBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            val safeBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) {
                 bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
             } else {
                 bitmap
@@ -1316,9 +1316,6 @@ object AppRepository {
                     try {
                         drawable.setBounds(0, 0, canvas.width, canvas.height)
                         drawable.draw(canvas)
-                    } catch (t: Throwable) {
-                        bmp.recycle()
-                        throw t
                     } finally {
                         drawable.bounds = prevBounds
                     }

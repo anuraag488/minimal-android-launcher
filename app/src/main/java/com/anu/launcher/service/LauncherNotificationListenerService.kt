@@ -22,7 +22,6 @@ import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.ui.components.NotificationSnoozeStore
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 private class CachedBox<T>(val value: T)
 
@@ -44,7 +43,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal val processedAutoTapFingerprints = ConcurrentHashMap<RuleActionFingerprint, Long>()
     internal val processedSnoozeFingerprints = ConcurrentHashMap<RuleActionFingerprint, Long>()
     internal val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
-    internal val connectionEpoch = AtomicLong(0L)
     // Cached system services and reusable Ranking accessed on NotificationSyncThread
     internal val cachedLauncherApps: LauncherApps? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         getSystemService(LauncherApps::class.java)
@@ -262,7 +260,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     private fun clearMediaSessions() {
-        connectionEpoch.incrementAndGet()
         syncHandler?.removeCallbacks(syncRunnable)
         syncHandler?.removeCallbacks(incrementalFlushRunnable)
         syncPending = false

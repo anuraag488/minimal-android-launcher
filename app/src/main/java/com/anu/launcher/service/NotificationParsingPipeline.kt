@@ -551,14 +551,13 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
     sbnKey: String,
     token: MediaSession.Token
 ): ActiveMediaSessionHandle? {
-    val epochAtStart = connectionEpoch.get()
     if (isServiceDestroyed || NotificationHub.activeService !== this) return null
     val existing = mediaSessions[sbnKey]
     if (existing != null && existing.token == token) {
         return existing
     }
     if (existing != null) {
-        mediaSessions.remove(sbnKey, existing)
+        mediaSessions.remove(sbnKey)
         runQuietly { existing.controller.unregisterCallback(existing.callback) }
     }
     return runCatching {
@@ -579,15 +578,8 @@ private fun LauncherNotificationListenerService.ensureMediaSessionHandle(
         }
         controller.registerCallback(callback, mainHandler)
         val created = ActiveMediaSessionHandle(token, controller, callback)
-        val previous = mediaSessions.put(sbnKey, created)
-        if (previous != null && previous !== created) {
-            runQuietly { previous.controller.unregisterCallback(previous.callback) }
-        }
-        if (
-            isServiceDestroyed ||
-            NotificationHub.activeService !== this ||
-            connectionEpoch.get() != epochAtStart
-        ) {
+        mediaSessions[sbnKey] = created
+        if (isServiceDestroyed || NotificationHub.activeService !== this) {
             if (mediaSessions.remove(sbnKey, created)) {
                 runQuietly { controller.unregisterCallback(callback) }
             }

@@ -647,63 +647,35 @@ fun MinimalLauncherTheme(
     }
 }
 
-internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorScheme {
-    val baseBg = palette.dialogSurface.copy(alpha = 1f)
-    val liftTarget = if (palette.isDark) Color.White else Color.Black
-    val lowest = ColorMath.mixOklab(
-        baseBg,
-        if (palette.isDark) Color.Black else Color.White,
-        if (palette.isDark) 0.14f else 0.25f
-    )
-    val lowBase = if (palette.isTransparentTheme) {
-        ColorMath.mixOklab(baseBg, liftTarget, if (palette.isDark) 0.045f else 0.025f)
-    } else {
-        ColorMath.compositeOver(palette.cardSurfaceSubtle, baseBg)
-    }
-    val midBase = if (palette.isTransparentTheme) {
-        ColorMath.mixOklab(baseBg, liftTarget, if (palette.isDark) 0.07f else 0.04f)
-    } else {
-        ColorMath.compositeOver(palette.cardSurface, baseBg)
-    }
-    val highBase = if (palette.isTransparentTheme) {
-        ColorMath.mixOklab(baseBg, liftTarget, if (palette.isDark) 0.095f else 0.055f)
-    } else {
-        ColorMath.compositeOver(palette.cardSurfaceElevated, baseBg)
-    }
-    val highestBase = ColorMath.mixOklab(highBase, liftTarget, if (palette.isDark) 0.04f else 0.025f)
-    return copy(
-        primary = palette.primary,
-        onPrimary = palette.onPrimary,
-        primaryContainer = palette.primaryContainer,
-        onPrimaryContainer = palette.onPrimaryContainer,
-        secondary = palette.secondary,
-        onSecondary = palette.onSecondary,
-        secondaryContainer = palette.secondaryContainer,
-        onSecondaryContainer = palette.onSecondaryContainer,
-        tertiary = palette.tertiary,
-        onTertiary = palette.onTertiary,
-        tertiaryContainer = palette.tertiaryContainer,
-        onTertiaryContainer = palette.onTertiaryContainer,
-        error = palette.danger,
-        onError = palette.onDanger,
-        errorContainer = palette.errorContainer,
-        onErrorContainer = palette.onErrorContainer,
-        background = baseBg,
-        surface = baseBg,
-        surfaceVariant = midBase,
-        surfaceContainerLowest = lowest,
-        surfaceContainerLow = lowBase,
-        surfaceContainer = midBase,
-        surfaceContainerHigh = highBase,
-        surfaceContainerHighest = highestBase,
-        scrim = palette.scrimOverlayLight,
-        onBackground = palette.textPrimary,
-        onSurface = palette.textPrimary,
-        onSurfaceVariant = palette.textSecondary,
-        outline = palette.borderStrong,
-        outlineVariant = palette.borderSubtle
-    )
-}
+internal fun ColorScheme.withLauncherPalette(palette: LauncherPalette): ColorScheme = copy(
+    primary = palette.primary,
+    onPrimary = palette.onPrimary,
+    primaryContainer = palette.primaryContainer,
+    onPrimaryContainer = palette.onPrimaryContainer,
+    secondary = palette.secondary,
+    onSecondary = palette.onSecondary,
+    secondaryContainer = palette.secondaryContainer,
+    onSecondaryContainer = palette.onSecondaryContainer,
+    tertiary = palette.tertiary,
+    onTertiary = palette.onTertiary,
+    tertiaryContainer = palette.tertiaryContainer,
+    onTertiaryContainer = palette.onTertiaryContainer,
+    error = palette.danger,
+    onError = palette.onDanger,
+    errorContainer = palette.errorContainer,
+    onErrorContainer = palette.onErrorContainer,
+    background = palette.dialogSurface.copy(alpha = 1f),
+    surface = palette.dialogSurface.copy(alpha = 1f),
+    surfaceContainerLow = palette.cardSurfaceSubtle.copy(alpha = 1f),
+    surfaceContainer = palette.cardSurfaceSubtle.copy(alpha = 1f),
+    surfaceContainerHigh = palette.cardSurfaceElevated.copy(alpha = 1f),
+    surfaceContainerHighest = palette.cardSurfaceElevated.copy(alpha = 1f),
+    onBackground = palette.textPrimary,
+    onSurface = palette.textPrimary,
+    onSurfaceVariant = palette.textSecondary,
+    outline = palette.borderStrong,
+    outlineVariant = palette.borderSubtle
+)
 
 /**
  * Provides an overridden surface [palette] to both [LocalLauncherPalette] and
@@ -716,8 +688,7 @@ fun ProvideSurfacePalette(
     palette: LauncherPalette,
     content: @Composable () -> Unit
 ) {
-    val currentPalette = LocalLauncherPalette.current
-    if (palette == currentPalette) {
+    if (palette == LocalLauncherPalette.current) {
         content()
         return
     }
@@ -725,22 +696,17 @@ fun ProvideSurfacePalette(
     val surfaceScheme = remember(baseScheme, palette) {
         baseScheme.withLauncherPalette(palette)
     }
-    val currentRipple = LocalRippleConfiguration.current
-    val rippleConfig = remember(palette.primary, palette.isDark, palette.isTransparentTheme, currentPalette.primary, currentRipple) {
-        if (palette.primary == currentPalette.primary) {
-            currentRipple
+    val surfaceRipple = remember(palette.primary, palette.isDark, palette.isTransparentTheme) {
+        val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
+            ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
         } else {
-            val rippleColor = if (palette.isTransparentTheme && palette.isDark) {
-                ColorMath.mixOklab(Color.White, palette.primary, 0.35f)
-            } else {
-                palette.primary
-            }
-            RippleConfiguration(color = rippleColor)
+            palette.primary
         }
+        RippleConfiguration(color = rippleColor)
     }
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,
-        LocalRippleConfiguration provides rippleConfig
+        LocalRippleConfiguration provides surfaceRipple
     ) {
         androidx.compose.material3.MaterialTheme(
             colorScheme = surfaceScheme,

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NotificationWidgetConfig
 
 import com.anu.launcher.model.AppSearchMatcher
@@ -131,7 +130,7 @@ fun NotificationRulesSheetDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(rules, key = { it.id }, contentType = { "rule_row" }) { rule ->
+                    items(rules, key = { it.id }) { rule ->
                         val conditionParts = remember(rule) {
                             buildList {
                                 val apps = rule.effectiveAppLabels
@@ -173,9 +172,9 @@ fun NotificationRulesSheetDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .clickable { onEditRule(rule) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
@@ -214,7 +213,7 @@ fun NotificationRulesSheetDialog(
                                     actionChips.forEach { chip ->
                                         Box(
                                             modifier = Modifier
-                                                .clip(PillShape)
+                                                .clip(RoundedCornerShape(999.dp))
                                                 .background(palette.primaryContainer.copy(alpha = 0.72f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                         ) {
@@ -499,9 +498,9 @@ private fun RuleTargetAppsSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable(onClick = onToggleAppPicker)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -533,9 +532,9 @@ private fun RuleTargetAppsSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .padding(8.dp)
     ) {
         PickerSearchField(
@@ -570,7 +569,7 @@ private fun RuleTargetAppsSection(
                 .fillMaxWidth()
                 .heightIn(max = 180.dp)
         ) {
-            items(filteredApps, key = { it.packageName }, contentType = { "rule_app_row" }) { app ->
+            items(filteredApps, key = { it.packageName }) { app ->
                 val checked = app.packageName in selectedPackages
                 Row(
                     modifier = Modifier
@@ -893,9 +892,9 @@ private fun RuleLiveTestSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
             .clickable { showTestResults = !showTestResults }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -941,7 +940,7 @@ private fun RuleLiveTestSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(palette.cardSurfaceElevated)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                     ) {
@@ -1022,9 +1021,9 @@ private fun TimeStepperChip(
     val palette = LocalLauncherPalette.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+            .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.small)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

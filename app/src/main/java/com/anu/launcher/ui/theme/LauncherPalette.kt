@@ -17,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,8 +26,6 @@ import com.anu.launcher.model.ThemeAppearanceConfig
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.ThemeColorRole
 import com.anu.launcher.model.ThemeContrastOption
-
-val PillShape: RoundedCornerShape = RoundedCornerShape(999.dp)
 
 @Immutable
 data class LauncherPalette(
@@ -179,14 +176,14 @@ fun ProvideSurfaceTextScale(
     }
 }
 
-private fun defaultDarkLauncherPalette(): LauncherPalette {
+val LocalHomePreviewPalette = staticCompositionLocalOf {
     val defaultScheme = buildTonalColorScheme(
         seeds = DefaultDarkSeeds,
         isDark = true,
         isAmoled = false,
         contrast = ThemeContrastOption.STANDARD
     )
-    return buildPaletteFromColorScheme(
+    buildPaletteFromColorScheme(
         scheme = defaultScheme,
         isDark = true,
         isAmoled = false,
@@ -197,9 +194,23 @@ private fun defaultDarkLauncherPalette(): LauncherPalette {
     )
 }
 
-val LocalHomePreviewPalette = staticCompositionLocalOf { defaultDarkLauncherPalette() }
-
-val LocalLauncherPalette = staticCompositionLocalOf { defaultDarkLauncherPalette() }
+val LocalLauncherPalette = staticCompositionLocalOf {
+    val defaultScheme = buildTonalColorScheme(
+        seeds = DefaultDarkSeeds,
+        isDark = true,
+        isAmoled = false,
+        contrast = ThemeContrastOption.STANDARD
+    )
+    buildPaletteFromColorScheme(
+        scheme = defaultScheme,
+        isDark = true,
+        isAmoled = false,
+        homeUsesDarkText = false,
+        surfaceOpacityPercent = ThemeAppearanceConfig.DEFAULT_SURFACE_OPACITY_PERCENT,
+        contrast = ThemeContrastOption.STANDARD,
+        extractedWallpaperColors = emptyList()
+    )
+}
 
 /**
  * Applies a layered physical Frosted Glass finish (ambient tinted body + diagonal specular sheen +

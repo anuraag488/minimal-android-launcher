@@ -1,5 +1,4 @@
 package com.anu.launcher.ui.components
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.runtime.remember
 
 import com.anu.launcher.model.HomeGridConfig
@@ -125,9 +124,9 @@ fun DragFloatingPreview(
         if (actionChipText != null) {
             Box(
                 modifier = Modifier
-                    .clip(PillShape)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(palette.dialogSurface.copy(alpha = 0.96f))
-                    .border(1.25.dp, chipColor, PillShape)
+                    .border(1.25.dp, chipColor, RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
                 Text(

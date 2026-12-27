@@ -1,5 +1,4 @@
 package com.anu.launcher
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 import android.appwidget.AppWidgetManager
@@ -30,7 +29,8 @@ internal object LauncherAppSession {
     @Volatile
     var cachedInstalledApps: List<AppInfo> = emptyList()
 
-    private val pendingRestartFlag = AtomicBoolean(false)
+    @Volatile
+    private var pendingRestartFlag: Boolean = false
 
     fun getOrCreate(
         context: Context,
@@ -66,8 +66,12 @@ internal object LauncherAppSession {
     }
 
     fun requestLauncherRestart() {
-        pendingRestartFlag.set(true)
+        pendingRestartFlag = true
     }
 
-    fun consumePendingLauncherRestart(): Boolean = pendingRestartFlag.getAndSet(false)
+    fun consumePendingLauncherRestart(): Boolean {
+        if (!pendingRestartFlag) return false
+        pendingRestartFlag = false
+        return true
+    }
 }

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.screens
 
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -152,7 +151,7 @@ internal fun LazyGridScope.sharedDrawerBannerItem(
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primary,
                 modifier = Modifier
-                    .clip(PillShape)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(palette.dialogSurface)
                     .clickable(onClick = onAction)
                     .padding(

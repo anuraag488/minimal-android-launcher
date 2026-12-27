@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NewlyInstalledConfig
 
 
@@ -148,12 +147,14 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
         if (q.isEmpty()) userFoldersSorted
         else userFoldersSorted.filter { it.name.contains(q, ignoreCase = true) }
     }
+    val cardShape = MaterialTheme.shapes.medium
+    val innerShape = MaterialTheme.shapes.small
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, cardShape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -186,9 +187,9 @@ internal fun ItemsWidgetEditorDraft.FolderContentsSourceSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 120.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(innerShape)
                         .background(palette.cardSurfaceElevated)
-                        .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+                        .border(0.75.dp, palette.borderSubtle, innerShape)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -361,29 +362,15 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
     cachedContactPhotos: Map<String, ImageBitmap?>
 ) {
     val palette = LocalLauncherPalette.current
+    val cardShape = MaterialTheme.shapes.medium
+    val innerShape = MaterialTheme.shapes.small
     val manualCandidates = remember(
         launcherState.folders,
         launcherState.pinnedShortcuts,
         launcherState.cachedContacts,
         allApps
     ) {
-        buildList<Triple<String, String, String>> {
-            add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
-            add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
-            add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
-            launcherState.folders.values
-                .sortedBy { it.name.lowercase() }
-                .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
-            launcherState.pinnedShortcuts.values
-                .sortedBy { it.label.lowercase() }
-                .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
-            launcherState.cachedContacts.values
-                .sortedBy { it.displayName.lowercase() }
-                .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
-            allApps
-                .sortedBy { it.label.lowercase() }
-                .forEach { add(Triple("app:${it.key}", it.label, "App")) }
-        }
+        buildItemsWidgetCandidates(launcherState, allApps)
     }
     val filteredCandidates = remember(manualCandidates, manualSearch) {
         val q = manualSearch.trim()
@@ -398,9 +385,9 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, cardShape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -429,9 +416,9 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 150.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(innerShape)
                     .background(palette.cardSurfaceElevated)
-                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(10.dp))
+                    .border(0.75.dp, palette.borderSubtle, innerShape)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -531,8 +518,7 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
         ) {
             itemsIndexed(
                 items = filteredCandidates,
-                key = { idx, item -> "manual_${item.first}_$idx" },
-                contentType = { _, _ -> "manual_candidate" }
+                key = { idx, item -> "manual_${item.first}_$idx" }
             ) { _, (tok, lbl, kind) ->
                 val isChecked = tok in manualTokens
                 Row(
@@ -651,12 +637,13 @@ internal fun ItemsWidgetEditorDraft.CustomSortOrderSection(
             applyMaxLimit = false
         )
     }
+    val cardShape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, cardShape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -786,12 +773,13 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
         fontWeight = FontWeight.SemiBold,
         color = palette.primary
     )
+    val cardShape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(palette.cardSurfaceSubtle)
-            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+            .border(0.75.dp, palette.borderSubtle, cardShape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -824,12 +812,12 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                     val isEx = other.id in excludedContainerIds
                     Box(
                         modifier = Modifier
-                            .clip(PillShape)
+                            .clip(RoundedCornerShape(999.dp))
                             .background(if (isEx) palette.dangerContainer else palette.cardSurfaceElevated)
                             .border(
                                 width = if (isEx) 1.5.dp else 1.dp,
                                 color = if (isEx) palette.danger else palette.borderSubtle,
-                                shape = PillShape
+                                shape = RoundedCornerShape(999.dp)
                             )
                             .clickable {
                                 excludedContainerIds = if (isEx) {
@@ -875,12 +863,12 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                     val isEx = src in excludedSources
                     Box(
                         modifier = Modifier
-                            .clip(PillShape)
+                            .clip(RoundedCornerShape(999.dp))
                             .background(if (isEx) palette.dangerContainer else palette.cardSurfaceElevated)
                             .border(
                                 width = if (isEx) 1.5.dp else 1.dp,
                                 color = if (isEx) palette.danger else palette.borderSubtle,
-                                shape = PillShape
+                                shape = RoundedCornerShape(999.dp)
                             )
                             .clickable {
                                 excludedSources = if (isEx) excludedSources - src else excludedSources + src
@@ -901,7 +889,7 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .clickable { showExcludedItemsPicker = !showExcludedItemsPicker }
                 .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -932,23 +920,7 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                 launcherState.cachedContacts,
                 allApps
             ) {
-                buildList<Triple<String, String, String>> {
-                    add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
-                    add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
-                    add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
-                    launcherState.folders.values
-                        .sortedBy { it.name.lowercase() }
-                        .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
-                    launcherState.pinnedShortcuts.values
-                        .sortedBy { it.label.lowercase() }
-                        .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
-                    launcherState.cachedContacts.values
-                        .sortedBy { it.displayName.lowercase() }
-                        .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
-                    allApps
-                        .sortedBy { it.label.lowercase() }
-                        .forEach { add(Triple("app:${it.key}", it.label, "App")) }
-                }
+                buildItemsWidgetCandidates(launcherState, allApps)
             }
             val filteredExcludeCandidates = remember(excludeCandidates, excludeItemSearch, excludedItemTokens) {
                 val q = excludeItemSearch.trim()
@@ -990,8 +962,7 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
             ) {
                 itemsIndexed(
                     items = filteredExcludeCandidates,
-                    key = { idx, item -> "${item.first}_$idx" },
-                    contentType = { _, _ -> "exclude_candidate" }
+                    key = { idx, item -> "${item.first}_$idx" }
                 ) { _, (tok, lbl, kind) ->
                     val isHidden = tok in excludedItemTokens
                     Row(
@@ -1081,12 +1052,13 @@ internal fun ItemsWidgetEditorDraft.SourceSplitSection() {
         } else {
             sourceMaxItems
         }
+        val splitShape = MaterialTheme.shapes.medium
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(splitShape)
                 .background(palette.cardSurfaceSubtle)
-                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                .border(0.75.dp, palette.borderSubtle, splitShape)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1151,6 +1123,27 @@ internal fun ItemsWidgetEditorDraft.SourceSplitSection() {
             }
         }
     }
+}
+
+private fun buildItemsWidgetCandidates(
+    launcherState: LauncherState,
+    allApps: List<AppInfo>
+): List<Triple<String, String, String>> = buildList {
+    add(Triple("folder:${SmartFolders.FREQUENT_ID}", SmartFolders.FREQUENT_NAME, "Smart folder"))
+    add(Triple("folder:${SmartFolders.NOTIFICATIONS_ID}", SmartFolders.NOTIFICATIONS_NAME, "Smart folder"))
+    add(Triple("folder:${SmartFolders.OTHER_APPS_ID}", SmartFolders.OTHER_APPS_NAME, "Smart folder"))
+    launcherState.folders.values
+        .sortedBy { it.name.lowercase() }
+        .forEach { add(Triple("folder:${it.id}", it.name, "Folder")) }
+    launcherState.pinnedShortcuts.values
+        .sortedBy { it.label.lowercase() }
+        .forEach { add(Triple("shortcut:${it.id}", it.label, "Shortcut")) }
+    launcherState.cachedContacts.values
+        .sortedBy { it.displayName.lowercase() }
+        .forEach { add(Triple("contact:${it.lookupKey}", it.displayName, "Contact")) }
+    allApps
+        .sortedBy { it.label.lowercase() }
+        .forEach { add(Triple("app:${it.key}", it.label, "App")) }
 }
 
 @Composable

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NewlyInstalledConfig
 
 
@@ -155,12 +154,12 @@ fun ItemsWidgetEditorDialog(
                             val isSel = src in selectedSources
                             Box(
                                 modifier = Modifier
-                                    .clip(PillShape)
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isSel) 1.5.dp else 1.dp,
                                         color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = PillShape
+                                        shape = RoundedCornerShape(999.dp)
                                     )
                                     .clickable {
                                         val nextSources = if (isSel) {
@@ -202,9 +201,9 @@ fun ItemsWidgetEditorDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(palette.cardSurfaceSubtle)
-                                .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -257,12 +256,12 @@ fun ItemsWidgetEditorDialog(
                                         Box {
                                             Row(
                                                 modifier = Modifier
-                                                    .clip(PillShape)
+                                                    .clip(RoundedCornerShape(999.dp))
                                                     .background(if (hasCustomSrcSort) palette.primaryContainer else palette.cardSurfaceElevated)
                                                     .border(
                                                         width = if (hasCustomSrcSort) 1.dp else 0.75.dp,
                                                         color = if (hasCustomSrcSort) palette.primary else palette.borderSubtle,
-                                                        shape = PillShape
+                                                        shape = RoundedCornerShape(999.dp)
                                                     )
                                                     .clickable { sortMenuExpanded = true }
                                                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -362,9 +361,9 @@ fun ItemsWidgetEditorDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(palette.cardSurfaceSubtle)
-                                    .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .border(0.75.dp, palette.borderSubtle, MaterialTheme.shapes.medium)
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -387,7 +386,7 @@ fun ItemsWidgetEditorDialog(
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .clip(PillShape)
+                                                .clip(RoundedCornerShape(999.dp))
                                                 .background(
                                                     when {
                                                         isExcluded -> palette.errorContainer
@@ -402,7 +401,7 @@ fun ItemsWidgetEditorDialog(
                                                         enabledGlobally -> palette.primary
                                                         else -> palette.borderSubtle
                                                     },
-                                                    shape = PillShape
+                                                    shape = RoundedCornerShape(999.dp)
                                                 )
                                                 .clickable {
                                                     excludedItemTokens = if (isExcluded) {
@@ -530,12 +529,12 @@ fun ItemsWidgetEditorDialog(
                             val isSel = mode == sortMode
                             Box(
                                 modifier = Modifier
-                                    .clip(PillShape)
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isSel) 1.5.dp else 1.dp,
                                         color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = PillShape
+                                        shape = RoundedCornerShape(999.dp)
                                     )
                                     .clickable { sortMode = mode }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -604,12 +603,12 @@ fun ItemsWidgetEditorDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(MaterialTheme.shapes.medium)
                                     .background(if (isSel) palette.primaryContainer else palette.cardSurfaceSubtle)
                                     .border(
                                         width = if (isSel) 1.5.dp else 1.dp,
                                         color = if (isSel) palette.primary else palette.borderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = MaterialTheme.shapes.medium
                                     )
                                     .clickable { style = option }
                                     .padding(vertical = 8.dp),

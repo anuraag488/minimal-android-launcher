@@ -251,8 +251,7 @@ internal fun DrawerBarEditorDialog(
                     ) {
                         itemsIndexed(
                             items = currentTokens,
-                            key = { _, t -> "ord_$t" },
-                            contentType = { _, _ -> "drawer_bar_token" }
+                            key = { _, t -> "ord_$t" }
                         ) { idx, token ->
                             val (title, subtitle) = drawerBarTokenMeta(token)
                             Row(
@@ -351,8 +350,7 @@ internal fun DrawerBarEditorDialog(
                     ) {
                         items(
                             items = allActionTokens,
-                            key = { "act_$it" },
-                            contentType = { "drawer_bar_action" }
+                            key = { "act_$it" }
                         ) { token ->
                             val isAdded = token in currentTokenSet
                             val (title, subtitle) = drawerBarTokenMeta(token)

@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,7 +95,7 @@ internal fun ThemeEditorHomePreviewCanvas(
     val azShape = remember(cornerRadiusDp, surfaceOverrides.azPad.cornerRadiusDp) { previewShapeFor(LauncherSurfaceTarget.AZ_PAD) }
     val pagesShape = remember(cornerRadiusDp, surfaceOverrides.pagesOverview.cornerRadiusDp) { previewShapeFor(LauncherSurfaceTarget.PAGES_OVERVIEW) }
     val outerFrameShape = remember { RoundedCornerShape(18.dp) }
-    val pillShape = remember { PillShape }
+    val pillShape = remember { RoundedCornerShape(999.dp) }
 
     val wcPal = remember(homePalette, surfaceOverrides.weatherCalendar) {
         homePalette.withSurfaceOverride(LauncherSurfaceTarget.WEATHER_CALENDAR, surfaceOverrides.weatherCalendar)
@@ -770,7 +769,7 @@ private fun PreviewRolePill(
 ) {
     Box(
         modifier = Modifier
-            .clip(PillShape)
+            .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {

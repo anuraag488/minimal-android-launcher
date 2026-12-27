@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import kotlin.math.roundToInt
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -318,7 +317,7 @@ private fun WeatherSidePane(
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(PillShape)
+                            .clip(RoundedCornerShape(999.dp))
                             .background(palette.pillBackground)
                             .clickable(onClick = onConfigure)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -403,7 +402,7 @@ private fun WeatherSidePane(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
                             modifier = Modifier
-                                .clip(PillShape)
+                                .clip(RoundedCornerShape(999.dp))
                                 .background(palette.pillBackground)
                                 .clickable(onClick = onRequestLocation)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -412,7 +411,7 @@ private fun WeatherSidePane(
                         }
                         Box(
                             modifier = Modifier
-                                .clip(PillShape)
+                                .clip(RoundedCornerShape(999.dp))
                                 .background(palette.cardSurfaceSubtle)
                                 .clickable(onClick = onConfigure)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -559,11 +558,8 @@ private fun WeatherSidePane(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onRefresh, modifier = Modifier.size(24.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_refresh),
                                     contentDescription = "Retry weather",
@@ -571,12 +567,12 @@ private fun WeatherSidePane(
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
-                            IconButton(onClick = onConfigure, modifier = Modifier.size(30.dp)) {
+                            IconButton(onClick = onConfigure, modifier = Modifier.size(22.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_settings),
                                     contentDescription = "Weather settings",
                                     tint = palette.textMuted,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
@@ -626,7 +622,7 @@ private fun WeatherLoadedContent(
                 )
                 IconButton(
                     onClick = onRefresh,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_refresh),
@@ -637,13 +633,13 @@ private fun WeatherLoadedContent(
                 }
                 IconButton(
                     onClick = onConfigure,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(20.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_settings),
                         contentDescription = "Weather settings",
                         tint = palette.textHint,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
@@ -812,8 +808,7 @@ private fun WeatherLoadedContent(
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -830,7 +825,7 @@ private fun WeatherLoadedContent(
 
             IconButton(
                 onClick = onRefresh,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_refresh),
@@ -841,7 +836,7 @@ private fun WeatherLoadedContent(
             }
             IconButton(
                 onClick = onConfigure,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(24.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),
@@ -966,7 +961,7 @@ private fun CalendarSidePane(
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(PillShape)
+                            .clip(RoundedCornerShape(999.dp))
                             .background(palette.pillBackground)
                             .clickable(onClick = onRequestPermission)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1033,7 +1028,7 @@ private fun CalendarSidePane(
                                     modifier = Modifier
                                         .width(3.dp)
                                         .height(13.dp)
-                                        .clip(PillShape)
+                                        .clip(RoundedCornerShape(999.dp))
                                         .background(barColor)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))

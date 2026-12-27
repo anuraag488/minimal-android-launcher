@@ -1,7 +1,4 @@
 package com.anu.launcher.ui.components
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonDefaults
@@ -121,14 +118,13 @@ internal fun QuickIconAction(
     val shape = MaterialTheme.shapes.small
     val iconContainerBg = when {
         armed -> palette.onDangerContainer.copy(alpha = 0.20f)
-        tint == palette.danger -> palette.errorContainer
+        tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         tint == palette.warning -> palette.warningContainer
         tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
     }
     val iconTint = when {
         armed -> palette.onDangerContainer
-        tint == palette.danger -> palette.onErrorContainer
         tint == palette.warning -> palette.onWarningContainer
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint
@@ -215,7 +211,7 @@ internal fun ConfirmableDangerIconButton(
             armed = false
         }
     }
-    val shape = PillShape
+    val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = modifier
             .then(
@@ -559,14 +555,13 @@ internal fun ActionMenuRow(
     val effectiveTint = if (armed) palette.onDangerContainer else tint
     val iconContainerBg = when {
         armed -> palette.onDangerContainer.copy(alpha = 0.20f)
-        tint == palette.danger -> palette.errorContainer
+        tint == palette.danger -> palette.danger.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         tint == palette.warning -> palette.warningContainer
         tint == palette.primary -> palette.primaryContainer
         else -> palette.cardSurfaceElevated
     }
     val iconTint = when {
         armed -> palette.onDangerContainer
-        tint == palette.danger -> palette.onErrorContainer
         tint == palette.warning -> palette.onWarningContainer
         tint == palette.primary -> palette.onPrimaryContainer
         else -> effectiveTint
@@ -713,7 +708,7 @@ internal fun FolderPickerWithCreateSection(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = MaterialTheme.shapes.small,
-                        placeholder = { Text("Folder name", color = palette.textHint) },
+                        placeholder = { Text("Folder name") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { submitCreate() })
                     )
@@ -786,7 +781,7 @@ internal fun FolderPickerWithCreateSection(
                     .fillMaxWidth()
                     .heightIn(max = listMaxHeight)
             ) {
-                items(folders, key = { it.id }, contentType = { "folder_choice" }) { folder ->
+                items(folders, key = { it.id }) { folder ->
                     val alreadyIn = alreadyInsidePredicate(folder)
                     ActionMenuRow(
                         iconRes = R.drawable.ic_folder,
@@ -994,7 +989,7 @@ fun ReorderPinnedDrawerItemsDialog(
                     userScrollEnabled = draggingToken == null,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(localTokens.size, key = { localTokens[it] }, contentType = { "reorder_token" }) { idx ->
+                    items(localTokens.size, key = { localTokens[it] }) { idx ->
                         val token = localTokens[idx]
                         val rowData = rowsByToken[token] ?: return@items
                         val (_, entity, label) = rowData
@@ -1010,12 +1005,12 @@ fun ReorderPinnedDrawerItemsDialog(
                                     scaleY = if (isDragging) 1.02f else 1f
                                 }
                                 .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(if (isDragging) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
                                 .border(
                                     width = if (isDragging) 1.5.dp else 0.75.dp,
                                     color = if (isDragging) palette.primary else palette.borderSubtle,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = MaterialTheme.shapes.medium
                                 )
                                 .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1138,10 +1133,7 @@ fun ConfirmDeleteItemDialog(
     val previewShape = MaterialTheme.shapes.medium
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
             modifier = Modifier
@@ -1151,8 +1143,6 @@ fun ConfirmDeleteItemDialog(
                     indication = null,
                     onClick = onDismiss
                 )
-                .systemBarsPadding()
-                .imePadding()
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -1233,7 +1223,7 @@ fun ConfirmDeleteItemDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .clickable { onCheckboxCheckedChange(!checkboxChecked) }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically

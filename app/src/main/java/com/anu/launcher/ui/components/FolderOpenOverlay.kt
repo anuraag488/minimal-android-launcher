@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -581,7 +580,7 @@ fun FolderOpenOverlay(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(PillShape)
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(overlayPalette.primaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
@@ -603,7 +602,7 @@ fun FolderOpenOverlay(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(PillShape)
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(overlayPalette.secondaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
@@ -625,7 +624,7 @@ fun FolderOpenOverlay(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(PillShape)
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(overlayPalette.tertiaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
@@ -647,7 +646,7 @@ fun FolderOpenOverlay(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(PillShape)
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(overlayPalette.primaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
@@ -678,7 +677,7 @@ fun FolderOpenOverlay(
                         Box(
                             modifier = Modifier
                                 .padding(end = 4.dp)
-                                .clip(PillShape)
+                                .clip(RoundedCornerShape(999.dp))
                                 .background(overlayPalette.primaryContainer)
                                 .clickable {
                                     onDismiss()

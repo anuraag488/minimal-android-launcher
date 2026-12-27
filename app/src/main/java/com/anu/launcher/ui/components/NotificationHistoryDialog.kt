@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NotificationWidgetConfig
 
 import android.text.format.DateUtils
@@ -208,12 +207,12 @@ fun NotificationHistoryDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .background(if (selected) palette.primaryContainer else palette.cardSurfaceSubtle)
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
                                 color = if (selected) palette.primary else palette.borderSubtle,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                             .clickable {
                                 filter = option
@@ -263,11 +262,7 @@ fun NotificationHistoryDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(
-                        items = filteredEntries,
-                        key = { it.id },
-                        contentType = { "history_entry" }
-                    ) { entry ->
+                    items(filteredEntries, key = { it.id }) { entry ->
                         val relTime = remember(entry.postTime, dialogNowMillis) {
                             if (entry.postTime > 0L) {
                                 DateUtils.getRelativeTimeSpanString(
@@ -339,7 +334,7 @@ fun NotificationHistoryDialog(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .clip(PillShape)
+                                        .clip(RoundedCornerShape(999.dp))
                                         .background(if (entry.dismissed) palette.cardSurfaceElevated else palette.primaryContainer)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
@@ -371,7 +366,7 @@ fun NotificationHistoryDialog(
                                 Spacer(modifier = Modifier.height(5.dp))
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(MaterialTheme.shapes.small)
                                         .background(palette.primaryContainer.copy(alpha = 0.6f))
                                         .padding(horizontal = 7.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -509,7 +504,7 @@ private fun NotificationHistoryEntryOptionsDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(palette.primaryContainer.copy(alpha = 0.6f))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -666,7 +661,7 @@ fun AllNotificationsSheetDialog(
                             .weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(notifications, key = { it.key }, contentType = { "notif_row" }) { notif ->
+                        items(notifications, key = { it.key }) { notif ->
                             SwipeableNotificationRow(
                                 notification = notif,
                                 swipeLeftAction = rowConfig.swipeLeftAction,
@@ -815,7 +810,7 @@ fun SnoozedNotificationsSheetDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(entries, key = { it.key }, contentType = { "snooze_row" }) { entry ->
+                    items(entries, key = { it.key }) { entry ->
                         val remMs = (entry.wakeAtMillis - nowMillis).coerceAtLeast(0L)
                         val remMin = ((remMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
                         val remainingLabel = if (remMs <= 0L) "Waking…" else "${NotificationWidgetConfig.formatSnoozeLabel(remMin)} left"
@@ -864,7 +859,7 @@ fun SnoozedNotificationsSheetDialog(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(PillShape)
+                                        .clip(RoundedCornerShape(999.dp))
                                         .background(palette.primaryContainer)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
@@ -905,7 +900,7 @@ fun SnoozedNotificationsSheetDialog(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(PillShape)
+                                        .clip(RoundedCornerShape(999.dp))
                                         .background(palette.primaryContainer)
                                         .clickable { onRestoreNow(entry) }
                                         .padding(horizontal = 10.dp, vertical = 5.dp),

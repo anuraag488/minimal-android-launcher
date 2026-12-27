@@ -1,6 +1,5 @@
 package com.anu.launcher.ui.components
 
-import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
@@ -528,7 +527,7 @@ internal fun SettingSliderRow(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .clip(PillShape)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(palette.pillBackground)
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
@@ -571,7 +570,7 @@ internal fun SettingToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
@@ -737,7 +736,7 @@ internal fun GestureActionPickerSection(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .clip(PillShape)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(
                         if (selectedAction == HomeGestureAction.NONE) palette.cardSurfaceSubtle
                         else palette.primaryContainer
@@ -745,7 +744,7 @@ internal fun GestureActionPickerSection(
                     .border(
                         width = 0.75.dp,
                         color = if (selectedAction == HomeGestureAction.NONE) palette.borderSubtle else palette.primary.copy(alpha = 0.55f),
-                        shape = PillShape
+                        shape = RoundedCornerShape(999.dp)
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -813,9 +812,9 @@ internal fun GestureActionPickerSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -940,7 +939,8 @@ internal fun <T> SettingsChoiceChipRow(
                     style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (isSelected) palette.onPrimaryContainer else if (compact) palette.textSecondary else palette.textPrimary,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -955,7 +955,7 @@ internal fun SettingsStatusBanner(
     onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.medium
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1026,11 +1026,11 @@ internal fun <T> SettingsSearchPickerDialog(
                     .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filtered, key = keyOf, contentType = { "picker_row" }) { item ->
+                items(filtered, key = keyOf) { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .clickable { onSelect(item) }
                             .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically

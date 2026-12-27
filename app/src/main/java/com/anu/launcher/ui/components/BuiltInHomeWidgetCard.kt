@@ -216,8 +216,18 @@ fun BuiltInHomeWidgetCard(
             HomeWidgetResizeFrame(
                 itemId = item.id,
                 currentRect = item.gridRect(),
-                minColSpan = item.type.minHomeColSpan(maxSubColumns),
-                minRowSpan = item.type.minHomeRowSpan(maxSubRows),
+                minColSpan = when (item.type) {
+                    BuiltinWidgetType.EMPTY -> 1
+                    BuiltinWidgetType.DOCK -> 2.coerceAtMost(maxSubColumns)
+                    BuiltinWidgetType.ITEMS -> 2
+                    BuiltinWidgetType.APP_DRAWER -> 4.coerceAtMost(maxSubColumns)
+                    else -> 3
+                },
+                minRowSpan = when (item.type) {
+                    BuiltinWidgetType.EMPTY, BuiltinWidgetType.DOCK -> 1
+                    BuiltinWidgetType.APP_DRAWER -> 4.coerceAtMost(maxSubRows)
+                    else -> 2
+                },
                 maxSubColumns = maxSubColumns,
                 maxSubRows = maxSubRows,
                 subCellWidthPx = subCellWidthPx,
@@ -826,6 +836,7 @@ private fun StandaloneDockWidgetCard(
                 borderWidth = if (dockShowBorder) 1.dp else 0.dp,
                 elevatedSheen = false
             )
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     }
     Box(
         modifier = Modifier
@@ -837,8 +848,7 @@ private fun StandaloneDockWidgetCard(
                 indication = null,
                 onClick = {},
                 onLongClick = onLongPressCard
-            )
-            .then(if (showBg) Modifier.padding(horizontal = 8.dp, vertical = 4.dp) else Modifier),
+            ),
         contentAlignment = Alignment.Center
     ) {
         ProvideSurfaceTextScale(LauncherSurfaceTarget.DOCK) {

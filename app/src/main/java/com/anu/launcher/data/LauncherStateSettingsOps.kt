@@ -1146,6 +1146,11 @@ fun LauncherStateHolder.copySurfaceStyleToTargets(
     }
 }
 
+fun LauncherStateHolder.applyThemeEditorSnapshot(config: ThemePresetConfig) {
+    val clean = config.sanitized()
+    updateSettings { withAppliedThemePreset(clean) }
+}
+
 fun LauncherStateHolder.applyThemePresetConfig(config: ThemePresetConfig) {
     val clean = config.sanitized()
     updateSettings { withAppliedThemePreset(clean) }

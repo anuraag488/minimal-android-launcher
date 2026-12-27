@@ -167,11 +167,12 @@ object ThemeAppearanceConfig {
 
 @Serializable
 enum class HomeTextColorMode(
+    val storageKey: String,
     val label: String
 ) {
-    AUTO("Auto"),
-    LIGHT("Light"),
-    DARK("Dark");
+    AUTO("auto", "Auto"),
+    LIGHT("light", "Light"),
+    DARK("dark", "Dark");
 
     fun inverted(): HomeTextColorMode = when (this) {
         AUTO -> AUTO
@@ -675,12 +676,13 @@ object IconAppearanceConfig {
 
 @Serializable
 enum class IconBadgeType(
+    val storageKey: String,
     val label: String
 ) {
-    PIN("Favourite"),
-    COUNT("Count"),
-    LINK("Link"),
-    SHORTCUT("Shortcut");
+    PIN("pin", "Favourite"),
+    COUNT("count", "Count"),
+    LINK("link", "Link"),
+    SHORTCUT("shortcut", "Shortcut");
 
     companion object {
         val DEFAULT_ORDER: List<IconBadgeType> = listOf(PIN, LINK, SHORTCUT, COUNT)
@@ -691,13 +693,14 @@ enum class IconBadgeType(
 
 @Serializable
 enum class BadgeCornerPosition(
+    val storageKey: String,
     val label: String,
     val shortLabel: String
 ) {
-    TOP_LEFT("Top left", "TL"),
-    TOP_RIGHT("Top right", "TR"),
-    BOTTOM_LEFT("Bottom left", "BL"),
-    BOTTOM_RIGHT("Bottom right", "BR")
+    TOP_LEFT("top_left", "Top left", "TL"),
+    TOP_RIGHT("top_right", "Top right", "TR"),
+    BOTTOM_LEFT("bottom_left", "Bottom left", "BL"),
+    BOTTOM_RIGHT("bottom_right", "Bottom right", "BR")
 }
 
 object IconBadgeConfig {
