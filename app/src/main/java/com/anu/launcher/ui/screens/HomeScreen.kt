@@ -199,11 +199,14 @@ fun HomeScreen(
                                 }
                             } else if (span < initialSpan * 0.72f && (initialSpan - span) >= minPinchDeltaPx) {
                                 triggered = true
-                                pressed.forEach { it.consume() }
+                                for (i in changes.indices) {
+                                    val c = changes[i]
+                                    if (c.pressed) c.consume()
+                                }
                                 pinchHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 dispatch(LauncherCommand.OpenPagesOverview)
                             }
-                        } else if (pressed.size < 2) {
+                        } else if (pressedCount < 2) {
                             initialSpan = -1f
                         }
                     }
