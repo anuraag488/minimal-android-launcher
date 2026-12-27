@@ -409,8 +409,8 @@ fun LauncherSettingsScreen(
         val (crash, err, dbg) = withContext(Dispatchers.IO) {
             Triple(
                 DebugLogExporter.hasSavedCrashLog(appCtx),
-                DebugLogExporter.hasSavedErrorLog(appCtx),
-                DebugLogExporter.hasSavedDebugLog(appCtx)
+                com.anu.launcher.data.LauncherLogger.hasSavedErrorLog(appCtx),
+                com.anu.launcher.data.LauncherLogger.hasSavedDebugLog(appCtx)
             )
         }
         hasSavedCrashLog = crash

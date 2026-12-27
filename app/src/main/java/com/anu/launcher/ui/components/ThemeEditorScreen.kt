@@ -52,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.applyThemeEditorSnapshot
+import com.anu.launcher.data.applyThemePresetConfig
 import com.anu.launcher.data.clearAllSurfaceColorOverrides
 import com.anu.launcher.data.copySurfaceStyleToTargets
 import com.anu.launcher.data.clearThemeColorOverrides
@@ -342,7 +342,7 @@ fun ThemeEditorScreen(
         val current = captureThemeEditorSnapshot(stateHolder.state.settings)
         redoStack.add(current)
         lastUndoKey = null
-        stateHolder.applyThemeEditorSnapshot(prev.presetConfig)
+        stateHolder.applyThemePresetConfig(prev.presetConfig)
     }
 
     fun performRedo() {
@@ -350,7 +350,7 @@ fun ThemeEditorScreen(
         val current = captureThemeEditorSnapshot(stateHolder.state.settings)
         undoStack.add(current)
         lastUndoKey = null
-        stateHolder.applyThemeEditorSnapshot(next.presetConfig)
+        stateHolder.applyThemePresetConfig(next.presetConfig)
     }
 
     val hasCustomSharedText = settings.themeTextScalePercent != ThemeAppearanceConfig.DEFAULT_TEXT_SCALE_PERCENT ||

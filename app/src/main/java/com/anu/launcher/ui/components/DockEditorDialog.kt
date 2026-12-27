@@ -220,7 +220,11 @@ internal fun DockEditorDialog(
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        itemsIndexed(currentTokens, key = { _, tok -> tok }) { idx, token ->
+                        itemsIndexed(
+                            items = currentTokens,
+                            key = { _, tok -> tok },
+                            contentType = { _, _ -> "dock_token_row" }
+                        ) { idx, token ->
                             val (label, subtitle) = describeDockToken(token, state, appsByKey)
                             Row(
                                 modifier = Modifier

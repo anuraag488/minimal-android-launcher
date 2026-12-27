@@ -1216,7 +1216,8 @@ fun AppDrawerOverlay(
                                         items(
                                             items = catalog.visibleAppShortcuts,
                                             key = { "sc_res_${it.packageName}_${it.shortcutInfo.id}" },
-                                            span = { GridItemSpan(cols) }
+                                            span = { GridItemSpan(cols) },
+                                            contentType = { "shortcut_search_row" }
                                         ) { shortcutItem ->
                                             AppShortcutSearchResultRow(
                                                 shortcut = shortcutItem,
@@ -1250,7 +1251,8 @@ fun AppDrawerOverlay(
                                         items(
                                             items = catalog.visibleContacts,
                                             key = { "contact_res_${it.lookupKey}" },
-                                            span = { GridItemSpan(cols) }
+                                            span = { GridItemSpan(cols) },
+                                            contentType = { "contact_search_row" }
                                         ) { contact ->
                                             ContactSearchResultRow(
                                                 contact = contact,
@@ -1661,7 +1663,11 @@ private fun LazyGridScope.drawerFolderGridItems(
     boundsPrefix: String,
     ctx: DrawerGridRenderContext
 ) {
-    items(items = folders, key = { "$keyPrefix${it.id}" }) { folder ->
+    items(
+        items = folders,
+        key = { "$keyPrefix${it.id}" },
+        contentType = { "drawer_folder_tile" }
+    ) { folder ->
         val isHighlighted = ctx.drag.hoverTarget is HoverTarget.DrawerFolder && ctx.drag.hoverTarget.folderId == folder.id
         val bKey = "$boundsPrefix${folder.id}"
         DraggableDrawerTile(
@@ -1703,7 +1709,11 @@ private fun LazyGridScope.drawerTileGridItems(
     boundsSection: DrawerBoundsSection,
     ctx: DrawerGridRenderContext
 ) {
-    items(items = tiles, key = { "$keyPrefix${it.stableKey}" }) { tile ->
+    items(
+        items = tiles,
+        key = { "$keyPrefix${it.stableKey}" },
+        contentType = { it::class }
+    ) { tile ->
         val payload: DragPayload
         val bKey: String
         val isDragged: Boolean

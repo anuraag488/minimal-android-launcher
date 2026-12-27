@@ -262,7 +262,11 @@ fun NotificationHistoryDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredEntries, key = { it.id }) { entry ->
+                    items(
+                        items = filteredEntries,
+                        key = { it.id },
+                        contentType = { "history_entry" }
+                    ) { entry ->
                         val relTime = remember(entry.postTime, dialogNowMillis) {
                             if (entry.postTime > 0L) {
                                 DateUtils.getRelativeTimeSpanString(

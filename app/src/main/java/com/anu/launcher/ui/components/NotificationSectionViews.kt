@@ -696,7 +696,8 @@ internal fun LazyListScope.notificationSectionItems(
         else -> {
             items(
                 items = groupedSlots,
-                key = { it.slotKey }
+                key = { it.slotKey },
+                contentType = { it::class }
             ) { slot ->
                 NotificationDisplaySlotItem(
                     cardId = cardId,

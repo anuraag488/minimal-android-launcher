@@ -61,6 +61,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.ItemsWidgetDefaults
 import com.anu.launcher.model.ItemsWidgetHorizontalAlignment
 import com.anu.launcher.model.ItemsWidgetSortMode
+import com.anu.launcher.model.ItemsWidgetSource
 import com.anu.launcher.model.ItemsWidgetStyle
 import com.anu.launcher.model.ItemsWidgetVerticalAlignment
 import com.anu.launcher.model.ItemsWidgetConfig
@@ -165,14 +166,32 @@ internal fun ItemsWidgetCard(
     val usesFrecency = container.sortMode == ItemsWidgetSortMode.FRECENCY ||
         (container.sortMode == ItemsWidgetSortMode.SOURCE_ORDER &&
             container.sourceSortModes.values.any { it == ItemsWidgetSortMode.FRECENCY })
+    val usesUsageStats = usesFrecency ||
+        ItemsWidgetSource.FREQUENT in container.sources ||
+        ItemsWidgetSource.FREQUENT in container.excludedSources ||
+        ItemsWidgetSource.NEWLY_INSTALLED in container.sources ||
+        container.sortMode == ItemsWidgetSortMode.MOST_RECENT ||
+        container.sortMode == ItemsWidgetSortMode.MOST_USED ||
+        container.sourceSortModes.values.any {
+            it == ItemsWidgetSortMode.MOST_RECENT || it == ItemsWidgetSortMode.MOST_USED
+        }
+    val usesNotifications = usesFrecency ||
+        ItemsWidgetSource.NOTIFICATIONS in container.sources ||
+        ItemsWidgetSource.NOTIFICATIONS in container.excludedSources
+    val usesPages = container.excludedContainerIds.isNotEmpty()
+    val usesHomePlaced = container.excludeHomeApps
     val frecencyRefreshKey = if (usesFrecency) isLauncherStarted else false
+    val usageKey = if (usesUsageStats) state.usageStats else null
+    val notifiedKey = if (usesNotifications) bridge.notifiedAppKeys else null
+    val pagesKey = if (usesPages) state.pages else null
+    val homePlacedKey = if (usesHomePlaced) bridge.homeScreenPlacedItems else null
     val items = preResolvedItems ?: remember(
         container,
         state.folders,
-        state.pages,
+        pagesKey,
         state.pinnedShortcuts,
         state.cachedContacts,
-        state.usageStats,
+        usageKey,
         state.pinnedDrawerItemOrder,
         state.drawerFolderIds,
         state.drawerShortcutIds,
@@ -188,8 +207,8 @@ internal fun ItemsWidgetCard(
         state.settings.frequentIncludeFolders,
         state.settings.frequentFolderLimit,
         bridge.allApps,
-        bridge.notifiedAppKeys,
-        bridge.homeScreenPlacedItems,
+        notifiedKey,
+        homePlacedKey,
         frecencyRefreshKey
     ) {
         resolveItemsWidgetTiles(container, bridge)

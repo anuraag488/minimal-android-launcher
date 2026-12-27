@@ -72,9 +72,6 @@ object DebugLogExporter {
         return runCatching { file.readText(Charsets.UTF_8).trimEnd() }.getOrDefault("")
     }
 
-    fun hasSavedErrorLog(context: Context): Boolean = LauncherLogger.hasSavedErrorLog(context)
-
-    fun hasSavedDebugLog(context: Context): Boolean = LauncherLogger.hasSavedDebugLog(context)
 
     private fun clearSavedCrashLog(context: Context): Boolean {
         val file = File(context.applicationContext.filesDir, CRASH_FILE_NAME)
@@ -154,7 +151,7 @@ object DebugLogExporter {
                     appendLine("  Home widget id=${w.appWidgetId} bound=$bound span=${w.colSpan}x${w.rowSpan} pin=${w.pinMode.storageKey} provider=${w.providerComponent ?: "unknown"}")
                 }
                 builtinWidgets.forEach { bw ->
-                    appendLine("  Builtin widget type=${bw.type.storageKey} span=${bw.colSpan}x${bw.rowSpan} pin=${bw.pinMode.storageKey}")
+                    appendLine("  Builtin widget type=${bw.type.name.lowercase()} span=${bw.colSpan}x${bw.rowSpan} pin=${bw.pinMode.storageKey}")
                 }
                 folderWidgets.forEach { fw ->
                     val bound = appWidgetManager?.getAppWidgetInfo(fw.appWidgetId) != null
