@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NotificationWidgetConfig
 
 import com.anu.launcher.model.AppSearchMatcher
@@ -130,7 +131,7 @@ fun NotificationRulesSheetDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(rules, key = { it.id }) { rule ->
+                    items(rules, key = { it.id }, contentType = { "rule_row" }) { rule ->
                         val conditionParts = remember(rule) {
                             buildList {
                                 val apps = rule.effectiveAppLabels
@@ -213,7 +214,7 @@ fun NotificationRulesSheetDialog(
                                     actionChips.forEach { chip ->
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
+                                                .clip(PillShape)
                                                 .background(palette.primaryContainer.copy(alpha = 0.72f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                         ) {
@@ -569,7 +570,7 @@ private fun RuleTargetAppsSection(
                 .fillMaxWidth()
                 .heightIn(max = 180.dp)
         ) {
-            items(filteredApps, key = { it.packageName }) { app ->
+            items(filteredApps, key = { it.packageName }, contentType = { "rule_app_row" }) { app ->
                 val checked = app.packageName in selectedPackages
                 Row(
                     modifier = Modifier

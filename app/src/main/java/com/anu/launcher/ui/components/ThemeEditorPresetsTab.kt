@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.components
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import android.content.ClipData
@@ -357,7 +358,7 @@ internal fun ThemeEditorPresetsTab(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.primaryContainer)
                             .clickable {
                                 onRecordUndo(null)
@@ -458,7 +459,7 @@ internal fun ThemeEditorPresetsTab(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.primaryContainer)
                     .clickable {
                         onRecordUndo(null)
@@ -784,11 +785,16 @@ private fun ExportThemeJsonDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
                 .padding(horizontal = 18.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {

@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -566,12 +567,12 @@ internal fun DrawerSearchAndOverflowRow(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(PillShape)
                         .background(if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.primaryContainer else palette.cardSurfaceElevated)
                         .border(
                             width = 0.75.dp,
                             color = if (useBuiltInKeyboard && isBuiltInKeyboardOpen) palette.primary else palette.borderSubtle,
-                            shape = RoundedCornerShape(999.dp)
+                            shape = PillShape
                         )
                         .clickable { onSwitchBuiltInKeyboardMode(nextMode) }
                         .padding(horizontal = 7.dp, vertical = 3.dp),
@@ -1325,9 +1326,9 @@ internal fun ContactSearchResultRow(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.cardSurfaceElevated)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.borderSubtle, PillShape)
                             .clickable {
                                 if (launchDynamicAction != null) {
                                     launchDynamicAction(contact.toCachedContact(), action)
@@ -1365,9 +1366,9 @@ internal fun ContactSearchResultRow(
                 if (extraActionCount > 0) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.cardSurfaceElevated)
-                            .border(0.75.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.borderSubtle, PillShape)
                             .clickable(onClick = onOpen)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {

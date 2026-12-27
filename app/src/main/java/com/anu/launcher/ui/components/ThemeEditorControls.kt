@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,7 +114,7 @@ internal fun SurfaceContrastMeterRow(
         if (isLow) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.primary)
                     .clickable(onClick = onFixContrast)
                     .padding(horizontal = 10.dp, vertical = 5.dp)

@@ -527,7 +527,8 @@ internal fun WeatherForecastSheetDialog(
                             ) {
                                 itemsIndexed(
                                     items = forecast.hourly,
-                                    key = { idx, pt -> "${pt.epochMillis}_$idx" }
+                                    key = { idx, pt -> "${pt.epochMillis}_$idx" },
+                                    contentType = { _, _ -> "hourly_forecast" }
                                 ) { idx, pt ->
                                     HourlyForecastCard(
                                         point = pt,

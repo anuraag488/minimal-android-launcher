@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.HomeGridConfig
 
 import androidx.compose.runtime.DisposableEffect
@@ -953,9 +954,9 @@ private fun ResizeHandleGrip(
                     modifier = Modifier
                         .width(if (isActive) 38.dp else if (compact) 26.dp else 34.dp)
                         .height(if (isActive) 9.dp else 7.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(PillShape)
                         .background(fillColor)
-                        .border(borderWidth, borderColor, RoundedCornerShape(999.dp))
+                        .border(borderWidth, borderColor, PillShape)
                 )
             }
             else -> {
@@ -963,9 +964,9 @@ private fun ResizeHandleGrip(
                     modifier = Modifier
                         .width(if (isActive) 9.dp else 7.dp)
                         .height(if (isActive) 38.dp else if (compact) 26.dp else 34.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(PillShape)
                         .background(fillColor)
-                        .border(borderWidth, borderColor, RoundedCornerShape(999.dp))
+                        .border(borderWidth, borderColor, PillShape)
                 )
             }
         }
@@ -1061,7 +1062,7 @@ private fun WidgetResizeFloatingDoneChip(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(999.dp)
+    val shape = PillShape
     Surface(
         modifier = modifier,
         shape = shape,
@@ -1151,9 +1152,9 @@ internal fun WidgetGuideOutlineOverlay(
                 modifier = Modifier
                     .align(if (centerLabel) Alignment.Center else Alignment.TopStart)
                     .padding(if (centerLabel) 4.dp else 6.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.dialogSurface.copy(alpha = 0.84f))
-                    .border(0.75.dp, outlineColor, RoundedCornerShape(999.dp))
+                    .border(0.75.dp, outlineColor, PillShape)
                     .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(

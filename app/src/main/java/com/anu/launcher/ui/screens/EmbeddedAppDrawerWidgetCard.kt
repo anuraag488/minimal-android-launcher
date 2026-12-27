@@ -1,4 +1,5 @@
 package com.anu.launcher.ui.screens
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.runQuietly
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -700,7 +701,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = cardPalette.textMuted,
                                                                 modifier = Modifier
-                                                                    .clip(RoundedCornerShape(999.dp))
+                                                                    .clip(PillShape)
                                                                     .clickable { dispatch(LauncherCommand.ClearUsageSuggestions) }
                                                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                                                             )

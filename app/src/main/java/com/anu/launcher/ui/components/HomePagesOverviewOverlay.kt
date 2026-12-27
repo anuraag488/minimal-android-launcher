@@ -194,7 +194,7 @@ fun HomePagesOverviewOverlay(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(pages.size, key = { idx -> pages[idx].id }) { idx ->
+                items(pages.size, key = { idx -> pages[idx].id }, contentType = { "page_preview" }) { idx ->
                     val page = pages[idx]
                     val isCurrent = idx == currentPageIndex
                     val isPrimary = idx == primaryIdx

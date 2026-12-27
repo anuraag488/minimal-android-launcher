@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
@@ -527,7 +528,7 @@ internal fun SettingSliderRow(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.pillBackground)
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
@@ -736,7 +737,7 @@ internal fun GestureActionPickerSection(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(
                         if (selectedAction == HomeGestureAction.NONE) palette.cardSurfaceSubtle
                         else palette.primaryContainer
@@ -744,7 +745,7 @@ internal fun GestureActionPickerSection(
                     .border(
                         width = 0.75.dp,
                         color = if (selectedAction == HomeGestureAction.NONE) palette.borderSubtle else palette.primary.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(999.dp)
+                        shape = PillShape
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -1025,7 +1026,7 @@ internal fun <T> SettingsSearchPickerDialog(
                     .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filtered, key = keyOf) { item ->
+                items(filtered, key = keyOf, contentType = { "picker_row" }) { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

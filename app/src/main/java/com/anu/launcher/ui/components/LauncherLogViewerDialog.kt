@@ -392,7 +392,7 @@ fun LauncherLogViewerDialog(
                         .heightIn(min = 180.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(filteredEntries, key = { it.id }) { entry ->
+                    items(filteredEntries, key = { it.id }, contentType = { "log_entry" }) { entry ->
                         val isExpanded = expandedIds[entry.id] == true
                         val hasDetails = entry.details.isNotBlank()
                         val badgeBg = when (entry.level) {

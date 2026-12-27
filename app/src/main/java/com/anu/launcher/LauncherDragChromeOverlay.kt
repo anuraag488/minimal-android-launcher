@@ -1,5 +1,6 @@
 package com.anu.launcher
 
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -175,9 +175,9 @@ internal fun BoxScope.LauncherDragChromeOverlay(
             Row(
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(PillShape)
                     .background(palette.dialogSurface.copy(alpha = 0.94f))
-                    .border(1.dp, palette.borderSubtle, RoundedCornerShape(999.dp))
+                    .border(1.dp, palette.borderSubtle, PillShape)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -303,12 +303,12 @@ private fun TopDropZonePill(
     val fg = if (isActive) palette.onDangerContainer else palette.textPrimary
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PillShape)
             .background(if (isActive) activeColor else palette.dialogSurface)
             .border(
                 width = 1.5.dp,
                 color = if (isActive) palette.onDangerContainer else palette.borderStrong,
-                shape = RoundedCornerShape(999.dp)
+                shape = PillShape
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
@@ -354,9 +354,9 @@ private fun TopPageDropPill(
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(PillShape)
             .background(bg)
-            .border(if (isHovered || isCurrent) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(999.dp))
+            .border(if (isHovered || isCurrent) 1.5.dp else 1.dp, borderColor, PillShape)
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {

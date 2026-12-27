@@ -195,7 +195,7 @@ internal fun NotificationAppFilterPickerBlock(
                     .heightIn(max = 200.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(filteredApps, key = { it.packageName }) { app ->
+                items(filteredApps, key = { it.packageName }, contentType = { "app_filter_row" }) { app ->
                     val isChecked = app.packageName in selectedSet
                     Row(
                         modifier = Modifier

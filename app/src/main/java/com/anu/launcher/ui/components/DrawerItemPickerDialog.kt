@@ -301,7 +301,7 @@ fun DrawerItemPickerDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(filteredEntries, key = { it.token }) { entry ->
+                    items(filteredEntries, key = { it.token }, contentType = { "drawer_picker_entry" }) { entry ->
                         val isChecked = when (entry) {
                             is DrawerPickerEntry.AppEntry -> entry.app.key in selectedApps
                             is DrawerPickerEntry.ShortcutEntry -> entry.shortcut.id in selectedShortcuts

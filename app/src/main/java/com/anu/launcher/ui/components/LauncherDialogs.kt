@@ -1,4 +1,7 @@
 package com.anu.launcher.ui.components
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonDefaults
@@ -212,7 +215,7 @@ internal fun ConfirmableDangerIconButton(
             armed = false
         }
     }
-    val shape = RoundedCornerShape(999.dp)
+    val shape = PillShape
     Box(
         modifier = modifier
             .then(
@@ -783,7 +786,7 @@ internal fun FolderPickerWithCreateSection(
                     .fillMaxWidth()
                     .heightIn(max = listMaxHeight)
             ) {
-                items(folders, key = { it.id }) { folder ->
+                items(folders, key = { it.id }, contentType = { "folder_choice" }) { folder ->
                     val alreadyIn = alreadyInsidePredicate(folder)
                     ActionMenuRow(
                         iconRes = R.drawable.ic_folder,
@@ -991,7 +994,7 @@ fun ReorderPinnedDrawerItemsDialog(
                     userScrollEnabled = draggingToken == null,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(localTokens.size, key = { localTokens[it] }) { idx ->
+                    items(localTokens.size, key = { localTokens[it] }, contentType = { "reorder_token" }) { idx ->
                         val token = localTokens[idx]
                         val rowData = rowsByToken[token] ?: return@items
                         val (_, entity, label) = rowData
@@ -1135,7 +1138,10 @@ fun ConfirmDeleteItemDialog(
     val previewShape = MaterialTheme.shapes.medium
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
@@ -1145,6 +1151,8 @@ fun ConfirmDeleteItemDialog(
                     indication = null,
                     onClick = onDismiss
                 )
+                .systemBarsPadding()
+                .imePadding()
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {

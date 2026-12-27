@@ -122,7 +122,7 @@ fun ManageLockedAppsDialog(
                     .heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filteredApps, key = { it.key }) { app ->
+                items(filteredApps, key = { it.key }, contentType = { "locked_app_row" }) { app ->
                     val isLocked = app.key in lockedAppKeys
                     Row(
                         modifier = Modifier

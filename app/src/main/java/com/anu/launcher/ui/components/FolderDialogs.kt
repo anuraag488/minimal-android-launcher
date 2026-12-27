@@ -142,7 +142,7 @@ fun PickExistingFolderDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(folders, key = { it.id }) { candidate ->
+                    items(folders, key = { it.id }, contentType = { "folder_row" }) { candidate ->
                         val itemCount = candidate.appKeys.size +
                             candidate.childFolderIds.size +
                             candidate.shortcutIds.size +

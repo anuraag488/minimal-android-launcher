@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NotificationWidgetConfig
 
 import android.text.format.DateUtils
@@ -338,7 +339,7 @@ fun NotificationHistoryDialog(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(PillShape)
                                         .background(if (entry.dismissed) palette.cardSurfaceElevated else palette.primaryContainer)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
@@ -665,7 +666,7 @@ fun AllNotificationsSheetDialog(
                             .weight(1f, fill = false),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(notifications, key = { it.key }) { notif ->
+                        items(notifications, key = { it.key }, contentType = { "notif_row" }) { notif ->
                             SwipeableNotificationRow(
                                 notification = notif,
                                 swipeLeftAction = rowConfig.swipeLeftAction,
@@ -814,7 +815,7 @@ fun SnoozedNotificationsSheetDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(entries, key = { it.key }) { entry ->
+                    items(entries, key = { it.key }, contentType = { "snooze_row" }) { entry ->
                         val remMs = (entry.wakeAtMillis - nowMillis).coerceAtLeast(0L)
                         val remMin = ((remMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
                         val remainingLabel = if (remMs <= 0L) "Waking…" else "${NotificationWidgetConfig.formatSnoozeLabel(remMin)} left"
@@ -863,7 +864,7 @@ fun SnoozedNotificationsSheetDialog(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(PillShape)
                                         .background(palette.primaryContainer)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
@@ -904,7 +905,7 @@ fun SnoozedNotificationsSheetDialog(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(PillShape)
                                         .background(palette.primaryContainer)
                                         .clickable { onRestoreNow(entry) }
                                         .padding(horizontal = 10.dp, vertical = 5.dp),

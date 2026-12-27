@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NewlyInstalledConfig
 
 
@@ -530,7 +531,8 @@ internal fun ItemsWidgetEditorDraft.ManualItemsSourceSection(
         ) {
             itemsIndexed(
                 items = filteredCandidates,
-                key = { idx, item -> "manual_${item.first}_$idx" }
+                key = { idx, item -> "manual_${item.first}_$idx" },
+                contentType = { _, _ -> "manual_candidate" }
             ) { _, (tok, lbl, kind) ->
                 val isChecked = tok in manualTokens
                 Row(
@@ -822,12 +824,12 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                     val isEx = other.id in excludedContainerIds
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(if (isEx) palette.dangerContainer else palette.cardSurfaceElevated)
                             .border(
                                 width = if (isEx) 1.5.dp else 1.dp,
                                 color = if (isEx) palette.danger else palette.borderSubtle,
-                                shape = RoundedCornerShape(999.dp)
+                                shape = PillShape
                             )
                             .clickable {
                                 excludedContainerIds = if (isEx) {
@@ -873,12 +875,12 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
                     val isEx = src in excludedSources
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(if (isEx) palette.dangerContainer else palette.cardSurfaceElevated)
                             .border(
                                 width = if (isEx) 1.5.dp else 1.dp,
                                 color = if (isEx) palette.danger else palette.borderSubtle,
-                                shape = RoundedCornerShape(999.dp)
+                                shape = PillShape
                             )
                             .clickable {
                                 excludedSources = if (isEx) excludedSources - src else excludedSources + src
@@ -988,7 +990,8 @@ internal fun ItemsWidgetEditorDraft.ExclusionsSection(
             ) {
                 itemsIndexed(
                     items = filteredExcludeCandidates,
-                    key = { idx, item -> "${item.first}_$idx" }
+                    key = { idx, item -> "${item.first}_$idx" },
+                    contentType = { _, _ -> "exclude_candidate" }
                 ) { _, (tok, lbl, kind) ->
                     val isHidden = tok in excludedItemTokens
                     Row(

@@ -1,5 +1,6 @@
 package com.anu.launcher.ui.components
 
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.ThemeAppearanceConfig
 
 
@@ -704,9 +705,9 @@ private fun LauncherSettingsSearchBar(
                 searchMatches.take(8).forEach { match ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(PillShape)
                             .background(palette.primaryContainer.copy(alpha = 0.85f))
-                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                            .border(0.75.dp, palette.primary.copy(alpha = 0.5f), PillShape)
                             .clickable { onJumpToSection(match.section) }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {

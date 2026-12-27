@@ -306,7 +306,8 @@ fun ContactPickerDialog(
                             ) {
                                 items(
                                     items = filtered,
-                                    key = { it.lookupKey }
+                                    key = { it.lookupKey },
+                                    contentType = { "contact_row" }
                                 ) { contact ->
                                     val rowContext = LocalContext.current
                                     var rowPhoto by remember(contact.lookupKey, contact.photoUri, iconShape) {
