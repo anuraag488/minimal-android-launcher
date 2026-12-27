@@ -11,6 +11,10 @@ import java.io.ByteArrayOutputStream
 
 internal object BackupAndLogFileOps {
 
+    private fun openTruncatedOutputStream(contentResolver: ContentResolver, uri: Uri) =
+        runCatching { contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+            ?: contentResolver.openOutputStream(uri)
+
     fun readUriTextBounded(
         contentResolver: ContentResolver,
         uri: Uri,
@@ -51,7 +55,7 @@ internal object BackupAndLogFileOps {
                 },
                 includeApiKeys = includeApiKeys
             )
-            contentResolver.openOutputStream(uri)?.use { out ->
+            openTruncatedOutputStream(contentResolver, uri)?.use { out ->
                 out.write(json.toByteArray(Charsets.UTF_8))
                 out.flush()
             } ?: error("Could not open destination file")
@@ -99,7 +103,7 @@ internal object BackupAndLogFileOps {
                 appWidgetManager = appWidgetManager,
                 errorsOnly = errorsOnly
             )
-            contentResolver.openOutputStream(uri)?.use { out ->
+            openTruncatedOutputStream(contentResolver, uri)?.use { out ->
                 out.write(report.toByteArray(Charsets.UTF_8))
                 out.flush()
             } ?: error("Could not open destination file")

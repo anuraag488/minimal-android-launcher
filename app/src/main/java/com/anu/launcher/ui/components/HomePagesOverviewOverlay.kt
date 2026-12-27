@@ -28,16 +28,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
@@ -47,6 +50,7 @@ import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.LauncherSurfaceTarget
+import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
 import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
@@ -98,9 +102,10 @@ fun HomePagesOverviewOverlay(
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             // Top bar
-            val topBarShape = pagesOverride.cornerRadiusDp?.let {
-                RoundedCornerShape(it.coerceIn(0, 32).dp)
-            } ?: MaterialTheme.shapes.large
+            val defaultTopBarShape = MaterialTheme.shapes.large
+            val topBarShape = remember(pagesOverride.cornerRadiusDp, defaultTopBarShape) {
+                pagesOverride.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) } ?: defaultTopBarShape
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,9 +250,11 @@ private fun PageOverviewCard(
 ) {
     val palette = LocalLauncherPalette.current
     val pagesOverride = LocalSurfaceColorOverrides.current.pagesOverview
-    val cardShape = pagesOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.large
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val defaultCardShape = MaterialTheme.shapes.large
+    val cardShape = remember(pagesOverride.cornerRadiusDp, defaultCardShape) {
+        pagesOverride.cornerRadiusDp?.let { RoundedCornerShape(it.coerceIn(0, 32).dp) } ?: defaultCardShape
+    }
 
     Column(
         modifier = Modifier
@@ -311,9 +318,10 @@ private fun PageOverviewCard(
         Spacer(modifier = Modifier.height(6.dp))
 
         // Miniature proportional Home grid preview
-        val previewShape = pagesOverride.cornerRadiusDp?.let {
-            RoundedCornerShape((it.coerceIn(0, 32) * 0.65f).toInt().dp)
-        } ?: MaterialTheme.shapes.medium
+        val defaultPreviewShape = MaterialTheme.shapes.medium
+        val previewShape = remember(pagesOverride.cornerRadiusDp, defaultPreviewShape) {
+            pagesOverride.cornerRadiusDp?.let { RoundedCornerShape((it.coerceIn(0, 32) * 0.65f).toInt().dp) } ?: defaultPreviewShape
+        }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -342,6 +350,7 @@ private fun PageOverviewCard(
                 }
             } else {
                 page.items.forEach { item ->
+                    key(item.id) {
                     val x = cellW * item.col
                     val y = cellH * item.row
                     val w = (cellW * item.colSpan).coerceAtLeast(10.dp)
@@ -370,7 +379,11 @@ private fun PageOverviewCard(
                                 val notifiedAppKeys = LocalNotifiedAppKeys.current
                                 val folder = state.resolveFolder(
                                     folderId = item.folderId,
-                                    availableAppKeys = appsByKey.keys,
+                                    availableAppKeys = if (item.folderId == SmartFolders.OTHER_APPS_ID) {
+                                        SmartFolders.personalAndCloneAppKeys(appsByKey)
+                                    } else {
+                                        appsByKey.keys
+                                    },
                                     notifiedAppKeys = notifiedAppKeys
                                 )
                                 val iconSz = minOf(w, h) * 0.76f
@@ -442,6 +455,7 @@ private fun PageOverviewCard(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -464,7 +478,7 @@ private fun PageOverviewCard(
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "‹",
+                            text = if (isRtl) "›" else "‹",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.textPrimary
@@ -481,7 +495,7 @@ private fun PageOverviewCard(
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "›",
+                            text = if (isRtl) "‹" else "›",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.textPrimary

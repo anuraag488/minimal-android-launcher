@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -169,7 +170,16 @@ internal fun LauncherSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLauncherPalette.current
     Switch(
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = palette.onPrimary,
+            checkedTrackColor = palette.primary,
+            checkedIconColor = palette.primary,
+            uncheckedThumbColor = palette.textSecondary,
+            uncheckedTrackColor = palette.cardSurfaceElevated,
+            uncheckedBorderColor = palette.borderStrong
+        ),
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = modifier,
@@ -571,7 +581,7 @@ internal fun SettingToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
@@ -640,7 +650,7 @@ internal fun IconShapePickerGrid(
                         animationSpec = transitions.effectsSpec(0.75f),
                         label = "icon_shape_tile_border"
                     )
-                    val tileShape = RoundedCornerShape(tileRadius)
+                    val tileShape = remember(tileRadius) { RoundedCornerShape(tileRadius) }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -813,9 +823,9 @@ internal fun GestureActionPickerSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(palette.cardSurfaceSubtle)
-                    .border(0.75.dp, palette.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .border(0.75.dp, palette.primary.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -955,7 +965,7 @@ internal fun SettingsStatusBanner(
     onClick: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MaterialTheme.shapes.medium
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1030,7 +1040,7 @@ internal fun <T> SettingsSearchPickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .clickable { onSelect(item) }
                             .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically

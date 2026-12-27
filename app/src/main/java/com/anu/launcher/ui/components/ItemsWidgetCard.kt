@@ -446,6 +446,7 @@ internal fun ItemsWidgetCard(
                             verticalArrangement = Arrangement.spacedBy(10.dp, vAlign)
                         ) {
                             colItems.forEach { tile ->
+                                key(tile.uniqueKey) {
                                 ItemsWidgetAppLibraryFolderTile(
                                     folderTile = tile as ItemsWidgetTile.FolderTile,
                                     boundsKeyPrefix = "$cardId:${container.id}",
@@ -455,6 +456,7 @@ internal fun ItemsWidgetCard(
                                     onTileActivated = onTileActivated,
                                     modifier = Modifier.width(stripCardWidth)
                                 )
+                                }
                             }
                         }
                     }
@@ -651,6 +653,7 @@ internal fun ItemsWidgetCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 rowItems.forEach { tile ->
+                                    key(tile.uniqueKey) {
                                     ItemsWidgetAppLibraryFolderTile(
                                         folderTile = tile as ItemsWidgetTile.FolderTile,
                                         boundsKeyPrefix = "$cardId:${container.id}",
@@ -660,6 +663,7 @@ internal fun ItemsWidgetCard(
                                         onTileActivated = onTileActivated,
                                         modifier = Modifier.width(colW)
                                     )
+                                    }
                                 }
                             }
                         }

@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -571,16 +572,18 @@ fun WeatherConfigDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        val filteredApps = remember(allApps, tapAppQuery) {
-                            val q = tapAppQuery.trim()
-                            val sorted = allApps.sortedWith(
+                        val sortedApps = remember(allApps) {
+                            allApps.sortedWith(
                                 compareByDescending<AppInfo> {
                                     it.label.contains("weather", ignoreCase = true) ||
                                         it.packageName.contains("weather", ignoreCase = true)
                                 }.thenBy { it.label.lowercase() }
                             )
-                            if (q.isEmpty()) sorted.take(12)
-                            else sorted.filter { AppSearchMatcher.labelOrPackageMatchRank(it.label, it.packageName, q) >= 0 }.take(12)
+                        }
+                        val filteredApps = remember(sortedApps, tapAppQuery) {
+                            val q = tapAppQuery.trim()
+                            if (q.isEmpty()) sortedApps.take(12)
+                            else sortedApps.filter { AppSearchMatcher.labelOrPackageMatchRank(it.label, it.packageName, q) >= 0 }.take(12)
                         }
                         Column(
                             modifier = Modifier
@@ -592,6 +595,7 @@ fun WeatherConfigDialog(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             filteredApps.forEach { app ->
+                                key(app.key) {
                                 val isSel = app.key == tapAppKey
                                 Row(
                                     modifier = Modifier
@@ -622,6 +626,7 @@ fun WeatherConfigDialog(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
+                                }
                                 }
                             }
                         }

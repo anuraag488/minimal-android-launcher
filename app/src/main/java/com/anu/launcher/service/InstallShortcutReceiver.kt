@@ -4,11 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.AtomicJsonFileStore
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class LegacyShortcutRequest(
     val shortcut: PinnedShortcut
@@ -29,7 +31,7 @@ object LegacyPinShortcutHub {
     val pendingRequest: StateFlow<LegacyShortcutRequest?> = _pendingRequest.asStateFlow()
 
     fun submit(request: LegacyShortcutRequest) {
-        val nextHead = synchronized(queueLock) {
+        synchronized(queueLock) {
             val sc = request.shortcut
             val isDuplicate = pendingQueue.any { existing ->
                 existing.shortcut.packageName == sc.packageName &&
@@ -42,19 +44,17 @@ object LegacyPinShortcutHub {
                 }
                 pendingQueue.addLast(request)
             }
-            pendingQueue.firstOrNull()
+            _pendingRequest.value = pendingQueue.firstOrNull()
         }
-        _pendingRequest.value = nextHead
     }
 
     fun consume() {
-        val nextHead = synchronized(queueLock) {
+        synchronized(queueLock) {
             if (pendingQueue.isNotEmpty()) {
                 pendingQueue.removeFirst()
             }
-            pendingQueue.firstOrNull()
+            _pendingRequest.value = pendingQueue.firstOrNull()
         }
-        _pendingRequest.value = nextHead
     }
 }
 
@@ -70,13 +70,13 @@ class InstallShortcutReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
         val intentCopy = Intent(intent)
         val pendingResult = goAsync()
-        Thread {
+        AtomicJsonFileStore.ioScope.launch {
             try {
                 val pinned = AppRepository.buildPinnedShortcutFromCreateResult(
                     context = appCtx,
                     resultData = intentCopy,
                     fallbackPackage = ""
-                ) ?: return@Thread
+                ) ?: return@launch
 
                 val safePkg = LauncherLogger.sanitizeLogMessage(pinned.packageName)
                 val safeLabel = LauncherLogger.sanitizeLogMessage(pinned.label)
@@ -87,7 +87,7 @@ class InstallShortcutReceiver : BroadcastReceiver() {
             } finally {
                 pendingResult.finish()
             }
-        }.start()
+        }
     }
 
     companion object {

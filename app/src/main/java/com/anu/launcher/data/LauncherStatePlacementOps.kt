@@ -778,7 +778,7 @@ fun LauncherStateHolder.removeContactFromFolder(folderId: String, lookupKey: Str
     val orderToken = FolderItemOrderKeys.forContact(lookupKey)
     update { current ->
         val cur = current.folders[folderId] ?: return@update current
-        current.copy(
+        val next = current.copy(
             folders = current.folders + (
                 folderId to cur.copy(
                     contactLookupKeys = cur.contactLookupKeys.filterNot { it == lookupKey },
@@ -786,6 +786,11 @@ fun LauncherStateHolder.removeContactFromFolder(folderId: String, lookupKey: Str
                 )
             )
         )
+        if (isContactPinnedAnywhere(next, lookupKey)) {
+            next
+        } else {
+            next.copy(usageStats = next.usageStats - UsageKeys.forContact(lookupKey))
+        }
     }
 }
 
@@ -931,14 +936,33 @@ fun LauncherStateHolder.removeHomeItem(itemId: String) {
                 current.copy(pages = nextPages)
             }
         }
-        is HomeItem.BuiltinWidget,
-        is HomeItem.AppShortcut,
-        is HomeItem.ContactRef -> {
+        is HomeItem.BuiltinWidget -> {
             update(pruneEmptyPages = true) { current ->
                 val nextPages = current.pages.map { page ->
                     page.copy(items = page.items.filterNot { it.id == itemId })
                 }
                 current.copy(pages = nextPages)
+            }
+        }
+        is HomeItem.AppShortcut -> {
+            update(pruneEmptyPages = true) { current ->
+                val nextPages = current.pages.map { page ->
+                    page.copy(items = page.items.filterNot { it.id == itemId })
+                }
+                current.copy(pages = nextPages)
+            }
+        }
+        is HomeItem.ContactRef -> {
+            update(pruneEmptyPages = true) { current ->
+                val nextPages = current.pages.map { page ->
+                    page.copy(items = page.items.filterNot { it.id == itemId })
+                }
+                val next = current.copy(pages = nextPages)
+                if (isContactPinnedAnywhere(next, target.lookupKey)) {
+                    next
+                } else {
+                    next.copy(usageStats = next.usageStats - UsageKeys.forContact(target.lookupKey))
+                }
             }
         }
         is HomeItem.PinnedShortcutRef -> {

@@ -628,14 +628,24 @@ object WeatherForecastRepository {
             .toString()
 
         val hoursDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
+            try {
+                WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                null
+            }
         }
         val daysDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
+            try {
+                WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                null
+            }
         }
 
-        val hoursRes = hoursDeferred.await().getOrNull()
-        val daysRes = daysDeferred.await().getOrNull()
+        val hoursRes = hoursDeferred.await()
+        val daysRes = daysDeferred.await()
 
         fun formatGoogleCondition(cond: ForecastGoogleConditionDto?): Pair<String, String?> {
             val text = cond?.description?.text?.trim().orEmpty().ifEmpty {
@@ -800,14 +810,24 @@ object WeatherForecastRepository {
             .toString()
 
         val hoursDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
+            try {
+                WeatherRepository.httpGet(hoursUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                null
+            }
         }
         val daysDeferred = async(Dispatchers.IO) {
-            runCatching { WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000) }
+            try {
+                WeatherRepository.httpGet(daysUrl, connectTimeoutMs = 9_000, readTimeoutMs = 9_000)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                null
+            }
         }
 
-        val hoursRes = hoursDeferred.await().getOrNull()
-        val daysRes = daysDeferred.await().getOrNull()
+        val hoursRes = hoursDeferred.await()
+        val daysRes = daysDeferred.await()
         val zone = ZoneId.systemDefault()
 
         fun formatOwmWind(rawSpeed: Double?): String? {

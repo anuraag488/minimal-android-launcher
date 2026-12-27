@@ -273,13 +273,23 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         current.hiddenDrawerItemKeys
     }
 
+    val nextContactDefaults = if (
+        current.contactDefaultActions.isNotEmpty() &&
+        !current.contactDefaultActions.keys.all { it in nextContacts }
+    ) {
+        current.contactDefaultActions.filterKeys { it in nextContacts }
+    } else {
+        current.contactDefaultActions
+    }
+
     if (
         nextPinned === current.pinnedShortcuts &&
         nextContacts === current.cachedContacts &&
         !itemWidgetsChanged &&
         !dockChanged &&
         !usagePruned &&
-        nextHidden.size == current.hiddenDrawerItemKeys.size
+        nextHidden.size == current.hiddenDrawerItemKeys.size &&
+        nextContactDefaults === current.contactDefaultActions
     ) {
         return current
     }
@@ -288,6 +298,7 @@ internal fun pruneOrphanPinnedShortcuts(current: LauncherState): LauncherState {
         settings = if (dockChanged) current.settings.copy(dockTokens = DockTokens.sanitize(cleanedDockTokens)) else current.settings,
         pinnedShortcuts = nextPinned,
         cachedContacts = nextContacts,
+        contactDefaultActions = nextContactDefaults,
         usageStats = nextUsageStats,
         hiddenDrawerItemKeys = nextHidden
     )
@@ -317,6 +328,25 @@ internal fun isShortcutPinnedAnywhere(current: LauncherState, shortcutId: String
     }
     return current.pages.any { page ->
         page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == shortcutId }
+    }
+}
+
+internal fun isContactPinnedAnywhere(current: LauncherState, lookupKey: String): Boolean {
+    if (lookupKey in current.drawerContactLookupKeys) return true
+    if (lookupKey in current.pinnedDrawerContactLookupKeys) return true
+    if (current.folders.values.any { lookupKey in it.contactLookupKeys }) return true
+    val manualToken = "contact:$lookupKey"
+    if (manualToken in current.settings.dockTokens) return true
+    if (current.pages.any { page ->
+            page.items.any { item ->
+                item is HomeItem.BuiltinWidget &&
+                    item.type == BuiltinWidgetType.ITEMS &&
+                    item.itemsConfig?.manualItemTokens?.contains(manualToken) == true
+            }
+        }
+    ) return true
+    return current.pages.any { page ->
+        page.items.any { it is HomeItem.ContactRef && it.lookupKey == lookupKey }
     }
 }
 

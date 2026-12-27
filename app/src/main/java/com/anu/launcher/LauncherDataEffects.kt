@@ -403,8 +403,7 @@ private fun LauncherPackageAndAppSyncEffects(
                             )
                             if (isPersonalEvent) updatedPackages.add(pkg)
                             if (reloadedForPkg != null && (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty())) {
-                                currentApps = (currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg)
-                                    .sortedBy { it.label.lowercase() }
+                                currentApps = currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg
                                 anyAppsChanged = true
                                 if (isPersonalEvent) shouldRefreshWidgets = true
                             }
@@ -437,8 +436,7 @@ private fun LauncherPackageAndAppSyncEffects(
                                     shouldRefreshWidgets = true
                                 }
                                 if (existingForPkg.isNotEmpty() || reloadedForPkg.isNotEmpty()) {
-                                    currentApps = (currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg)
-                                        .sortedBy { it.label.lowercase() }
+                                    currentApps = currentApps.filterNot(::matchesTargetProfile) + reloadedForPkg
                                     anyAppsChanged = true
                                 }
                                 if (hasPlacedWidget) {
@@ -459,6 +457,7 @@ private fun LauncherPackageAndAppSyncEffects(
                 }
 
                 if (anyAppsChanged) {
+                    currentApps = currentApps.sortedBy { it.label.lowercase() }
                     ContactsRepository.invalidateSearchCache()
                     ui.allApps = currentApps
                     LauncherAppSession.cachedInstalledApps = currentApps
@@ -533,10 +532,14 @@ private fun LauncherPackageAndAppSyncEffects(
             return@DisposableEffect onDispose {}
         }
         val resolver = appCtx.contentResolver
+        val contactChangeRunnable = Runnable {
+            ContactsRepository.invalidateSearchCache()
+            contactsObserverTick++
+        }
         val observer = object : ContentObserver(SharedMainHandler) {
             override fun onChange(selfChange: Boolean) {
-                ContactsRepository.invalidateSearchCache()
-                contactsObserverTick++
+                SharedMainHandler.removeCallbacks(contactChangeRunnable)
+                SharedMainHandler.postDelayed(contactChangeRunnable, 400L)
             }
         }
         runQuietly {
@@ -547,6 +550,7 @@ private fun LauncherPackageAndAppSyncEffects(
             )
         }
         onDispose {
+            SharedMainHandler.removeCallbacks(contactChangeRunnable)
             runQuietly { resolver.unregisterContentObserver(observer) }
         }
     }
@@ -580,11 +584,18 @@ private fun LauncherPackageAndAppSyncEffects(
         permissionTick,
         contactsObserverTick
     ) {
-        ui.cachedContactPhotos = ContactsRepository.loadContactPhotos(
-            context = appCtx,
-            contacts = cachedContacts,
-            iconShape = iconStyle.iconShape
-        )
+        val loadedPhotos = if (cachedContacts.isEmpty() || !hasContactsPermission) {
+            emptyMap()
+        } else {
+            ContactsRepository.loadContactPhotos(
+                context = appCtx,
+                contacts = cachedContacts,
+                iconShape = iconStyle.iconShape
+            )
+        }
+        if (loadedPhotos != ui.cachedContactPhotos) {
+            ui.cachedContactPhotos = loadedPhotos
+        }
     }
 }
 
@@ -610,7 +621,9 @@ private fun LauncherSearchAndPickerEffects(
     ) {
         val q = ui.drawerSearchQuery.trim()
         if (!ui.isDrawerOpen || q.isEmpty()) {
-            ui.appShortcutSearchResults = emptyList()
+            if (ui.appShortcutSearchResults.isNotEmpty()) {
+                ui.appShortcutSearchResults = emptyList()
+            }
             return@LaunchedEffect
         }
         delay(90L)
@@ -635,7 +648,9 @@ private fun LauncherSearchAndPickerEffects(
     ) {
         val q = ui.drawerSearchQuery.trim()
         if (!ui.isDrawerOpen || q.isEmpty() || !hasContactsPermission) {
-            ui.contactSearchResults = emptyList()
+            if (ui.contactSearchResults.isNotEmpty()) {
+                ui.contactSearchResults = emptyList()
+            }
             return@LaunchedEffect
         }
         delay(100L)

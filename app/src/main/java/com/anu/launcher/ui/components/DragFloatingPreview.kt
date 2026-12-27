@@ -104,7 +104,7 @@ fun DragFloatingPreview(
         else -> 1.14f
     }
     val transitions = LocalLauncherTransitions.current
-    val liftScale by animateFloatAsState(
+    val liftScaleState = animateFloatAsState(
         targetValue = targetScale,
         animationSpec = transitions.spatialSpec(0.80f),
         label = "aosp_drag_lift_scale"
@@ -167,13 +167,13 @@ fun DragFloatingPreview(
             }
             Surface(
                 modifier = Modifier.graphicsLayer {
-                    scaleX = liftScale
-                    scaleY = liftScale
+                    scaleX = liftScaleState.value
+                    scaleY = liftScaleState.value
                     alpha = if (isDangerHover) 0.78f else 0.94f
                 },
                 shape = previewShape,
                 color = palette.dialogSurface.copy(alpha = 0.94f),
-                shadowElevation = 14.dp
+                shadowElevation = if (palette.isTransparentTheme) 0.dp else 14.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -199,8 +199,8 @@ fun DragFloatingPreview(
             Box(
                 modifier = Modifier
                     .graphicsLayer {
-                        scaleX = liftScale
-                        scaleY = liftScale
+                        scaleX = liftScaleState.value
+                        scaleY = liftScaleState.value
                         alpha = if (isDangerHover) 0.72f else 0.98f
                     }
                     .shadow(elevation = 14.dp, shape = shaped, clip = false),

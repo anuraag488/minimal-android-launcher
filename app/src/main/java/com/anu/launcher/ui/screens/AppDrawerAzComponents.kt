@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -294,11 +295,13 @@ internal fun DrawerAzPadOverlay(
     val padBorderColor = if (hasCustomAzBorder) palette.borderSubtle else palette.primary.copy(alpha = 0.45f)
     val padCellActiveBg = palette.cardSurfaceSubtle
     val padCellTextColor = palette.textPrimary
-    val padCellInactiveTextColor = ColorMath.mixOklab(
-        palette.textHint.copy(alpha = 1f),
-        palette.dialogSurface.copy(alpha = 1f),
-        0.55f
-    ).copy(alpha = 1f)
+    val padCellInactiveTextColor = remember(palette.textHint, palette.dialogSurface) {
+        ColorMath.mixOklab(
+            palette.textHint.copy(alpha = 1f),
+            palette.dialogSurface.copy(alpha = 1f),
+            0.55f
+        ).copy(alpha = 1f)
+    }
     val padIdlePillTextColor = palette.textSecondary
 
     LaunchedEffect(rows, boundsHolder) {
@@ -329,11 +332,14 @@ internal fun DrawerAzPadOverlay(
             .fillMaxSize()
             .then(
                 if (dimBackground) {
-                    Modifier.background(
-                        palette.scrimOverlayLight.copy(
-                            alpha = (if (palette.isDark) 0.54f else 0.34f) * enterProgress.value.coerceIn(0f, 1f)
-                        )
-                    )
+                    val scrimBase = palette.scrimOverlayLight
+                    val scrimMaxAlpha = if (palette.isDark) 0.54f else 0.34f
+                    Modifier.drawBehind {
+                        val p = enterProgress.value.coerceIn(0f, 1f)
+                        if (p > 0.001f) {
+                            drawRect(color = scrimBase.copy(alpha = scrimMaxAlpha * p))
+                        }
+                    }
                 } else {
                     Modifier
                 }
@@ -392,8 +398,13 @@ internal fun DrawerAzPadOverlay(
                             val isCompactPad = padInnerWidth < 270.dp
                             val cellGap = if (isCompactPad) 3.dp else 4.dp
                             val fixedCellWidth = ((padInnerWidth - cellGap * 6) / 7f).coerceAtLeast(22.dp)
-                            val cellShape = remember(isCompactPad) {
-                                RoundedCornerShape(if (isCompactPad) 10.dp else 12.dp)
+                            val basePadRadiusDp = azPadOverride.cornerRadiusDp?.coerceIn(0, 32)
+                                ?: com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp.current.coerceIn(0, 32)
+                            val cellShape = remember(isCompactPad, basePadRadiusDp) {
+                                val cellRadius = (basePadRadiusDp * (if (isCompactPad) 0.55f else 0.65f))
+                                    .roundToInt()
+                                    .coerceIn(0, if (isCompactPad) 10 else 12)
+                                RoundedCornerShape(cellRadius.dp)
                             }
 
                             Column(
@@ -525,7 +536,7 @@ private fun AzPadStatusPill(
     Surface(
         shape = pillShape,
         color = if (isLetterHovered || isAllHovered) palette.primaryContainer else padSurfaceColor,
-        shadowElevation = 8.dp,
+        shadowElevation = if (palette.isTransparentTheme) 0.dp else 8.dp,
         modifier = Modifier.height(34.dp)
     ) {
         Box(
@@ -571,7 +582,10 @@ private fun AzPadCellTile(
     boundsHolder: DrawerAzPadBoundsHolder
 ) {
     val palette = LocalLauncherPalette.current
-    val isHovered = readHoveredLabel() == cell.label
+    val isHoveredState = remember(cell.label, readHoveredLabel) {
+        androidx.compose.runtime.derivedStateOf { readHoveredLabel() == cell.label }
+    }
+    val isHovered = isHoveredState.value
     val isSelected = !isHovered && activeAzLetter == cell.label
     val bgColor = when {
         isHovered -> palette.primary

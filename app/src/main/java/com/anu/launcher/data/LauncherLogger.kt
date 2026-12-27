@@ -87,23 +87,28 @@ object LauncherLogger {
 
     fun d(tag: String, message: String) {
         if (!mirrorDebugToLogcat) return
-        Log.d(tag, message)
+        val safeMessage = sanitizeLogMessage(message)
+        Log.d(tag, safeMessage)
         val timestamp = currentTimestamp()
         val pid = Process.myPid()
-        recordInMemory(timestamp, pid, "D", tag, message, null)
-        enqueueWrite(timestamp, pid, "D", tag, message, null, toErrorLog = false, toDebugLog = true)
+        recordInMemory(timestamp, pid, "D", tag, safeMessage, null)
+        enqueueWrite(timestamp, pid, "D", tag, safeMessage, null, toErrorLog = false, toDebugLog = true)
     }
 
     fun i(tag: String, message: String) {
         if (!mirrorDebugToLogcat) return
-        Log.i(tag, message)
+        val safeMessage = sanitizeLogMessage(message)
+        Log.i(tag, safeMessage)
         val timestamp = currentTimestamp()
         val pid = Process.myPid()
-        recordInMemory(timestamp, pid, "I", tag, message, null)
-        enqueueWrite(timestamp, pid, "I", tag, message, null, toErrorLog = false, toDebugLog = true)
+        recordInMemory(timestamp, pid, "I", tag, safeMessage, null)
+        enqueueWrite(timestamp, pid, "I", tag, safeMessage, null, toErrorLog = false, toDebugLog = true)
     }
 
     private val SECRET_QUERY_REGEX = Regex("([?&](?:key|appid|api_?key|token)=)[^&\\s]+", RegexOption.IGNORE_CASE)
+
+    internal fun redactSecretsPreservingNewlines(raw: String): String =
+        SECRET_QUERY_REGEX.replace(raw, "$1REDACTED")
 
     internal fun sanitizeLogMessage(raw: String): String =
         raw.replace('\r', ' ')
@@ -397,7 +402,7 @@ object LauncherLogger {
             append(message)
             if (throwable != null) {
                 val summary = throwable.javaClass.simpleName +
-                    (throwable.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
+                    (throwable.message?.takeIf { it.isNotBlank() }?.let { ": ${sanitizeLogMessage(it)}" } ?: "")
                 append(" [")
                 append(summary)
                 append(']')
@@ -451,7 +456,7 @@ object LauncherLogger {
             append(": ")
             appendLine(message)
             if (throwable != null) {
-                appendLine(Log.getStackTraceString(throwable).trimEnd())
+                appendLine(redactSecretsPreservingNewlines(Log.getStackTraceString(throwable)).trimEnd())
             }
         }
         runQuietly {

@@ -312,14 +312,14 @@ class LauncherSettingsActivity : ComponentActivity() {
         var availableCreateShortcuts by remember { mutableStateOf<List<CreateShortcutActivityItem>>(emptyList()) }
         var isLoadingShortcuts by remember { mutableStateOf(false) }
 
-        var lastLoadedIconStyle by remember { mutableStateOf<com.anu.launcher.data.IconStyleSlice?>(null) }
+        val lastLoadedIconStyleRef = remember { arrayOfNulls<com.anu.launcher.data.IconStyleSlice>(1) }
         LaunchedEffect(showThemeEditor, iconStyle, resumeTick) {
             if (showThemeEditor) return@LaunchedEffect
             val cached = LauncherAppSession.cachedInstalledApps
-            val styleChanged = lastLoadedIconStyle != null && lastLoadedIconStyle != iconStyle
+            val styleChanged = lastLoadedIconStyleRef[0] != null && lastLoadedIconStyleRef[0] != iconStyle
             if (!styleChanged && cached.isNotEmpty() && allApps.isEmpty()) {
                 allApps = cached
-                lastLoadedIconStyle = iconStyle
+                lastLoadedIconStyleRef[0] = iconStyle
             } else if (styleChanged || allApps.isEmpty()) {
                 val loaded = AppRepository.loadLaunchableApps(
                     context = applicationContext,
@@ -328,7 +328,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     normalizeIconSizes = iconStyle.normalizeIconSizes
                 )
                 allApps = loaded
-                lastLoadedIconStyle = iconStyle
+                lastLoadedIconStyleRef[0] = iconStyle
                 LauncherAppSession.cachedInstalledApps = loaded
             }
         }
@@ -364,23 +364,35 @@ class LauncherSettingsActivity : ComponentActivity() {
         LaunchedEffect(gestureShortcutPickerSlot, iconStyle) {
             if (gestureShortcutPickerSlot != null) {
                 isLoadingShortcuts = true
-                availableAppShortcuts = AppRepository.loadAllAvailableAppShortcuts(
-                    context = applicationContext,
-                    iconShape = iconStyle.iconShape,
-                    reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                    normalizeIconSizes = iconStyle.normalizeIconSizes
-                )
-                availableCreateShortcuts = AppRepository.loadCreateShortcutActivities(
-                    context = applicationContext,
-                    iconShape = iconStyle.iconShape,
-                    reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
-                    normalizeIconSizes = iconStyle.normalizeIconSizes
-                )
-                isLoadingShortcuts = false
+                try {
+                    val (appShortcuts, createShortcuts) = kotlinx.coroutines.coroutineScope {
+                        val scDeferred = kotlinx.coroutines.async {
+                            AppRepository.loadAllAvailableAppShortcuts(
+                                context = applicationContext,
+                                iconShape = iconStyle.iconShape,
+                                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                                normalizeIconSizes = iconStyle.normalizeIconSizes
+                            )
+                        }
+                        val createDeferred = kotlinx.coroutines.async {
+                            AppRepository.loadCreateShortcutActivities(
+                                context = applicationContext,
+                                iconShape = iconStyle.iconShape,
+                                reshapeLegacyIcons = iconStyle.reshapeLegacyIcons,
+                                normalizeIconSizes = iconStyle.normalizeIconSizes
+                            )
+                        }
+                        scDeferred.await() to createDeferred.await()
+                    }
+                    availableAppShortcuts = appShortcuts
+                    availableCreateShortcuts = createShortcuts
+                } finally {
+                    isLoadingShortcuts = false
+                }
             } else {
                 isLoadingShortcuts = false
-                availableAppShortcuts = emptyList()
-                availableCreateShortcuts = emptyList()
+                if (availableAppShortcuts.isNotEmpty()) availableAppShortcuts = emptyList()
+                if (availableCreateShortcuts.isNotEmpty()) availableCreateShortcuts = emptyList()
             }
         }
 

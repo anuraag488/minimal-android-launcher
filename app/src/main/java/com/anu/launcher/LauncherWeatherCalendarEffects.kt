@@ -6,7 +6,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.provider.CalendarContract
 import java.time.Duration
-import java.time.LocalDate
 import java.time.LocalDateTime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,18 +16,25 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.WeatherUiState
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import com.anu.launcher.data.LauncherStateHolder
 import kotlinx.coroutines.delay
 import com.anu.launcher.data.LauncherLogger
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import com.anu.launcher.ui.components.SharedMainHandler
+
+private class WeatherSyncRuntimeState {
+    var errorRetryCount: Int = 0
+    var cachedLocationRecheckCount: Int = 0
+    var lastHandledScheduleTick: Int = 0
+    var activeDeferred: Deferred<WeatherUiState>? = null
+    var activeKey: Any? = null
+    var activeToken: Long = 0L
+}
 
 @Composable
 internal fun LauncherWeatherSyncEffects(
@@ -48,9 +54,7 @@ internal fun LauncherWeatherSyncEffects(
     )
     val sunEventBufferMs = 60_000L
 
-    var weatherErrorRetryCount by remember { mutableIntStateOf(0) }
-    var cachedLocationRecheckCount by remember { mutableIntStateOf(0) }
-    var lastHandledWeatherScheduleTick by remember { mutableIntStateOf(0) }
+    val weatherRuntime = remember { WeatherSyncRuntimeState() }
 
     // Schedule automatic weather refresh on the configured interval (measured from last fetch,
     // including manual refreshes), 1 minute after sunrise/sunset to flip day/night icons,
@@ -167,9 +171,6 @@ internal fun LauncherWeatherSyncEffects(
     val includeSunTimes = weatherSlice.includeSunTimes
 
     val weatherFetchScope = rememberCoroutineScope()
-    var activeWeatherDeferred by remember { mutableStateOf<Deferred<WeatherUiState>?>(null) }
-    var activeWeatherKey by remember { mutableStateOf<Any?>(null) }
-    var activeWeatherToken by remember { mutableLongStateOf(0L) }
     LaunchedEffect(anyHomeWidgetNeedsWeather) {
         if (!anyHomeWidgetNeedsWeather) {
             activeWeatherDeferred?.cancel()
@@ -426,7 +427,7 @@ internal fun LauncherCalendarSyncEffects(
         val nowLdt = LocalDateTime.now()
         val untilMidnightMs = Duration.between(
             nowLdt,
-            LocalDate.now().plusDays(1).atStartOfDay()
+            nowLdt.toLocalDate().plusDays(1).atStartOfDay()
         ).toMillis().coerceAtLeast(1_000L)
         val untilEndMs = earliestTimedEnd?.let { (it - nowMs).coerceAtLeast(1_000L) }
         val waitMs = if (untilEndMs != null) minOf(untilEndMs, untilMidnightMs) else untilMidnightMs

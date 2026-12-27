@@ -839,8 +839,8 @@ fun ReorderPinnedDrawerItemsDialog(
     var localTokens by remember { mutableStateOf(resolvedTokenIds) }
     val rowsByToken = remember(resolvedRows) { resolvedRows.associateBy { it.first } }
     var draggingToken by remember { mutableStateOf<String?>(null) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var rowHeightPx by remember { mutableIntStateOf(0) }
+    val dragOffsetYState = remember { mutableFloatStateOf(0f) }
+    val rowHeightPxRef = remember { intArrayOf(0) }
     val latestResolvedTokens by rememberUpdatedState(resolvedTokenIds)
     val latestOnReorder by rememberUpdatedState(onReorderTokens)
 
@@ -944,13 +944,13 @@ fun ReorderPinnedDrawerItemsDialog(
                                 if (startIdx < 0) return@awaitEachGesture
                                 down.consume()
 
-                                val stepPx = (hitItem.size.takeIf { it > 0 }?.toFloat() ?: rowHeightPx.toFloat())
+                                val stepPx = (hitItem.size.takeIf { it > 0 }?.toFloat() ?: rowHeightPxRef[0].toFloat())
                                     .plus(rowGapPx)
                                     .coerceAtLeast(48f)
                                 var curIdx = startIdx
                                 val startY = down.position.y
                                 draggingToken = targetToken
-                                dragOffsetY = 0f
+                                dragOffsetYState.floatValue = 0f
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 try {
                                     while (true) {
@@ -981,11 +981,11 @@ fun ReorderPinnedDrawerItemsDialog(
                                         }
                                         val minVisual = -(curIdx * stepPx) - stepPx * 0.2f
                                         val maxVisual = ((localTokens.lastIndex - curIdx) * stepPx) + stepPx * 0.2f
-                                        dragOffsetY = visualY.coerceIn(minVisual, maxVisual)
+                                        dragOffsetYState.floatValue = visualY.coerceIn(minVisual, maxVisual)
                                     }
                                 } finally {
                                     draggingToken = null
-                                    dragOffsetY = 0f
+                                    dragOffsetYState.floatValue = 0f
                                     if (localTokens != latestResolvedTokens) {
                                         latestOnReorder(localTokens)
                                     }
@@ -1006,11 +1006,11 @@ fun ReorderPinnedDrawerItemsDialog(
                                 .fillMaxWidth()
                                 .zIndex(if (isDragging) 2f else 0f)
                                 .graphicsLayer {
-                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    translationY = if (isDragging) dragOffsetYState.floatValue else 0f
                                     scaleX = if (isDragging) 1.02f else 1f
                                     scaleY = if (isDragging) 1.02f else 1f
                                 }
-                                .onSizeChanged { if (it.height > 0) rowHeightPx = it.height }
+                                .onSizeChanged { if (it.height > 0) rowHeightPxRef[0] = it.height }
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(if (isDragging) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
                                 .border(

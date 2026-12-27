@@ -60,7 +60,7 @@ internal fun DraggableHomeTile(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val transitions = LocalLauncherTransitions.current
-    val mergeScale by animateFloatAsState(
+    val mergeScaleState = animateFloatAsState(
         targetValue = if (isMergeHighlighted) 1.09f else 1f,
         animationSpec = transitions.spatialSpec(0.80f),
         label = "aosp_merge_ring_scale"
@@ -71,8 +71,8 @@ internal fun DraggableHomeTile(
             .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
             .alpha(if (isBeingDragged) 0.14f else 1f)
             .graphicsLayer {
-                scaleX = mergeScale
-                scaleY = mergeScale
+                scaleX = mergeScaleState.value
+                scaleY = mergeScaleState.value
             }
             .clip(if (isMergeHighlighted) CircleShape else DefaultHomeTileClipShape)
             .then(

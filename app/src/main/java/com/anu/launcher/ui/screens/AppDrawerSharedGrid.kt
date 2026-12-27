@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -233,6 +234,7 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                 horizontalArrangement = Arrangement.spacedBy(appLibGap)
             ) {
                 rowFolders.forEach { folder ->
+                    key(folder.id) {
                     val bKey = boundsKeyFor(folder)
                     val boundsBox = remember(bKey) { DrawerBoundsBox() }
                     val highlighted = isMergeHighlighted(folder.id)
@@ -257,8 +259,10 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                             .onGloballyPositioned { coords ->
                                 if (coords.isAttached) {
                                     val rect = coords.boundsInRoot()
-                                    boundsBox.rect = rect
-                                    onRegisterBounds(bKey, folder.id, rect)
+                                    if (rect != boundsBox.rect) {
+                                        boundsBox.rect = rect
+                                        onRegisterBounds(bKey, folder.id, rect)
+                                    }
                                 }
                             }
                             .then(
@@ -347,6 +351,7 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                         ) {
                             GridTileLabel(folder.name, onWallpaper = false)
                         }
+                    }
                     }
                 }
                 repeat(safeCols - rowFolders.size) {

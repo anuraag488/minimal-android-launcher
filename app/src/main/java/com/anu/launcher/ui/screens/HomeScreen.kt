@@ -304,12 +304,12 @@ fun HomeScreen(
         val showIndicatorRow = state.settings.showPageIndicator && state.pages.size > 1
 
         val transitions = LocalLauncherTransitions.current
-        val workspaceScale by animateFloatAsState(
+        val workspaceScaleState = animateFloatAsState(
             targetValue = if (isDropTargetActive) DRAG_WORKSPACE_SCALE else 1f,
             animationSpec = transitions.spatialSpec(0.95f),
             label = "aosp_workspace_scale"
         )
-        val workspaceOffsetYPx by animateFloatAsState(
+        val workspaceOffsetYPxState = animateFloatAsState(
             targetValue = if (isDropTargetActive) with(density) { DRAG_WORKSPACE_OFFSET_Y_DP.toPx() } else 0f,
             animationSpec = transitions.spatialSpec(0.95f),
             label = "aosp_workspace_offset_y"
@@ -361,7 +361,7 @@ fun HomeScreen(
                             .align(Alignment.CenterStart)
                             .width(16.dp)
                             .fillMaxSize(0.76f)
-                            .graphicsLayer { translationY = workspaceOffsetYPx }
+                            .graphicsLayer { translationY = workspaceOffsetYPxState.value }
                             .clip(peekShapeLeft)
                             .background(palette.homeTextPrimary.copy(alpha = if (curIdx > 0) 0.14f else 0.08f))
                             .border(1.dp, palette.homeTextPrimary.copy(alpha = 0.24f), peekShapeLeft)
@@ -373,7 +373,7 @@ fun HomeScreen(
                             .align(Alignment.CenterEnd)
                             .width(16.dp)
                             .fillMaxSize(0.76f)
-                            .graphicsLayer { translationY = workspaceOffsetYPx }
+                            .graphicsLayer { translationY = workspaceOffsetYPxState.value }
                             .clip(peekShapeRight)
                             .background(palette.homeTextPrimary.copy(alpha = if (curIdx < state.pages.lastIndex) 0.14f else 0.08f))
                             .border(1.dp, palette.homeTextPrimary.copy(alpha = 0.24f), peekShapeRight)
@@ -384,9 +384,9 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = workspaceScale
-                        scaleY = workspaceScale
-                        translationY = workspaceOffsetYPx
+                        scaleX = workspaceScaleState.value
+                        scaleY = workspaceScaleState.value
+                        translationY = workspaceOffsetYPxState.value
                     }
             ) {
             HorizontalPager(

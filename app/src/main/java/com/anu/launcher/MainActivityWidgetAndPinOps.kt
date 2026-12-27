@@ -439,7 +439,7 @@ internal fun MainActivity.commitPinnedShortcut(
             if (added) "$itemKind '${shortcut.label}' added to App Drawer"
             else "'${shortcut.label}' is already in App Drawer"
         )
-        true
+        added
     }
     is PinDestination.GestureTarget -> {
         stateHolder.assignPinnedShortcutToGesture(destination.slot, shortcut)

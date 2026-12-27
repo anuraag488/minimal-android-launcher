@@ -576,7 +576,14 @@ internal fun ThemeLivePreviewCard(
     val clampedRadiusDp = cornerRadiusDp.coerceIn(0, 32)
     val cardShape = remember(clampedRadiusDp) { RoundedCornerShape(clampedRadiusDp.dp) }
     val chipShape = remember { PillShape }
-    val previewWallpaperBrush = remember(palette.extractedWallpaperColors, palette.isDark, palette.primary) {
+    val previewWallpaperBrush = remember(
+        palette.extractedWallpaperColors,
+        palette.isDark,
+        palette.dialogSurface,
+        palette.primary,
+        palette.secondary,
+        palette.tertiary
+    ) {
         val c1 = palette.extractedWallpaperColors.getOrNull(0) ?: palette.primary
         val c2 = palette.extractedWallpaperColors.getOrNull(1) ?: palette.secondary
         val c3 = palette.extractedWallpaperColors.getOrNull(2) ?: palette.tertiary

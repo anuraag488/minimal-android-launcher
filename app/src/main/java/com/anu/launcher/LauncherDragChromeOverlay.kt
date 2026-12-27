@@ -266,7 +266,7 @@ internal fun BoxScope.LauncherDragChromeOverlay(
             }
         }
         val thumbLiftPx = with(LocalDensity.current) { 36.dp.toPx() }
-        var previewSize by remember { mutableStateOf(IntSize.Zero) }
+        val previewSizeState = remember { mutableStateOf(IntSize.Zero) }
         DragFloatingPreview(
             payload = drag.payload,
             hoverTarget = hoverTarget,
@@ -278,11 +278,12 @@ internal fun BoxScope.LauncherDragChromeOverlay(
             cachedContactPhotos = ui.cachedContactPhotos,
             iconShape = launcherState.settings.iconShape,
             modifier = Modifier
-                .onSizeChanged { previewSize = it }
+                .onSizeChanged { previewSizeState.value = it }
                 .offset {
                     val pos = ui.activeDrag?.currentPosition ?: return@offset IntOffset.Zero
-                    val halfW = if (previewSize.width > 0) previewSize.width * 0.5f else 84f
-                    val h = if (previewSize.height > 0) previewSize.height.toFloat() else 120f
+                    val sz = previewSizeState.value
+                    val halfW = if (sz.width > 0) sz.width * 0.5f else 84f
+                    val h = if (sz.height > 0) sz.height.toFloat() else 120f
                     IntOffset(
                         x = (pos.x - halfW).roundToInt(),
                         y = (pos.y - h - thumbLiftPx).roundToInt().coerceAtLeast(8)

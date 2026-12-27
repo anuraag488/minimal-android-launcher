@@ -92,8 +92,8 @@ object NotificationHistoryStore {
         dismissedItems: List<ActiveNotificationItem> = emptyList()
     ) {
         val appCtx = context.applicationContext
-        ensureLoaded(appCtx)
         if (!enabled) return
+        ensureLoaded(appCtx)
 
         val clampedLimit = maxEntries.coerceIn(
             NotificationWidgetConfig.MIN_HISTORY_LIMIT,
@@ -177,7 +177,7 @@ object NotificationHistoryStore {
             if (changed) {
                 val sorted = current.sortedByDescending { it.postTime }.take(clampedLimit)
                 _entries.value = sorted
-                enqueueSave(appCtx, sorted)
+                enqueueSave(appCtx, sorted, debounceMs = 1_500L)
             }
         }
     }
@@ -233,8 +233,12 @@ object NotificationHistoryStore {
         }
     }
 
-    private fun enqueueSave(appCtx: Context, list: List<NotificationHistoryEntry>) {
-        diskWriter.enqueue(appCtx to list)
+    private fun enqueueSave(
+        appCtx: Context,
+        list: List<NotificationHistoryEntry>,
+        debounceMs: Long = 0L
+    ) {
+        diskWriter.enqueue(appCtx to list, debounceMs = debounceMs)
     }
 
     private fun writeToDisk(appCtx: Context, list: List<NotificationHistoryEntry>) {

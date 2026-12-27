@@ -788,7 +788,7 @@ internal fun MediaProgressSection(
 
     val transitions = LocalLauncherTransitions.current
     val isWaving = isLauncherStarted && progress.isPlaying
-    val waveAmplitude by animateFloatAsState(
+    val waveAmplitudeState = animateFloatAsState(
         targetValue = if (isWaving) 1f else 0f,
         animationSpec = transitions.effectsSpec(0.75f),
         label = "media_wave_amplitude"
@@ -835,7 +835,7 @@ internal fun MediaProgressSection(
                 modifier = Modifier.fillMaxWidth(),
                 color = palette.primary,
                 trackColor = palette.borderSubtle,
-                amplitude = { _ -> waveAmplitude },
+                amplitude = { _ -> waveAmplitudeState.value },
                 wavelength = 24.dp,
                 waveSpeed = if (isWaving) 24.dp else 0.dp
             )

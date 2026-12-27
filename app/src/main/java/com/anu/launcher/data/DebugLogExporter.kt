@@ -52,7 +52,7 @@ object DebugLogExporter {
                     appendLine("Thread: ${thread.name} (id=$threadId)")
                     appendLine("PID: ${Process.myPid()}")
                     appendLine()
-                    appendLine(Log.getStackTraceString(throwable))
+                    appendLine(LauncherLogger.redactSecretsPreservingNewlines(Log.getStackTraceString(throwable)))
                 }
                 File(appContext.filesDir, CRASH_FILE_NAME).writeText(crashText, Charsets.UTF_8)
                 LauncherLogger.flush(350L)

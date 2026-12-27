@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -282,12 +281,12 @@ internal fun PickerAppGroupHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(if (expanded) palette.cardSurfaceElevated else palette.cardSurfaceSubtle)
             .border(
                 width = if (expanded) 1.dp else 0.75.dp,
                 color = if (expanded) palette.primary.copy(alpha = 0.45f) else palette.borderSubtle,
-                shape = RoundedCornerShape(14.dp)
+                shape = MaterialTheme.shapes.medium
             )
             .clickable(onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 10.dp),

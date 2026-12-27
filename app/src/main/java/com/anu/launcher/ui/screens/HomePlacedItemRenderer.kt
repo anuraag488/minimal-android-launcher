@@ -116,18 +116,18 @@ internal fun HomePlacedItem(
     key(item.id) {
         val transitions = LocalLauncherTransitions.current
         val effectiveRect = itemDrag.effectiveRect
-        val animX by animateDpAsState(
+        val animXState = animateDpAsState(
             targetValue = subCellWidthDp * effectiveRect.col,
             animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_x"
         )
-        val animY by animateDpAsState(
+        val animYState = animateDpAsState(
             targetValue = subCellHeightDp * effectiveRect.row,
             animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_y"
         )
         val itemModifier = Modifier
-            .offset { IntOffset(animX.roundToPx(), animY.roundToPx()) }
+            .offset { IntOffset(animXState.value.roundToPx(), animYState.value.roundToPx()) }
             .width(subCellWidthDp * effectiveRect.colSpan)
             .height(subCellHeightDp * effectiveRect.rowSpan)
 

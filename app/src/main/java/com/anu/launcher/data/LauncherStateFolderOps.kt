@@ -30,6 +30,20 @@ internal fun pruneOrphanShortcutStats(
     return cleaned.copy(usageStats = cleaned.usageStats - orphanUsageKeys)
 }
 
+internal fun pruneOrphanContactStats(
+    cleaned: LauncherState,
+    candidateContactKeys: Collection<String>
+): LauncherState {
+    if (candidateContactKeys.isEmpty()) return cleaned
+    val orphanContactKeys = candidateContactKeys
+        .asSequence()
+        .distinct()
+        .filterTo(HashSet()) { lk -> !isContactPinnedAnywhere(cleaned, lk) }
+    if (orphanContactKeys.isEmpty()) return cleaned
+    val orphanUsageKeys = orphanContactKeys.mapTo(HashSet()) { UsageKeys.forContact(it) }
+    return cleaned.copy(usageStats = cleaned.usageStats - orphanUsageKeys)
+}
+
 fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean = false): Boolean {
     if (state.pages.size <= 1) return false
     if (pageIndex !in state.pages.indices) return false
@@ -101,6 +115,15 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
                 }
             }.distinct()
             cleaned = pruneOrphanShortcutStats(cleaned, removedShortcutIds)
+            val removedContactKeys = buildList {
+                targetPage.items
+                    .filterIsInstance<HomeItem.ContactRef>()
+                    .forEach { add(it.lookupKey) }
+                foldersToDelete.forEach { delId ->
+                    current.folders[delId]?.contactLookupKeys?.forEach { add(it) }
+                }
+            }.distinct()
+            cleaned = pruneOrphanContactStats(cleaned, removedContactKeys)
             cleaned
         } else {
             var mergedState = current.copy(
@@ -787,7 +810,8 @@ private fun removeDeletedFoldersFromState(
         ),
         deletedFolderIds = toDelete
     )
-    return pruneOrphanShortcutStats(cleaned, removedShortcutIds)
+    val removedContactKeys = toDelete.flatMap { delId -> sourceFoldersForShortcuts[delId]?.contactLookupKeys.orEmpty() }
+    return pruneOrphanContactStats(pruneOrphanShortcutStats(cleaned, removedShortcutIds), removedContactKeys)
 }
 
 fun LauncherStateHolder.removeChildFolderFromParent(parentFolderId: String, childFolderId: String) {
