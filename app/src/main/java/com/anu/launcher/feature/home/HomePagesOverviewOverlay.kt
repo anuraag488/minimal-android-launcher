@@ -176,7 +176,7 @@ fun HomePagesOverviewOverlay(
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "+ Grid",
+                                text = "+ Right",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.onPrimaryContainer

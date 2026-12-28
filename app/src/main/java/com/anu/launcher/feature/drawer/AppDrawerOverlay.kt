@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +41,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,28 +52,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -85,7 +70,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.AppRepository
@@ -115,11 +99,7 @@ import com.anu.launcher.ui.theme.withSurfaceOverride
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.LocalParentHasWallpaperBlur
 import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -404,62 +384,28 @@ fun AppDrawerOverlay(
         DrawerLayoutConfig.MIN_ONE_HANDED_HEIGHT_PERCENT,
         DrawerLayoutConfig.MAX_ONE_HANDED_HEIGHT_PERCENT
     ) / 100f
-    var isOneHandedExpanded by remember(oneHandedEnabled) { mutableStateOf(false) }
+    val oneHandedSheetState = rememberOneHandedDrawerSheetState(
+        oneHandedEnabled = oneHandedEnabled,
+        scope = scope
+    )
     val forceFullHeight = !oneHandedEnabled ||
         drag.isDraggingInOverlay ||
         isSearchFocused ||
         isBuiltInKeyboardVisible
 
-    // Non-delegated MutableFloatState: read ONLY inside Draw, Offset, and Gesture lambdas
-    // so drag & scroll expansion run at 120fps with zero recompositions and zero grid re-measures.
-    val sheetTopPxState = remember { mutableFloatStateOf(0f) }
-    val sheetTopInitRef = remember(oneHandedEnabled) { BooleanArray(1) }
-    val sheetAnimJobRef = remember { arrayOfNulls<Job>(1) }
-    val collapsedTopPxRef = remember { FloatArray(1) }
-    val rootTopYRef = remember { FloatArray(1) }
-
-    val latestOneHandedEnabled by rememberUpdatedState(oneHandedEnabled)
-    val latestOneHandedExpanded by rememberUpdatedState(isOneHandedExpanded)
     val latestForceFullHeight by rememberUpdatedState(forceFullHeight)
     val latestExpandOnScroll by rememberUpdatedState(oneHandedExpandOnScroll)
     val latestSwipeCloseEnabled by rememberUpdatedState(state.settings.drawerSwipeDownToClose)
     val latestAnyDragActive by rememberUpdatedState(isAnyDragActive)
 
     val transitions = LocalLauncherTransitions.current
-    val latestTransitions by rememberUpdatedState(transitions)
-
-    fun currentSheetTopPx(): Float =
-        if (!sheetTopInitRef[0] && oneHandedEnabled && !forceFullHeight && !isOneHandedExpanded) {
-            collapsedTopPxRef[0]
-        } else {
-            sheetTopPxState.floatValue
-        }
-
-    fun animateSheetTopTo(targetPx: Float) {
-        sheetAnimJobRef[0]?.cancel()
-        val start = sheetTopPxState.floatValue
-        if (abs(start - targetPx) < 0.5f) {
-            sheetTopPxState.floatValue = targetPx
-            return
-        }
-        sheetAnimJobRef[0] = scope.launch {
-            animate(
-                initialValue = start,
-                targetValue = targetPx,
-                animationSpec = latestTransitions.enterSpec(0.80f)
-            ) { value, _ ->
-                sheetTopPxState.floatValue = value
-            }
-        }
-    }
-
     val swipeDownToCloseEnabled = state.settings.drawerSwipeDownToClose
     val closeDragThresholdPx = with(density) { 72.dp.toPx() }
     val closeFlingThresholdPx = with(density) { 420.dp.toPx() }
     val boundaryTracker = remember { BoundaryOverscrollTracker() }
     val boundarySwipeConnection = rememberBoundaryOverscrollConnection(
         tracker = boundaryTracker,
-        enableDown = (swipeDownToCloseEnabled || (oneHandedEnabled && isOneHandedExpanded)) && !isAnyDragActive,
+        enableDown = (swipeDownToCloseEnabled || (oneHandedEnabled && oneHandedSheetState.isExpanded)) && !isAnyDragActive,
         enableUp = false,
         dragThresholdPx = closeDragThresholdPx,
         flingThresholdPx = closeFlingThresholdPx,
@@ -468,9 +414,9 @@ fun AppDrawerOverlay(
         },
         isAtBottom = { false },
         onSwipeDown = {
-            if (latestOneHandedEnabled && latestOneHandedExpanded) {
+            if (oneHandedSheetState.oneHandedEnabled && oneHandedSheetState.isExpanded) {
                 clearSearchFocus()
-                isOneHandedExpanded = false
+                oneHandedSheetState.isExpanded = false
             } else if (latestSwipeCloseEnabled) {
                 clearSearchFocus()
                 actions.onClose()
@@ -478,65 +424,13 @@ fun AppDrawerOverlay(
         },
         onSwipeUp = {}
     )
-    val oneHandedScrollExpandConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (
-                    source != NestedScrollSource.UserInput ||
-                    !latestOneHandedEnabled ||
-                    !latestExpandOnScroll ||
-                    latestAnyDragActive ||
-                    latestForceFullHeight
-                ) {
-                    return Offset.Zero
-                }
-                val maxTop = collapsedTopPxRef[0]
-                if (maxTop <= 1f) return Offset.Zero
-                val cur = sheetTopPxState.floatValue
-                if (available.y < 0f && cur > 0.5f) {
-                    sheetAnimJobRef[0]?.cancel()
-                    val next = (cur + available.y).coerceIn(0f, maxTop)
-                    sheetTopPxState.floatValue = next
-                    if (next <= 0.5f && !latestOneHandedExpanded) {
-                        isOneHandedExpanded = true
-                    }
-                    return Offset(0f, next - cur)
-                }
-                if (
-                    available.y > 0f &&
-                    cur > 0.5f &&
-                    cur < maxTop - 0.5f &&
-                    gridState.firstVisibleItemIndex == 0 &&
-                    gridState.firstVisibleItemScrollOffset == 0
-                ) {
-                    sheetAnimJobRef[0]?.cancel()
-                    val next = (cur + available.y).coerceIn(0f, maxTop)
-                    sheetTopPxState.floatValue = next
-                    return Offset(0f, next - cur)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (
-                    !latestOneHandedEnabled ||
-                    !latestExpandOnScroll ||
-                    latestAnyDragActive ||
-                    latestForceFullHeight
-                ) {
-                    return Velocity.Zero
-                }
-                val maxTop = collapsedTopPxRef[0]
-                val cur = sheetTopPxState.floatValue
-                if (maxTop > 1f && cur > 0.5f && cur < maxTop - 0.5f) {
-                    val shouldExpand = available.y < -240f || (available.y <= 240f && cur < maxTop * 0.82f)
-                    isOneHandedExpanded = shouldExpand
-                    animateSheetTopTo(if (shouldExpand) 0f else maxTop)
-                    return available
-                }
-                return Velocity.Zero
-            }
-        }
+    val oneHandedScrollExpandConnection = remember(oneHandedSheetState, gridState) {
+        oneHandedSheetState.createScrollExpandConnection(
+            gridState = gridState,
+            expandOnScrollProvider = { latestExpandOnScroll },
+            anyDragActiveProvider = { latestAnyDragActive },
+            forceFullHeightProvider = { latestForceFullHeight }
+        )
     }
 
     val isBottomSearch = state.settings.drawerSearchBarPosition == DrawerSearchBarPosition.BOTTOM
@@ -585,7 +479,6 @@ fun AppDrawerOverlay(
     val drawSheetTopRim = drawerSurfaceOverride.borderOpacityPercent != 0 &&
         (drawerHasExplicitBorder || oneHandedEnabled)
     val sheetTopRimColor = if (palette.isTransparentTheme) palette.glassRimTop else palette.borderSubtle
-    val sheetClipPath = remember { Path() }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -600,106 +493,37 @@ fun AppDrawerOverlay(
         } else {
             0f
         }
-        collapsedTopPxRef[0] = collapsedTopPx
-
-        LaunchedEffect(oneHandedEnabled, isOneHandedExpanded, forceFullHeight, collapsedTopPx) {
-            val targetPx = if (forceFullHeight || isOneHandedExpanded) 0f else collapsedTopPx
-            if (!sheetTopInitRef[0]) {
-                sheetTopInitRef[0] = true
-                sheetTopPxState.floatValue = targetPx
-            } else {
-                animateSheetTopTo(targetPx)
-            }
-            actions.onRegisterTopY(rootTopYRef[0] + targetPx)
-        }
+        oneHandedSheetState.collapsedTopPx = collapsedTopPx
 
         // Layer 1: Draw-phase-only dimmed backdrop above the one-handed sheet (0 recompositions)
         if (oneHandedEnabled && !drag.isDraggingInOverlay) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        val top = currentSheetTopPx()
-                        if (top > 1f) {
-                            val maxTop = collapsedTopPxRef[0].coerceAtLeast(1f)
-                            val frac = (top / maxTop).coerceIn(0f, 1f)
-                            val scrimAlpha = (frac * 0.38f).coerceIn(0f, 0.42f)
-                            if (scrimAlpha > 0.001f) {
-                                drawRect(palette.scrimOverlayLight.copy(alpha = scrimAlpha))
-                            }
-                        }
-                    }
-                    .clickable(
-                        enabled = !isOneHandedExpanded && !forceFullHeight,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            clearSearchFocus()
-                            actions.onClose()
-                        }
-                    )
+            OneHandedDrawerBackdropScrim(
+                sheetState = oneHandedSheetState,
+                forceFullHeight = forceFullHeight,
+                scrimColor = palette.scrimOverlayLight,
+                onDismiss = {
+                    clearSearchFocus()
+                    actions.onClose()
+                }
             )
         }
 
         // Layer 2: Fixed full-size blur + glass backdrop clipped at sheetTopPx in Draw phase
-        // (eliminates per-frame onGloballyPositioned + JNI getLocationOnScreen during expand/collapse)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { coords ->
-                    val y = coords.positionInRoot().y
-                    if (rootTopYRef[0] != y) {
-                        rootTopYRef[0] = y
-                        val settledTarget = if (forceFullHeight || isOneHandedExpanded) 0f else collapsedTopPx
-                        actions.onRegisterTopY(y + settledTarget)
-                    }
-                }
-                .drawWithContent {
-                    val top = currentSheetTopPx().coerceIn(0f, size.height)
-                    if (top <= 0.5f) {
-                        drawContent()
-                    } else {
-                        val cornerPx = sheetCornerDp.dp.toPx()
-                            .coerceAtMost((size.height - top).coerceAtLeast(0f) * 0.5f)
-                        if (cornerPx > 0.5f) {
-                            sheetClipPath.reset()
-                            sheetClipPath.addRoundRect(
-                                RoundRect(
-                                    left = 0f,
-                                    top = top,
-                                    right = size.width,
-                                    bottom = size.height,
-                                    topLeftCornerRadius = CornerRadius(cornerPx, cornerPx),
-                                    topRightCornerRadius = CornerRadius(cornerPx, cornerPx)
-                                )
-                            )
-                            clipPath(sheetClipPath) { this@drawWithContent.drawContent() }
-                        } else {
-                            clipRect(top = top) { this@drawWithContent.drawContent() }
-                        }
-                        if (drawSheetTopRim) {
-                            val rimY = top + 0.5.dp.toPx()
-                            drawLine(
-                                color = sheetTopRimColor,
-                                start = Offset(cornerPx, rimY),
-                                end = Offset(size.width - cornerPx, rimY),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                        }
-                    }
-                }
-                .wallpaperBlurBackdrop(shape = sheetShape, enabled = true, ignoreParentBlur = true)
-                .frostedGlassSurface(
-                    palette = palette,
-                    shape = sheetShape,
-                    surfaceColor = palette.drawerBackground,
-                    borderWidth = if (drawerHasExplicitBorder) 1.dp else 0.dp,
-                    elevatedSheen = false
-                )
+        OneHandedDrawerBackdropSurface(
+            sheetState = oneHandedSheetState,
+            forceFullHeight = forceFullHeight,
+            collapsedTopPx = collapsedTopPx,
+            sheetCornerDp = sheetCornerDp,
+            sheetShape = sheetShape,
+            palette = palette,
+            drawerHasExplicitBorder = drawerHasExplicitBorder,
+            drawSheetTopRim = drawSheetTopRim,
+            sheetTopRimColor = sheetTopRimColor,
+            onRegisterTopY = actions.onRegisterTopY
         )
 
         // Layer 3: Drawer content — upper area moves via Placement-only offset; bottom bar stays pinned
-        val extraCollapsedBottomPadDp = if (oneHandedEnabled && !isOneHandedExpanded && !forceFullHeight) {
+        val extraCollapsedBottomPadDp = if (oneHandedEnabled && !oneHandedSheetState.isExpanded && !forceFullHeight) {
             with(density) { collapsedTopPx.toDp() }
         } else {
             0.dp
@@ -815,7 +639,7 @@ fun AppDrawerOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .offset { IntOffset(0, currentSheetTopPx().roundToInt()) }
+                        .offset { IntOffset(0, oneHandedSheetState.currentTopPx(forceFullHeight).roundToInt()) }
                         .clickable(
                             enabled = !drag.isDraggingOverHome,
                             interactionSource = remember { MutableInteractionSource() },
@@ -823,67 +647,14 @@ fun AppDrawerOverlay(
                         ) {}
                 ) {
                 if (oneHandedEnabled && !drag.isDraggingInOverlay) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(collapsedTopPx) {
-                                detectVerticalDragGestures(
-                                    onDragStart = { sheetAnimJobRef[0]?.cancel() },
-                                    onVerticalDrag = { _, dragAmount ->
-                                        val maxDrag = (collapsedTopPx * 1.45f).coerceAtLeast(160f)
-                                        sheetTopPxState.floatValue = (sheetTopPxState.floatValue + dragAmount)
-                                            .coerceIn(0f, maxDrag)
-                                    },
-                                    onDragEnd = {
-                                        val cur = sheetTopPxState.floatValue
-                                        val maxTop = collapsedTopPxRef[0].coerceAtLeast(1f)
-                                        if (latestOneHandedExpanded) {
-                                            if (cur > maxTop * 1.25f && latestSwipeCloseEnabled) {
-                                                latestClearSearchFocus()
-                                                actions.onClose()
-                                            } else if (cur > maxTop * 0.22f) {
-                                                latestClearSearchFocus()
-                                                isOneHandedExpanded = false
-                                                animateSheetTopTo(maxTop)
-                                            } else {
-                                                animateSheetTopTo(0f)
-                                            }
-                                        } else {
-                                            if (cur < maxTop * 0.78f) {
-                                                isOneHandedExpanded = true
-                                                animateSheetTopTo(0f)
-                                            } else if (cur > maxTop * 1.22f) {
-                                                latestClearSearchFocus()
-                                                actions.onClose()
-                                            } else {
-                                                animateSheetTopTo(maxTop)
-                                            }
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        val target = if (latestOneHandedExpanded || latestForceFullHeight) 0f else collapsedTopPxRef[0]
-                                        animateSheetTopTo(target)
-                                    }
-                                )
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                if (isOneHandedExpanded) clearSearchFocus()
-                                isOneHandedExpanded = !isOneHandedExpanded
-                            }
-                            .padding(top = 8.dp, bottom = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(38.dp)
-                                .height(4.dp)
-                                .clip(PillShape)
-                                .background(palette.textMuted.copy(alpha = 0.42f))
-                        )
-                    }
+                    OneHandedDrawerDragHandle(
+                        sheetState = oneHandedSheetState,
+                        collapsedTopPx = collapsedTopPx,
+                        forceFullHeight = forceFullHeight,
+                        swipeCloseEnabled = swipeDownToCloseEnabled,
+                        onClearSearchFocus = clearSearchFocus,
+                        onClose = actions.onClose
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
 

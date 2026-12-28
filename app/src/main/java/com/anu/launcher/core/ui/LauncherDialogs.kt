@@ -1,6 +1,5 @@
 package com.anu.launcher.core.ui
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
 import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -17,23 +16,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -41,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,14 +75,8 @@ import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
-import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
-import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
-import com.anu.launcher.ui.theme.withSurfaceOverride
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.CachedContact
 
@@ -376,11 +362,11 @@ fun HomeBackgroundMenuDialog(
                         onAddFolder()
                     }
                     if (pageCount < HomeGridConfig.MAX_PAGES) {
-                        ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to left") {
+                        ActionMenuRow(R.drawable.ic_page_add, "Add page to left") {
                             onDismiss()
                             onAddPageLeft()
                         }
-                        ActionMenuRow(R.drawable.ic_page_add, "Add Grid page to right") {
+                        ActionMenuRow(R.drawable.ic_page_add, "Add page to right") {
                             onDismiss()
                             onAddPageRight()
                         }
@@ -1127,63 +1113,15 @@ fun ConfirmDeleteItemDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
-    val dialogShape = menuOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
     val previewShape = MaterialTheme.shapes.medium
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 360.dp,
+        outerHorizontalPadding = 24.dp,
+        outerVerticalPadding = 0.dp,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                )
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 360.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = dialogShape,
-                color = Color.Transparent,
-                shadowElevation = if (palette.isTransparentTheme) 0.dp else 18.dp
-            ) {
-                ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
-                        .frostedGlassSurface(
-                            palette = palette,
-                            shape = dialogShape,
-                            surfaceColor = palette.dialogSurface,
-                            borderWidth = 1.dp,
-                            elevatedSheen = true
-                        )
-                        .padding(horizontal = 20.dp, vertical = 18.dp)
-                ) {
+        val palette = LocalLauncherPalette.current
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
@@ -1273,11 +1211,6 @@ fun ConfirmDeleteItemDialog(
                             )
                         }
                     }
-                }
-                }
-                }
-            }
-        }
     }
 }
 

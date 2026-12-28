@@ -679,13 +679,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
                         withFrameNanos { }
                         pagerState.animateScrollToPage(0)
                     }
-                    callbacks.onShowToast("Added Grid page on left")
+                    callbacks.onShowToast("Added page on left")
                 }
             },
             onAddPageRight = {
                 val newIdx = stateHolder.addHomePage()
                 scope.launch { pagerState.animateScrollToPage(newIdx) }
-                callbacks.onShowToast("Added Grid page")
+                callbacks.onShowToast("Added page")
             },
             onSetAsPrimaryPage = {
                 stateHolder.setPrimaryHomePage(currentPageIndex)

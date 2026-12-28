@@ -8,7 +8,6 @@ import com.anu.launcher.core.ui.PickerStatusPlaceholder
 import com.anu.launcher.core.ui.launcherOutlinedTextFieldColors
 import com.anu.launcher.core.ui.rememberLauncherIconShape
 import com.anu.launcher.feature.settings.LauncherSettingsSection
-import com.anu.launcher.data.NotificationSnoozeStore
 
 import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.model.NotificationWidgetConfig
@@ -52,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -783,7 +781,6 @@ fun SnoozedNotificationsSheetDialog(
     onRemoveEntry: (String) -> Unit
 ) {
     val palette = LocalLauncherPalette.current
-    val context = LocalContext.current
     val isLauncherStarted = LocalIsLauncherStarted.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -792,21 +789,13 @@ fun SnoozedNotificationsSheetDialog(
         while (true) {
             val now = System.currentTimeMillis()
             nowMillis = now
-            NotificationSnoozeStore.pruneExpiredOrReappeared(
-                activeKeys = emptySet(),
-                nowMillis = now,
-                context = context.applicationContext
-            )
             val nextWakeMs = entries.minOfOrNull { it.wakeAtMillis } ?: break
             val remMs = (nextWakeMs - now).coerceAtLeast(0L)
-            if (remMs <= 0L) {
-                delay(1_000L)
-            } else {
-                val remModMin = remMs % 60_000L
-                val untilNextMinTick = if (remModMin == 0L) 60_000L else remModMin
-                val waitMs = minOf(remMs, untilNextMinTick).coerceIn(1_000L, 60_000L)
-                delay(waitMs + 250L)
-            }
+            if (remMs <= 0L) break
+            val remModMin = remMs % 60_000L
+            val untilNextMinTick = if (remModMin == 0L) 60_000L else remModMin
+            val waitMs = minOf(remMs, untilNextMinTick).coerceIn(1_000L, 60_000L)
+            delay(waitMs + 250L)
         }
     }
 

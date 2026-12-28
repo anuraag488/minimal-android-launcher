@@ -171,11 +171,18 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal fun evictPackageCaches(packageName: String) {
         if (packageName.isBlank()) return
         val resPrefix = "res:$packageName:"
+        val profilePrefix = "$packageName#u"
         synchronized(cacheLock) {
             appLabelCache.remove(packageName)
             iconCache.remove(packageName)
             iconColorCache.remove(packageName)
             packageResourcesCache.remove(packageName)
+            iconCache.snapshot().keys.forEach { key ->
+                if (key.startsWith(profilePrefix)) iconCache.remove(key)
+            }
+            iconColorCache.snapshot().keys.forEach { key ->
+                if (key.startsWith(profilePrefix)) iconColorCache.remove(key)
+            }
             actionResIconCache.snapshot().keys.forEach { key ->
                 if (key.startsWith(resPrefix)) {
                     actionResIconCache.remove(key)
@@ -388,6 +395,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         clearMediaSessions()
         clearIncrementalState()
         clearDisposableCaches()
+        clearRuleFingerprints()
         mainHandler.removeCallbacksAndMessages(null)
         if (NotificationHub.activeService === this) {
             NotificationHub.activeService = null

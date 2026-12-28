@@ -1,33 +1,25 @@
 package com.anu.launcher.feature.home
 
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.LocalDensity
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,23 +27,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.R
+import com.anu.launcher.core.ui.LauncherCenteredDialog
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinnedShortcut
-import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
-import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
-import com.anu.launcher.ui.theme.withSurfaceOverride
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import com.anu.launcher.widget.LauncherAppWidgetHost
 
 @Composable
@@ -66,11 +52,6 @@ fun PopupWidgetDialog(
     onAdjustHeightDp: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
     val packageRefreshEpoch = LocalWidgetRefreshState.current.packageRefreshEpoch
     val providerInfo = remember(shortcut.popupWidgetId, packageRefreshEpoch) {
         if (shortcut.popupWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
@@ -84,58 +65,18 @@ fun PopupWidgetDialog(
         LocalWindowInfo.current.containerSize.height.toDp()
     }
     val maxDialogHeight = (windowHeightDp * 0.85f).coerceIn(240.dp, 680.dp)
-    val cardShape = menuOverride.cornerRadiusDp?.let {
-        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 520.dp,
+        maxHeight = maxDialogHeight,
+        widthFraction = 0.92f,
+        outerHorizontalPadding = 0.dp,
+        outerVerticalPadding = 0.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shadowElevation = 20.dp
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                )
-                .systemBarsPadding()
-                .imePadding(),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 520.dp)
-                    .heightIn(max = maxDialogHeight)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = cardShape,
-                color = Color.Transparent,
-                shadowElevation = if (palette.isTransparentTheme) 0.dp else 20.dp
-            ) {
-                ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wallpaperBlurBackdrop(shape = cardShape, ignoreParentBlur = true)
-                        .frostedGlassSurface(
-                            palette = palette,
-                            shape = cardShape,
-                            surfaceColor = palette.dialogSurface,
-                            borderWidth = 1.dp,
-                            elevatedSheen = true
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
+        val palette = LocalLauncherPalette.current
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -297,10 +238,5 @@ fun PopupWidgetDialog(
                             )
                         }
                     }
-                }
-                }
-                }
-            }
-        }
     }
 }

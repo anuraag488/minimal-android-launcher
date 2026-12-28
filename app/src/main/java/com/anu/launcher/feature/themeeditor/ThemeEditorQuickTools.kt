@@ -1,10 +1,5 @@
 package com.anu.launcher.feature.themeeditor
-import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
-import com.anu.launcher.core.ui.ExpressiveOptionChip
-import com.anu.launcher.core.ui.SettingToggleRow
 
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,10 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,9 +38,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.R
+import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
+import com.anu.launcher.core.ui.ExpressiveOptionChip
+import com.anu.launcher.core.ui.LauncherCenteredDialog
+import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.LauncherSurfaceColorOverrides
 import com.anu.launcher.model.LauncherSurfaceTarget
@@ -55,11 +50,6 @@ import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
-import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
-import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
-import com.anu.launcher.ui.theme.frostedGlassSurface
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import com.anu.launcher.ui.theme.withSurfaceOverride
 
 private val HOME_WIDGET_SURFACE_GROUP: Set<LauncherSurfaceTarget> = setOf(
     LauncherSurfaceTarget.WEATHER_CALENDAR,
@@ -296,14 +286,6 @@ internal fun CopySurfaceStyleDialog(
     onDismiss: () -> Unit,
     onApply: (destinations: Set<LauncherSurfaceTarget>, includeTextScale: Boolean, includeCornerRadius: Boolean) -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
-    val dialogShape = menuOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
     val rowShape = MaterialTheme.shapes.medium
 
     val allCandidates = remember(source) {
@@ -346,260 +328,230 @@ internal fun CopySurfaceStyleDialog(
     val allOverlaysSelected = overlayCandidates.isNotEmpty() && overlayCandidates.all { it in selectedTargets }
     val allSelected = selectedTargets.size == allCandidates.size
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 460.dp,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(
+        val palette = LocalLauncherPalette.current
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(palette.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_copy),
+                    contentDescription = null,
+                    tint = palette.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Copy ${source.label} style",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$modeLabel mode • $sourceSummary",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Quick group selection chips
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                    Column(
+            ExpressiveOptionChip(
+                label = "Home Widgets",
+                selected = allHomeSelected,
+                onClick = {
+                    selectedTargets = if (allHomeSelected) {
+                        selectedTargets - homeWidgetCandidates
+                    } else {
+                        selectedTargets + homeWidgetCandidates
+                    }
+                },
+                horizontalPadding = 10.dp,
+                verticalPadding = 6.dp,
+                compactText = true
+            )
+            ExpressiveOptionChip(
+                label = "Overlays",
+                selected = allOverlaysSelected,
+                onClick = {
+                    selectedTargets = if (allOverlaysSelected) {
+                        selectedTargets - overlayCandidates
+                    } else {
+                        selectedTargets + overlayCandidates
+                    }
+                },
+                horizontalPadding = 10.dp,
+                verticalPadding = 6.dp,
+                compactText = true
+            )
+            ExpressiveOptionChip(
+                label = if (allSelected) "Clear all" else "All surfaces",
+                selected = allSelected,
+                onClick = {
+                    selectedTargets = if (allSelected) emptySet() else allCandidates.toSet()
+                },
+                horizontalPadding = 10.dp,
+                verticalPadding = 6.dp,
+                compactText = true
+            )
+        }
+
+        HorizontalDivider(color = palette.divider)
+
+        // Multi-select surface destination list
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 260.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            allCandidates.forEach { dest ->
+                val isChecked = dest in selectedTargets
+                val destOv = surfaceOverrides.forTarget(dest)
+                val existingCount = destOv.colorAndOpacityOverrideCount
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape)
+                        .background(
+                            if (isChecked) {
+                                palette.primaryContainer.copy(alpha = 0.62f)
+                            } else {
+                                palette.cardSurfaceSubtle
+                            }
+                        )
+                        .border(
+                            width = if (isChecked) 1.25.dp else 1.dp,
+                            color = if (isChecked) palette.primary else palette.borderSubtle,
+                            shape = rowShape
+                        )
+                        .clickable {
+                            selectedTargets = if (isChecked) {
+                                selectedTargets - dest
+                            } else {
+                                selectedTargets + dest
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = dest.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isChecked) palette.onPrimaryContainer else palette.textPrimary
+                        )
+                        val note = buildString {
+                            if (existingCount > 0) {
+                                append("Has $existingCount custom (will replace)")
+                            } else {
+                                append("Currently Auto")
+                            }
+                            if (!dest.supportsSecondaryText) {
+                                append(" • no secondary")
+                            } else if (!dest.supportsAccentText) {
+                                append(" • no accent")
+                            }
+                        }
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isChecked) palette.onPrimaryContainer else palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp)
-                            .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
-                            .frostedGlassSurface(
-                                palette = palette,
-                                shape = dialogShape,
-                                surfaceColor = palette.dialogSurface,
-                                borderWidth = 1.dp,
-                                elevatedSheen = true
-                            )
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (isChecked) palette.primary else Color.Transparent)
+                            .border(
+                                width = 1.5.dp,
+                                color = if (isChecked) palette.primary else palette.borderStrong,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_copy),
-                                    contentDescription = null,
-                                    tint = palette.onPrimaryContainer,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Copy ${source.label} style",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "$modeLabel mode • $sourceSummary",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        // Quick group selection chips
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ExpressiveOptionChip(
-                                label = "Home Widgets",
-                                selected = allHomeSelected,
-                                onClick = {
-                                    selectedTargets = if (allHomeSelected) {
-                                        selectedTargets - homeWidgetCandidates
-                                    } else {
-                                        selectedTargets + homeWidgetCandidates
-                                    }
-                                },
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 6.dp,
-                                compactText = true
+                        if (isChecked) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = palette.onPrimary,
+                                modifier = Modifier.size(14.dp)
                             )
-                            ExpressiveOptionChip(
-                                label = "Overlays",
-                                selected = allOverlaysSelected,
-                                onClick = {
-                                    selectedTargets = if (allOverlaysSelected) {
-                                        selectedTargets - overlayCandidates
-                                    } else {
-                                        selectedTargets + overlayCandidates
-                                    }
-                                },
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 6.dp,
-                                compactText = true
-                            )
-                            ExpressiveOptionChip(
-                                label = if (allSelected) "Clear all" else "All surfaces",
-                                selected = allSelected,
-                                onClick = {
-                                    selectedTargets = if (allSelected) emptySet() else allCandidates.toSet()
-                                },
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 6.dp,
-                                compactText = true
-                            )
-                        }
-
-                        HorizontalDivider(color = palette.divider)
-
-                        // Multi-select surface destination list
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            allCandidates.forEach { dest ->
-                                val isChecked = dest in selectedTargets
-                                val destOv = surfaceOverrides.forTarget(dest)
-                                val existingCount = destOv.colorAndOpacityOverrideCount
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(rowShape)
-                                        .background(
-                                            if (isChecked) {
-                                                palette.primaryContainer.copy(alpha = 0.62f)
-                                            } else {
-                                                palette.cardSurfaceSubtle
-                                            }
-                                        )
-                                        .border(
-                                            width = if (isChecked) 1.25.dp else 1.dp,
-                                            color = if (isChecked) palette.primary else palette.borderSubtle,
-                                            shape = rowShape
-                                        )
-                                        .clickable {
-                                            selectedTargets = if (isChecked) {
-                                                selectedTargets - dest
-                                            } else {
-                                                selectedTargets + dest
-                                            }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = dest.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (isChecked) palette.onPrimaryContainer else palette.textPrimary
-                                        )
-                                        val note = buildString {
-                                            if (existingCount > 0) {
-                                                append("Has $existingCount custom (will replace)")
-                                            } else {
-                                                append("Currently Auto")
-                                            }
-                                            if (!dest.supportsSecondaryText) {
-                                                append(" • no secondary")
-                                            } else if (!dest.supportsAccentText) {
-                                                append(" • no accent")
-                                            }
-                                        }
-                                        Text(
-                                            text = note,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isChecked) palette.onPrimaryContainer else palette.textMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isChecked) palette.primary else Color.Transparent)
-                                            .border(
-                                                width = 1.5.dp,
-                                                color = if (isChecked) palette.primary else palette.borderStrong,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isChecked) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_check),
-                                                contentDescription = null,
-                                                tint = palette.onPrimary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Optional shared text scale & corner radius copy toggles
-                        val scaleLabel = sourceOv.textScalePercent?.let { "$it%" } ?: "Auto (100%)"
-                        SettingToggleRow(
-                            title = "Also copy text size ($scaleLabel)",
-                            subtitle = "Applies shared surface text size across Light & Dark",
-                            checked = includeTextScale,
-                            onCheckedChange = { includeTextScale = it }
-                        )
-                        val cornerLabel = sourceOv.cornerRadiusDp?.let { "${it}dp" } ?: "Auto"
-                        SettingToggleRow(
-                            title = "Also copy corner radius ($cornerLabel)",
-                            subtitle = "Applies shared surface corner roundness across Light & Dark",
-                            checked = includeCornerRadius,
-                            onCheckedChange = { includeCornerRadius = it }
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(onClick = onDismiss) {
-                                Text("Cancel", color = palette.textSecondary)
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Button(
-                                onClick = { onApply(selectedTargets, includeTextScale, includeCornerRadius) },
-                                enabled = selectedTargets.isNotEmpty(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
-                                    contentColor = palette.onPrimary
-                                )
-                            ) {
-                                Text(
-                                    text = if (selectedTargets.isEmpty()) {
-                                        "Select targets"
-                                    } else {
-                                        "Apply to ${selectedTargets.size}"
-                                    },
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
                         }
                     }
                 }
+            }
+        }
+
+        // Optional shared text scale & corner radius copy toggles
+        val scaleLabel = sourceOv.textScalePercent?.let { "$it%" } ?: "Auto (100%)"
+        SettingToggleRow(
+            title = "Also copy text size ($scaleLabel)",
+            subtitle = "Applies shared surface text size across Light & Dark",
+            checked = includeTextScale,
+            onCheckedChange = { includeTextScale = it }
+        )
+        val cornerLabel = sourceOv.cornerRadiusDp?.let { "${it}dp" } ?: "Auto"
+        SettingToggleRow(
+            title = "Also copy corner radius ($cornerLabel)",
+            subtitle = "Applies shared surface corner roundness across Light & Dark",
+            checked = includeCornerRadius,
+            onCheckedChange = { includeCornerRadius = it }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = palette.textSecondary)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+                onClick = { onApply(selectedTargets, includeTextScale, includeCornerRadius) },
+                enabled = selectedTargets.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary
+                )
+            ) {
+                Text(
+                    text = if (selectedTargets.isEmpty()) {
+                        "Select targets"
+                    } else {
+                        "Apply to ${selectedTargets.size}"
+                    },
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

@@ -88,6 +88,8 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -458,27 +460,31 @@ fun HomeScreen(
                         if (!page.verticalScrollEnabled || !isDropTargetActive || !isCurrentPage) {
                             return@LaunchedEffect
                         }
-                        var lastFrameNanos = 0L
-                        while (true) {
-                            val frameNanos = withFrameNanos { it }
-                            val dtSec = if (lastFrameNanos == 0L) {
-                                0.016f
-                            } else {
-                                ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                            }
-                            lastFrameNanos = frameNanos
+                        snapshotFlow {
                             val y = latestGetDragPosY()
                             val vp = viewportHolder.rect
-                            if (y != null && vp != null) {
-                                val stepPx = edgeScrollPxPerSec * dtSec
-                                when {
-                                    y > vp.bottom - edgeScrollZonePx && pageScrollState.canScrollForward ->
-                                        pageScrollState.scrollBy(stepPx)
-                                    y < vp.top + edgeScrollZonePx && pageScrollState.canScrollBackward ->
-                                        pageScrollState.scrollBy(-stepPx)
-                                }
+                            when {
+                                y == null || vp == null -> 0
+                                y > vp.bottom - edgeScrollZonePx && pageScrollState.canScrollForward -> 1
+                                y < vp.top + edgeScrollZonePx && pageScrollState.canScrollBackward -> -1
+                                else -> 0
                             }
                         }
+                            .distinctUntilChanged()
+                            .collectLatest { dir ->
+                                if (dir == 0) return@collectLatest
+                                var lastFrameNanos = 0L
+                                while (true) {
+                                    val frameNanos = withFrameNanos { it }
+                                    val dtSec = if (lastFrameNanos == 0L) {
+                                        0.016f
+                                    } else {
+                                        ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                                    }
+                                    lastFrameNanos = frameNanos
+                                    pageScrollState.scrollBy(edgeScrollPxPerSec * dtSec * dir)
+                                }
+                            }
                     }
 
                     val pageGesturesAllowed = !isDragActive && resizingWidgetId == null

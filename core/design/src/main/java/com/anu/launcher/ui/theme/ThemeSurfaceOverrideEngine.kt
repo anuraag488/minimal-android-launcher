@@ -655,6 +655,7 @@ internal fun LauncherPalette.toSolidSurfacePalette(): LauncherPalette {
         isTransparentTheme = false,
         dialogSurface = baseBg,
         drawerBackground = baseBg,
+        folderIconSurface = ColorMath.compositeOver(folderIconSurface, baseBg),
         cardSurface = cardSolid,
         cardSurfaceSubtle = subtleSolid,
         cardSurfaceElevated = elevSolid,

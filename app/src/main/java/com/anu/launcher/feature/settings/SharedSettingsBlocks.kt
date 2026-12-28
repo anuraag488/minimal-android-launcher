@@ -175,7 +175,7 @@ internal fun SharedWeatherCalendarDefaultControls(
     )
 
     SettingToggleRow(
-        title = "Show weather (Google Weather)",
+        title = "Show weather (${settings.weatherProvider.label})",
         subtitle = weatherSubtitle,
         checked = settings.showWeatherWidget,
         onCheckedChange = { stateHolder.updateSettings { copy(showWeatherWidget = it) } }
@@ -183,8 +183,14 @@ internal fun SharedWeatherCalendarDefaultControls(
 
     if (settings.showWeatherWidget) {
         val weatherConfigLabel = buildString {
-            append("Google Weather & location (")
-            append(if (settings.activeWeatherApiKey.isNotBlank()) "Key set" else "Set API key")
+            append("${settings.weatherProvider.label} & location (")
+            append(
+                when {
+                    !settings.weatherProvider.requiresApiKey -> "Free"
+                    settings.activeWeatherApiKey.isNotBlank() -> "Key set"
+                    else -> "Set API key"
+                }
+            )
             if (settings.weatherManualLocation.isNotBlank()) {
                 append(" • ${settings.weatherManualLocation}")
             }

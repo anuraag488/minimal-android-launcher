@@ -6,9 +6,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
@@ -293,6 +296,92 @@ internal fun LauncherBottomSheetDialog(
                             CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
                                 content()
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared centered frosted-glass modal dialog honoring [LauncherSurfaceTarget.MENUS_AND_SHEETS]
+ * palette, corner radius, text scale, elevation, and tap-outside dismissal.
+ */
+@Composable
+internal fun LauncherCenteredDialog(
+    onDismiss: () -> Unit,
+    maxWidth: Dp = 480.dp,
+    maxHeight: Dp = Dp.Unspecified,
+    widthFraction: Float = 1f,
+    outerHorizontalPadding: Dp = 20.dp,
+    outerVerticalPadding: Dp = 24.dp,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    shadowElevation: Dp = 18.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val basePalette = LocalLauncherPalette.current
+    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
+    val palette = remember(basePalette, menuOverride) {
+        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
+    }
+    val dialogShape = menuOverride.cornerRadiusDp?.let {
+        androidx.compose.foundation.shape.RoundedCornerShape(it.coerceIn(0, 32).dp)
+    } ?: MaterialTheme.shapes.extraLarge
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(widthFraction)
+                    .widthIn(max = maxWidth)
+                    .then(if (maxHeight != Dp.Unspecified) Modifier.heightIn(max = maxHeight) else Modifier)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = dialogShape,
+                color = Color.Transparent,
+                shadowElevation = if (palette.isTransparentTheme) 0.dp else shadowElevation
+            ) {
+                ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
+                    com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
+                        CompositionLocalProvider(LocalParentHasWallpaperBlur provides true) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
+                                    .frostedGlassSurface(
+                                        palette = palette,
+                                        shape = dialogShape,
+                                        surfaceColor = palette.dialogSurface,
+                                        borderWidth = 1.dp,
+                                        elevatedSheen = true
+                                    )
+                                    .padding(contentPadding),
+                                verticalArrangement = verticalArrangement,
+                                content = content
+                            )
                         }
                     }
                 }

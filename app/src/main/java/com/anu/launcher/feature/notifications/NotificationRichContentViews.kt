@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.notifications
+import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 
 import android.content.Context
@@ -756,8 +757,10 @@ internal fun MediaProgressSection(
     }
 
     val isLauncherStarted = LocalIsLauncherStarted.current
+    val isCurrentHomePage = LocalIsCurrentHomePage.current
+    val isMediaActive = isLauncherStarted && isCurrentHomePage
     LaunchedEffect(
-        isLauncherStarted,
+        isMediaActive,
         notificationKey,
         progress.isPlaying,
         progress.positionMs,
@@ -767,7 +770,7 @@ internal fun MediaProgressSection(
     ) {
         nowElapsedMs = SystemClock.elapsedRealtime()
         if (
-            isLauncherStarted &&
+            isMediaActive &&
             progress.isTimeBased &&
             progress.isPlaying &&
             progress.playbackSpeed > 0f &&
@@ -792,7 +795,7 @@ internal fun MediaProgressSection(
     }
 
     val transitions = LocalLauncherTransitions.current
-    val isWaving = isLauncherStarted && progress.isPlaying
+    val isWaving = isMediaActive && progress.isPlaying
     val waveAmplitudeState = animateFloatAsState(
         targetValue = if (isWaving) 1f else 0f,
         animationSpec = transitions.effectsSpec(0.75f),
@@ -961,13 +964,15 @@ internal fun LiveChronometerBadge(
 ) {
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
+    val isCurrentHomePage = LocalIsCurrentHomePage.current
+    val isChronoActive = isLauncherStarted && isCurrentHomePage
     var nowMillis by remember(chronometer.baseWhenMillis, chronometer.isCountDown) {
         mutableLongStateOf(System.currentTimeMillis())
     }
 
-    LaunchedEffect(isLauncherStarted, chronometer.baseWhenMillis, chronometer.isCountDown) {
+    LaunchedEffect(isChronoActive, chronometer.baseWhenMillis, chronometer.isCountDown) {
         nowMillis = System.currentTimeMillis()
-        if (!isLauncherStarted) return@LaunchedEffect
+        if (!isChronoActive) return@LaunchedEffect
         if (chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis) return@LaunchedEffect
         while (true) {
             val curDiff = if (chronometer.isCountDown) {

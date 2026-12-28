@@ -1,9 +1,4 @@
 package com.anu.launcher.feature.themeeditor
-import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
-import com.anu.launcher.core.ui.SettingToggleRow
-import com.anu.launcher.core.ui.launcherOutlinedTextFieldColors
-import com.anu.launcher.ui.theme.PillShape
-import com.anu.launcher.core.runQuietly
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -20,15 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,9 +44,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.anu.launcher.R
+import com.anu.launcher.core.runQuietly
+import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
+import com.anu.launcher.core.ui.LauncherCenteredDialog
+import com.anu.launcher.core.ui.SettingToggleRow
+import com.anu.launcher.core.ui.launcherOutlinedTextFieldColors
 import com.anu.launcher.data.BuiltInThemePreset
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.ThemePresetCodec
@@ -64,7 +58,6 @@ import com.anu.launcher.data.deleteThemePreset
 import com.anu.launcher.data.importThemePreset
 import com.anu.launcher.data.renameThemePreset
 import com.anu.launcher.data.saveCurrentThemeAsPreset
-import com.anu.launcher.model.LauncherSurfaceTarget
 import com.anu.launcher.model.SavedThemePreset
 import com.anu.launcher.model.ThemeAccentOption
 import com.anu.launcher.model.ThemeAppearanceConfig
@@ -72,12 +65,8 @@ import com.anu.launcher.model.ThemeColorRole
 import com.anu.launcher.model.ThemePresetConfig
 import com.anu.launcher.ui.theme.ColorMath
 import com.anu.launcher.ui.theme.LocalLauncherPalette
-import com.anu.launcher.ui.theme.LocalSurfaceColorOverrides
-import com.anu.launcher.ui.theme.ProvideSurfaceTextScale
-import com.anu.launcher.ui.theme.frostedGlassSurface
+import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.ui.theme.resolveAdjustedRoleSeedColor
-import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
-import com.anu.launcher.ui.theme.withSurfaceOverride
 
 private sealed interface PresetDialogState {
     data object SaveNew : PresetDialogState
@@ -678,89 +667,51 @@ private fun PresetNameDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
-    val dialogShape = menuOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
     var nameText by remember(initialName) { mutableStateOf(initialName) }
     val trimmed = nameText.trim()
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 480.dp,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 480.dp)
-                            .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
-                            .frostedGlassSurface(
-                                palette = palette,
-                                shape = dialogShape,
-                                surfaceColor = palette.dialogSurface,
-                                borderWidth = 1.dp,
-                                elevatedSheen = true
-                            )
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        OutlinedTextField(
-                            value = nameText,
-                            onValueChange = {
-                                if (it.length <= ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH) {
-                                    nameText = it
-                                }
-                            },
-                            singleLine = true,
-                            label = { Text("Preset name") },
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = launcherOutlinedTextFieldColors()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(onClick = onDismiss) {
-                                Text("Cancel", color = palette.textSecondary)
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Button(
-                                onClick = { if (trimmed.isNotEmpty()) onConfirm(trimmed) },
-                                enabled = trimmed.isNotEmpty(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
-                                    contentColor = palette.onPrimary
-                                )
-                            ) {
-                                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
+        val palette = LocalLauncherPalette.current
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
+        OutlinedTextField(
+            value = nameText,
+            onValueChange = {
+                if (it.length <= ThemeAppearanceConfig.MAX_THEME_PRESET_NAME_LENGTH) {
+                    nameText = it
                 }
+            },
+            singleLine = true,
+            label = { Text("Preset name") },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+            colors = launcherOutlinedTextFieldColors()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = palette.textSecondary)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+                onClick = { if (trimmed.isNotEmpty()) onConfirm(trimmed) },
+                enabled = trimmed.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary
+                )
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -774,99 +725,62 @@ private fun ExportThemeJsonDialog(
     onShare: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
-    val dialogShape = menuOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
     val codeBoxShape = MaterialTheme.shapes.small
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 480.dp,
+        outerHorizontalPadding = 18.dp,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        val palette = LocalLauncherPalette.current
+        Text(
+            text = "Export Theme JSON",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
+        Text(
+            text = "$title • Theme-only JSON (excludes Home layout, widgets & private settings)",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 18.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
+                .heightIn(min = 120.dp, max = 220.dp)
+                .clip(codeBoxShape)
+                .background(palette.cardSurfaceSubtle)
+                .border(1.dp, palette.borderSubtle, codeBoxShape)
+                .verticalScroll(rememberScrollState())
+                .padding(10.dp)
         ) {
-            ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 480.dp)
-                            .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
-                            .frostedGlassSurface(
-                                palette = palette,
-                                shape = dialogShape,
-                                surfaceColor = palette.dialogSurface,
-                                borderWidth = 1.dp,
-                                elevatedSheen = true
-                            )
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "Export Theme JSON",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "$title • Theme-only JSON (excludes Home layout, widgets & private settings)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 120.dp, max = 220.dp)
-                                .clip(codeBoxShape)
-                                .background(palette.cardSurfaceSubtle)
-                                .border(1.dp, palette.borderSubtle, codeBoxShape)
-                                .verticalScroll(rememberScrollState())
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = jsonText,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = palette.textSecondary
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(onClick = onDismiss) {
-                                Text("Close", color = palette.textSecondary)
-                            }
-                            TextButton(onClick = onShare) {
-                                Text("Share", color = palette.primary)
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Button(
-                                onClick = onCopy,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
-                                    contentColor = palette.onPrimary
-                                )
-                            ) {
-                                Text("Copy JSON", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
+            Text(
+                text = jsonText,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = palette.textSecondary
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = palette.textSecondary)
+            }
+            TextButton(onClick = onShare) {
+                Text("Share", color = palette.primary)
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Button(
+                onClick = onCopy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary
+                )
+            ) {
+                Text("Copy JSON", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -878,15 +792,6 @@ private fun ImportThemeJsonDialog(
     onImport: (name: String, config: ThemePresetConfig, applyNow: Boolean, savePreset: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val basePalette = LocalLauncherPalette.current
-    val menuOverride = LocalSurfaceColorOverrides.current.menusAndSheets
-    val palette = remember(basePalette, menuOverride) {
-        basePalette.withSurfaceOverride(LauncherSurfaceTarget.MENUS_AND_SHEETS, menuOverride)
-    }
-    val dialogShape = menuOverride.cornerRadiusDp?.let {
-        RoundedCornerShape(it.coerceIn(0, 32).dp)
-    } ?: MaterialTheme.shapes.extraLarge
-
     var rawJson by remember { mutableStateOf("") }
     var applyNow by remember { mutableStateOf(true) }
     var savePreset by remember { mutableStateOf(true) }
@@ -896,156 +801,127 @@ private fun ImportThemeJsonDialog(
     val parsedPair = parsed?.getOrNull()
     val errorMsg = parsed?.exceptionOrNull()?.message
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 480.dp,
+        outerHorizontalPadding = 18.dp,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(
+        val palette = LocalLauncherPalette.current
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Import Theme JSON",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
+            )
+            TextButton(
+                onClick = {
+                    onReadClipboard()?.let { rawJson = it }
+                }
+            ) {
+                Text("Paste", color = palette.primary)
+            }
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = 18.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ProvideSurfaceTextScale(LauncherSurfaceTarget.MENUS_AND_SHEETS) {
-                com.anu.launcher.ui.theme.ProvideSurfacePalette(palette) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 480.dp)
-                            .wallpaperBlurBackdrop(shape = dialogShape, ignoreParentBlur = true)
-                            .frostedGlassSurface(
-                                palette = palette,
-                                shape = dialogShape,
-                                surfaceColor = palette.dialogSurface,
-                                borderWidth = 1.dp,
-                                elevatedSheen = true
-                            )
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Import Theme JSON",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary
-                            )
-                            TextButton(
-                                onClick = {
-                                    onReadClipboard()?.let { rawJson = it }
-                                }
-                            ) {
-                                Text("Paste", color = palette.primary)
-                            }
-                        }
+            OutlinedTextField(
+                value = rawJson,
+                onValueChange = { rawJson = it },
+                placeholder = { Text("Paste exported theme JSON here…") },
+                minLines = 4,
+                maxLines = 7,
+                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+                colors = launcherOutlinedTextFieldColors()
+            )
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = rawJson,
-                                onValueChange = { rawJson = it },
-                                placeholder = { Text("Paste exported theme JSON here…") },
-                                minLines = 4,
-                                maxLines = 7,
-                                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = launcherOutlinedTextFieldColors()
-                            )
-
-                            if (parsedPair != null) {
-                                val (decodedName, decodedConfig) = parsedPair
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(palette.primaryContainer.copy(alpha = 0.55f))
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    PresetSwatchCluster(swatches = previewColorsForConfig(decodedConfig))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Valid: $decodedName",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.onPrimaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = presetSummaryLine(decodedConfig),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.onPrimaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            } else if (errorMsg != null) {
-                                Text(
-                                    text = "Invalid theme JSON: $errorMsg",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.danger,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            SettingToggleRow(
-                                title = "Apply immediately",
-                                subtitle = "Switch active theme to imported look right away",
-                                checked = applyNow,
-                                onCheckedChange = { applyNow = it }
-                            )
-                            SettingToggleRow(
-                                title = "Save to Presets list",
-                                subtitle = "Keep a named copy in your Saved Presets",
-                                checked = savePreset,
-                                onCheckedChange = { savePreset = it }
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(onClick = onDismiss) {
-                                Text("Cancel", color = palette.textSecondary)
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Button(
-                                onClick = {
-                                    if (parsedPair != null && (applyNow || savePreset)) {
-                                        onImport(parsedPair.first, parsedPair.second, applyNow, savePreset)
-                                    }
-                                },
-                                enabled = parsedPair != null && (applyNow || savePreset),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
-                                    contentColor = palette.onPrimary
-                                )
-                            ) {
-                                Text("Import", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
+            if (parsedPair != null) {
+                val (decodedName, decodedConfig) = parsedPair
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .background(palette.primaryContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PresetSwatchCluster(swatches = previewColorsForConfig(decodedConfig))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Valid: $decodedName",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = presetSummaryLine(decodedConfig),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
+            } else if (errorMsg != null) {
+                Text(
+                    text = "Invalid theme JSON: $errorMsg",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.danger,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            SettingToggleRow(
+                title = "Apply immediately",
+                subtitle = "Switch active theme to imported look right away",
+                checked = applyNow,
+                onCheckedChange = { applyNow = it }
+            )
+            SettingToggleRow(
+                title = "Save to Presets list",
+                subtitle = "Keep a named copy in your Saved Presets",
+                checked = savePreset,
+                onCheckedChange = { savePreset = it }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = palette.textSecondary)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Button(
+                onClick = {
+                    if (parsedPair != null && (applyNow || savePreset)) {
+                        onImport(parsedPair.first, parsedPair.second, applyNow, savePreset)
+                    }
+                },
+                enabled = parsedPair != null && (applyNow || savePreset),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary
+                )
+            ) {
+                Text("Import", fontWeight = FontWeight.SemiBold)
             }
         }
     }

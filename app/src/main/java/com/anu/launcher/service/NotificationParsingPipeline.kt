@@ -146,9 +146,22 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
 
         val appName = getCachedAppLabel(sbn.packageName)
 
-        val appIcon = getCachedAppIcon(sbn.packageName) {
+        val profileIconKey = if (profileType == AppProfileType.PERSONAL || userSerialNumber < 0L) {
+            sbn.packageName
+        } else {
+            "${sbn.packageName}#u$userSerialNumber"
+        }
+        val appIcon = getCachedAppIcon(profileIconKey) {
             runCatching {
-                pm.getApplicationIcon(sbn.packageName).toImageBitmap(iconPx)
+                if (profileType != AppProfileType.PERSONAL && sbnUser != null) {
+                    val activityIcon = launcherApps?.getActivityList(sbn.packageName, sbnUser)
+                        ?.firstOrNull()
+                        ?.getBadgedIcon(resources.displayMetrics.densityDpi)
+                    (activityIcon ?: pm.getUserBadgedIcon(pm.getApplicationIcon(sbn.packageName), sbnUser))
+                        .toImageBitmap(iconPx)
+                } else {
+                    pm.getApplicationIcon(sbn.packageName).toImageBitmap(iconPx)
+                }
             }.getOrNull()
         }
 
@@ -435,7 +448,7 @@ internal fun LauncherNotificationListenerService.parseSingleNotification(
             } else {
                 null
             }
-            mediaArtColor ?: getCachedIconColor(sbn.packageName) {
+            mediaArtColor ?: getCachedIconColor(profileIconKey) {
                 runCatching {
                     appIcon?.asAndroidBitmap()?.let { extractDominantColorFromBitmap(it) }
                 }.getOrNull()

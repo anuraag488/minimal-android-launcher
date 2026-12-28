@@ -48,8 +48,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     if (state.pages.size <= 1) return false
     if (pageIndex !in state.pages.indices) return false
     val targetPageSnapshot = state.pages[pageIndex]
-    val effectiveRemoveContents = removeContents
-    val foldersToDelete = if (effectiveRemoveContents) {
+    val foldersToDelete = if (removeContents) {
         val otherPageFolderIds = state.pages
             .filterIndexed { idx, _ -> idx != pageIndex }
             .asSequence()
@@ -76,7 +75,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
     update { current ->
         val targetPage = current.pages.getOrNull(pageIndex) ?: return@update current
         val fallbackIndex = if (pageIndex > 0) pageIndex - 1 else 1
-        if (effectiveRemoveContents) {
+        if (removeContents) {
             targetPage.items
                 .filterIsInstance<HomeItem.Widget>()
                 .forEach { widgetIdsToDelete.add(it.appWidgetId) }
@@ -89,7 +88,7 @@ fun LauncherStateHolder.removeHomePage(pageIndex: Int, removeContents: Boolean =
             pageIndex < current.safePrimaryPageIndex -> (current.safePrimaryPageIndex - 1).coerceAtLeast(0)
             else -> current.safePrimaryPageIndex.coerceIn(0, (nextPages.size - 1).coerceAtLeast(0))
         }
-        if (effectiveRemoveContents) {
+        if (removeContents) {
             var cleaned = current.copy(
                 pages = nextPages,
                 primaryPageIndex = nextPrimary

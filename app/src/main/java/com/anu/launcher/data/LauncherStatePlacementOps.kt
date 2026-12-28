@@ -988,8 +988,8 @@ fun LauncherStateHolder.addBuiltinWidgetToHome(
 ) {
     update { current ->
         val defaultCols = if (type == BuiltinWidgetType.EMPTY) 2 else 4
-        val minC = if (type == BuiltinWidgetType.EMPTY) 1 else 2.coerceAtMost(current.subColumns)
-        val minR = if (type == BuiltinWidgetType.EMPTY || type == BuiltinWidgetType.DOCK) 1 else 2.coerceAtMost(current.subRows)
+        val minC = type.minHomeColSpan(current.subColumns)
+        val minR = type.minHomeRowSpan(current.subRows)
         val subCSpan = (defaultCols * HomeGridConfig.SUBGRID_SCALE).coerceIn(minC, current.subColumns)
         val subRSpan = type.defaultHomeRowSpan.coerceIn(minR, current.subRows)
         val newId = UUID.randomUUID().toString()
@@ -1171,13 +1171,8 @@ fun LauncherStateHolder.resizeWidgetRect(
 
     val (minColSpan, minRowSpan) = when (existing) {
         is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
-        is HomeItem.BuiltinWidget -> when (existing.type) {
-            BuiltinWidgetType.EMPTY -> 1 to 1
-            BuiltinWidgetType.DOCK -> 2.coerceAtMost(subCols) to 1
-            BuiltinWidgetType.ITEMS -> 2 to 2
-            BuiltinWidgetType.APP_DRAWER -> 4.coerceAtMost(subCols) to 4.coerceAtMost(subRows)
-            else -> 3 to 2
-        }
+        is HomeItem.BuiltinWidget ->
+            existing.type.minHomeColSpan(subCols) to existing.type.minHomeRowSpan(subRows)
         is HomeItem.FolderRef -> HomeGridConfig.SUBGRID_SCALE to HomeGridConfig.SUBGRID_SCALE // 1.0 x 1.0 cell minimum
         else -> return false
     }

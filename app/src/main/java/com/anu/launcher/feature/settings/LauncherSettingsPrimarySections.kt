@@ -21,7 +21,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.launcher.R
 import com.anu.launcher.data.LauncherStateHolder
@@ -389,8 +388,6 @@ internal fun FoldersSettingsSection(
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = palette.divider)
         Spacer(modifier = Modifier.height(10.dp))
-
-        Spacer(modifier = Modifier.height(8.dp))
 
         SettingToggleRow(
             title = "Enable Frequent smart folder",

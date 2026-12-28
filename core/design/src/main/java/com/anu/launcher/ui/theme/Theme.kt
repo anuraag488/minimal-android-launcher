@@ -741,7 +741,8 @@ fun ProvideSurfacePalette(
     }
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,
-        LocalRippleConfiguration provides rippleConfig
+        LocalRippleConfiguration provides rippleConfig,
+        androidx.compose.material3.LocalContentColor provides palette.textPrimary
     ) {
         androidx.compose.material3.MaterialTheme(
             colorScheme = surfaceScheme,

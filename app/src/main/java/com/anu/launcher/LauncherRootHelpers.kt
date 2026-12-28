@@ -25,6 +25,7 @@ import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.feature.home.ItemsWidgetTile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -586,20 +587,18 @@ internal fun rememberLauncherNotificationUiState(
         )
     }
 
-    LaunchedEffect(isActivityStarted, snoozedEntries) {
-        if (!isActivityStarted || snoozedEntries.isEmpty()) return@LaunchedEffect
-        NotificationSnoozeStore.pruneExpiredOrReappeared(
-            activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
-            context = appCtx
-        )
-        while (NotificationSnoozeStore.entries.isNotEmpty()) {
-            val nextWakeMs = NotificationSnoozeStore.entries.minOfOrNull { it.wakeAtMillis } ?: break
-            val waitMs = (nextWakeMs - System.currentTimeMillis() + 500L).coerceIn(1_000L, 60L * 60L * 1000L)
-            delay(waitMs)
-            NotificationSnoozeStore.pruneExpiredOrReappeared(
-                activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
-                context = appCtx
+    DisposableEffect(isActivityStarted, appCtx) {
+        if (isActivityStarted) {
+            NotificationSnoozeStore.setExpirySchedulerActive(
+                active = true,
+                context = appCtx,
+                activeKeysProvider = { NotificationHub.notifications.value.mapTo(HashSet()) { it.key } }
             )
+        } else {
+            NotificationSnoozeStore.setExpirySchedulerActive(active = false)
+        }
+        onDispose {
+            NotificationSnoozeStore.setExpirySchedulerActive(active = false)
         }
     }
 

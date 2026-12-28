@@ -520,7 +520,7 @@ private fun DockSearchButton(
                     down.consume()
                     val startPos = down.position
                     val startTime = SystemClock.uptimeMillis()
-                    val longPressMs = 320L
+                    val longPressMs = viewConfiguration.longPressTimeoutMillis
                     var inAzPad = false
                     var handled = false
                     var openedBtnRect: Rect? = null

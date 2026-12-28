@@ -45,6 +45,69 @@ object NotificationSnoozeStore {
     val entriesFlow: StateFlow<List<SnoozedNotificationEntry>> = _entries.asStateFlow()
     val entries: List<SnoozedNotificationEntry> get() = _entries.value
 
+    // Single lifecycle-aware foreground expiry scheduler (main-thread confined)
+    private var expirySchedulerActive = false
+    private var expirySchedulerContext: Context? = null
+    private var expiryActiveKeysProvider: (() -> Set<String>)? = null
+    private val expiryRunnable = Runnable { onExpiryTimerFired() }
+
+    fun setExpirySchedulerActive(
+        active: Boolean,
+        context: Context? = null,
+        activeKeysProvider: (() -> Set<String>)? = null
+    ) {
+        val appCtx = context?.applicationContext
+        runOnMain {
+            expirySchedulerActive = active
+            if (active) {
+                if (appCtx != null) expirySchedulerContext = appCtx
+                if (activeKeysProvider != null) expiryActiveKeysProvider = activeKeysProvider
+                if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+                pruneExpiredOnMain(
+                    activeKeys = expiryActiveKeysProvider?.invoke().orEmpty(),
+                    nowMillis = System.currentTimeMillis(),
+                    appCtx = expirySchedulerContext
+                )
+                rescheduleExpiryTimerOnMain()
+            } else {
+                SharedMainHandler.removeCallbacks(expiryRunnable)
+                expiryActiveKeysProvider = null
+            }
+        }
+    }
+
+    private fun onExpiryTimerFired() {
+        if (!expirySchedulerActive) return
+        pruneExpiredOnMain(
+            activeKeys = expiryActiveKeysProvider?.invoke().orEmpty(),
+            nowMillis = System.currentTimeMillis(),
+            appCtx = expirySchedulerContext
+        )
+        rescheduleExpiryTimerOnMain()
+    }
+
+    private fun rescheduleExpiryTimerOnMain() {
+        SharedMainHandler.removeCallbacks(expiryRunnable)
+        if (!expirySchedulerActive) return
+        val nextWakeMs = _entries.value.minOfOrNull { it.wakeAtMillis } ?: return
+        val delayMs = (nextWakeMs - System.currentTimeMillis() + 500L).coerceIn(1_000L, 60L * 60L * 1000L)
+        SharedMainHandler.postDelayed(expiryRunnable, delayMs)
+    }
+
+    private fun pruneExpiredOnMain(
+        activeKeys: Set<String>,
+        nowMillis: Long,
+        appCtx: Context?
+    ) {
+        val current = _entries.value
+        if (current.isEmpty()) return
+        val next = current.filterNot { it.wakeAtMillis <= nowMillis || it.key in activeKeys }
+        if (next.size != current.size) {
+            _entries.value = next
+            persist(appCtx)
+        }
+    }
+
     private fun runOnMain(block: () -> Unit) {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             block()
@@ -100,6 +163,7 @@ object NotificationSnoozeStore {
         if (shouldPersist) {
             persist(appCtx)
         }
+        rescheduleExpiryTimerOnMain()
     }
 
     private fun triggerAsyncPreloadIfNeeded(context: Context) {
@@ -190,6 +254,7 @@ object NotificationSnoozeStore {
             removedKeysBeforeLoad.remove(key)
             _entries.value = listOf(entry) + _entries.value.filterNot { it.key == key }
             persist(appCtx)
+            rescheduleExpiryTimerOnMain()
         }
     }
 
@@ -203,6 +268,7 @@ object NotificationSnoozeStore {
             if (next.size != current.size) {
                 _entries.value = next
                 persist(appCtx)
+                rescheduleExpiryTimerOnMain()
             }
         }
     }
@@ -219,13 +285,8 @@ object NotificationSnoozeStore {
             if (!loadedFromPrefs && activeCopy.isNotEmpty()) {
                 removedKeysBeforeLoad.addAll(activeCopy)
             }
-            val current = _entries.value
-            if (current.isEmpty()) return@runOnMain
-            val next = current.filterNot { it.wakeAtMillis <= nowMillis || it.key in activeCopy }
-            if (next.size != current.size) {
-                _entries.value = next
-                persist(appCtx)
-            }
+            pruneExpiredOnMain(activeCopy, nowMillis, appCtx)
+            rescheduleExpiryTimerOnMain()
         }
     }
 }

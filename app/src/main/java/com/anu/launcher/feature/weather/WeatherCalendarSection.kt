@@ -1,6 +1,7 @@
 package com.anu.launcher.feature.weather
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
+import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 
@@ -870,7 +871,7 @@ private fun CalendarSidePane(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
-    val isLauncherStarted = LocalIsLauncherStarted.current
+    val isPageVisible = LocalIsLauncherStarted.current && LocalIsCurrentHomePage.current
     val systemTimeChangeTick = LocalSystemTimeChangeTick.current
     val rippleShape = remember(cardCornerRadius) {
         RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
@@ -880,15 +881,15 @@ private fun CalendarSidePane(
     }
     var todayDate by remember { mutableStateOf(LocalDate.now()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(isLauncherStarted, systemTimeChangeTick) {
+    LaunchedEffect(isPageVisible, systemTimeChangeTick) {
         todayDate = LocalDate.now()
         nowMillis = System.currentTimeMillis()
     }
-    LaunchedEffect(isLauncherStarted, events, systemTimeChangeTick) {
+    LaunchedEffect(isPageVisible, events, systemTimeChangeTick) {
         nowMillis = System.currentTimeMillis()
         val currentDay = LocalDate.now()
         if (currentDay != todayDate) todayDate = currentDay
-        if (!isLauncherStarted || events.isEmpty()) return@LaunchedEffect
+        if (!isPageVisible || events.isEmpty()) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
             val nextBoundaryMs = events
