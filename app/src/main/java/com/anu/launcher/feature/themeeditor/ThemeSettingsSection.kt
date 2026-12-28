@@ -5,8 +5,8 @@ import com.anu.launcher.core.ui.ExpressiveConnectedButtonGroup
 import com.anu.launcher.core.ui.SettingSliderRow
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.rememberLauncherIconShape
-import com.anu.launcher.feature.settings.DefaultLauncherSettings
-import com.anu.launcher.feature.settings.SettingsGroupSubheader
+import com.anu.launcher.core.ui.DefaultLauncherSettings
+import com.anu.launcher.core.ui.SettingsGroupSubheader
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility

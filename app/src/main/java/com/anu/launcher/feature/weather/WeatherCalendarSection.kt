@@ -1,8 +1,8 @@
 package com.anu.launcher.feature.weather
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
-import com.anu.launcher.feature.notifications.LocalIsLauncherStarted
-import com.anu.launcher.feature.notifications.LocalSystemTimeChangeTick
+import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 
 import com.anu.launcher.ui.theme.PillShape
 import kotlin.math.roundToInt

@@ -12,8 +12,8 @@ import com.anu.launcher.core.ui.launcherLongPressDrag
 import com.anu.launcher.feature.folder.AppLibraryFolderCard
 import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.feature.folder.LocalFolderPreviewConfig
-import com.anu.launcher.feature.notifications.LocalIsCurrentHomePage
-import com.anu.launcher.feature.notifications.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalIsCurrentHomePage
+import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 
 

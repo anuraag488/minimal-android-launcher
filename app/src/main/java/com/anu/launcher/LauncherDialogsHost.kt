@@ -45,7 +45,6 @@ import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.ReorderPinnedDrawerItemsDialog
-import androidx.compose.foundation.layout.padding
 import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.feature.weather.WeatherConfigDialog
 import com.anu.launcher.feature.weather.WeatherForecastSheetDialog

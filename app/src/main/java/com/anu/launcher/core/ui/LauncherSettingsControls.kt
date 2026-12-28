@@ -1060,3 +1060,25 @@ internal fun <T> SettingsSearchPickerDialog(
         }
     }
 }
+
+internal val DefaultLauncherSettings = LauncherSettings()
+
+@Composable
+internal fun SettingsGroupSubheader(
+    title: String,
+    addTopDivider: Boolean = true
+) {
+    val palette = LocalLauncherPalette.current
+    if (addTopDivider) {
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = palette.primary
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+}

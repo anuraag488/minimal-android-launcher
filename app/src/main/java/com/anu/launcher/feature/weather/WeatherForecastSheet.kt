@@ -1,6 +1,6 @@
 package com.anu.launcher.feature.weather
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
-import com.anu.launcher.feature.notifications.LocalSystemTimeChangeTick
+import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas

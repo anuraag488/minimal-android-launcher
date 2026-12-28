@@ -57,8 +57,8 @@ import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.IconLabelStyle
 import com.anu.launcher.core.ui.LocalIconLabelStyle
 import com.anu.launcher.feature.folder.LocalLauncherFolders
-import com.anu.launcher.feature.notifications.LocalIsLauncherStarted
-import com.anu.launcher.feature.notifications.LocalSystemTimeChangeTick
+import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 import com.anu.launcher.feature.home.WidgetRefreshState
 import com.anu.launcher.feature.home.LocalWidgetRefreshState
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior

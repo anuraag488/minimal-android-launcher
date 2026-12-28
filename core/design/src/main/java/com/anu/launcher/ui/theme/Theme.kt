@@ -454,7 +454,8 @@ fun MinimalLauncherTheme(
     val wallpaperColorState = rememberWallpaperColorState(
         context = context,
         themeRefreshTick = themeRefreshTick,
-        resumeTick = resumeTick
+        resumeTick = resumeTick,
+        needQuantizedSwatches = solidWindowBackground || themeAccent == ThemeAccentOption.WALLPAPER
     )
     val wallpaperTick = wallpaperColorState.wallpaperTick
     val extractedSwatches = wallpaperColorState.extractedSwatches
@@ -761,7 +762,8 @@ private data class WallpaperColorThemeState(
 private fun rememberWallpaperColorState(
     context: Context,
     themeRefreshTick: Int,
-    resumeTick: Int
+    resumeTick: Int,
+    needQuantizedSwatches: Boolean
 ): WallpaperColorThemeState {
     var wallpaperTick by remember { mutableIntStateOf(0) }
     var wallpaperColors by remember { mutableStateOf(cachedWallpaperColors) }
@@ -806,7 +808,11 @@ private fun rememberWallpaperColorState(
         extractWallpaperSwatchList(wallpaperColors)
     }
     var quantizedWallpaperSwatches by remember { mutableStateOf<List<Color>>(emptyList()) }
-    LaunchedEffect(appCtx, wallpaperTick, themeRefreshTick, resumeTick) {
+    LaunchedEffect(appCtx, needQuantizedSwatches, wallpaperTick, themeRefreshTick, if (needQuantizedSwatches) resumeTick else 0) {
+        if (!needQuantizedSwatches) {
+            if (quantizedWallpaperSwatches.isNotEmpty()) quantizedWallpaperSwatches = emptyList()
+            return@LaunchedEffect
+        }
         quantizedWallpaperSwatches = extractQuantizedWallpaperSwatches(
             context = appCtx,
             wallpaperVersionKey = wallpaperTick

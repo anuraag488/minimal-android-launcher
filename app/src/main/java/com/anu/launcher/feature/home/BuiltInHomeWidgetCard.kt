@@ -4,7 +4,7 @@ import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.BoundaryOverscrollTracker
 import com.anu.launcher.core.ui.lazyItemScrolledPastPx
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
-import com.anu.launcher.feature.notifications.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.feature.notifications.LocalNotificationTextDensityApplied
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
 import com.anu.launcher.feature.notifications.NotificationItemOptionsDialog

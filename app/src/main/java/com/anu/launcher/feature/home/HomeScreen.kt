@@ -91,7 +91,7 @@ import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
-import com.anu.launcher.feature.notifications.LocalIsCurrentHomePage
+import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 
 @Composable
 fun HomeScreen(

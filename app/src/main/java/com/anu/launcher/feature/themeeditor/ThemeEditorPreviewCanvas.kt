@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +78,7 @@ internal fun ThemeEditorHomePreviewCanvas(
     onComparingChange: (Boolean) -> Unit,
     onTapSurface: (LauncherSurfaceTarget) -> Unit
 ) {
+    val latestOnComparingChange by rememberUpdatedState(onComparingChange)
     fun previewShapeFor(target: LauncherSurfaceTarget): RoundedCornerShape {
         val r = resolveSurfaceCornerRadiusDp(target, cornerRadiusDp, surfaceOverrides).coerceIn(0, 24)
         return RoundedCornerShape(r.dp)
@@ -253,11 +256,11 @@ internal fun ThemeEditorHomePreviewCanvas(
                                     .pointerInput(Unit) {
                                         detectTapGestures(
                                             onPress = {
-                                                onComparingChange(true)
+                                                latestOnComparingChange(true)
                                                 try {
                                                     tryAwaitRelease()
                                                 } finally {
-                                                    onComparingChange(false)
+                                                    latestOnComparingChange(false)
                                                 }
                                             }
                                         )
