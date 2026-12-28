@@ -62,7 +62,7 @@ import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.service.NotificationHub
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import kotlin.math.floor
 
@@ -192,7 +192,7 @@ internal fun handleLauncherDragEnd(
             ?: targetIdx
         val safeTarget = resolvedIdx.coerceIn(0, (pagesAfterPrune.size - 1).coerceAtLeast(0))
         scope.launch {
-            delay(16L)
+            withFrameNanos { }
             pagerState.animateScrollToPage(safeTarget)
         }
     }

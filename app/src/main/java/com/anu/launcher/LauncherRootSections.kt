@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
@@ -49,9 +48,10 @@ import com.anu.launcher.ui.components.PopupWidgetDialog
 import com.anu.launcher.ui.components.LauncherSettingsSection
 import com.anu.launcher.ui.screens.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.pager.PagerState
@@ -307,10 +307,11 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
         val currentPageHasItems = pages.getOrNull(currentPageIndex)?.items?.isNotEmpty() == true
         val canCreateNew = !canHopExisting && pages.size < HomeGridConfig.MAX_PAGES && currentPageHasItems
         if (canHopExisting || canCreateNew) {
+            val edgeCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 22).dp
             val edgeShape = if (dragEdgeDirection < 0) {
-                RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
+                RoundedCornerShape(topEnd = edgeCornerDp, bottomEnd = edgeCornerDp)
             } else {
-                RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
+                RoundedCornerShape(topStart = edgeCornerDp, bottomStart = edgeCornerDp)
             }
             Box(
                 modifier = Modifier
@@ -330,8 +331,7 @@ internal fun BoxScope.LauncherDragEdgeIndicator(
                         dragEdgeDirection < 0 -> if (isRtl) "P$currentPageIndex›" else "‹P$currentPageIndex"
                         else -> if (isRtl) "‹P${currentPageIndex + 2}" else "P${currentPageIndex + 2}›"
                     },
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = if (canCreateNew) 22.sp else 12.sp,
+                    style = (if (canCreateNew) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium).copy(
                         fontWeight = FontWeight.Bold
                     ),
                     color = palette.onPrimary,
@@ -384,7 +384,7 @@ internal fun LauncherPagesOverviewHost(
             onAddPageLeft = {
                 if (stateHolder.addHomePageAtLeft()) {
                     scope.launch {
-                        delay(16L)
+                        withFrameNanos { }
                         pagerState.scrollToPage(0)
                     }
                     callbacks.onShowToast("Added page on left")

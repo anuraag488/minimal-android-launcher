@@ -203,7 +203,6 @@ data class LauncherRootChromeSlice(
     val blurBehindFolder: Boolean,
     val blurBehindAppDrawer: Boolean,
     val widgetBlurEnabled: Boolean,
-    val hasDockWidgetOnAnyPage: Boolean
 )
 
 @Immutable
@@ -428,9 +427,6 @@ internal fun LauncherState.toAzPadSettingsSlice(): AzPadSettingsSlice {
 
 internal fun LauncherState.toRootChromeSlice(): LauncherRootChromeSlice {
     val s = settings
-    val hasDock = pages.any { page ->
-        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
-    }
     return LauncherRootChromeSlice(
         pageCount = pages.size.coerceAtLeast(1),
         safePrimaryPageIndex = safePrimaryPageIndex,
@@ -461,7 +457,6 @@ internal fun LauncherState.toRootChromeSlice(): LauncherRootChromeSlice {
         blurBehindFolder = s.blurBehindFolder,
         blurBehindAppDrawer = s.blurBehindAppDrawer,
         widgetBlurEnabled = s.widgetBlurEnabled,
-        hasDockWidgetOnAnyPage = hasDock
     )
 }
 
@@ -504,9 +499,6 @@ internal fun LauncherState.toNotificationUiSlice(): NotificationUiSlice {
 }
 
 internal fun LauncherState.toDockAzPadSlice(): DockAzPadSlice {
-    val hasDock = pages.any { page ->
-        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
-    }
     if (!hasDock) return DockAzPadSlice.EMPTY
     val s = settings
     return DockAzPadSlice(

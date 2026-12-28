@@ -560,16 +560,19 @@ private fun LauncherPackageAndAppSyncEffects(
                 SharedMainHandler.postDelayed(contactChangeRunnable, 400L)
             }
         }
-        runQuietly {
+        val registered = runCatching {
             resolver.registerContentObserver(
                 ContactsContract.Contacts.CONTENT_URI,
                 true,
                 observer
             )
-        }
+            true
+        }.getOrDefault(false)
         onDispose {
             SharedMainHandler.removeCallbacks(contactChangeRunnable)
-            runQuietly { resolver.unregisterContentObserver(observer) }
+            if (registered) {
+                runQuietly { resolver.unregisterContentObserver(observer) }
+            }
         }
     }
 
@@ -582,9 +585,6 @@ private fun LauncherPackageAndAppSyncEffects(
         contactsObserverTick
     ) {
         if (cachedContactKeys.isEmpty() || !hasContactsPermission) return@LaunchedEffect
-        if (contactsObserverTick > 0) {
-            delay(250L)
-        }
         val refreshed = ContactsRepository.refreshCachedContacts(
             context = appCtx,
             contacts = stateHolder.state.cachedContacts

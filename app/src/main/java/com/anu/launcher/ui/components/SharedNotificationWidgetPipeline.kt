@@ -12,7 +12,6 @@ internal data class ResolvedNotificationWidgetState(
     val groupedSlots: List<NotificationDisplaySlot>,
     val truncatedCount: Int,
     val clearableCount: Int,
-    val unseenCount: Int,
     val onClear: () -> Unit
 )
 
@@ -71,7 +70,6 @@ internal fun resolveNotificationWidgetState(
         groupedSlots = groupedSlots,
         truncatedCount = (containerNotifications.size - displayed.size).coerceAtLeast(0),
         clearableCount = clearableKeys.size,
-        unseenCount = 0,
         onClear = {
             if (hasPackageFilter) {
                 clearableKeys.forEach(onDismissNotification)

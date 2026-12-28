@@ -93,9 +93,6 @@ internal class CoalescingDiskWriter<T : Any>(
     private val debounceJob = AtomicReference<Job?>(null)
     private val writeLock = Any()
 
-    fun hasPendingWork(): Boolean =
-        pendingValue.get() != null || drainScheduled.get()
-
     fun enqueue(value: T, debounceMs: Long = 0L) {
         pendingValue.set(value)
         if (debounceMs > 0L) {

@@ -53,11 +53,6 @@ class LauncherAccessibilityService : AccessibilityService() {
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-        fun isServiceEnabled(): Boolean {
-            // Only report ready when the accessibility service is actively bound so Settings
-            // never displays "Enabled" if the OS killed the background service.
-            return activeInstance != null
-        }
 
         private fun performAction(globalAction: Int, minSdk: Int = 0): LockScreenResult {
             if (minSdk > 0 && Build.VERSION.SDK_INT < minSdk) {

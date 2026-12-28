@@ -50,7 +50,7 @@ import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.ui.components.WeatherConfigDialog
 import com.anu.launcher.ui.components.WeatherForecastSheetDialog
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import com.anu.launcher.data.addHomePage
 import com.anu.launcher.data.addHomePageAtLeft
@@ -677,7 +677,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onAddPageLeft = {
                 if (stateHolder.addHomePageAtLeft()) {
                     scope.launch {
-                        delay(16L)
+                        withFrameNanos { }
                         pagerState.animateScrollToPage(0)
                     }
                     callbacks.onShowToast("Added Grid page on left")

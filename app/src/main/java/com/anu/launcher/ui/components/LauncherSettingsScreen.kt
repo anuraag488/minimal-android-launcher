@@ -75,6 +75,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -393,7 +394,8 @@ fun LauncherSettingsScreen(
 
     LaunchedEffect(initialExpandedSection, navigationTick) {
         val target = initialExpandedSection ?: return@LaunchedEffect
-        delay(40L)
+        withFrameNanos { }
+        withFrameNanos { }
         val y = sectionOffsetsY[target]
         if (y != null && y > 0) {
             settingsScrollState.animateScrollTo(y)
@@ -472,7 +474,8 @@ fun LauncherSettingsScreen(
                 searchState.clearText()
                 expandedSections = expandedSections + target
                 scope.launch {
-                    delay(50L)
+                    withFrameNanos { }
+                    withFrameNanos { }
                     val y = sectionOffsetsY[target]
                     if (y != null) {
                         settingsScrollState.animateScrollTo(y.coerceAtLeast(0))

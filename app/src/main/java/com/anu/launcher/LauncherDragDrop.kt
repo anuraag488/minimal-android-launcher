@@ -26,6 +26,7 @@ import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HoverTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 
 internal const val DRAG_WORKSPACE_SCALE = 0.86f
 internal val DRAG_WORKSPACE_OFFSET_Y_DP = 26.dp
@@ -162,7 +163,7 @@ internal fun rememberLauncherDragSession(
                             active.copy(payload = active.payload.shiftSourcePageIndex(+1))
                         }
                         callbacks.onShowToast("Added page on left")
-                        delay(16L)
+                        withFrameNanos { }
                         pagerState.animateScrollToPage(0)
                     }
                     break
@@ -178,7 +179,7 @@ internal fun rememberLauncherDragSession(
                     val newIdx = stateHolder.addHomePage()
                     if (stateHolder.state.pages.size > prevCount) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        delay(16L)
+                        withFrameNanos { }
                         pagerState.animateScrollToPage(newIdx)
                     }
                     break
