@@ -310,7 +310,7 @@ private fun PageOverviewCard(
             IconButton(
                 onClick = onSetPrimary,
                 enabled = !isEditLocked && !isPrimary,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     painter = painterResource(if (isPrimary) R.drawable.ic_home else R.drawable.ic_star),
@@ -521,7 +521,7 @@ private fun PageOverviewCard(
                 ConfirmableDangerIconButton(
                     contentDescription = "Remove Page ${pageIndex + 1}",
                     iconSize = 15.dp,
-                    buttonSize = 26.dp,
+                    buttonSize = 32.dp,
                     onConfirm = onRemove
                 )
             }

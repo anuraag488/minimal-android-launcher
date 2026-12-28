@@ -12,6 +12,10 @@ import android.os.Build
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.UpcomingCalendarEvent
@@ -25,6 +29,38 @@ import com.anu.launcher.model.CachedContact
 internal object LauncherSystemIntentHelper {
 
     private const val TAG = "LauncherIntents"
+
+    fun applyEdgeToEdgeSystemBars(
+        activity: ComponentActivity,
+        lightStatusBarIcons: Boolean,
+        lightNavBarIcons: Boolean
+    ) {
+        val statusStyle = if (lightStatusBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        val navStyle = if (lightNavBarIcons) {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        activity.enableEdgeToEdge(
+            statusBarStyle = statusStyle,
+            navigationBarStyle = navStyle
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            activity.window.isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                @Suppress("DEPRECATION")
+                activity.window.isStatusBarContrastEnforced = false
+            }
+        }
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = lightStatusBarIcons
+            isAppearanceLightNavigationBars = lightNavBarIcons
+        }
+    }
 
     fun launchAppDirect(
         context: Context,

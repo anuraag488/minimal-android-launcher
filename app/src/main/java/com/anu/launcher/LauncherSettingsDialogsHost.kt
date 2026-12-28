@@ -246,12 +246,7 @@ internal fun LauncherSettingsDialogsHost(
             } else {
                 rawActiveNotifs.map { item ->
                     if (launcherState.shouldRedactPackageNotification(item.packageName)) {
-                        item.copy(
-                            title = item.appName.ifBlank { "Locked app" },
-                            text = "Content hidden — unlock app to view",
-                            messages = emptyList(),
-                            actions = emptyList()
-                        )
+                        item.redactedForLockedApp("Content hidden — unlock app to view")
                     } else {
                         item
                     }
@@ -289,12 +284,7 @@ internal fun LauncherSettingsDialogsHost(
             } else {
                 historyEntries.map { entry ->
                     if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
-                        entry.copy(
-                            title = entry.appName.ifBlank { "Locked app" },
-                            text = "Content hidden — unlock app to view",
-                            matchedRuleName = null,
-                            matchedRuleActions = null
-                        )
+                        entry.redactedForLockedApp()
                     } else {
                         entry
                     }

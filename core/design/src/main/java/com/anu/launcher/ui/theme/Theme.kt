@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import android.app.WallpaperManager
 import android.os.Build
 import android.provider.Settings
+import android.database.ContentObserver
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -556,13 +557,38 @@ fun MinimalLauncherTheme(
         if (solidWindowBackground) homePalette.toSolidSurfacePalette() else homePalette
     }
 
-    val systemReducedMotion = remember(context, resumeTick, themeRefreshTick) {
+    val settingsAppCtx = remember(context) { context.applicationContext }
+    var systemSettingsObserverTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(settingsAppCtx) {
+        val resolver = settingsAppCtx.contentResolver
+        val observer = object : ContentObserver(SharedMainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                systemSettingsObserverTick++
+            }
+        }
+        val animUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val timeFmtUri = Settings.System.getUriFor(Settings.System.TIME_12_24)
+        val regAnim = animUri != null && runCatching {
+            resolver.registerContentObserver(animUri, false, observer)
+            true
+        }.getOrDefault(false)
+        val regTime = timeFmtUri != null && runCatching {
+            resolver.registerContentObserver(timeFmtUri, false, observer)
+            true
+        }.getOrDefault(false)
+        onDispose {
+            if (regAnim || regTime) {
+                runQuietly { resolver.unregisterContentObserver(observer) }
+            }
+        }
+    }
+    val systemReducedMotion = remember(settingsAppCtx, systemSettingsObserverTick, themeRefreshTick) {
         runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            Settings.Global.getFloat(settingsAppCtx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
-    val is24HourFormat = remember(context, resumeTick, themeRefreshTick) {
-        DateFormat.is24HourFormat(context)
+    val is24HourFormat = remember(settingsAppCtx, systemSettingsObserverTick, themeRefreshTick) {
+        DateFormat.is24HourFormat(settingsAppCtx)
     }
     val effectiveTransitionMs = if (systemReducedMotion) {
         0

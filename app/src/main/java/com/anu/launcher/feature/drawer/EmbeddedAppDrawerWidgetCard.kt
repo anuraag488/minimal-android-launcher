@@ -38,6 +38,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -146,6 +148,14 @@ internal fun EmbeddedAppDrawerWidgetCard(
     var appShortcutSearchResults by remember(item.id) { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
     var contactSearchResults by remember(item.id) { mutableStateOf<List<ContactInfo>>(emptyList()) }
     val searchFocusRequester = remember(item.id) { FocusRequester() }
+    var searchFocusTick by remember(item.id) { mutableIntStateOf(0) }
+    LaunchedEffect(searchFocusTick) {
+        if (searchFocusTick <= 0) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        runQuietly { searchFocusRequester.requestFocus() }
+        keyboardController?.show()
+    }
     val gridState = rememberLazyGridState()
 
     LaunchedEffect(
@@ -229,9 +239,16 @@ internal fun EmbeddedAppDrawerWidgetCard(
     val personalApps = remember(bridge.allApps) {
         bridge.allApps.filter { it.profileType == AppProfileType.PERSONAL || it.profileType == AppProfileType.CLONE }
     }
-    val effectiveApps = remember(personalApps, bridge.allApps, searchQuery) {
+    val deviceProfiles = LocalProfileContext.current.profiles
+    val isPrivateSpaceUnlocked = remember(deviceProfiles) {
+        deviceProfiles.any { it.type == AppProfileType.PRIVATE && !it.isQuietMode }
+    }
+    val effectiveApps = remember(personalApps, bridge.allApps, searchQuery, isPrivateSpaceUnlocked) {
         if (searchQuery.isNotBlank()) {
-            bridge.allApps.filterNot { it.isProfilePaused }
+            bridge.allApps.filter { app ->
+                !app.isProfilePaused &&
+                    (app.profileType != AppProfileType.PRIVATE || isPrivateSpaceUnlocked)
+            }
         } else {
             personalApps
         }
@@ -311,7 +328,7 @@ internal fun EmbeddedAppDrawerWidgetCard(
                 isSearchExpanded = isSearchExpanded,
                 onExpandSearch = {
                     isSearchExpanded = true
-                    runQuietly { searchFocusRequester.requestFocus() }
+                    searchFocusTick++
                 },
                 onCollapseSearch = {
                     clearSearchFocus()

@@ -34,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.core.LauncherLogger
@@ -548,31 +547,7 @@ class MainActivity : ComponentActivity() {
         lightStatusBarIcons: Boolean,
         lightNavBarIcons: Boolean
     ) {
-        val statusStyle = if (lightStatusBarIcons) {
-            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-        } else {
-            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        }
-        val navStyle = if (lightNavBarIcons) {
-            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-        } else {
-            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        }
-        enableEdgeToEdge(
-            statusBarStyle = statusStyle,
-            navigationBarStyle = navStyle
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                @Suppress("DEPRECATION")
-                window.isStatusBarContrastEnforced = false
-            }
-        }
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = lightStatusBarIcons
-            isAppearanceLightNavigationBars = lightNavBarIcons
-        }
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightStatusBarIcons, lightNavBarIcons)
     }
 
     private fun updateWindowBackdropBlur(blurRadiusPx: Int) {

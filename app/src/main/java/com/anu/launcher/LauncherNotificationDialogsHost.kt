@@ -190,12 +190,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             } else {
                 historyEntries.map { entry ->
                     if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
-                        entry.copy(
-                            title = entry.appName.ifBlank { "Locked app" },
-                            text = "Content hidden — unlock app to view",
-                            matchedRuleName = null,
-                            matchedRuleActions = null
-                        )
+                        entry.redactedForLockedApp()
                     } else {
                         entry
                     }
@@ -284,10 +279,7 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
             } else {
                 rawSnoozed.map { entry ->
                     if (launcherState.shouldRedactPackageNotification(entry.packageName)) {
-                        entry.copy(
-                            title = entry.appName.ifBlank { "Locked app" },
-                            text = "Content hidden — unlock app to view"
-                        )
+                        entry.redactedForLockedApp()
                     } else {
                         entry
                     }

@@ -674,24 +674,7 @@ internal fun rememberLauncherNotificationUiState(
         } else {
             filtered.map { notif ->
                 if (notifSlice.shouldRedactPackageNotification(notif.packageName)) {
-                    notif.copy(
-                        subText = "Locked",
-                        title = notif.appName.ifBlank { "Locked app" },
-                        text = "Content hidden — tap to unlock",
-                        largeIcon = null,
-                        actions = emptyList(),
-                        isGroupConversation = false,
-                        conversationAvatar = null,
-                        bigPicture = null,
-                        bigPictureDescription = null,
-                        messages = emptyList(),
-                        chronometer = null,
-                        callInfo = null,
-                        progress = null,
-                        mediaProgress = null,
-                        customContentView = null,
-                        customBigContentView = null
-                    )
+                    notif.redactedForLockedApp()
                 } else {
                     notif
                 }

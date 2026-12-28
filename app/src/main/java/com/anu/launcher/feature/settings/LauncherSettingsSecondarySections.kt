@@ -264,7 +264,7 @@ internal fun IconsAppearanceSettingsSection(
                     IconButton(
                         onClick = { stateHolder.moveIconBadgeOrder(badge, -1) },
                         enabled = idx > 0,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_up),
@@ -276,7 +276,7 @@ internal fun IconsAppearanceSettingsSection(
                     IconButton(
                         onClick = { stateHolder.moveIconBadgeOrder(badge, +1) },
                         enabled = idx < orderedBadges.lastIndex,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_down),
@@ -564,7 +564,7 @@ internal fun AppDrawerSettingsSection(
                         )
                         IconButton(
                             onClick = { stateHolder.toggleDrawerSectionHidden(section) },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
                                 painter = painterResource(if (isHidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
@@ -576,7 +576,7 @@ internal fun AppDrawerSettingsSection(
                         IconButton(
                             onClick = { stateHolder.moveDrawerSection(section, -1) },
                             enabled = idx > 0,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_arrow_up),
@@ -588,7 +588,7 @@ internal fun AppDrawerSettingsSection(
                         IconButton(
                             onClick = { stateHolder.moveDrawerSection(section, +1) },
                             enabled = idx < orderedDrawerSections.lastIndex,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_arrow_down),

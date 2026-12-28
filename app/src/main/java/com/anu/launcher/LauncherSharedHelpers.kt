@@ -18,6 +18,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.data.NotificationSnoozeStore
+import com.anu.launcher.data.NotificationHistoryEntry
 
 /**
  * Runs [onUnlocked] immediately if [packageName] is not locked or is within its active unlock
@@ -183,3 +184,31 @@ internal fun handleDrawerDragStart(
         ui.showImmediateLongPressOverlay(payload, stateHolder, appsByKey, rootStart)
     }
 }
+
+internal fun ActiveNotificationItem.redactedForLockedApp(
+    hiddenText: String = "Content hidden — tap to unlock"
+): ActiveNotificationItem = copy(
+    subText = "Locked",
+    title = appName.ifBlank { "Locked app" },
+    text = hiddenText,
+    largeIcon = null,
+    actions = emptyList(),
+    isGroupConversation = false,
+    conversationAvatar = null,
+    bigPicture = null,
+    bigPictureDescription = null,
+    messages = emptyList(),
+    chronometer = null,
+    callInfo = null,
+    progress = null,
+    mediaProgress = null,
+    customContentView = null,
+    customBigContentView = null
+)
+
+internal fun NotificationHistoryEntry.redactedForLockedApp(): NotificationHistoryEntry = copy(
+    title = appName.ifBlank { "Locked app" },
+    text = "Content hidden — unlock app to view",
+    matchedRuleName = null,
+    matchedRuleActions = null
+)

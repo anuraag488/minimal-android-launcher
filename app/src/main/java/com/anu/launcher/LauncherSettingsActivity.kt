@@ -12,7 +12,6 @@ import android.os.Bundle
 import android.os.Environment
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.core.runQuietly
@@ -263,8 +261,10 @@ class LauncherSettingsActivity : ComponentActivity() {
         var availableCreateShortcuts by remember { mutableStateOf<List<CreateShortcutActivityItem>>(emptyList()) }
         var isLoadingShortcuts by remember { mutableStateOf(false) }
 
-        val lastLoadedIconStyleRef = remember { arrayOfNulls<IconStyleSlice>(1) }
-        LaunchedEffect(showThemeEditor, iconStyle, resumeTick) {
+        val lastLoadedIconStyleRef = remember {
+            arrayOf<IconStyleSlice?>(if (allApps.isNotEmpty()) iconStyle else null)
+        }
+        LaunchedEffect(showThemeEditor, iconStyle) {
             if (showThemeEditor) return@LaunchedEffect
             val cached = LauncherContainer.from(applicationContext).cachedInstalledApps
             val styleChanged = lastLoadedIconStyleRef[0] != null && lastLoadedIconStyleRef[0] != iconStyle
@@ -532,23 +532,7 @@ class LauncherSettingsActivity : ComponentActivity() {
     }
 
     private fun applySolidSystemBars(lightIcons: Boolean) {
-        val style = if (lightIcons) {
-            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-        } else {
-            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        }
-        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                @Suppress("DEPRECATION")
-                window.isStatusBarContrastEnforced = false
-            }
-        }
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = lightIcons
-            isAppearanceLightNavigationBars = lightIcons
-        }
+        LauncherSystemIntentHelper.applyEdgeToEdgeSystemBars(this, lightIcons, lightIcons)
     }
 
     internal fun runIoTask(block: suspend () -> Unit) {
