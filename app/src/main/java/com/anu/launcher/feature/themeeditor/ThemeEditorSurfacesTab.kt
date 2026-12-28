@@ -197,43 +197,48 @@ internal fun ThemeEditorSurfacesTab(
                     )
                     val summaryLine = remember(ov, target) {
                         buildList {
+                        val bg = ov.background
+                        val txt = ov.text
+                        val sec = ov.secondaryText
+                        val acc = ov.accentText
+                        val bdr = ov.border
                         when {
-                            ov.background != null && ov.backgroundOpacityPercent != null ->
-                                add("BG ${ov.background.keyRole.shortLabel} T${ov.background.tone} ${ov.backgroundOpacityPercent}%")
-                            ov.background != null ->
-                                add("BG ${ov.background.keyRole.shortLabel} T${ov.background.tone}")
+                            bg != null && ov.backgroundOpacityPercent != null ->
+                                add("BG ${bg.keyRole.shortLabel} T${bg.tone} ${ov.backgroundOpacityPercent}%")
+                            bg != null ->
+                                add("BG ${bg.keyRole.shortLabel} T${bg.tone}")
                             ov.backgroundOpacityPercent != null ->
                                 add("BG ${ov.backgroundOpacityPercent}%")
                         }
                         when {
-                            ov.text != null && ov.textOpacityPercent != null ->
-                                add("Pri ${ov.text.keyRole.shortLabel} T${ov.text.tone} ${ov.textOpacityPercent}%")
-                            ov.text != null ->
-                                add("Pri ${ov.text.keyRole.shortLabel} T${ov.text.tone}")
+                            txt != null && ov.textOpacityPercent != null ->
+                                add("Pri ${txt.keyRole.shortLabel} T${txt.tone} ${ov.textOpacityPercent}%")
+                            txt != null ->
+                                add("Pri ${txt.keyRole.shortLabel} T${txt.tone}")
                             ov.textOpacityPercent != null ->
                                 add("Pri ${ov.textOpacityPercent}%")
                         }
                         when {
-                            ov.secondaryText != null && ov.secondaryTextOpacityPercent != null ->
-                                add("Sec ${ov.secondaryText.keyRole.shortLabel} T${ov.secondaryText.tone} ${ov.secondaryTextOpacityPercent}%")
-                            ov.secondaryText != null ->
-                                add("Sec ${ov.secondaryText.keyRole.shortLabel} T${ov.secondaryText.tone}")
+                            sec != null && ov.secondaryTextOpacityPercent != null ->
+                                add("Sec ${sec.keyRole.shortLabel} T${sec.tone} ${ov.secondaryTextOpacityPercent}%")
+                            sec != null ->
+                                add("Sec ${sec.keyRole.shortLabel} T${sec.tone}")
                             ov.secondaryTextOpacityPercent != null ->
                                 add("Sec ${ov.secondaryTextOpacityPercent}%")
                         }
                         when {
-                            ov.accentText != null && ov.accentTextOpacityPercent != null ->
-                                add("Acc ${ov.accentText.keyRole.shortLabel} T${ov.accentText.tone} ${ov.accentTextOpacityPercent}%")
-                            ov.accentText != null ->
-                                add("Acc ${ov.accentText.keyRole.shortLabel} T${ov.accentText.tone}")
+                            acc != null && ov.accentTextOpacityPercent != null ->
+                                add("Acc ${acc.keyRole.shortLabel} T${acc.tone} ${ov.accentTextOpacityPercent}%")
+                            acc != null ->
+                                add("Acc ${acc.keyRole.shortLabel} T${acc.tone}")
                             ov.accentTextOpacityPercent != null ->
                                 add("Acc ${ov.accentTextOpacityPercent}%")
                         }
                         when {
-                            ov.border != null && ov.borderOpacityPercent != null ->
-                                add("Bdr ${ov.border.keyRole.shortLabel} T${ov.border.tone} ${ov.borderOpacityPercent}%")
-                            ov.border != null ->
-                                add("Bdr ${ov.border.keyRole.shortLabel} T${ov.border.tone}")
+                            bdr != null && ov.borderOpacityPercent != null ->
+                                add("Bdr ${bdr.keyRole.shortLabel} T${bdr.tone} ${ov.borderOpacityPercent}%")
+                            bdr != null ->
+                                add("Bdr ${bdr.keyRole.shortLabel} T${bdr.tone}")
                             ov.borderOpacityPercent != null ->
                                 add("Bdr ${ov.borderOpacityPercent}%")
                         }

@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.core.runQuietly
 
 import android.Manifest
@@ -85,7 +86,7 @@ object ContactsRepository {
     private val indexLoadLock = Any()
 
     @Volatile
-    private var cachedContactIndex: CachedContactIndex? = null
+    internal var cachedContactIndex: CachedContactIndex? = null
 
     fun invalidateSearchCache() {
         cachedContactIndex = null
@@ -214,11 +215,10 @@ object ContactsRepository {
         if (!hasContactsPermission(context)) return@withContext emptyList()
         val resolver = context.contentResolver
         val sorted = loadContactIndex(resolver, forceRefresh = true)
-        val photoSizePx = ContactPhotoLoader.pickerPhotoSizePx(context)
 
         sorted.map { cached ->
             val cachedBmp = cached.photoUri?.takeIf { it.isNotBlank() }?.let { uri ->
-                pickerPhotoCache.get("$uri|${iconShape.storageKey}|$photoSizePx")?.bitmap
+                ContactPhotoLoader.getCachedPickerPhoto(context, uri, iconShape)
             }
             ContactInfo(
                 lookupKey = cached.lookupKey,
@@ -331,7 +331,7 @@ object ContactsRepository {
         )
         val changed = LinkedHashMap<String, CachedContact>()
         contacts.forEach { (storedLookupKey, existing) ->
-            val liveId = resolveLiveContactId(resolver, existing)
+            val liveId = ContactDynamicActionsResolver.resolveLiveContactId(resolver, existing)
             if (liveId <= 0L) return@forEach
             val rowUri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, liveId)
             val refreshed = runCatching {
@@ -492,7 +492,7 @@ object ContactsRepository {
         )
     }
 
-    private fun loadPrimaryPhoneForContactId(resolver: ContentResolver, contactId: Long): String? {
+    internal fun loadPrimaryPhoneForContactId(resolver: ContentResolver, contactId: Long): String? {
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.NUMBER,
             ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,

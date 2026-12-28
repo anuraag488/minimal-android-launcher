@@ -72,7 +72,7 @@ internal object ContactPhotoLoader {
         lookupKey: String = "",
         primaryPhone: String? = null
     ): ImageBitmap? = withContext(Dispatchers.IO) {
-        if (!hasContactsPermission(context)) return@withContext null
+        if (!ContactsRepository.hasContactsPermission(context)) return@withContext null
         if (photoUri.isBlank() && contactId <= 0L && lookupKey.isBlank() && primaryPhone.isNullOrBlank()) {
             return@withContext null
         }
@@ -93,7 +93,7 @@ internal object ContactPhotoLoader {
         contacts: Map<String, CachedContact>,
         iconShape: IconShapeOption = IconShapeOption.SYSTEM
     ): Map<String, ImageBitmap?> = withContext(Dispatchers.IO) {
-        if (contacts.isEmpty() || !hasContactsPermission(context)) return@withContext emptyMap()
+        if (contacts.isEmpty() || !ContactsRepository.hasContactsPermission(context)) return@withContext emptyMap()
         val resolver = context.contentResolver
         val sizePx = (96 * context.resources.displayMetrics.density).toInt().coerceIn(96, 256)
         val loadedCount = AtomicInteger(0)
@@ -196,14 +196,14 @@ internal object ContactPhotoLoader {
 
         // 3. Sibling contact fallback (same phone number across Google/Device/WhatsApp accounts)
         val phoneNumber = primaryPhone?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (resolvedId > 0L) loadPrimaryPhoneForContactId(resolver, resolvedId) else null
+            ?: if (resolvedId > 0L) ContactsRepository.loadPrimaryPhoneForContactId(resolver, resolvedId) else null
         if (!phoneNumber.isNullOrBlank()) {
             val siblingIds = LinkedHashSet<Long>()
             val siblingPhotoUris = LinkedHashSet<String>()
 
-            val phoneKey = normalizePhoneMatchKey(phoneNumber)
+            val phoneKey = ContactsRepository.normalizePhoneMatchKey(phoneNumber)
             if (phoneKey != null) {
-                cachedContactIndex?.contactIdsByPhoneKey?.get(phoneKey)?.forEach { cid ->
+                ContactsRepository.cachedContactIndex?.contactIdsByPhoneKey?.get(phoneKey)?.forEach { cid ->
                     if (cid > 0L && cid !in candidateIds) siblingIds.add(cid)
                 }
             }

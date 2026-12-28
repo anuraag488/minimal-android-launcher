@@ -381,9 +381,10 @@ fun ContactActionsDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (first.appIcon != null) {
+                                val firstIcon = first.appIcon
+                                if (firstIcon != null) {
                                     Image(
-                                        bitmap = first.appIcon,
+                                        bitmap = firstIcon,
                                         contentDescription = first.appName,
                                         modifier = Modifier.size(30.dp)
                                     )

@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.settings
+import com.anu.launcher.core.ui.formatHomeGestureLabel
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.feature.themeeditor.ThemeAndSystemBarsSettingsSection

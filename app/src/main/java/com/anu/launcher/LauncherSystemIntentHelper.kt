@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import android.content.ComponentName
 import android.content.ContentUris
@@ -243,8 +244,9 @@ internal object LauncherSystemIntentHelper {
         }
         try { context.startActivity(intent) } catch (t: Throwable) {
             if (t is kotlin.coroutines.cancellation.CancellationException) throw t
-            if (!contact.primaryPhone.isNullOrBlank()) {
-                dialPhoneNumber(context, contact.primaryPhone, directCallContacts, onShowToast)
+            val phone = contact.primaryPhone?.takeIf { it.isNotBlank() }
+            if (phone != null) {
+                dialPhoneNumber(context, phone, directCallContacts, onShowToast)
             } else {
                 onShowToast("Unable to open contact")
             }

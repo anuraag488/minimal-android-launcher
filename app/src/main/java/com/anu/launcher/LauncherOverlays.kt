@@ -635,29 +635,25 @@ private fun LauncherContactMenuOverlay(
             stateHolder.recordContactInteraction(contact)
             callbacks.onOpenContact(contact)
         },
-        onDial = if (!contact.primaryPhone.isNullOrBlank()) {
+        onDial = contact.primaryPhone?.takeIf { it.isNotBlank() }?.let { phone ->
             {
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
                 stateHolder.recordContactInteraction(contact)
-                callbacks.onDialContact(contact.primaryPhone)
+                callbacks.onDialContact(phone)
             }
-        } else {
-            null
         },
-        onMessage = if (!contact.primaryPhone.isNullOrBlank()) {
+        onMessage = contact.primaryPhone?.takeIf { it.isNotBlank() }?.let { phone ->
             {
                 ui.openFolderTarget = null
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
                 stateHolder.recordContactInteraction(contact)
-                callbacks.onMessageContact(contact.primaryPhone)
+                callbacks.onMessageContact(phone)
             }
-        } else {
-            null
         },
         onPinOrMoveToHome = if (target.homeItemId == null) {
             {

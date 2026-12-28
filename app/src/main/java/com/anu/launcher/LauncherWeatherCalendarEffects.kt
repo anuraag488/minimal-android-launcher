@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import android.database.ContentObserver
 import android.net.ConnectivityManager

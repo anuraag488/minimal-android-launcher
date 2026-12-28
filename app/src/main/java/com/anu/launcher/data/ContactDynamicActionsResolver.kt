@@ -39,7 +39,8 @@ internal object ContactDynamicActionsResolver {
     private data class ResolvedMimeHandler(
         val packageName: String,
         val activityName: String,
-        val appName: String
+        val appName: String,
+        val activityLabel: String
     )
 
     private fun isDynamicContactMimeType(mimeType: String): Boolean {
@@ -80,7 +81,7 @@ internal object ContactDynamicActionsResolver {
             ?.let { listOf(ContactPhoneEntry(number = it, typeLabel = "Phone")) }
             .orEmpty()
 
-        if (!hasContactsPermission(context)) {
+        if (!ContactsRepository.hasContactsPermission(context)) {
             return@withContext ContactActionDetails(
                 contact = contact,
                 phones = fallbackPhones
@@ -203,7 +204,7 @@ internal object ContactDynamicActionsResolver {
             phones.addAll(fallbackPhones)
         }
 
-        val targetPhoneKeys = phones.mapNotNullTo(HashSet()) { normalizePhoneMatchKey(it.number) }
+        val targetPhoneKeys = phones.mapNotNullTo(HashSet()) { ContactsRepository.normalizePhoneMatchKey(it.number) }
         val siblingIds = findSiblingContactIdsForPhones(
             resolver = resolver,
             excludeContactId = resolvedId,
@@ -315,7 +316,7 @@ internal object ContactDynamicActionsResolver {
         }.getOrDefault(false)
     }
 
-    private fun resolveLiveContactId(resolver: ContentResolver, contact: CachedContact): Long {
+    fun resolveLiveContactId(resolver: ContentResolver, contact: CachedContact): Long {
         if (contact.lookupKey.isNotBlank()) {
             val lookupUri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
             if (lookupUri != null) {
@@ -332,7 +333,7 @@ internal object ContactDynamicActionsResolver {
     }
 
     private fun dynamicActionDedupKey(action: ContactDynamicAction): String {
-        val phoneKey = extractPhoneMatchKeys(action.detailLabel).firstOrNull()
+        val phoneKey = ContactsRepository.extractPhoneMatchKeys(action.detailLabel).firstOrNull()
         val normalizedDetail = phoneKey ?: action.detailLabel.lowercase()
         return "${action.packageName}|${action.mimeType}|$normalizedDetail"
     }
@@ -351,8 +352,8 @@ internal object ContactDynamicActionsResolver {
         if (unshared.isEmpty()) return true
 
         val rowKeys = HashSet<String>(4)
-        rowKeys.addAll(extractPhoneMatchKeys(row.data1))
-        rowKeys.addAll(extractPhoneMatchKeys(row.data3))
+        rowKeys.addAll(ContactsRepository.extractPhoneMatchKeys(row.data1))
+        rowKeys.addAll(ContactsRepository.extractPhoneMatchKeys(row.data3))
         if (rowKeys.isEmpty()) return true
         if (rowKeys.any { it in targetPhoneKeys }) return true
         return rowKeys.none { it in unshared }
@@ -365,7 +366,7 @@ internal object ContactDynamicActionsResolver {
         phoneKeys: Set<String>
     ): Set<Long> {
         val siblings = LinkedHashSet<Long>()
-        val cached = cachedContactIndex
+        val cached = ContactsRepository.cachedContactIndex
         if (cached != null) {
             phoneKeys.forEach { key ->
                 cached.contactIdsByPhoneKey[key]?.forEach { cid ->
@@ -455,7 +456,7 @@ internal object ContactDynamicActionsResolver {
                         val data3 = if (d3Col >= 0) cursor.getString(d3Col)?.trim().orEmpty() else ""
 
                         if (mimeType == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE) {
-                            normalizePhoneMatchKey(data1)?.let { key ->
+                            ContactsRepository.normalizePhoneMatchKey(data1)?.let { key ->
                                 phoneKeysBySibling.getOrPut(cid) { HashSet(2) }.add(key)
                             }
                         } else if (isDynamicContactMimeType(mimeType)) {
@@ -523,7 +524,7 @@ internal object ContactDynamicActionsResolver {
     fun loadDynamicActionsForContactIdsInternal(
         context: Context,
         contacts: List<CachedContact>,
-        contactIndex: CachedContactIndex,
+        contactIndex: ContactsRepository.CachedContactIndex,
         iconShape: IconShapeOption
     ): Map<Long, List<ContactDynamicAction>> {
         val targetContacts = contacts.filter { it.contactId > 0L }.distinctBy { it.contactId }
@@ -539,7 +540,7 @@ internal object ContactDynamicActionsResolver {
             allQueryIds.add(cid)
             val keys = HashSet<String>(4)
             contactIndex.phoneKeysByContactId[cid]?.let { keys.addAll(it) }
-            normalizePhoneMatchKey(target.primaryPhone)?.let { keys.add(it) }
+            ContactsRepository.normalizePhoneMatchKey(target.primaryPhone)?.let { keys.add(it) }
             targetPhoneKeysById[cid] = keys
             keys.forEach { key ->
                 contactIndex.contactIdsByPhoneKey[key]?.forEach { siblingId ->

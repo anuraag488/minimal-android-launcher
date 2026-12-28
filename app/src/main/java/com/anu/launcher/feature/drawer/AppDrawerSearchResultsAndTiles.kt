@@ -117,9 +117,10 @@ internal fun AppShortcutSearchResultRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(40.dp)) {
-            if (shortcut.icon != null) {
+            val shortcutIcon = shortcut.icon
+            if (shortcutIcon != null) {
                 Image(
-                    bitmap = shortcut.icon,
+                    bitmap = shortcutIcon,
                     contentDescription = shortcut.label,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -280,9 +281,10 @@ internal fun ContactSearchResultRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!contact.primaryPhone.isNullOrBlank()) {
+                val primaryPhone = contact.primaryPhone?.takeIf { it.isNotBlank() }
+                if (primaryPhone != null) {
                     Text(
-                        text = contact.primaryPhone,
+                        text = primaryPhone,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textMuted,
                         maxLines = 1,
@@ -347,9 +349,10 @@ internal fun ContactSearchResultRow(
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (action.appIcon != null) {
+                        val actionIcon = action.appIcon
+                        if (actionIcon != null) {
                             Image(
-                                bitmap = action.appIcon,
+                                bitmap = actionIcon,
                                 contentDescription = action.appName,
                                 modifier = Modifier.size(15.dp)
                             )

@@ -136,7 +136,7 @@ internal object WeatherGeocoder {
             return forwardGeocodeLocation(context, manualLocation)
         }
 
-        if (!hasLocationPermission(context)) return null
+        if (!WeatherRepository.hasLocationPermission(context)) return null
         val cachedFallback = loadLastResolvedLocation(context)
         val loc = getDeviceLocation(
             context = context,
@@ -421,7 +421,7 @@ internal object WeatherGeocoder {
             .toString()
 
         return try {
-            val response = httpGet(urlStr, connectTimeoutMs = 5_000, readTimeoutMs = 5_000)
+            val response = WeatherRepository.httpGet(urlStr, connectTimeoutMs = 5_000, readTimeoutMs = 5_000)
             if (response.code !in 200..299) return null
             val first = LauncherJson
                 .decodeFromString<OpenMeteoGeocodingResponse>(response.body)
@@ -470,7 +470,7 @@ internal object WeatherGeocoder {
             .toString()
 
         return try {
-            val response = httpGet(
+            val response = WeatherRepository.httpGet(
                 urlStr = urlStr,
                 connectTimeoutMs = 5_000,
                 readTimeoutMs = 5_000,
@@ -568,7 +568,7 @@ internal object WeatherGeocoder {
             .toString()
 
         return try {
-            val response = httpGet(
+            val response = WeatherRepository.httpGet(
                 urlStr = urlStr,
                 connectTimeoutMs = 5_000,
                 readTimeoutMs = 5_000,

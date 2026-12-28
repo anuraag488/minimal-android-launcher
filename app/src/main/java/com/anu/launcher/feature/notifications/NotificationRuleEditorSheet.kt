@@ -606,9 +606,10 @@ private fun RuleTargetAppsSection(
                             )
                         }
                     )
-                    if (app.icon != null) {
+                    val appIcon = app.icon
+                    if (appIcon != null) {
                         Image(
-                            bitmap = app.icon,
+                            bitmap = appIcon,
                             contentDescription = app.label,
                             modifier = Modifier
                                 .size(22.dp)

@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 import com.anu.launcher.core.ui.BackupExportConfirmDialog
 
 import android.Manifest
@@ -839,7 +840,6 @@ class LauncherSettingsActivity : ComponentActivity() {
         }
     }
 
-            LauncherContainer.from(applicationContext).cachedInstalledApps = emptyList()
 
     override fun onDestroy() {
         deviceAuthHelper.cancelAndClear()

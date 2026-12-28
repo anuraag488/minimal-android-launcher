@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager

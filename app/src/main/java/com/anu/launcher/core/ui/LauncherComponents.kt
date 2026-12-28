@@ -66,9 +66,10 @@ fun AppIconImage(
     }
     val pausedColorFilter = if (app.isProfilePaused) PausedAppColorFilter else null
     Box(modifier = modifier.size(size)) {
-        if (app.icon != null) {
+        val appIcon = app.icon
+        if (appIcon != null) {
             Image(
-                bitmap = app.icon,
+                bitmap = appIcon,
                 contentDescription = app.label,
                 colorFilter = pausedColorFilter,
                 modifier = Modifier

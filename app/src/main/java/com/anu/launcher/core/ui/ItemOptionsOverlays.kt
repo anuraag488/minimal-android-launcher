@@ -358,7 +358,7 @@ fun ContactOptionsOverlay(
                         )
                         val sub = when {
                             isPointerStillDown -> "Lift to select • Drag to move"
-                            !contact.primaryPhone.isNullOrBlank() -> contact.primaryPhone
+                            !contact.primaryPhone.isNullOrBlank() -> contact.primaryPhone.orEmpty()
                             else -> "Contact"
                         }
                         Text(

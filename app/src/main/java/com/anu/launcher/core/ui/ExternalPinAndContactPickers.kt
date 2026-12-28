@@ -354,9 +354,10 @@ fun ContactPickerDialog(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (!contact.primaryPhone.isNullOrBlank()) {
+                                            val primaryPhone = contact.primaryPhone?.takeIf { it.isNotBlank() }
+                                            if (primaryPhone != null) {
                                                 Text(
-                                                    text = contact.primaryPhone,
+                                                    text = primaryPhone,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = palette.textMuted,
                                                     maxLines = 1,

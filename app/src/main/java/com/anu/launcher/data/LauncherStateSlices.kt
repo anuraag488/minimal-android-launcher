@@ -498,6 +498,9 @@ internal fun LauncherState.toNotificationUiSlice(): NotificationUiSlice {
 }
 
 internal fun LauncherState.toDockAzPadSlice(): DockAzPadSlice {
+    val hasDock = pages.any { page ->
+        page.items.any { it is HomeItem.BuiltinWidget && it.type == BuiltinWidgetType.DOCK }
+    }
     if (!hasDock) return DockAzPadSlice.EMPTY
     val s = settings
     return DockAzPadSlice(

@@ -338,9 +338,10 @@ private fun AppLongPressWidgetsSection(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (wItem.preview != null) {
+                val previewBmp = wItem.preview
+                if (previewBmp != null) {
                     Image(
-                        bitmap = wItem.preview,
+                        bitmap = previewBmp,
                         contentDescription = wItem.label,
                         modifier = Modifier
                             .size(38.dp)
@@ -710,9 +711,10 @@ private fun AppLongPressShortcutsSection(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (item.icon != null) {
+                    val itemIcon = item.icon
+                    if (itemIcon != null) {
                         Image(
-                            bitmap = item.icon,
+                            bitmap = itemIcon,
                             contentDescription = item.label,
                             modifier = Modifier
                                 .size(30.dp)
@@ -813,9 +815,10 @@ private fun AppLongPressShortcutsSection(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (createItem.icon != null) {
+                    val createIcon = createItem.icon
+                    if (createIcon != null) {
                         Image(
-                            bitmap = createItem.icon,
+                            bitmap = createIcon,
                             contentDescription = createItem.label,
                             modifier = Modifier
                                 .size(30.dp)

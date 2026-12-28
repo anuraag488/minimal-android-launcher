@@ -101,7 +101,7 @@ internal fun LauncherWidgetMenusOverlay(
                     ?: "App Widget"
             }
             val hasConfigure = info?.configure != null
-            val canRestore = info == null && !item.providerComponent.isNullOrBlank()
+            val restoreProvider = if (info == null) item.providerComponent?.takeIf { it.isNotBlank() } else null
             val pageRemovePadding = launcherState.pages.getOrNull(ownerPageIndex)?.removePadding == true
             val effectivePad = when (item.removePadding) {
                 true -> 0
@@ -138,12 +138,10 @@ internal fun LauncherWidgetMenusOverlay(
                 },
                 onTogglePadding = { stateHolder.toggleHomeWidgetPadding(item.id) },
                 onMoveToFolder = { ui.openDialog(LauncherDialog.MoveWidgetToFolder(item.id)) },
-                onRestoreWidget = if (canRestore) {
+                onRestoreWidget = restoreProvider?.let { provider ->
                     {
-                        callbacks.onRequestRebindWidget(item.providerComponent, WidgetDestination.RebindHomeWidget(item.id))
+                        callbacks.onRequestRebindWidget(provider, WidgetDestination.RebindHomeWidget(item.id))
                     }
-                } else {
-                    null
                 },
                 onPageOptions = { ui.openDialog(LauncherDialog.HomeMenu) },
                 onRemove = {
