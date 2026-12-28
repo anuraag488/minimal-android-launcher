@@ -110,10 +110,26 @@ object WallpaperBlurRepository {
     private const val DOWNSAMPLE_FACTOR = 4
     private const val GRAIN_TILE_SIZE = 128
 
-    private data class CachedWallpaperCrop(
+    private class CachedWallpaperCrop(
         val key: String,
         val bitmap: Bitmap
-    )
+    ) {
+        private val refCount = AtomicInteger(1)
+
+        fun tryAcquire(): Boolean {
+            while (true) {
+                val current = refCount.get()
+                if (current <= 0) return false
+                if (refCount.compareAndSet(current, current + 1)) return true
+            }
+        }
+
+        fun release() {
+            if (refCount.decrementAndGet() == 0 && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
 
     private data class CachedBlurredBackdrop(
         val key: String,
@@ -142,13 +158,10 @@ object WallpaperBlurRepository {
 
     fun invalidateCache() {
         cacheGeneration.incrementAndGet()
-        synchronized(cropLock) {
-            val oldCrop = cachedCrop
-            cachedCrop = null
-            oldCrop?.bitmap?.let { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
-            }
+        val oldCrop = synchronized(cropLock) {
+            cachedCrop.also { cachedCrop = null }
         }
+        oldCrop?.release()
         cachedBackdrop = null
         cachedPreviewThumb = null
     }
@@ -178,15 +191,21 @@ object WallpaperBlurRepository {
             val thumbKey = "thumb:$wallpaperId:$startGen"
             cachedPreviewThumb?.takeIf { it.key == thumbKey }?.let { return@withContext it.imageBitmap }
 
-            val fromCrop = synchronized(cropLock) {
+            val acquiredCrop = synchronized(cropLock) {
                 cachedCrop
                     ?.takeIf { !it.bitmap.isRecycled && (wallpaperId < 0 || it.key.startsWith("id:$wallpaperId|")) }
-                    ?.bitmap?.let { bmp ->
-                        runCatching {
-                            val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
-                            copy?.asImageBitmap()
-                        }.getOrNull()
-                    }
+                    ?.takeIf { it.tryAcquire() }
+            }
+            val fromCrop = if (acquiredCrop != null) {
+                try {
+                    runCatching {
+                        acquiredCrop.bitmap.copy(Bitmap.Config.ARGB_8888, false)?.asImageBitmap()
+                    }.getOrNull()
+                } finally {
+                    acquiredCrop.release()
+                }
+            } else {
+                null
             }
             if (fromCrop != null) {
                 if (cacheGeneration.get() == startGen) {
@@ -336,11 +355,22 @@ object WallpaperBlurRepository {
         }
         val cacheKey = "$wallpaperKey|$screenW|$screenH"
 
-        val mutableCopy = synchronized(cropLock) {
-            cachedCrop?.takeIf { it.key == cacheKey && !it.bitmap.isRecycled }
-                ?.bitmap
-                ?.copy(Bitmap.Config.ARGB_8888, true)
-        } ?: run {
+        val acquiredCrop = synchronized(cropLock) {
+            cachedCrop
+                ?.takeIf { it.key == cacheKey && !it.bitmap.isRecycled }
+                ?.takeIf { it.tryAcquire() }
+        }
+        val mutableCopy = (if (acquiredCrop != null) {
+            try {
+                runCatching {
+                    acquiredCrop.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                }.getOrNull()
+            } finally {
+                acquiredCrop.release()
+            }
+        } else {
+            null
+        }) ?: run {
             val drawable = try {
                 wm.drawable
             } catch (_: SecurityException) {
@@ -359,31 +389,35 @@ object WallpaperBlurRepository {
                 LauncherLogger.w(TAG, "Failed to render center-cropped wallpaper", err)
             }.getOrNull() ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
+            val copyForBlur = try {
+                cropped.copy(Bitmap.Config.ARGB_8888, true)
+            } catch (t: Throwable) {
+                if (!cropped.isRecycled) cropped.recycle()
+                throw t
+            }
+            if (copyForBlur == null) {
+                if (!cropped.isRecycled) cropped.recycle()
+                return@run null
+            }
+
+            var oldCropToRelease: CachedWallpaperCrop? = null
+            var shouldRecycleCropped = false
             synchronized(cropLock) {
-                val copyForBlur = try {
-                    cropped.copy(Bitmap.Config.ARGB_8888, true)
-                } catch (t: Throwable) {
-                    if (!cropped.isRecycled) cropped.recycle()
-                    throw t
-                }
-                if (copyForBlur == null) {
-                    if (!cropped.isRecycled) cropped.recycle()
-                    return@synchronized null
-                }
                 if (cacheGeneration.get() == genAtStart) {
-                    val oldCrop = cachedCrop
+                    oldCropToRelease = cachedCrop
                     cachedCrop = CachedWallpaperCrop(
                         key = cacheKey,
                         bitmap = cropped
                     )
-                    if (oldCrop != null && oldCrop.bitmap !== cropped && !oldCrop.bitmap.isRecycled) {
-                        oldCrop.bitmap.recycle()
-                    }
-                } else if (!cropped.isRecycled) {
-                    cropped.recycle()
+                } else {
+                    shouldRecycleCropped = true
                 }
-                copyForBlur
             }
+            oldCropToRelease?.release()
+            if (shouldRecycleCropped && !cropped.isRecycled) {
+                cropped.recycle()
+            }
+            copyForBlur
         } ?: return@withContext null to WallpaperBlurStatus.UNAVAILABLE
 
         val scaledRadius = ((blurRadiusDp * density) / DOWNSAMPLE_FACTOR.toFloat())

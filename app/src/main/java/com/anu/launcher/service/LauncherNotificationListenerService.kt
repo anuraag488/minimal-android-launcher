@@ -10,7 +10,7 @@ import android.content.res.Resources
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
+import com.anu.launcher.core.SerializedIoQueue
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
@@ -48,7 +48,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal val processedSnoozeFingerprints = ConcurrentHashMap<RuleActionFingerprint, Long>()
     internal val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
     internal val connectionEpoch = AtomicLong(0L)
-    // Cached system services and reusable Ranking accessed on NotificationSyncThread
+    // Cached system services and reusable Ranking accessed exclusively on syncQueue
     internal val cachedLauncherApps: LauncherApps? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         getSystemService(LauncherApps::class.java)
     }
@@ -57,7 +57,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
     internal val reusableRanking = Ranking()
 
-    // Per-key live notification state maintained exclusively on NotificationSyncThread
+    // Per-key live notification state maintained exclusively on syncQueue
     private val rawActiveByKey = LinkedHashMap<String, StatusBarNotification>()
     private val parsedByKey = LinkedHashMap<String, ParsedNotificationRecord>()
     @Volatile
@@ -69,9 +69,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private val pendingDeltas = ConcurrentHashMap<String, PendingNotifDelta>()
     private val pendingMediaKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     internal val mainHandler = Handler(Looper.getMainLooper())
-    private var syncThread: HandlerThread? = null
-    @Volatile
-    private var syncHandler: Handler? = null
+    private val syncQueue = SerializedIoQueue()
     @Volatile
     internal var isServiceDestroyed: Boolean = false
 
@@ -83,44 +81,62 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private var lastSyncCompletedElapsedMs: Long = 0L
     @Volatile
     private var lastLoggedSyncSummary: String = ""
-    private val syncRunnable = Runnable {
-        syncPending.set(false)
-        try {
-            syncActiveNotificationsInternal()
-        } finally {
-            lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
-        }
-    }
-    private val incrementalFlushRunnable = Runnable {
-        incrementalFlushPending.set(false)
-        try {
-            flushIncrementalUpdatesInternal()
-        } finally {
-            lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
+
+    private val syncTask: () -> Unit = {
+        if (syncPending.compareAndSet(true, false) && isConnected && !isServiceDestroyed) {
+            try {
+                syncActiveNotificationsInternal()
+            } finally {
+                lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
+            }
         }
     }
 
-    private fun ensureSyncHandler(): Handler? {
-        if (isServiceDestroyed) return null
-        syncHandler?.let { return it }
-        synchronized(this) {
-            if (isServiceDestroyed) return null
-            syncHandler?.let { return it }
-            val thread = HandlerThread("NotificationSyncThread").apply { start() }
-            syncThread = thread
-            return Handler(thread.looper).also { syncHandler = it }
+    private val syncTriggerRunnable = Runnable {
+        if (!isConnected || isServiceDestroyed) {
+            syncPending.set(false)
+            return@Runnable
+        }
+        syncQueue.execute(syncTask)
+    }
+
+    private val incrementalFlushTask: () -> Unit = {
+        if (incrementalFlushPending.compareAndSet(true, false) && isConnected && !isServiceDestroyed) {
+            if (!syncPending.get() && !isHydrationInProgress) {
+                try {
+                    flushIncrementalUpdatesInternal()
+                } finally {
+                    lastSyncCompletedElapsedMs = SystemClock.elapsedRealtime()
+                }
+            }
+        }
+    }
+
+    private val incrementalFlushTriggerRunnable = Runnable {
+        if (!isConnected || isServiceDestroyed) {
+            incrementalFlushPending.set(false)
+            return@Runnable
+        }
+        syncQueue.execute(incrementalFlushTask)
+    }
+
+    private fun postSyncTask(block: () -> Unit) {
+        if (isServiceDestroyed) return
+        syncQueue.execute {
+            if (!isServiceDestroyed) {
+                block()
+            }
         }
     }
 
     internal fun scheduleSync(delayMs: Long = 35L) {
         if (!isConnected || isServiceDestroyed) return
-        val handler = ensureSyncHandler() ?: return
-        handler.removeCallbacks(incrementalFlushRunnable)
+        mainHandler.removeCallbacks(incrementalFlushTriggerRunnable)
         incrementalFlushPending.set(false)
         if (delayMs <= 0L) {
-            handler.removeCallbacks(syncRunnable)
+            mainHandler.removeCallbacks(syncTriggerRunnable)
             syncPending.set(true)
-            handler.post(syncRunnable)
+            syncQueue.execute(syncTask)
             return
         }
         if (!syncPending.compareAndSet(false, true)) return
@@ -130,12 +146,11 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         } else {
             delayMs
         }
-        handler.postDelayed(syncRunnable, effectiveDelay)
+        mainHandler.postDelayed(syncTriggerRunnable, effectiveDelay)
     }
 
     private fun scheduleIncrementalFlush(delayMs: Long = 35L) {
         if (!isConnected || isServiceDestroyed) return
-        val handler = ensureSyncHandler() ?: return
         if (syncPending.get() || isHydrationInProgress) return
         if (!incrementalFlushPending.compareAndSet(false, true)) return
         val elapsed = SystemClock.elapsedRealtime() - lastSyncCompletedElapsedMs
@@ -144,7 +159,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         } else {
             delayMs
         }
-        handler.postDelayed(incrementalFlushRunnable, effectiveDelay)
+        mainHandler.postDelayed(incrementalFlushTriggerRunnable, effectiveDelay)
     }
 
     internal fun scheduleMediaKeyUpdate(sbnKey: String, delayMs: Long = 120L) {
@@ -294,8 +309,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private fun clearMediaSessions() {
         connectionEpoch.incrementAndGet()
-        syncHandler?.removeCallbacks(syncRunnable)
-        syncHandler?.removeCallbacks(incrementalFlushRunnable)
+        mainHandler.removeCallbacks(syncTriggerRunnable)
+        mainHandler.removeCallbacks(incrementalFlushTriggerRunnable)
         syncPending.set(false)
         incrementalFlushPending.set(false)
         val keys = mediaSessions.keys.toList()
@@ -309,14 +324,10 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     private fun clearIncrementalState() {
         pendingDeltas.clear()
         pendingMediaKeys.clear()
-        val handler = syncHandler
-        if (handler != null) {
-            handler.post {
-                rawActiveByKey.clear()
-                parsedByKey.clear()
-                initialSyncDone = false
-            }
-        } else {
+        initialSyncDone = false
+        syncQueue.execute {
+            rawActiveByKey.clear()
+            parsedByKey.clear()
             initialSyncDone = false
         }
     }
@@ -344,7 +355,6 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         isServiceDestroyed = false
         captureConfigurationFingerprint(resources.configuration)
         LauncherLogger.init(applicationContext)
-        ensureSyncHandler()
     }
 
     override fun onListenerConnected() {
@@ -354,9 +364,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         NotificationHub.activeService = this
         LauncherLogger.i(TAG, "Notification listener connected")
         val epochAtConnect = connectionEpoch.get()
-        val handler = ensureSyncHandler() ?: return
+        if (isServiceDestroyed) return
         isHydrationInProgress = true
-        handler.post {
+        postSyncTask {
             try {
                 if (!NotificationHub.rulesLoaded) {
                     try {
@@ -491,18 +501,9 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         pendingMediaKeys.clear()
         initialSyncDone = false
         isHydrationInProgress = false
-        synchronized(this) {
-            isServiceDestroyed = true
-            val handlerToClear = syncHandler
-            val threadToQuit = syncThread
-            syncHandler = null
-            syncThread = null
-            handlerToClear?.removeCallbacksAndMessages(null)
-            handlerToClear?.post {
-                rawActiveByKey.clear()
-                parsedByKey.clear()
-            }
-            threadToQuit?.quitSafely()
+        syncQueue.execute {
+            rawActiveByKey.clear()
+            parsedByKey.clear()
         }
         super.onDestroy()
     }
@@ -521,7 +522,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         val safeDurationMs = durationMs.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
-        ensureSyncHandler()?.post {
+        postSyncTask {
             val snoozed = runCatching {
                 snoozeNotification(key, safeDurationMs)
                 true
@@ -540,7 +541,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     internal fun unsnoozeNow(key: String) {
         pendingCancelKeys.remove(key)
-        ensureSyncHandler()?.post {
+        postSyncTask {
             try { snoozeNotification(key, 100L) } catch (err: Throwable) {
                 if (err is kotlin.coroutines.cancellation.CancellationException) throw err
                 LauncherLogger.w(TAG, "Failed to restore snoozed notification $key", err)
@@ -552,7 +553,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     internal fun dismissWithGroupCleanup(key: String) {
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
-        ensureSyncHandler()?.post { dismissWithGroupCleanupInternal(key) }
+        postSyncTask { dismissWithGroupCleanupInternal(key) }
     }
 
     private fun dismissWithGroupCleanupInternal(key: String) {
@@ -601,7 +602,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun clearAllClearableWithGroupCleanup() {
-        ensureSyncHandler()?.post { clearAllClearableWithGroupCleanupInternal() }
+        postSyncTask { clearAllClearableWithGroupCleanupInternal() }
     }
 
     private fun clearAllClearableWithGroupCleanupInternal() {
