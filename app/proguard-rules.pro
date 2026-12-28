@@ -8,7 +8,6 @@
 -keep class com.anu.launcher.MinimalLauncherApp { *; }
 -keep class com.anu.launcher.MainActivity { *; }
 -keep class com.anu.launcher.LauncherSettingsActivity { *; }
--keep class com.anu.launcher.service.InstallShortcutReceiver { *; }
 -keep class com.anu.launcher.service.LauncherNotificationListenerService { *; }
 -keep class com.anu.launcher.service.LauncherAccessibilityService { *; }
 

@@ -2,8 +2,6 @@ package com.anu.launcher
 import com.anu.launcher.core.ui.BackupExportConfirmDialog
 
 import android.content.pm.LauncherApps
-import android.graphics.drawable.BitmapDrawable
-import android.util.Base64
 import android.util.DisplayMetrics
 import androidx.compose.foundation.layout.size
 import com.anu.launcher.ui.theme.LocalLauncherPalette
@@ -40,8 +38,6 @@ import com.anu.launcher.core.ui.ConfirmExternalPinDialog
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.core.ui.HomeBackgroundMenuDialog
-import com.anu.launcher.service.LegacyPinShortcutHub
-import com.anu.launcher.service.LegacyShortcutRequest
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.ReorderPinnedDrawerItemsDialog
@@ -95,7 +91,6 @@ internal fun LauncherDialogsHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
-    pendingLegacyPinRequest: LegacyShortcutRequest?,
     hasNotificationAccess: Boolean,
     hasLockAccessibility: Boolean,
     hasLocationPermission: Boolean,
@@ -120,7 +115,6 @@ internal fun LauncherDialogsHost(
         appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
-        pendingLegacyPinRequest = pendingLegacyPinRequest,
         createFolderForPicker = createFolderForPicker,
         callbacks = callbacks
     )
@@ -365,7 +359,6 @@ private fun LauncherPinConfirmDialogsHost(
     appIconByPackage: Map<String, ImageBitmap?>,
     currentPageIndex: Int,
     pendingSystemPinRequest: LauncherApps.PinItemRequest?,
-    pendingLegacyPinRequest: LegacyShortcutRequest?,
     createFolderForPicker: (String, FolderLocation) -> LauncherFolder,
     callbacks: LauncherActivityCallbacks
 ) {
@@ -379,7 +372,7 @@ private fun LauncherPinConfirmDialogsHost(
             }
         }
     }
-    if (!hasOwnDialog && pendingSystemPinRequest == null && pendingLegacyPinRequest == null) return
+    if (!hasOwnDialog && pendingSystemPinRequest == null) return
     val deleteFolderDialog = ui.findDialog<LauncherDialog.DeleteFolderConfirm>()
     val deleteShortcutDialog = ui.findDialog<LauncherDialog.DeleteShortcutConfirm>()
     val deleteContactDialog = ui.findDialog<LauncherDialog.DeleteContactConfirm>()
@@ -570,56 +563,6 @@ private fun LauncherPinConfirmDialogsHost(
             onCreateFolder = createFolderForPicker,
             onDismiss = callbacks.onDismissSystemPinRequest,
             onConfirm = { dest -> callbacks.onAcceptSystemPinRequest(req, dest) }
-        )
-    }
-
-    // Legacy INSTALL_SHORTCUT confirmation dialog
-    pendingLegacyPinRequest?.let { legacyReq ->
-        val sc = legacyReq.shortcut
-        val legacyPreview = remember(sc, launcherState.settings.iconShape, launcherState.settings.reshapeLegacyIcons, launcherState.settings.normalizeIconSizes) {
-            sc.iconBase64?.let { b64 ->
-                runCatching {
-                    val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val bmp = AppRepository.decodeSampledBitmapFromBytes(bytes, 128) ?: return@runCatching null
-                    try {
-                        BitmapDrawable(context.resources, bmp).toShapedIconBitmap(
-                            sizePx = 128,
-                            iconShape = launcherState.settings.iconShape,
-                            reshapeLegacy = launcherState.settings.reshapeLegacyIcons,
-                            normalizeSize = launcherState.settings.normalizeIconSizes
-                        )
-                    } finally {
-                        bmp.recycle()
-                    }
-                }.getOrNull()
-            }
-        }
-        val sourceApp = remember(sc.packageName) {
-            if (sc.packageName.isBlank()) "" else runCatching {
-                val pm = context.packageManager
-                pm.getApplicationLabel(pm.getApplicationInfo(sc.packageName, 0)).toString()
-            }.getOrDefault(sc.packageName)
-        }
-        ConfirmExternalPinDialog(
-            isWidget = false,
-            title = sc.label,
-            sourceAppName = sourceApp,
-            previewIcon = legacyPreview,
-            currentPageIndex = currentPageIndex,
-            folders = remember(launcherState.folders) { launcherState.folders.values.sortedBy { it.name.lowercase() } },
-            defaultFolderLocation = FolderLocation.HOME,
-            onCreateFolder = createFolderForPicker,
-            onDismiss = { LegacyPinShortcutHub.consume() },
-            onConfirm = { dest ->
-                LegacyPinShortcutHub.consume()
-                placeShortcutAtDestination(
-                    shortcut = sc,
-                    dest = dest,
-                    ui = ui,
-                    stateHolder = stateHolder,
-                    onShowToast = callbacks.onShowToast
-                )
-            }
         )
     }
 }

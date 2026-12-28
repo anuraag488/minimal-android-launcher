@@ -3,11 +3,8 @@ package com.anu.launcher
 
 import android.appwidget.AppWidgetManager
 import android.content.pm.LauncherApps
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -15,16 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -37,22 +30,16 @@ import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
-import com.anu.launcher.data.WeatherUiState
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.DrawerFilterMode
 import com.anu.launcher.model.DrawerSortMode
-import com.anu.launcher.model.FolderLocation
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.HoverTarget
-import com.anu.launcher.model.PinDestination
-import com.anu.launcher.model.WeatherTapAction
-import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.LauncherAccessibilityService
-import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.core.ui.IconLabelStyle
 import com.anu.launcher.core.ui.LocalIconLabelStyle
@@ -68,21 +55,12 @@ import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
 import com.anu.launcher.feature.weather.LocalWeatherDisplayOptions
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.feature.weather.WeatherDisplayOptions
-import com.anu.launcher.feature.notifications.RuleEditorSheetSeed
-import com.anu.launcher.feature.drawer.ActiveAzPadOverlayState
-import com.anu.launcher.feature.drawer.DrawerAzPadOverlay
-import com.anu.launcher.feature.home.HomeScreen
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
-import kotlin.math.roundToInt
 import com.anu.launcher.core.ui.IconBadgeAppearance
 import com.anu.launcher.core.ui.LocalIconBadgeAppearance
-import com.anu.launcher.data.clearUsageHistory
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.data.resizeWidgetRect
-import androidx.compose.ui.graphics.RenderEffect
-import kotlin.math.abs
 import com.anu.launcher.core.ui.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDynamicAction
@@ -152,7 +130,6 @@ internal fun LauncherRoot(
         }
     }
 
-    val pendingLegacyPinRequest by LegacyPinShortcutHub.pendingRequest.collectAsStateWithLifecycle()
     val appsByKey = remember(ui.allApps) { ui.allApps.associateBy { it.key } }
     val actionHandlers = rememberLauncherActionHandlers(
         ui = ui,
@@ -413,7 +390,7 @@ internal fun LauncherRoot(
 
     val glassBlurEnabled = rootChrome.transparentSurfaces &&
         rootChrome.glassBlurRadiusDp > 0
-    val hasExternalPinOverlay = pendingSystemPinRequest != null || pendingLegacyPinRequest != null
+    val hasExternalPinOverlay = pendingSystemPinRequest != null
 
     val dockAzPadSlice = stateHolder.dockAzPadSlice
     val dockAzPadRows = remember(dockAzPadSlice, ui.allApps) {
@@ -458,204 +435,19 @@ internal fun LauncherRoot(
         )
     }
 
-    val latestCurrentPageIndexForDispatch by rememberUpdatedState(currentPageIndex)
-    val latestHomeGridLockedForDispatch by rememberUpdatedState(isEditLocked)
-    val latestExecuteLauncherActionForDispatch by rememberUpdatedState(executeLauncherAction)
-    val latestExecutePinnedShortcutForDispatch by rememberUpdatedState(executePinnedShortcut)
-    val latestHandleContactTapForDispatch by rememberUpdatedState(handleContactTap)
-    val launcherDispatch: (LauncherCommand) -> Unit = remember(ui, stateHolder, callbacks, launchOrPreviewApp, requestBackupLayout) {
-        { cmd ->
-            when (cmd) {
-                is LauncherCommand.OpenDrawer -> {
-                    ui.resizingWidgetId = null
-                    if (cmd.sortMode != null) {
-                        stateHolder.updateSettings { copy(drawerSortMode = cmd.sortMode) }
-                    }
-                    if (cmd.filterMode == DrawerFilterMode.HIDDEN) {
-                        stateHolder.runWithHiddenVaultUnlock(callbacks) {
-                            ui.drawerSearchQuery = ""
-                            ui.drawerAzFilterLetter = cmd.azLetter
-                            ui.drawerFilterMode = DrawerFilterMode.HIDDEN
-                            ui.drawerAutoFocusSearch = cmd.autoFocusSearch
-                            ui.isDrawerOpen = true
-                        }
-                    } else {
-                        ui.drawerSearchQuery = ""
-                        ui.drawerAzFilterLetter = cmd.azLetter
-                        ui.drawerFilterMode = cmd.filterMode
-                        ui.drawerAutoFocusSearch = cmd.autoFocusSearch
-                        ui.isDrawerOpen = true
-                    }
-                }
-                is LauncherCommand.SetDrawerSortMode -> stateHolder.updateSettings { copy(drawerSortMode = cmd.mode) }
-                is LauncherCommand.SetDrawerViewType -> stateHolder.updateSettings { copy(drawerViewType = cmd.viewType) }
-                LauncherCommand.ClearUsageSuggestions -> {
-                    stateHolder.clearUsageHistory()
-                    callbacks.onShowToast("Cleared Frequent history")
-                }
-                is LauncherCommand.UpdateAzPadOverlay -> ui.activeWidgetAzPadOverlay = cmd.state
-                LauncherCommand.OpenDockEditor -> ui.openDialog(LauncherDialog.DockEditor)
-                LauncherCommand.OpenDrawerBarEditor -> ui.openDialog(LauncherDialog.DrawerBarEditor)
-                LauncherCommand.OpenPagesOverview -> {
-                    ui.dismissImmediateOverlays()
-                    ui.resizingWidgetId = null
-                    ui.isPagesOverviewOpen = true
-                }
-                LauncherCommand.OpenCreateDrawerFolder -> ui.openDialog(LauncherDialog.CreateFolder(FolderLocation.DRAWER))
-                LauncherCommand.OpenReorderFavourites -> ui.openDialog(LauncherDialog.ReorderPinnedDrawer)
-                LauncherCommand.OpenAddDrawerShortcut -> ui.openDialog(LauncherDialog.ShortcutPicker(PinDestination.DrawerTarget))
-                LauncherCommand.OpenAddDrawerContact -> ui.openDialog(LauncherDialog.ContactPicker(PinDestination.DrawerTarget))
-                LauncherCommand.RequestCreateContact -> callbacks.onRequestCreateContact(null)
-                is LauncherCommand.ExecuteLauncherAction -> latestExecuteLauncherActionForDispatch(cmd.action)
-                LauncherCommand.OpenSnoozedQueue -> {
-                    ui.openFolderTarget = null
-                    ui.openDialog(LauncherDialog.SnoozedQueue)
-                }
-                LauncherCommand.OpenAllNotifications -> {
-                    ui.openFolderTarget = null
-                    ui.openDialog(LauncherDialog.AllNotifications)
-                }
-                LauncherCommand.OpenNotificationHistory -> {
-                    ui.openFolderTarget = null
-                    ui.openDialog(LauncherDialog.NotificationHistory)
-                }
-                LauncherCommand.OpenNotificationRules -> {
-                    ui.openFolderTarget = null
-                    ui.openDialog(LauncherDialog.NotificationRules)
-                }
-
-                LauncherCommand.OpenNotificationsSectionSettings -> {
-                    ui.openFolderTarget = null
-                    ui.openNotificationsSectionSettings()
-                }
-                LauncherCommand.OpenWeatherCalendarSectionSettings -> ui.openWeatherCalendarSectionSettings()
-                LauncherCommand.OpenManageLockedApps -> ui.openDialog(LauncherDialog.ManageLockedApps)
-                LauncherCommand.OpenLogViewer -> ui.openDialog(LauncherDialog.LogViewer)
-                is LauncherCommand.OpenSettings -> {
-                    LauncherSettingsActivity.launch(context, initialSection = cmd.section)
-                }
-                LauncherCommand.OpenThemeEditor -> {
-                    LauncherSettingsActivity.launch(context, openThemeEditor = true)
-                }
-                LauncherCommand.RequestBackupLayout -> requestBackupLayout()
-                LauncherCommand.RequestRestoreLayout -> callbacks.onRestoreLayout()
-
-                is LauncherCommand.LaunchApp -> launchOrPreviewApp(cmd.app)
-                is LauncherCommand.LaunchPinnedShortcut -> latestExecutePinnedShortcutForDispatch(cmd.shortcut)
-                is LauncherCommand.LaunchAvailableShortcut -> {
-                    launchAvailableShortcutRespectingLock(
-                        context = context,
-                        item = cmd.item,
-                        stateHolder = stateHolder,
-                        callbacks = callbacks,
-                        beforeLaunch = { ui.openFolderTarget = null }
-                    )
-                }
-                is LauncherCommand.PinAvailableShortcut -> {
-                    ui.openDialog(LauncherDialog.PinSearchShortcutConfirm(cmd.item))
-                }
-                is LauncherCommand.OpenContact -> latestHandleContactTapForDispatch(cmd.contact)
-                is LauncherCommand.DialContact -> {
-                    ui.openFolderTarget = null
-                    stateHolder.recordContactInteraction(cmd.contact)
-                    val phone = cmd.contact.primaryPhone
-                    if (phone.isNullOrBlank()) callbacks.onOpenContact(cmd.contact) else callbacks.onDialContact(phone)
-                }
-                is LauncherCommand.MessageContact -> {
-                    ui.openFolderTarget = null
-                    stateHolder.recordContactInteraction(cmd.contact)
-                    val phone = cmd.contact.primaryPhone
-                    if (phone.isNullOrBlank()) callbacks.onOpenContact(cmd.contact) else callbacks.onMessageContact(phone)
-                }
-                is LauncherCommand.LongPressSearchContact -> {
-                    openDrawerContactContextMenu(ui, stateHolder.state, cmd.contact)
-                }
-                LauncherCommand.RequestContactsPermission -> callbacks.onRequestContactsPermission()
-                is LauncherCommand.OpenHomeFolder -> {
-                    stateHolder.recordFolderOpen(cmd.folder.id)
-                    val anchor = ui.layout.resolveHomeFolderRect(stateHolder.state, latestCurrentPageIndexForDispatch, cmd.folder.id)
-                    ui.openFolderTarget = FolderContextTarget(
-                        folderId = cmd.folder.id,
-                        location = FolderLocation.HOME,
-                        anchorRect = anchor,
-                        touchPosition = ui.layout.lastTouchRootPos
-                    )
-                }
-                is LauncherCommand.LongPressWidget -> {
-                    if (latestHomeGridLockedForDispatch) {
-                        callbacks.onShowToast("Layout editing is locked")
-                    } else {
-                        ui.resizingWidgetId = null
-                        ui.activeContextMenu = ContextMenuTarget.HomeWidget(cmd.itemId)
-                    }
-                }
-
-                LauncherCommand.FinishResizeWidget -> ui.resizingWidgetId = null
-                is LauncherCommand.RebindHomeWidget -> {
-                    cmd.widget.providerComponent?.let { comp ->
-                        callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(cmd.widget.id))
-                    }
-                }
-
-                LauncherCommand.RefreshWeather -> ui.weatherRefreshTick++
-                LauncherCommand.ConfigureWeather -> ui.openDialog(LauncherDialog.WeatherConfig)
-                LauncherCommand.RequestLocationPermission -> callbacks.onRequestLocationPermission()
-                LauncherCommand.OpenWeatherDetails -> {
-                    val snap = when (val ws = ui.weatherState) {
-                        is WeatherUiState.Loaded -> ws.snapshot
-                        is WeatherUiState.Loading -> ws.previous
-                        is WeatherUiState.Error -> ws.previous
-                        else -> null
-                    }
-                    when (stateHolder.state.settings.weatherTapAction) {
-                        WeatherTapAction.FORECAST_SHEET -> {
-                            if (snap != null) ui.openDialog(LauncherDialog.WeatherForecast)
-                            else ui.openDialog(LauncherDialog.WeatherConfig)
-                        }
-                        WeatherTapAction.WEATHER_APP -> {
-                            LauncherSystemIntentHelper.openWeatherApp(
-                                context = context,
-                                configuredAppKey = stateHolder.state.settings.weatherTapAppKey,
-                                allApps = ui.allApps,
-                                onLaunchApp = launchOrPreviewApp,
-                                onFallback = {
-                                    if (snap != null) ui.openDialog(LauncherDialog.WeatherForecast)
-                                    else LauncherSystemIntentHelper.openWeatherDetails(context, null, callbacks.onShowToast)
-                                },
-                                onShowToast = callbacks.onShowToast
-                            )
-                        }
-                        WeatherTapAction.WEB_FORECAST -> {
-                            LauncherSystemIntentHelper.openWeatherDetails(
-                                context = context,
-                                locationName = snap?.locationName,
-                                onShowToast = callbacks.onShowToast,
-                                latitude = snap?.latitude,
-                                longitude = snap?.longitude
-                            )
-                        }
-                        WeatherTapAction.REFRESH -> {
-                            ui.weatherRefreshTick++
-                            callbacks.onShowToast("Refreshing weather…")
-                        }
-                    }
-                }
-                LauncherCommand.RequestCalendarPermission -> callbacks.onRequestCalendarPermission()
-                is LauncherCommand.OpenCalendarEvent -> callbacks.onOpenCalendarEvent(cmd.event)
-                LauncherCommand.OpenCalendarApp -> callbacks.onOpenCalendarApp()
-
-                LauncherCommand.RequestNotificationAccess -> callbacks.onOpenNotificationAccessSettings()
-                is LauncherCommand.OpenNotification -> callbacks.onOpenNotification(cmd.item)
-                is LauncherCommand.TriggerNotificationAction -> callbacks.onTriggerNotificationAction(cmd.item, cmd.action)
-                is LauncherCommand.SendDirectReply -> callbacks.onSendDirectReply(cmd.item, cmd.action, cmd.text, cmd.dismissAfter)
-                is LauncherCommand.DismissNotification -> NotificationHub.dismiss(cmd.key)
-                is LauncherCommand.CreateRuleFromNotification -> {
-                    ui.openDialog(LauncherDialog.NotificationRuleEditor(RuleEditorSheetSeed(fromNotification = cmd.item)))
-                }
-                LauncherCommand.ClearAllClearableNotifications -> NotificationHub.clearAllClearable()
-            }
-        }
-    }
+    val launcherDispatch = rememberLauncherCommandDispatcher(
+        context = context,
+        ui = ui,
+        stateHolder = stateHolder,
+        currentPageIndex = currentPageIndex,
+        isEditLocked = isEditLocked,
+        executeLauncherAction = executeLauncherAction,
+        executePinnedShortcut = executePinnedShortcut,
+        handleContactTap = handleContactTap,
+        launchOrPreviewApp = launchOrPreviewApp,
+        requestBackupLayout = requestBackupLayout,
+        callbacks = callbacks
+    )
 
     CompositionLocalProvider(
         LocalLauncherDispatch provides launcherDispatch,
@@ -1080,7 +872,6 @@ internal fun LauncherRoot(
         appIconByPackage = appIconByPackage,
         currentPageIndex = currentPageIndex,
         pendingSystemPinRequest = pendingSystemPinRequest,
-        pendingLegacyPinRequest = pendingLegacyPinRequest,
         hasNotificationAccess = hasNotificationAccess,
         hasLockAccessibility = hasLockAccessibility,
         hasLocationPermission = hasLocationPermission,
@@ -1092,127 +883,4 @@ internal fun LauncherRoot(
     )
     }
 }
-
-@Composable
-private fun LauncherWidgetAzPadOverlayHost(
-    ui: LauncherUiState,
-    dimBackground: Boolean,
-    widthPercent: Int
-) {
-    val transitions = LocalLauncherTransitions.current
-    val livePad = ui.activeWidgetAzPadOverlay?.takeIf { !ui.isDrawerOpen }
-    val lastPadHolder = remember { arrayOfNulls<ActiveAzPadOverlayState>(1) }
-    if (livePad != null) lastPadHolder[0] = livePad
-    AnimatedVisibility(
-        visible = livePad != null,
-        enter = EnterTransition.None,
-        exit = transitions.azPadExit()
-    ) {
-        DisposableEffect(Unit) {
-            onDispose {
-                if (ui.activeWidgetAzPadOverlay == null || ui.isDrawerOpen) {
-                    lastPadHolder[0] = null
-                }
-            }
-        }
-        val padState = livePad ?: lastPadHolder[0] ?: return@AnimatedVisibility
-        DrawerAzPadOverlay(
-            rows = padState.rows,
-            activeAzLetter = padState.activeAzLetter,
-            anchorButtonRect = padState.anchorButtonRect,
-            boundsHolder = padState.boundsHolder,
-            dimBackground = dimBackground,
-            widthPercent = widthPercent,
-            hoveredLabelProvider = { ui.activeWidgetAzPadOverlay?.hoveredLabel },
-            modifier = Modifier.fillMaxSize()
-        )
-    }
-}
-
-@Composable
-private fun LauncherGlassBlurContainer(
-    ui: LauncherUiState,
-    glassBlurEnabled: Boolean,
-    glassBlurRadiusDp: Int,
-    blurBehindFolder: Boolean,
-    blurBehindAppDrawer: Boolean,
-    widgetBlurEnabled: Boolean,
-    hasExternalPinOverlay: Boolean,
-    isDraggingOverHome: Boolean,
-    onUpdateWindowBackdropBlur: (Int) -> Unit,
-    content: @Composable () -> Unit
-) {
-    val density = LocalDensity.current
-    val targetGlassBlurDp = if (
-        glassBlurEnabled &&
-        !isDraggingOverHome &&
-        (hasExternalPinOverlay || ui.shouldBlurHomeBackdrop(blurBehindFolder, blurBehindAppDrawer))
-    ) {
-        glassBlurRadiusDp.dp
-    } else {
-        0.dp
-    }
-    val transitions = LocalLauncherTransitions.current
-    val animatedHomeBlurDpState = animateDpAsState(
-        targetValue = targetGlassBlurDp,
-        animationSpec = transitions.effectsSpec(0.85f),
-        label = "transparent_home_blur"
-    )
-    val targetWindowBlurPx = if (widgetBlurEnabled) {
-        0
-    } else {
-        with(density) { (targetGlassBlurDp * 1.35f).toPx().roundToInt() }
-    }
-    LaunchedEffect(targetWindowBlurPx) {
-        onUpdateWindowBackdropBlur(targetWindowBlurPx)
-    }
-
-    val blurEffectCache = remember { CachedBlurEffectHolder() }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val blurPx = animatedHomeBlurDpState.value.toPx()
-                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
-                    if (blurEffectCache.effect == null || abs(blurEffectCache.radiusPx - blurPx) > 0.25f) {
-                        blurEffectCache.radiusPx = blurPx
-                        blurEffectCache.effect = BlurEffect(blurPx, blurPx, TileMode.Decal)
-                    }
-                    blurEffectCache.effect
-                } else {
-                    blurEffectCache.radiusPx = -1f
-                    blurEffectCache.effect = null
-                    null
-                }
-            }
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun LauncherHomeScreenHost(
-    stateHolder: LauncherStateHolder,
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    data: HomeScreenData,
-    drag: HomeScreenDragState,
-    bounds: HomeScreenBoundsCallbacks,
-    interactions: HomeScreenInteractionCallbacks
-) {
-    HomeScreen(
-        state = stateHolder.nonUsageStateSlice,
-        pagerState = pagerState,
-        data = data,
-        drag = drag,
-        bounds = bounds,
-        interactions = interactions
-    )
-}
-
-private class CachedBlurEffectHolder {
-    var radiusPx: Float = -1f
-    var effect: RenderEffect? = null
-}
-
 

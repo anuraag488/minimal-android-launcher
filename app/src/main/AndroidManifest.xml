@@ -83,14 +83,6 @@
             </intent-filter>
         </activity>
 
-        <receiver
-            android:name=".service.InstallShortcutReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.android.launcher.action.INSTALL_SHORTCUT" />
-            </intent-filter>
-        </receiver>
-
         <service
             android:name=".service.LauncherNotificationListenerService"
             android:exported="true"
