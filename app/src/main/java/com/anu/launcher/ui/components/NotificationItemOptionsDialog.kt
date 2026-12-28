@@ -70,7 +70,7 @@ internal fun copyNotificationTextToClipboard(
     if (onToast != null) {
         onToast(toastMessage)
     } else {
-        Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context.applicationContext, toastMessage, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -99,7 +99,7 @@ private fun shareNotificationText(
         if (onErrorToast != null) {
             onErrorToast("Unable to share")
         } else {
-            Toast.makeText(context, "Unable to share", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context.applicationContext, "Unable to share", Toast.LENGTH_SHORT).show()
         }
     }
 }

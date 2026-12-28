@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.data.resetNotificationElementImageSizes
 import com.anu.launcher.data.resetNotificationElementTextSizes
+import kotlinx.coroutines.delay
 
 /**
  * Shared Notification swipe, default snooze duration, appearance preview/controls,
@@ -109,6 +112,20 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
     )
 
     if (settings.notificationHistoryEnabled) {
+        var pendingTrimLimit by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(pendingTrimLimit) {
+            val targetLimit = pendingTrimLimit ?: return@LaunchedEffect
+            delay(650L)
+            NotificationHistoryStore.trimToLimit(context.applicationContext, targetLimit)
+            pendingTrimLimit = null
+        }
+        DisposableEffect(Unit) {
+            onDispose {
+                pendingTrimLimit?.let { limit ->
+                    NotificationHistoryStore.trimToLimit(context.applicationContext, limit)
+                }
+            }
+        }
         BoundSettingSliderRow(
             stateHolder = stateHolder,
             title = "History retention limit",
@@ -117,8 +134,8 @@ internal fun SharedNotificationSwipeSnoozeAndHistoryControls(
             min = NotificationWidgetConfig.MIN_HISTORY_LIMIT,
             max = NotificationWidgetConfig.MAX_HISTORY_LIMIT,
             step = NotificationWidgetConfig.HISTORY_LIMIT_STEP,
-            debounce = false,
-            onAfterChange = { limit -> NotificationHistoryStore.trimToLimit(context.applicationContext, limit) }
+            debounce = true,
+            onAfterChange = { limit -> pendingTrimLimit = limit }
         ) { copy(notificationHistoryLimit = it) }
     }
 

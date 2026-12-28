@@ -647,9 +647,36 @@ class LauncherSettingsActivity : ComponentActivity() {
             }
 
             ruleEditorSeed?.let { seed ->
+                val rawActiveNotifs by NotificationHub.notifications.collectAsStateWithLifecycle()
+                val appLockSessionTick by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
+                val liveRuleTestNotifs = remember(
+                    rawActiveNotifs,
+                    launcherState.settings.redactLockedAppNotifications,
+                    launcherState.settings.appLockTimeoutSeconds,
+                    launcherState.lockedAppKeys,
+                    appLockSessionTick
+                ) {
+                    if (!launcherState.settings.redactLockedAppNotifications || launcherState.lockedAppKeys.isEmpty()) {
+                        rawActiveNotifs
+                    } else {
+                        rawActiveNotifs.map { item ->
+                            if (launcherState.shouldRedactPackageNotification(item.packageName)) {
+                                item.copy(
+                                    title = item.appName.ifBlank { "Locked app" },
+                                    text = "Content hidden — unlock app to view",
+                                    messages = emptyList(),
+                                    actions = emptyList()
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                    }
+                }
                 NotificationRuleEditorSheetDialog(
                     seed = seed,
                     allApps = allApps,
+                    activeNotifications = liveRuleTestNotifs,
                     onDismiss = { ruleEditorSeed = null },
                     onSave = { savedRule ->
                         stateHolder.addOrUpdateNotificationRule(savedRule)
@@ -763,7 +790,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     appShortcuts = availableAppShortcuts,
                     createActivities = availableCreateShortcuts,
                     appIconsByPackage = appIconByPackage,
-                    hasShortcutPermission = AppRepository.hasShortcutPermission(this@LauncherSettingsActivity),
+                    hasShortcutPermission = remember(resumeTick, permissionTick) { AppRepository.hasShortcutPermission(this@LauncherSettingsActivity) },
                     isLoading = isLoadingShortcuts,
                     onDismiss = { gestureShortcutPickerSlot = null },
                     onSelectAppShortcut = { item ->

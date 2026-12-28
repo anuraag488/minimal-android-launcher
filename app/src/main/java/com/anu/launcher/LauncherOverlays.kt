@@ -48,7 +48,6 @@ import com.anu.launcher.data.linkPinnedShortcutToDrawer
 import com.anu.launcher.data.moveFolderContactToHome
 import com.anu.launcher.data.moveFolderShortcutToHome
 import com.anu.launcher.data.pinDrawerShortcutToHome
-import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.removeAppFromFolder
 import com.anu.launcher.data.removeChildFolderFromParent
@@ -266,9 +265,6 @@ private fun LauncherAppMenuOverlay(
             callbacks.onLaunchApp(target.app)
         },
         onLaunchShortcut = { shortcut ->
-            val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(context, shortcut.shortcutInfo)
-            stateHolder.recordAppShortcutLaunch(cachedShortcut)
-            stateHolder.hydrateShortcutIconAsync(context, shortcut.shortcutInfo)
             ui.openFolderTarget = null
             ui.isDrawerOpen = false
             callbacks.onLaunchShortcut(shortcut)

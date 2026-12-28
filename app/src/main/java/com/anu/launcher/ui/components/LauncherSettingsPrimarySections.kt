@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -166,6 +167,7 @@ internal fun HomeGridSettingsSection(
             Spacer(modifier = Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 homePages.forEachIndexed { idx, page ->
+                    key(page.id) {
                     val mainTag = if (idx == primaryPageIndex && homePages.size > 1) " (Main)" else ""
                     SettingToggleRow(
                         title = "Page ${idx + 1}$mainTag",
@@ -173,6 +175,7 @@ internal fun HomeGridSettingsSection(
                         checked = page.verticalScrollEnabled,
                         onCheckedChange = { enabled -> stateHolder.setPageVerticalScrollEnabled(idx, enabled) }
                     )
+                    }
                 }
             }
 
@@ -192,6 +195,7 @@ internal fun HomeGridSettingsSection(
             Spacer(modifier = Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 homePages.forEachIndexed { idx, page ->
+                    key(page.id) {
                     val mainTag = if (idx == primaryPageIndex && homePages.size > 1) " (Main)" else ""
                     SettingToggleRow(
                         title = "Page ${idx + 1}$mainTag",
@@ -199,6 +203,7 @@ internal fun HomeGridSettingsSection(
                         checked = page.removePadding,
                         onCheckedChange = { enabled -> stateHolder.setPageRemovePadding(idx, enabled) }
                     )
+                    }
                 }
             }
         }

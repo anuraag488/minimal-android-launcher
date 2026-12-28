@@ -48,6 +48,8 @@ import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.data.recordShortcutLaunch
+import com.anu.launcher.data.recordAppShortcutLaunch
+import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
@@ -316,6 +318,9 @@ class MainActivity : ComponentActivity() {
                             onLaunchShortcut = { shortcut ->
                                 val pkg = shortcut.shortcutInfo.`package`
                                 val launchBlock = {
+                                    val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(this@MainActivity, shortcut.shortcutInfo)
+                                    stateHolder.recordAppShortcutLaunch(cachedShortcut)
+                                    stateHolder.hydrateShortcutIconAsync(this@MainActivity, shortcut.shortcutInfo)
                                     if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
                                         showToast("Unable to open shortcut")
                                     }

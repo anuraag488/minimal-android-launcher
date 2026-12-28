@@ -356,10 +356,10 @@ internal class LauncherUiState {
     var contactSearchResults by mutableStateOf<List<ContactInfo>>(emptyList())
 
     var weatherRefreshTick by mutableIntStateOf(0)
-    var lastHandledWeatherRefreshTick by mutableIntStateOf(0)
+    var lastHandledWeatherRefreshTick: Int = 0
     var weatherScheduleTick by mutableIntStateOf(0)
     var weatherState by mutableStateOf<WeatherUiState>(WeatherUiState.Loading())
-    var lastWeatherFetchKey by mutableStateOf("")
+    var lastWeatherFetchKey: String = ""
     var upcomingCalendarEvents by mutableStateOf<List<UpcomingCalendarEvent>>(emptyList())
 
     var appMenuShortcuts by mutableStateOf<List<AppShortcutItem>>(emptyList())
