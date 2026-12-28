@@ -17,8 +17,9 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.data.NotificationSnoozeStore
 import com.anu.launcher.data.NotificationHistoryEntry
+import com.anu.launcher.data.NotificationSnoozeStore
+import com.anu.launcher.data.SnoozedNotificationEntry
 
 /**
  * Runs [onUnlocked] immediately if [packageName] is not locked or is within its active unlock
@@ -211,4 +212,9 @@ internal fun NotificationHistoryEntry.redactedForLockedApp(): NotificationHistor
     text = "Content hidden — unlock app to view",
     matchedRuleName = null,
     matchedRuleActions = null
+)
+
+internal fun SnoozedNotificationEntry.redactedForLockedApp(): SnoozedNotificationEntry = copy(
+    title = appName.ifBlank { "Locked app" },
+    text = "Content hidden — unlock app to view"
 )

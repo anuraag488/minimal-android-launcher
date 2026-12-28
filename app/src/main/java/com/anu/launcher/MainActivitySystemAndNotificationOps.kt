@@ -19,7 +19,6 @@ import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
-import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
 
 internal fun MainActivity.launchApp(app: AppInfo) {

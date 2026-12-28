@@ -223,7 +223,6 @@ internal fun StickyHeaderCard(
                         } else {
                             clip = false
                         }
-                        }
                     }
             ) {
                 body { computeShiftPx().toFloat() }

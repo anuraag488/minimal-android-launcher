@@ -9,8 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.platform.LocalWindowInfo
 import android.app.WallpaperManager
 import android.os.Build
-import android.provider.Settings
 import android.database.ContentObserver
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -835,7 +835,7 @@ private fun rememberWallpaperColorState(
         extractWallpaperSwatchList(wallpaperColors)
     }
     var quantizedWallpaperSwatches by remember { mutableStateOf<List<Color>>(emptyList()) }
-    LaunchedEffect(appCtx, needQuantizedSwatches, wallpaperTick, themeRefreshTick, if (needQuantizedSwatches if (needQuantizedSwatches) resumeTick else 0if (needQuantizedSwatches) resumeTick else 0 quantizedWallpaperSwatches.isEmpty()) resumeTick else 0) {
+    LaunchedEffect(appCtx, needQuantizedSwatches, wallpaperTick, themeRefreshTick, if (needQuantizedSwatches && quantizedWallpaperSwatches.isEmpty()) resumeTick else 0) {
         if (!needQuantizedSwatches) {
             if (quantizedWallpaperSwatches.isNotEmpty()) quantizedWallpaperSwatches = emptyList()
             return@LaunchedEffect
@@ -894,7 +894,7 @@ private fun rememberWallpaperBlurBackdropState(
         if (widgetBlurEnabled) widgetBlurGrainEnabled else false,
         if (blurEnabledInSettings) wallpaperTick else 0,
         if (blurEnabledInSettings) themeRefreshTick else 0,
-        if (blurEnabledInSettings if (blurEnabledInSettings) resumeTick else 0,if (blurEnabledInSettings) resumeTick else 0, (solidWindowBackground || widgetBlurStatus == WallpaperBlurStatus.PERMISSION_REQUIRED)) resumeTick else 0,
+        if (blurEnabledInSettings && (solidWindowBackground || widgetBlurStatus == WallpaperBlurStatus.PERMISSION_REQUIRED)) resumeTick else 0,
         if (widgetBlurEnabled) containerSize.width else 0,
         if (widgetBlurEnabled) containerSize.height else 0
     ) {
