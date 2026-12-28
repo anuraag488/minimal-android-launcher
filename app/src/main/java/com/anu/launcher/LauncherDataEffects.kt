@@ -327,7 +327,7 @@ private fun LauncherPackageAndAppSyncEffects(
         }
     }
 
-    LaunchedEffect(appCtx, resumeTick, ui.profileRefreshTick) {
+    LaunchedEffect(appCtx, ui.profileRefreshTick) {
         val latestProfiles = withContext(Dispatchers.IO) {
             UserProfileRepository.loadProfiles(appCtx)
         }
@@ -581,7 +581,6 @@ private fun LauncherPackageAndAppSyncEffects(
     LaunchedEffect(
         cachedContactKeys,
         hasContactsPermission,
-        resumeTick,
         permissionTick,
         contactsObserverTick
     ) {
@@ -599,7 +598,6 @@ private fun LauncherPackageAndAppSyncEffects(
         cachedContacts,
         hasContactsPermission,
         iconStyle.iconShape,
-        resumeTick,
         permissionTick,
         contactsObserverTick
     ) {

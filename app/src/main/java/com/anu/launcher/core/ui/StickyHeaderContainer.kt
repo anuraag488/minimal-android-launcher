@@ -32,6 +32,8 @@ import kotlin.math.roundToInt
 private class StickyCardMetrics {
     var containerHeightPx: Int = 0
     var headerBandHeightPx: Int = 0
+    var lastClipPx: Float = -1f
+    var cachedClipShape: TopClippedRectShape? = null
 }
 
 private data class TopClippedRectShape(
@@ -209,7 +211,18 @@ internal fun StickyHeaderCard(
                         val topClip = computeShiftPx().toFloat()
                         if (topClip > 0.5f) {
                             clip = true
-                            shape = TopClippedRectShape(topClipPx = topClip)
+                            val cached = metrics.cachedClipShape
+                            if (cached == null || metrics.lastClipPx != topClip) {
+                                val next = TopClippedRectShape(topClipPx = topClip)
+                                metrics.lastClipPx = topClip
+                                metrics.cachedClipShape = next
+                                shape = next
+                            } else {
+                                shape = cached
+                            }
+                        } else {
+                            clip = false
+                        }
                         }
                     }
             ) {

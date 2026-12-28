@@ -14,6 +14,7 @@ import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
+import com.anu.launcher.ui.theme.clearGlassSurfaceBrushCache
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -99,6 +100,7 @@ internal class LauncherContainer(
             WeatherRepository.clearMemoryCaches()
             AppRepository.invalidateShortcutSearchCache()
             WallpaperBlurRepository.invalidateCache()
+            clearGlassSurfaceBrushCache()
             AppRepository.clearRenderedIconCache()
             cachedInstalledApps = emptyList()
         }

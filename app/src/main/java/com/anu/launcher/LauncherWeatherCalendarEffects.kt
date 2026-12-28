@@ -443,7 +443,7 @@ internal fun LauncherCalendarSyncEffects(
     LaunchedEffect(
         calendarSlice,
         hasCalendarPermission,
-        resumeTick,
+        isActivityStarted,
         permissionTick,
         calendarScheduleTick,
         systemTimeChangeTick

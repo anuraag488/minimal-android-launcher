@@ -21,7 +21,6 @@ import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
-import com.anu.launcher.core.SharedMainHandler
 
 internal fun MainActivity.launchApp(app: AppInfo) {
     val liveState = stateHolder.state
@@ -163,7 +162,6 @@ internal fun MainActivity.triggerNotificationAction(
     runIfPackageUnlocked(item.packageName, item.appName.ifBlank { item.packageName }) {
         try {
             sendPendingIntentCompat(action.actionIntent)
-            SharedMainHandler.postDelayed({ NotificationHub.refresh() }, 350L)
         } catch (err: Throwable) {
             if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.w(MainActivity.ERROR_TAG, "Notification action '${action.title}' failed for ${item.packageName}", err)
@@ -200,7 +198,6 @@ internal fun MainActivity.sendDirectReply(
         try {
             sendPendingIntentCompat(action.actionIntent, fillInIntent)
             showToast("Reply sent")
-            SharedMainHandler.postDelayed({ NotificationHub.refresh() }, 450L)
         } catch (err: Throwable) {
             if (err is kotlin.coroutines.cancellation.CancellationException) throw err
             LauncherLogger.e(MainActivity.ERROR_TAG, "Direct reply failed for ${item.packageName}", err)

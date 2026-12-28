@@ -634,7 +634,6 @@ internal fun rememberLauncherNotificationUiState(
         notifSlice.appLockTimeoutSeconds,
         notifSlice.lockedAppKeys,
         notifSlice.notificationRules,
-        resumeTick,
         ruleTimeWindowTick,
         systemTimeChangeTick,
         appLockSessionTick

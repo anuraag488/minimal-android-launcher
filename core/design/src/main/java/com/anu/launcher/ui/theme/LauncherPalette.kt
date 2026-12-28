@@ -290,6 +290,10 @@ private class GlassSurfaceBrushes(
 
 private val glassSurfaceBrushCache = LruCache<GlassBrushCacheKey, GlassSurfaceBrushes>(32)
 
+fun clearGlassSurfaceBrushCache() {
+    glassSurfaceBrushCache.evictAll()
+}
+
 private fun resolveGlassSurfaceBrushes(
     palette: LauncherPalette,
     surfaceColor: Color,

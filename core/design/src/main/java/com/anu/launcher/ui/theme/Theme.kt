@@ -809,7 +809,7 @@ private fun rememberWallpaperColorState(
         extractWallpaperSwatchList(wallpaperColors)
     }
     var quantizedWallpaperSwatches by remember { mutableStateOf<List<Color>>(emptyList()) }
-    LaunchedEffect(appCtx, needQuantizedSwatches, wallpaperTick, themeRefreshTick, if (needQuantizedSwatches) resumeTick else 0) {
+    LaunchedEffect(appCtx, needQuantizedSwatches, wallpaperTick, themeRefreshTick, if (needQuantizedSwatches if (needQuantizedSwatches) resumeTick else 0if (needQuantizedSwatches) resumeTick else 0 quantizedWallpaperSwatches.isEmpty()) resumeTick else 0) {
         if (!needQuantizedSwatches) {
             if (quantizedWallpaperSwatches.isNotEmpty()) quantizedWallpaperSwatches = emptyList()
             return@LaunchedEffect
@@ -868,7 +868,7 @@ private fun rememberWallpaperBlurBackdropState(
         if (widgetBlurEnabled) widgetBlurGrainEnabled else false,
         if (blurEnabledInSettings) wallpaperTick else 0,
         if (blurEnabledInSettings) themeRefreshTick else 0,
-        if (blurEnabledInSettings) resumeTick else 0,
+        if (blurEnabledInSettings if (blurEnabledInSettings) resumeTick else 0,if (blurEnabledInSettings) resumeTick else 0, (solidWindowBackground || widgetBlurStatus == WallpaperBlurStatus.PERMISSION_REQUIRED)) resumeTick else 0,
         if (widgetBlurEnabled) containerSize.width else 0,
         if (widgetBlurEnabled) containerSize.height else 0
     ) {
