@@ -9,6 +9,7 @@ import android.provider.ContactsContract
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.LauncherLogger
 import com.anu.launcher.data.UserProfileRepository
+import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.model.PinDestination
@@ -37,10 +38,12 @@ internal fun MainActivity.launchApp(app: AppInfo) {
                 packageName = app.packageName,
                 timeoutSeconds = stateHolder.state.settings.appLockTimeoutSeconds
             )
+            stateHolder.recordAppLaunch(app.key)
             LauncherSystemIntentHelper.launchAppDirect(this, app, this::showToast)
         }
         return
     }
+    stateHolder.recordAppLaunch(app.key)
     LauncherSystemIntentHelper.launchAppDirect(this, app, this::showToast)
 }
 

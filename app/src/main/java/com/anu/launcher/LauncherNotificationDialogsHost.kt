@@ -35,7 +35,6 @@ import com.anu.launcher.ui.components.NotificationsWidgetSettingsDialog
 import com.anu.launcher.ui.components.WeatherCalendarWidgetSettingsDialog
 import com.anu.launcher.data.addOrUpdateNotificationRule
 import com.anu.launcher.data.deleteNotificationRule
-import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.toggleNotificationRuleEnabled
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,7 +87,6 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
         val app = appsByKey.values.firstOrNull { it.packageName == pkg && it.isPersonalProfile }
             ?: appsByKey.values.firstOrNull { it.packageName == pkg }
         if (app != null) {
-            stateHolder.recordAppLaunch(app.key)
             callbacks.onLaunchApp(app)
         } else {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
@@ -134,7 +132,6 @@ internal fun LauncherNotificationsAndRulesDialogsHost(
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
-                stateHolder.recordAppLaunch(targetApp.key)
                 callbacks.onLaunchApp(targetApp)
             },
             onOpenNotification = { notif ->

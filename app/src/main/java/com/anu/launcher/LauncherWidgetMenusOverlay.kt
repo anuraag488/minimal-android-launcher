@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.bringHomeItemToFront
-import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.removeHomeItem
 import com.anu.launcher.data.sendHomeItemToBack
 import com.anu.launcher.data.setHomeItemPinMode
@@ -311,7 +310,6 @@ private fun rememberWidgetParentAppAction(
     val openAction: (() -> Unit)? = when {
         parentWidgetApp != null -> {
             {
-                stateHolder.recordAppLaunch(parentWidgetApp.key)
                 callbacks.onLaunchApp(parentWidgetApp)
             }
         }

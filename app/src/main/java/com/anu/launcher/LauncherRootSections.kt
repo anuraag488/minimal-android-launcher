@@ -61,7 +61,6 @@ import kotlinx.coroutines.CoroutineScope
 import com.anu.launcher.data.addHomePage
 import com.anu.launcher.data.addHomePageAtLeft
 import com.anu.launcher.data.moveHomePage
-import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.data.removeHomePage
@@ -443,7 +442,6 @@ internal fun LauncherPopupWidgetDialogHost(
                 openAppLabel = parentApp?.let { "Open ${it.label}" },
                 onOpenApp = parentApp?.let { app ->
                     {
-                        stateHolder.recordAppLaunch(app.key)
                         callbacks.onLaunchApp(app)
                     }
                 },

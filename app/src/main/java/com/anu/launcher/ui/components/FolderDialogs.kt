@@ -471,6 +471,7 @@ fun FolderSettingsDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         uninstalledRememberedApps.forEach { (appKey, label) ->
+                            androidx.compose.runtime.key(appKey) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -509,6 +510,7 @@ fun FolderSettingsDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            }
                             }
                         }
                     }

@@ -78,7 +78,6 @@ import kotlin.math.roundToInt
 import com.anu.launcher.ui.components.IconBadgeAppearance
 import com.anu.launcher.ui.components.LocalIconBadgeAppearance
 import com.anu.launcher.data.clearUsageHistory
-import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.data.resizeWidgetRect
@@ -397,7 +396,6 @@ internal fun LauncherRoot(
                 ui.isDrawerOpen = false
                 ui.drawerAutoFocusSearch = false
                 ui.drawerSearchQuery = ""
-                stateHolder.recordAppLaunch(app.key)
                 callbacks.onLaunchApp(app)
             }
         }

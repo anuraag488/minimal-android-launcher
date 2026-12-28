@@ -230,13 +230,13 @@ fun AppDrawerOverlay(
         if (systemKeyboardRequestTick <= 0 || useBuiltInKeyboard) return@LaunchedEffect
         withFrameNanos { }
         withFrameNanos { }
-        repeat(6) { attempt ->
+        for (attempt in 0 until 6) {
             val ok = runCatching {
                 searchFocusRequester.requestFocus()
                 true
             }.getOrDefault(false)
             withFrameNanos { }
-            if (ok && isSearchFocused) return@repeat
+            if (ok && isSearchFocused) break
             if (attempt < 5) delay(25L)
         }
         keyboardController?.show()

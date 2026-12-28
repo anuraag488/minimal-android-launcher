@@ -48,7 +48,6 @@ import com.anu.launcher.data.linkPinnedShortcutToDrawer
 import com.anu.launcher.data.moveFolderContactToHome
 import com.anu.launcher.data.moveFolderShortcutToHome
 import com.anu.launcher.data.pinDrawerShortcutToHome
-import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.removeAppFromFolder
@@ -264,7 +263,6 @@ private fun LauncherAppMenuOverlay(
             ui.isDrawerOpen = false
             ui.drawerAutoFocusSearch = false
             ui.drawerSearchQuery = ""
-            stateHolder.recordAppLaunch(target.app.key)
             callbacks.onLaunchApp(target.app)
         },
         onLaunchShortcut = { shortcut ->
@@ -830,7 +828,6 @@ private fun LauncherShortcutMenuOverlay(
                 {
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
-                    stateHolder.recordAppLaunch(app.key)
                     callbacks.onLaunchApp(app)
                 }
             },

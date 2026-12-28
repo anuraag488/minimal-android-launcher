@@ -47,6 +47,7 @@ import com.anu.launcher.data.addContactToHome
 import com.anu.launcher.model.LauncherBuiltinShortcuts
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
+import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.ui.components.NotificationUiRuntimeStore
@@ -324,6 +325,7 @@ class MainActivity : ComponentActivity() {
                             onLaunchPinnedShortcut = { pinned ->
                                 if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
                                     val launchBlock = {
+                                        stateHolder.recordShortcutLaunch(pinned.id)
                                         if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
                                             showToast("Unable to open shortcut")
                                         }

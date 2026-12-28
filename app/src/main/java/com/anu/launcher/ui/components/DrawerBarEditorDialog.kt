@@ -189,6 +189,7 @@ internal fun DrawerBarEditorDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 currentTokens.forEach { tok ->
+                    androidx.compose.runtime.key(tok) {
                     val isSearch = tok == DrawerBarTokens.DRAWER_SEARCH
                     Box(
                         modifier = Modifier
@@ -208,6 +209,7 @@ internal fun DrawerBarEditorDialog(
                             tint = if (isSearch) palette.onPrimaryContainer else palette.textPrimary,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
                     }
                 }
             }
@@ -236,7 +238,7 @@ internal fun DrawerBarEditorDialog(
                         max = DockAppearanceConfig.MAX_ICON_SIZE_PERCENT,
                         step = DockAppearanceConfig.ICON_SIZE_STEP_PERCENT,
                         valueSuffix = "%",
-                        debounce = false
+                        debounce = true
                     ) { copy(drawerBarIconSizePercent = it) }
 
                     Spacer(modifier = Modifier.height(6.dp))

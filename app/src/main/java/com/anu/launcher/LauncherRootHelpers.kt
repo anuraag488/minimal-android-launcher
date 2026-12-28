@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.LauncherActionType
@@ -351,18 +350,22 @@ internal fun rememberLauncherActionHandlers(
 
     val executePinnedShortcut: (PinnedShortcut) -> Unit = remember(ui, stateHolder, callbacks, executeLauncherAction) {
         { sc ->
-            stateHolder.recordShortcutLaunch(sc.id)
             val action = LauncherBuiltinShortcuts.resolveAction(sc)
             when {
                 LauncherBuiltinShortcuts.isPopupWidget(sc) -> {
+                    stateHolder.recordShortcutLaunch(sc.id)
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
                     ui.drawerSearchQuery = ""
                     ui.activePopupWidgetShortcutId = sc.id
                 }
-                action != null -> executeLauncherAction(action)
+                action != null -> {
+                    stateHolder.recordShortcutLaunch(sc.id)
+                    executeLauncherAction(action)
+                }
                 LauncherBuiltinShortcuts.isNotificationHistory(sc) -> {
+                    stateHolder.recordShortcutLaunch(sc.id)
                     ui.openFolderTarget = null
                     ui.isDrawerOpen = false
                     ui.drawerAutoFocusSearch = false
@@ -392,7 +395,6 @@ internal fun rememberLauncherActionHandlers(
                             ui.isDrawerOpen = false
                         ui.drawerAutoFocusSearch = false
                         ui.drawerSearchQuery = ""
-                        stateHolder.recordAppLaunch(app.key)
                         callbacks.onLaunchApp(app)
                     } else {
                         callbacks.onShowToast("Assigned app is unavailable")
