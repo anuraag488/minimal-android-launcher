@@ -603,6 +603,16 @@ internal fun rememberLauncherNotificationUiState(
         }
     }
 
+    LaunchedEffect(isActivityStarted, appLockSessionTick) {
+        if (!isActivityStarted) return@LaunchedEffect
+        AppLockSessionStore.pruneExpiredSessions()
+        val waitMs = AppLockSessionStore.nextExpiryDelayMillis() ?: return@LaunchedEffect
+        delay(waitMs + 100L)
+        if (isActivityStarted) {
+            AppLockSessionStore.pruneExpiredSessions()
+        }
+    }
+
     var ruleTimeWindowTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(isActivityStarted, notifSlice.notificationRules, ruleTimeWindowTick, systemTimeChangeTick) {
         if (!isActivityStarted) return@LaunchedEffect

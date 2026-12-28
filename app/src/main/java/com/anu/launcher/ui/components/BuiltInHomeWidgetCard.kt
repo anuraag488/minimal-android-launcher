@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -383,7 +384,11 @@ private fun StandaloneNotificationsCard(
     val containerNotifications = resolvedState.containerNotifications
     val clearableCount = resolvedState.clearableCount
     val onClearWidgetNotifications = resolvedState.onClear
-    val unseenContainerCount = resolvedState.unseenCount
+    val unseenContainerCount by remember(containerNotifications) {
+        derivedStateOf {
+            containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) }
+        }
+    }
     val groupedSlots = resolvedState.groupedSlots
     val truncatedCount = resolvedState.truncatedCount
 

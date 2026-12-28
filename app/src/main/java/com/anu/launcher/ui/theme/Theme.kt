@@ -845,6 +845,7 @@ private fun rememberWallpaperBlurBackdropState(
 ): Pair<WallpaperBlurRenderState, WallpaperBlurStatus> {
     val appCtx = remember(context) { context.applicationContext }
     val blurCrossfade = remember { Animatable(1f) }
+    val lastBlurSliderParams = remember { intArrayOf(-1, -1) }
     val blurRenderState = remember {
         WallpaperBlurRenderState(progressProvider = { blurCrossfade.value })
     }
@@ -884,7 +885,13 @@ private fun rememberWallpaperBlurBackdropState(
             }
             return@LaunchedEffect
         }
-        if (blurRenderState.current != null) {
+        val slidersChanged = lastBlurSliderParams[0] != -1 && (
+            lastBlurSliderParams[0] != widgetBlurRadiusDp ||
+                lastBlurSliderParams[1] != widgetBlurVibrancyPercent
+            )
+        lastBlurSliderParams[0] = widgetBlurRadiusDp
+        lastBlurSliderParams[1] = widgetBlurVibrancyPercent
+        if (blurRenderState.current != null && slidersChanged) {
             delay(80L)
         }
         val (loaded, status) = WallpaperBlurRepository.loadBlurredWallpaper(

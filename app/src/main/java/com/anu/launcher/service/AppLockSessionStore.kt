@@ -138,4 +138,38 @@ object AppLockSessionStore {
         return unlockedAppUntilMs.values.any { it > now } ||
             unlockedPackageUntilMs.values.any { it > now }
     }
+
+    fun nextExpiryDelayMillis(): Long? {
+        val now = SystemClock.elapsedRealtime()
+        var earliest = Long.MAX_VALUE
+        val vaultUntil = hiddenVaultUnlockedUntilMs.get()
+        if (vaultUntil > 0L) {
+            earliest = minOf(earliest, vaultUntil)
+        }
+        unlockedAppUntilMs.values.forEach { until ->
+            if (until < earliest) earliest = until
+        }
+        unlockedPackageUntilMs.values.forEach { until ->
+            if (until < earliest) earliest = until
+        }
+        if (earliest == Long.MAX_VALUE) return null
+        return (earliest - now).coerceAtLeast(0L)
+    }
+
+    fun pruneExpiredSessions(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        var changed = false
+        val vaultUntil = hiddenVaultUnlockedUntilMs.get()
+        if (vaultUntil in 1L..now && hiddenVaultUnlockedUntilMs.compareAndSet(vaultUntil, 0L)) {
+            changed = true
+        }
+        unlockedAppUntilMs.entries.forEach { (k, until) ->
+            if (until <= now && unlockedAppUntilMs.remove(k, until)) changed = true
+        }
+        unlockedPackageUntilMs.entries.forEach { (k, until) ->
+            if (until <= now && unlockedPackageUntilMs.remove(k, until)) changed = true
+        }
+        if (changed) bumpVersion()
+        return changed
+    }
 }

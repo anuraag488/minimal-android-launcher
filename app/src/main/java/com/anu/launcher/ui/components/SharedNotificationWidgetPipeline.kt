@@ -71,7 +71,7 @@ internal fun resolveNotificationWidgetState(
         groupedSlots = groupedSlots,
         truncatedCount = (containerNotifications.size - displayed.size).coerceAtLeast(0),
         clearableCount = clearableKeys.size,
-        unseenCount = containerNotifications.count { !NotificationUiRuntimeStore.isNotificationSeen(it) },
+        unseenCount = 0,
         onClear = {
             if (hasPackageFilter) {
                 clearableKeys.forEach(onDismissNotification)

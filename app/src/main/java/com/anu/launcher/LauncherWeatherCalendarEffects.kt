@@ -399,7 +399,7 @@ internal fun LauncherCalendarSyncEffects(
         }
         val registered = runCatching {
             resolver.registerContentObserver(
-                CalendarContract.Events.CONTENT_URI,
+                CalendarContract.CONTENT_URI,
                 true,
                 observer
             )

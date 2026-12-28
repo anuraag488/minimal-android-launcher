@@ -753,7 +753,7 @@ private fun DaylightProgressCard(
     shape: Shape
 ) {
     val palette = LocalLauncherPalette.current
-    val nowMs = remember(sunriseMs, sunsetMs) { System.currentTimeMillis() }
+    val nowMs = remember(sunriseMs, sunsetMs, LocalSystemTimeChangeTick.current) { System.currentTimeMillis() }
     val progress = ((nowMs - sunriseMs).toFloat() / (sunsetMs - sunriseMs).coerceAtLeast(1L).toFloat())
         .coerceIn(0f, 1f)
     val isSunUp = nowMs in sunriseMs..sunsetMs
