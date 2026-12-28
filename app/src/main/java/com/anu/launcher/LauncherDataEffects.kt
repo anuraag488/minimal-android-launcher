@@ -32,6 +32,7 @@ import kotlinx.coroutines.isActive
 import com.anu.launcher.data.reconcileInstalledApps
 import androidx.compose.runtime.derivedStateOf
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.os.Process
 import android.os.UserHandle
 import com.anu.launcher.data.UserProfileRepository
@@ -58,6 +59,7 @@ internal fun LauncherDataEffects(
     callbacks: LauncherActivityCallbacks,
     isActivityStarted: Boolean,
     resumeTick: Int,
+    systemTimeChangeTick: Int = 0,
     permissionTick: Int,
     hasLocationPermission: Boolean,
     hasCalendarPermission: Boolean,
@@ -87,6 +89,7 @@ internal fun LauncherDataEffects(
         stateHolder = stateHolder,
         isActivityStarted = isActivityStarted,
         resumeTick = resumeTick,
+        systemTimeChangeTick = systemTimeChangeTick,
         permissionTick = permissionTick,
         hasCalendarPermission = hasCalendarPermission,
         isScreenInteractive = isScreenInteractive
@@ -172,6 +175,7 @@ private fun LauncherPackageAndAppSyncEffects(
     val pendingPackageEvents = remember(appCtx) { LinkedHashMap<Pair<String, Long>, PendingPackageEvent>() }
     val packageEventSignal = remember(appCtx) { Channel<Unit>(Channel.CONFLATED) }
     val latestIconStyle by rememberUpdatedState(iconStyle)
+    var shortcutChangeTick by remember { mutableIntStateOf(0) }
 
     fun enqueuePackageEvent(pkg: String, userSerial: Long, incoming: PendingPackageEvent) {
         if (pkg.isBlank()) return
@@ -293,6 +297,17 @@ private fun LauncherPackageAndAppSyncEffects(
                     if (user == myHandle) return
                     val ev = if (replacing) PendingPackageEvent.Changed(null) else PendingPackageEvent.Removed
                     packageNames.forEach { pkg -> enqueueForProfile(pkg, user, ev) }
+                }
+
+                override fun onShortcutsChanged(
+                    packageName: String,
+                    shortcuts: List<ShortcutInfo>,
+                    user: UserHandle
+                ) {
+                    AppRepository.evictShortcutIconsForPackage(packageName)
+                    if (stateHolder.state.pinnedShortcuts.values.any { it.packageName == packageName }) {
+                        shortcutChangeTick++
+                    }
                 }
             }.also { cb ->
                 runQuietly { launcherApps.registerCallback(cb, SharedMainHandler) }
@@ -517,6 +532,7 @@ private fun LauncherPackageAndAppSyncEffects(
     LaunchedEffect(
         ui.refreshTrigger,
         pinnedShortcuts,
+        shortcutChangeTick,
         iconStyle
     ) {
         ui.shortcutIcons = AppRepository.loadPinnedShortcutIcons(

@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private var permissionTick by mutableIntStateOf(0)
     private var homeButtonPressTick by mutableIntStateOf(0)
     private var returnToLauncherTick by mutableIntStateOf(0)
+    private var systemTimeChangeTick by mutableIntStateOf(0)
     private var hasStoppedSinceLaunch: Boolean = false
     private var isActivityStarted by mutableStateOf(false)
     private var lastAppliedWindowBlurPx: Int = -1
@@ -98,8 +99,15 @@ class MainActivity : ComponentActivity() {
     private var screenOffReceiverRegistered: Boolean = false
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                AppLockSessionStore.lockAllNow()
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> AppLockSessionStore.lockAllNow()
+                Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
+                    systemTimeChangeTick++
+                }
+                Intent.ACTION_TIME_CHANGED -> {
+                    systemTimeChangeTick++
+                    themeConfigTick++
+                }
             }
         }
     }
@@ -225,7 +233,12 @@ class MainActivity : ComponentActivity() {
             ContextCompat.registerReceiver(
                 this,
                 screenOffReceiver,
-                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_DATE_CHANGED)
+                    addAction(Intent.ACTION_TIME_CHANGED)
+                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                },
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
             true
@@ -418,7 +431,8 @@ class MainActivity : ComponentActivity() {
                     isActivityStarted = isActivityStarted,
                     permissionTick = permissionTick,
                     homeButtonPressTick = homeButtonPressTick,
-                    returnToLauncherTick = returnToLauncherTick
+                    returnToLauncherTick = returnToLauncherTick,
+                    systemTimeChangeTick = systemTimeChangeTick
                 )
             }
         }
@@ -496,6 +510,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        com.anu.launcher.ui.components.SystemIconMaskUnitCache.invalidate()
         super.onConfigurationChanged(newConfig)
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val nightChanged = newNightMode != lastNightMode

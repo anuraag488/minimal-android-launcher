@@ -128,7 +128,6 @@ import com.anu.launcher.ui.theme.LocalWallpaperBlurRenderState
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -230,14 +229,14 @@ fun AppDrawerOverlay(
         if (systemKeyboardRequestTick <= 0 || useBuiltInKeyboard) return@LaunchedEffect
         withFrameNanos { }
         withFrameNanos { }
-        for (attempt in 0 until 6) {
+        for (attempt in 0 until 4) {
             val ok = runCatching {
                 searchFocusRequester.requestFocus()
                 true
             }.getOrDefault(false)
             withFrameNanos { }
             if (ok && isSearchFocused) break
-            if (attempt < 5) delay(25L)
+            if (attempt < 3) withFrameNanos { }
         }
         keyboardController?.show()
     }

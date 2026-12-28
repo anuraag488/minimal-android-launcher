@@ -111,12 +111,11 @@ private fun getOrBuildCachedUnitPathCopy(shape: IconShapeOption): AndroidPath {
     }
 }
 
-private object SystemIconMaskUnitCache {
+internal object SystemIconMaskUnitCache {
     private val lock = Any()
     private var cachedMaskSpec: String? = null
-    private var cachedMaskCheckMs: Long = 0L
     private var cachedUnitPath: AndroidPath? = null
-    private const val MASK_SPEC_CHECK_INTERVAL_MS = 30_000L
+    private var initialized: Boolean = false
 
     private fun readSystemMaskSpec(): String = runCatching {
         val sysRes = Resources.getSystem()
@@ -124,43 +123,44 @@ private object SystemIconMaskUnitCache {
         if (id != 0) sysRes.getString(id) else ""
     }.getOrDefault("")
 
+    fun invalidate() {
+        synchronized(lock) {
+            initialized = false
+        }
+    }
+
     fun getScaledCopy(sizePx: Float): AndroidPath? {
-        val nowMs = android.os.SystemClock.elapsedRealtime()
         val unitCopy = synchronized(lock) {
-            val needRefresh = cachedUnitPath == null ||
-                (nowMs - cachedMaskCheckMs) >= MASK_SPEC_CHECK_INTERVAL_MS
-            val spec = if (needRefresh) {
-                cachedMaskCheckMs = nowMs
-                readSystemMaskSpec()
-            } else {
-                cachedMaskSpec
-            }
-            if (cachedMaskSpec != spec || cachedUnitPath == null) {
-                cachedMaskSpec = spec
-                cachedUnitPath = runCatching {
-                    val mask = AdaptiveIconDrawable(null, null).iconMask
-                    if (mask != null && !mask.isEmpty) {
-                        val copy = AndroidPath(mask)
-                        val bounds = RectF()
-                        copy.computeBounds(bounds, true)
-                        val scaleBase = maxOf(bounds.width(), bounds.height())
-                            .takeIf { it.isFinite() && it > 1f } ?: 100f
-                        val scale = 1f / scaleBase
-                        val scaledW = bounds.width() * scale
-                        val scaledH = bounds.height() * scale
-                        val matrix = Matrix().apply {
-                            postTranslate(-bounds.left, -bounds.top)
-                            postScale(scale, scale)
-                            postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
+            if (!initialized) {
+                initialized = true
+                val spec = readSystemMaskSpec()
+                if (cachedMaskSpec != spec || cachedUnitPath == null) {
+                    cachedMaskSpec = spec
+                    cachedUnitPath = runCatching {
+                        val mask = AdaptiveIconDrawable(null, null).iconMask
+                        if (mask != null && !mask.isEmpty) {
+                            val copy = AndroidPath(mask)
+                            val bounds = RectF()
+                            copy.computeBounds(bounds, true)
+                            val scaleBase = maxOf(bounds.width(), bounds.height())
+                                .takeIf { it.isFinite() && it > 1f } ?: 100f
+                            val scale = 1f / scaleBase
+                            val scaledW = bounds.width() * scale
+                            val scaledH = bounds.height() * scale
+                            val matrix = Matrix().apply {
+                                postTranslate(-bounds.left, -bounds.top)
+                                postScale(scale, scale)
+                                postTranslate((1f - scaledW) / 2f, (1f - scaledH) / 2f)
+                            }
+                            copy.transform(matrix)
+                            copy
+                        } else {
+                            null
                         }
-                        copy.transform(matrix)
-                        copy
-                    } else {
-                        null
-                    }
-                }.onFailure { err ->
-                    LauncherLogger.w(ICON_SHAPE_TAG, "Failed to read system icon mask", err)
-                }.getOrNull()
+                    }.onFailure { err ->
+                        LauncherLogger.w(ICON_SHAPE_TAG, "Failed to read system icon mask", err)
+                    }.getOrNull()
+                }
             }
             cachedUnitPath?.let { AndroidPath(it) }
         } ?: return null

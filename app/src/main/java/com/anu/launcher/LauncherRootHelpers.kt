@@ -563,6 +563,7 @@ internal fun rememberLauncherNotificationUiState(
     stateHolder: LauncherStateHolder,
     isActivityStarted: Boolean,
     resumeTick: Int,
+    systemTimeChangeTick: Int = 0,
     homeSwipeUpCallback: (() -> Unit)?,
     homeSwipeDownCallback: (() -> Unit)?,
     callbacks: LauncherActivityCallbacks
@@ -603,7 +604,7 @@ internal fun rememberLauncherNotificationUiState(
     }
 
     var ruleTimeWindowTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isActivityStarted, notifSlice.notificationRules, ruleTimeWindowTick) {
+    LaunchedEffect(isActivityStarted, notifSlice.notificationRules, ruleTimeWindowTick, systemTimeChangeTick) {
         if (!isActivityStarted) return@LaunchedEffect
         val waitMs = NotificationRuleEngine.nextTimeWindowBoundaryDelayMillis(notifSlice.notificationRules)
             ?: return@LaunchedEffect
@@ -626,6 +627,7 @@ internal fun rememberLauncherNotificationUiState(
         notifSlice.notificationRules,
         resumeTick,
         ruleTimeWindowTick,
+        systemTimeChangeTick,
         appLockSessionTick
     ) {
         val profileFiltered = if (isPrivateSpaceLocked) {

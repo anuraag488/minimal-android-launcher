@@ -561,7 +561,7 @@ internal fun WeatherForecastSheetDialog(
                         }
 
                         if (forecast.daily.isNotEmpty()) {
-                            val today = remember { LocalDate.now() }
+                            val today = remember(LocalSystemTimeChangeTick.current) { LocalDate.now() }
                             val weekMin = remember(forecast.daily) {
                                 forecast.daily.minOf { it.minTempDegrees }
                             }

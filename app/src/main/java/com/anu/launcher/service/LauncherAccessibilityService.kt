@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class LockScreenResult {
     LOCKED,
@@ -16,6 +19,7 @@ class LauncherAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance = this
+        _isConnected.value = true
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -29,6 +33,7 @@ class LauncherAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         if (activeInstance === this) {
             activeInstance = null
+            _isConnected.value = false
         }
         return super.onUnbind(intent)
     }
@@ -36,6 +41,7 @@ class LauncherAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         if (activeInstance === this) {
             activeInstance = null
+            _isConnected.value = false
         }
         super.onDestroy()
     }
@@ -43,6 +49,9 @@ class LauncherAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         private var activeInstance: LauncherAccessibilityService? = null
+
+        private val _isConnected = MutableStateFlow(false)
+        val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
         fun isServiceEnabled(): Boolean {
             // Only report ready when the accessibility service is actively bound so Settings

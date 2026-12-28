@@ -161,8 +161,15 @@ object NotificationHub {
     private val _notifications = MutableStateFlow<List<ActiveNotificationItem>>(emptyList())
     val notifications: StateFlow<List<ActiveNotificationItem>> = _notifications.asStateFlow()
 
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
     @Volatile
     internal var activeService: LauncherNotificationListenerService? = null
+        set(value) {
+            field = value
+            _isConnected.value = value != null
+        }
 
     private val configLock = Any()
 

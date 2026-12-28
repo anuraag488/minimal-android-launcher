@@ -773,7 +773,11 @@ internal fun MediaProgressSection(
             progress.durationMs > 0L
         ) {
             while (true) {
-                delay(500L)
+                val curPos = progress.currentPositionMs(nowElapsedMs)
+                if (curPos >= progress.durationMs) break
+                val remInSecMs = 1_000L - (curPos % 1_000L)
+                val waitMs = (remInSecMs / progress.playbackSpeed).toLong().coerceIn(250L, 1_000L)
+                delay(waitMs)
                 nowElapsedMs = SystemClock.elapsedRealtime()
             }
         }
@@ -963,8 +967,20 @@ internal fun LiveChronometerBadge(
     LaunchedEffect(isLauncherStarted, chronometer.baseWhenMillis, chronometer.isCountDown) {
         nowMillis = System.currentTimeMillis()
         if (!isLauncherStarted) return@LaunchedEffect
+        if (chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis) return@LaunchedEffect
         while (true) {
-            delay(1_000L)
+            val curDiff = if (chronometer.isCountDown) {
+                (chronometer.baseWhenMillis - nowMillis).coerceAtLeast(0L)
+            } else {
+                (nowMillis - chronometer.baseWhenMillis).coerceAtLeast(0L)
+            }
+            val waitMs = if (chronometer.isCountDown) {
+                val rem = curDiff % 1_000L
+                (if (rem == 0L) 1_000L else rem).coerceIn(200L, 1_000L)
+            } else {
+                (1_000L - (curDiff % 1_000L)).coerceIn(200L, 1_000L)
+            }
+            delay(waitMs)
             nowMillis = System.currentTimeMillis()
             if (chronometer.isCountDown && nowMillis >= chronometer.baseWhenMillis) {
                 break

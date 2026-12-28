@@ -560,5 +560,6 @@ val LocalNotificationWidgetBehavior = compositionLocalOf { NotificationWidgetBeh
 internal val LocalNotificationTextDensityApplied = compositionLocalOf { false }
 val LocalIsLauncherStarted = compositionLocalOf { true }
 val LocalIsCurrentHomePage = compositionLocalOf { true }
+val LocalSystemTimeChangeTick = compositionLocalOf { 0 }
 
 

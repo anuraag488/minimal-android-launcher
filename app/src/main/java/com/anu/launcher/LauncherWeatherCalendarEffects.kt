@@ -5,8 +5,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.provider.CalendarContract
-import java.time.Duration
-import java.time.LocalDateTime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -376,6 +374,7 @@ internal fun LauncherCalendarSyncEffects(
     stateHolder: LauncherStateHolder,
     isActivityStarted: Boolean,
     resumeTick: Int,
+    systemTimeChangeTick: Int = 0,
     permissionTick: Int,
     hasCalendarPermission: Boolean,
     isScreenInteractive: () -> Boolean
@@ -418,7 +417,8 @@ internal fun LauncherCalendarSyncEffects(
         isActivityStarted,
         anyHomeWidgetNeedsCalendar,
         hasCalendarPermission,
-        ui.upcomingCalendarEvents
+        ui.upcomingCalendarEvents,
+        systemTimeChangeTick
     ) {
         if (!isActivityStarted || !isScreenInteractive() || !anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             return@LaunchedEffect
@@ -429,14 +429,8 @@ internal fun LauncherCalendarSyncEffects(
             .filterNot { it.allDay }
             .map { it.endMillis }
             .filter { it > nowMs }
-            .minOrNull()
-        val nowLdt = LocalDateTime.now()
-        val untilMidnightMs = Duration.between(
-            nowLdt,
-            nowLdt.toLocalDate().plusDays(1).atStartOfDay()
-        ).toMillis().coerceAtLeast(1_000L)
-        val untilEndMs = earliestTimedEnd?.let { (it - nowMs).coerceAtLeast(1_000L) }
-        val waitMs = if (untilEndMs != null) minOf(untilEndMs, untilMidnightMs) else untilMidnightMs
+            .minOrNull() ?: return@LaunchedEffect
+        val waitMs = (earliestTimedEnd - nowMs).coerceAtLeast(1_000L)
         delay(waitMs + 500L)
         if (isActivityStarted && isScreenInteractive()) {
             calendarScheduleTick++
@@ -448,7 +442,8 @@ internal fun LauncherCalendarSyncEffects(
         hasCalendarPermission,
         resumeTick,
         permissionTick,
-        calendarScheduleTick
+        calendarScheduleTick,
+        systemTimeChangeTick
     ) {
         if (!calendarSlice.anyHomeWidgetNeedsCalendar || !hasCalendarPermission) {
             ui.upcomingCalendarEvents = emptyList()

@@ -398,12 +398,11 @@ class LauncherSettingsActivity : ComponentActivity() {
 
         val appIconByPackage = remember(allApps) { AppRepository.buildAppIconByPackageMap(allApps) }
         val appsByKey = remember(allApps) { allApps.associateBy { it.key } }
-        val hasNotificationAccess = remember(resumeTick, permissionTick) {
-            NotificationHub.hasNotificationAccess(this@LauncherSettingsActivity)
+        val isNotifServiceConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
+        val hasNotificationAccess = remember(resumeTick, permissionTick, isNotifServiceConnected) {
+            isNotifServiceConnected || NotificationHub.hasNotificationAccess(this@LauncherSettingsActivity)
         }
-        val hasLockAccessibility = remember(resumeTick, permissionTick) {
-            LauncherAccessibilityService.isServiceEnabled()
-        }
+        val hasLockAccessibility by LauncherAccessibilityService.isConnected.collectAsStateWithLifecycle()
         val hasContactsPermission = remember(resumeTick, permissionTick) {
             ContactsRepository.hasContactsPermission(this@LauncherSettingsActivity)
         }
@@ -833,6 +832,7 @@ class LauncherSettingsActivity : ComponentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        com.anu.launcher.ui.components.SystemIconMaskUnitCache.invalidate()
         super.onConfigurationChanged(newConfig)
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (newNightMode != lastNightMode) {

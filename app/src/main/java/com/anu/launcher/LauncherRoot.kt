@@ -58,6 +58,7 @@ import com.anu.launcher.ui.components.LocalIconLabelSizeSp
 import com.anu.launcher.ui.components.LocalShowIconLabelBackground
 import com.anu.launcher.ui.components.LocalLauncherFolders
 import com.anu.launcher.ui.components.LocalIsLauncherStarted
+import com.anu.launcher.ui.components.LocalSystemTimeChangeTick
 import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
 import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
 import com.anu.launcher.ui.components.LocalWidgetPackageRefreshEpochs
@@ -116,7 +117,8 @@ internal fun LauncherRoot(
     isActivityStarted: Boolean,
     permissionTick: Int,
     homeButtonPressTick: Int = 0,
-    returnToLauncherTick: Int = 0
+    returnToLauncherTick: Int = 0,
+    systemTimeChangeTick: Int = 0
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -177,6 +179,7 @@ internal fun LauncherRoot(
         stateHolder = stateHolder,
         isActivityStarted = isActivityStarted,
         resumeTick = resumeTick,
+        systemTimeChangeTick = systemTimeChangeTick,
         homeSwipeUpCallback = homeSwipeUpCallback,
         homeSwipeDownCallback = homeSwipeDownCallback,
         callbacks = callbacks
@@ -188,13 +191,11 @@ internal fun LauncherRoot(
     val notificationWidgetBehavior = notifUi.notificationWidgetBehavior
     val notificationBadgesByPackage = notifUi.notificationBadgesByPackage
 
-    val hasActiveNotifications = activeNotifications.isNotEmpty()
-    val hasNotificationAccess = remember(resumeTick, hasActiveNotifications) {
-        NotificationHub.hasNotificationAccess(context)
+    val isNotifServiceConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
+    val hasNotificationAccess = remember(resumeTick, isNotifServiceConnected) {
+        isNotifServiceConnected || NotificationHub.hasNotificationAccess(context)
     }
-    val hasLockAccessibility = remember(resumeTick) {
-        LauncherAccessibilityService.isServiceEnabled()
-    }
+    val hasLockAccessibility by LauncherAccessibilityService.isConnected.collectAsStateWithLifecycle()
     val hasCalendarPermission = remember(resumeTick, permissionTick) {
         CalendarRepository.hasCalendarPermission(context)
     }
@@ -232,6 +233,7 @@ internal fun LauncherRoot(
         callbacks = callbacks,
         isActivityStarted = isActivityStarted,
         resumeTick = resumeTick,
+        systemTimeChangeTick = systemTimeChangeTick,
         permissionTick = permissionTick,
         hasLocationPermission = hasLocationPermission,
         hasCalendarPermission = hasCalendarPermission,
@@ -686,6 +688,7 @@ internal fun LauncherRoot(
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
         LocalIsLauncherStarted provides isActivityStarted,
+        LocalSystemTimeChangeTick provides systemTimeChangeTick,
         LocalWidgetThemeEpoch provides themeConfigTick,
         LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch,
         LocalWidgetPackageRefreshEpochs provides ui.widgetPackageEpochs,

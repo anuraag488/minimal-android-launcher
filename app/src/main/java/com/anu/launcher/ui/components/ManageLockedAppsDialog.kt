@@ -39,6 +39,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.service.AppLockSessionStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 
 @Composable
@@ -53,6 +54,8 @@ fun ManageLockedAppsDialog(
     val palette = LocalLauncherPalette.current
     val context = LocalContext.current
     val isDeviceSecure = remember(context) { AppLockSessionStore.isDeviceSecure(context) }
+    val sessionVersion by AppLockSessionStore.sessionVersion.collectAsStateWithLifecycle()
+    val hasActiveSessions = remember(sessionVersion) { AppLockSessionStore.hasAnyActiveSession() }
     var query by remember { mutableStateOf("") }
 
     val filteredApps = remember(allApps, lockedAppKeys, query) {
@@ -172,7 +175,7 @@ fun ManageLockedAppsDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (AppLockSessionStore.hasAnyActiveSession()) {
+                if (hasActiveSessions) {
                     TextButton(onClick = onLockAllSessionsNow) {
                         Icon(
                             painter = painterResource(R.drawable.ic_lock),

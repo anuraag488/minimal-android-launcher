@@ -107,6 +107,19 @@ object AppRepository {
         cachedShortcutIndex = null
     }
 
+    fun evictShortcutIconsForPackage(packageName: String) {
+        if (packageName.isBlank()) return
+        invalidateShortcutSearchCache()
+        val shortcutPkgToken = "|$packageName|"
+        synchronized(iconCacheLock) {
+            renderedShortcutIconCache.snapshot().keys.forEach { scKey ->
+                if (shortcutPkgToken in scKey) {
+                    renderedShortcutIconCache.remove(scKey)
+                }
+            }
+        }
+    }
+
     fun clearRenderedIconCache() {
         synchronized(iconCacheLock) {
             renderedAppIconCache.evictAll()

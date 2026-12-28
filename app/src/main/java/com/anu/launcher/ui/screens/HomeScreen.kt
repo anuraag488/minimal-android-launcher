@@ -87,7 +87,7 @@ import com.anu.launcher.ui.components.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -448,7 +448,7 @@ fun HomeScreen(
                     val pageBoundaryTracker = remember(page.id) { BoundaryOverscrollTracker() }
                     val pageSwipeThresholdPx = with(density) { 48.dp.toPx() }
                     val edgeScrollZonePx = with(density) { 64.dp.toPx() }
-                    val edgeScrollStepPx = with(density) { 14.dp.toPx() }
+                    val edgeScrollPxPerSec = with(density) { 840.dp.toPx() }
 
                     LaunchedEffect(
                         page.verticalScrollEnabled,
@@ -458,18 +458,26 @@ fun HomeScreen(
                         if (!page.verticalScrollEnabled || !isDropTargetActive || !isCurrentPage) {
                             return@LaunchedEffect
                         }
+                        var lastFrameNanos = 0L
                         while (true) {
+                            val frameNanos = withFrameNanos { it }
+                            val dtSec = if (lastFrameNanos == 0L) {
+                                0.016f
+                            } else {
+                                ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                            }
+                            lastFrameNanos = frameNanos
                             val y = latestGetDragPosY()
                             val vp = viewportHolder.rect
                             if (y != null && vp != null) {
+                                val stepPx = edgeScrollPxPerSec * dtSec
                                 when {
                                     y > vp.bottom - edgeScrollZonePx && pageScrollState.canScrollForward ->
-                                        pageScrollState.scrollBy(edgeScrollStepPx)
+                                        pageScrollState.scrollBy(stepPx)
                                     y < vp.top + edgeScrollZonePx && pageScrollState.canScrollBackward ->
-                                        pageScrollState.scrollBy(-edgeScrollStepPx)
+                                        pageScrollState.scrollBy(-stepPx)
                                 }
                             }
-                            delay(16L)
                         }
                     }
 

@@ -64,9 +64,7 @@ import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.frostedGlassSurface
 import com.anu.launcher.ui.theme.wallpaperBlurBackdrop
 import kotlinx.coroutines.delay
-import java.time.Duration
 import java.time.LocalDate
-import java.time.LocalDateTime
 
 @Immutable
 data class WeatherDisplayOptions(
@@ -869,6 +867,7 @@ private fun CalendarSidePane(
 ) {
     val palette = LocalLauncherPalette.current
     val isLauncherStarted = LocalIsLauncherStarted.current
+    val systemTimeChangeTick = LocalSystemTimeChangeTick.current
     val rippleShape = remember(cardCornerRadius) {
         RoundedCornerShape((cardCornerRadius * 0.45f).coerceIn(0.dp, 6.dp))
     }
@@ -877,21 +876,11 @@ private fun CalendarSidePane(
     }
     var todayDate by remember { mutableStateOf(LocalDate.now()) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(isLauncherStarted, todayDate) {
-        val currentDay = LocalDate.now()
-        if (currentDay != todayDate) {
-            todayDate = currentDay
-            nowMillis = System.currentTimeMillis()
-        }
-        if (!isLauncherStarted) return@LaunchedEffect
-        val now = LocalDateTime.now()
-        val nextMidnight = currentDay.plusDays(1).atStartOfDay()
-        val millisUntilMidnight = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
-        delay(millisUntilMidnight + 500L)
+    LaunchedEffect(isLauncherStarted, systemTimeChangeTick) {
         todayDate = LocalDate.now()
         nowMillis = System.currentTimeMillis()
     }
-    LaunchedEffect(isLauncherStarted, events) {
+    LaunchedEffect(isLauncherStarted, events, systemTimeChangeTick) {
         nowMillis = System.currentTimeMillis()
         val currentDay = LocalDate.now()
         if (currentDay != todayDate) todayDate = currentDay
@@ -904,12 +893,7 @@ private fun CalendarSidePane(
                 .flatMap { sequenceOf(it.beginMillis, it.endMillis) }
                 .filter { it > now }
                 .minOrNull() ?: break
-            val nowLdt = LocalDateTime.now()
-            val untilMidnightMs = Duration.between(
-                nowLdt,
-                nowLdt.toLocalDate().plusDays(1).atStartOfDay()
-            ).toMillis().coerceAtLeast(1_000L)
-            val waitMs = minOf((nextBoundaryMs - now).coerceAtLeast(1_000L), untilMidnightMs)
+            val waitMs = (nextBoundaryMs - now).coerceAtLeast(1_000L)
             delay(waitMs + 250L)
             nowMillis = System.currentTimeMillis()
             val tickDay = LocalDate.now()
