@@ -462,9 +462,6 @@ internal fun WeatherForecastSheetDialog(
                                 modifier = Modifier.size(22.dp),
                                 color = palette.primary
                             )
-                                strokeWidth = 2.dp,
-                                color = palette.primary
-                            )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Loading hourly & 7-day forecast…",

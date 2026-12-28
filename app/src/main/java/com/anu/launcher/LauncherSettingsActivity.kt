@@ -89,6 +89,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
@@ -365,8 +367,8 @@ class LauncherSettingsActivity : ComponentActivity() {
             if (gestureShortcutPickerSlot != null) {
                 isLoadingShortcuts = true
                 try {
-                    val (appShortcuts, createShortcuts) = kotlinx.coroutines.coroutineScope {
-                        val scDeferred = kotlinx.coroutines.async {
+                    val (appShortcuts, createShortcuts) = coroutineScope {
+                        val scDeferred = async {
                             AppRepository.loadAllAvailableAppShortcuts(
                                 context = applicationContext,
                                 iconShape = iconStyle.iconShape,
@@ -374,7 +376,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                                 normalizeIconSizes = iconStyle.normalizeIconSizes
                             )
                         }
-                        val createDeferred = kotlinx.coroutines.async {
+                        val createDeferred = async {
                             AppRepository.loadCreateShortcutActivities(
                                 context = applicationContext,
                                 iconShape = iconStyle.iconShape,
