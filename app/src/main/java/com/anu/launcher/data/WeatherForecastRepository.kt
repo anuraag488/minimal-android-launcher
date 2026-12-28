@@ -3,11 +3,10 @@ package com.anu.launcher.data
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.anu.launcher.model.WeatherProviderOption
+import com.anu.launcher.core.AppCoroutineScopes
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -305,7 +304,7 @@ object WeatherForecastRepository {
         val forecast: WeatherExtendedForecast
     )
 
-    private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val fetchScope get() = AppCoroutineScopes.io
     private val inFlightLock = Any()
     private val inFlightFetches = HashMap<String, Deferred<WeatherForecastUiState>>()
 

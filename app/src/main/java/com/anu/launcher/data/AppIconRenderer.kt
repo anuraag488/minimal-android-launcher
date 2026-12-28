@@ -11,7 +11,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.anu.launcher.model.IconShapeOption
-import com.anu.launcher.ui.components.createIconMaskPath
+import com.anu.launcher.core.createIconMaskPath
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt

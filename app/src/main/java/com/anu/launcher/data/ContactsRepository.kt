@@ -1,5 +1,5 @@
 package com.anu.launcher.data
-import com.anu.launcher.runQuietly
+import com.anu.launcher.core.runQuietly
 
 import android.Manifest
 import android.content.ContentResolver
@@ -22,7 +22,7 @@ import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactInfo
 import com.anu.launcher.model.IconShapeOption
-import com.anu.launcher.ui.components.createIconMaskPath
+import com.anu.launcher.core.createIconMaskPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async

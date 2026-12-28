@@ -8,8 +8,8 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
-import com.anu.launcher.data.LauncherLogger
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.core.LauncherLogger
+import com.anu.launcher.data.AppLockSessionStore
 
 /**
  * Coordinates framework BiometricPrompt (API 29+) and KeyguardManager device-credential fallback

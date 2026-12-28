@@ -1,5 +1,5 @@
 package com.anu.launcher
-import com.anu.launcher.ui.components.BackupExportConfirmDialog
+import com.anu.launcher.core.ui.BackupExportConfirmDialog
 
 import android.Manifest
 import android.app.Activity
@@ -38,7 +38,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.LauncherStateHolder
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.WeatherRepository
@@ -58,29 +58,27 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.CreateShortcutActivityItem
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.HomeGestureSlot
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.LauncherCommand
-import com.anu.launcher.ui.components.LauncherLogViewerDialog
-import com.anu.launcher.ui.components.LauncherSettingsScreen
-import com.anu.launcher.ui.components.LauncherSettingsSection
-import com.anu.launcher.ui.components.LauncherSettingsUiCallbacks
-import com.anu.launcher.ui.components.LocalLauncherDispatch
-import com.anu.launcher.ui.components.LocalLauncherFolders
-import com.anu.launcher.ui.components.LocalLockedAppKeys
-import com.anu.launcher.ui.components.ManageLockedAppsDialog
-import com.anu.launcher.ui.components.NotificationHistoryDialog
-import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
-import com.anu.launcher.ui.components.NotificationRulesSheetDialog
-import com.anu.launcher.ui.components.NotificationsWidgetSettingsDialog
-import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
-import com.anu.launcher.ui.components.RuleEditorSheetSeed
-import com.anu.launcher.ui.components.ShortcutPickerDialog
-import com.anu.launcher.ui.components.ThemeEditorScreen
-import com.anu.launcher.ui.components.WeatherCalendarWidgetSettingsDialog
-import com.anu.launcher.ui.components.DrawerBarEditorDialog
-import com.anu.launcher.ui.components.WeatherConfigDialog
+import com.anu.launcher.feature.settings.LauncherLogViewerDialog
+import com.anu.launcher.feature.settings.LauncherSettingsScreen
+import com.anu.launcher.feature.settings.LauncherSettingsSection
+import com.anu.launcher.feature.settings.LauncherSettingsUiCallbacks
+import com.anu.launcher.feature.folder.LocalLauncherFolders
+import com.anu.launcher.core.ui.LocalLockedAppKeys
+import com.anu.launcher.feature.settings.ManageLockedAppsDialog
+import com.anu.launcher.feature.notifications.NotificationHistoryDialog
+import com.anu.launcher.feature.notifications.NotificationRuleEditorSheetDialog
+import com.anu.launcher.feature.notifications.NotificationRulesSheetDialog
+import com.anu.launcher.feature.home.NotificationsWidgetSettingsDialog
+import com.anu.launcher.core.ui.ReorderPinnedDrawerItemsDialog
+import com.anu.launcher.feature.notifications.RuleEditorSheetSeed
+import com.anu.launcher.core.ui.ShortcutPickerDialog
+import com.anu.launcher.feature.themeeditor.ThemeEditorScreen
+import com.anu.launcher.feature.home.WeatherCalendarWidgetSettingsDialog
+import com.anu.launcher.feature.drawer.DrawerBarEditorDialog
+import com.anu.launcher.feature.weather.WeatherConfigDialog
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
@@ -198,11 +196,10 @@ class LauncherSettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        LauncherLogger.init(this)
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         enableEdgeToEdge()
 
-        val (holder, _, manager) = LauncherAppSession.getOrCreate(this)
+        val (holder, _, manager) = LauncherContainer.from(this).getOrCreateSession()
         stateHolder = holder
         appWidgetManager = manager
 
@@ -307,7 +304,7 @@ class LauncherSettingsActivity : ComponentActivity() {
             }
         }
 
-        var allApps by remember { mutableStateOf(LauncherAppSession.cachedInstalledApps) }
+        var allApps by remember { mutableStateOf(LauncherContainer.from(applicationContext).cachedInstalledApps) }
         var shortcutIcons by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
         var cachedContactPhotos by remember { mutableStateOf<Map<String, ImageBitmap?>>(emptyMap()) }
         var availableAppShortcuts by remember { mutableStateOf<List<AvailableAppShortcutItem>>(emptyList()) }
@@ -317,7 +314,7 @@ class LauncherSettingsActivity : ComponentActivity() {
         val lastLoadedIconStyleRef = remember { arrayOfNulls<com.anu.launcher.data.IconStyleSlice>(1) }
         LaunchedEffect(showThemeEditor, iconStyle, resumeTick) {
             if (showThemeEditor) return@LaunchedEffect
-            val cached = LauncherAppSession.cachedInstalledApps
+            val cached = LauncherContainer.from(applicationContext).cachedInstalledApps
             val styleChanged = lastLoadedIconStyleRef[0] != null && lastLoadedIconStyleRef[0] != iconStyle
             if (!styleChanged && cached.isNotEmpty() && allApps.isEmpty()) {
                 allApps = cached
@@ -331,7 +328,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                 )
                 allApps = loaded
                 lastLoadedIconStyleRef[0] = iconStyle
-                LauncherAppSession.cachedInstalledApps = loaded
+                LauncherContainer.from(applicationContext).cachedInstalledApps = loaded
             }
         }
         LaunchedEffect(showThemeEditor, showReorderFavourites, launcherState.pinnedShortcuts, iconStyle) {
@@ -466,7 +463,7 @@ class LauncherSettingsActivity : ComponentActivity() {
                     LauncherSystemIntentHelper.openDefaultHomeSettings(this@LauncherSettingsActivity)
                 },
                 onRestartLauncher = {
-                    LauncherAppSession.requestLauncherRestart()
+                    LauncherContainer.from(this@LauncherSettingsActivity).requestLauncherRestart()
                     showToast("Restarting launcher…")
                     finish()
                 },
@@ -834,7 +831,6 @@ class LauncherSettingsActivity : ComponentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        com.anu.launcher.ui.components.SystemIconMaskUnitCache.invalidate()
         super.onConfigurationChanged(newConfig)
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (newNightMode != lastNightMode) {
@@ -843,20 +839,7 @@ class LauncherSettingsActivity : ComponentActivity() {
         }
     }
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            com.anu.launcher.ui.theme.WallpaperBlurRepository.clearPreviewThumbnailCache()
-        }
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            ContactsRepository.clearMemoryCaches()
-            WeatherRepository.clearMemoryCaches()
-            AppRepository.invalidateShortcutSearchCache()
-            com.anu.launcher.ui.theme.WallpaperBlurRepository.invalidateCache()
-            AppRepository.clearRenderedIconCache()
-            LauncherAppSession.cachedInstalledApps = emptyList()
-        }
-    }
+            LauncherContainer.from(applicationContext).cachedInstalledApps = emptyList()
 
     override fun onDestroy() {
         deviceAuthHelper.cancelAndClear()

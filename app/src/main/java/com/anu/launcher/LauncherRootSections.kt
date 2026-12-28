@@ -43,10 +43,10 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.UsageKeys
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.ui.components.HomePagesOverviewOverlay
-import com.anu.launcher.ui.components.PopupWidgetDialog
-import com.anu.launcher.ui.components.LauncherSettingsSection
-import com.anu.launcher.ui.screens.AppDrawerOverlay
+import com.anu.launcher.feature.home.HomePagesOverviewOverlay
+import com.anu.launcher.feature.home.PopupWidgetDialog
+import com.anu.launcher.feature.settings.LauncherSettingsSection
+import com.anu.launcher.feature.drawer.AppDrawerOverlay
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
@@ -67,9 +67,9 @@ import com.anu.launcher.data.removeHomePage
 import com.anu.launcher.data.setPrimaryHomePage
 import com.anu.launcher.data.updatePopupWidgetShortcutHeight
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.ui.screens.AppDrawerOverlayActions
-import com.anu.launcher.ui.screens.AppDrawerOverlayData
-import com.anu.launcher.ui.screens.AppDrawerOverlayDragState
+import com.anu.launcher.feature.drawer.AppDrawerOverlayActions
+import com.anu.launcher.feature.drawer.AppDrawerOverlayData
+import com.anu.launcher.feature.drawer.AppDrawerOverlayDragState
 import com.anu.launcher.data.clearUsageHistory
 
 internal fun openDrawerContactContextMenu(

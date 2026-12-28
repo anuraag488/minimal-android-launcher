@@ -16,14 +16,14 @@ import com.anu.launcher.data.WeatherUiState
 import androidx.compose.runtime.mutableIntStateOf
 import com.anu.launcher.data.LauncherStateHolder
 import kotlinx.coroutines.delay
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
-import com.anu.launcher.ui.components.SharedMainHandler
+import com.anu.launcher.core.SharedMainHandler
 
 private class WeatherSyncRuntimeState {
     var errorRetryCount: Int = 0

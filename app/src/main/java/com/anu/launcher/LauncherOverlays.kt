@@ -24,10 +24,10 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.AppLongPressMenuOverlay
-import com.anu.launcher.ui.components.ContactOptionsOverlay
-import com.anu.launcher.ui.components.FolderOptionsOverlay
-import com.anu.launcher.ui.components.PinnedShortcutOptionsOverlay
+import com.anu.launcher.core.ui.AppLongPressMenuOverlay
+import com.anu.launcher.core.ui.ContactOptionsOverlay
+import com.anu.launcher.feature.folder.FolderOptionsOverlay
+import com.anu.launcher.core.ui.PinnedShortcutOptionsOverlay
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.data.addAppToFolder
 import com.anu.launcher.data.addAppToHome
@@ -63,7 +63,7 @@ import com.anu.launcher.data.unlinkFolderFromHome
 import com.anu.launcher.data.setContactDefaultAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.data.setAppLocked
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.AppLockSessionStore
 import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.resetItemUsage

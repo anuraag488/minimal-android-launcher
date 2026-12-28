@@ -1,5 +1,5 @@
 package com.anu.launcher
-import com.anu.launcher.ui.components.BackupExportConfirmDialog
+import com.anu.launcher.core.ui.BackupExportConfirmDialog
 
 import android.content.pm.LauncherApps
 import android.graphics.drawable.BitmapDrawable
@@ -35,20 +35,20 @@ import com.anu.launcher.model.LauncherFolder
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.ui.components.ConfirmDeleteItemDialog
-import com.anu.launcher.ui.components.ConfirmExternalPinDialog
-import com.anu.launcher.ui.components.ContactAvatarIcon
-import com.anu.launcher.ui.components.FolderPreviewIcon
-import com.anu.launcher.ui.components.HomeBackgroundMenuDialog
+import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
+import com.anu.launcher.core.ui.ConfirmExternalPinDialog
+import com.anu.launcher.core.ui.ContactAvatarIcon
+import com.anu.launcher.feature.folder.FolderPreviewIcon
+import com.anu.launcher.core.ui.HomeBackgroundMenuDialog
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.LegacyShortcutRequest
-import com.anu.launcher.ui.components.iconComposeShape
-import com.anu.launcher.ui.components.PinnedShortcutIcon
-import com.anu.launcher.ui.components.ReorderPinnedDrawerItemsDialog
+import com.anu.launcher.core.ui.iconComposeShape
+import com.anu.launcher.core.ui.PinnedShortcutIcon
+import com.anu.launcher.core.ui.ReorderPinnedDrawerItemsDialog
 import androidx.compose.foundation.layout.padding
 import com.anu.launcher.data.WeatherUiState
-import com.anu.launcher.ui.components.WeatherConfigDialog
-import com.anu.launcher.ui.components.WeatherForecastSheetDialog
+import com.anu.launcher.feature.weather.WeatherConfigDialog
+import com.anu.launcher.feature.weather.WeatherForecastSheetDialog
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
@@ -77,12 +77,12 @@ import androidx.compose.runtime.LaunchedEffect
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.model.ContactActionDetails
-import com.anu.launcher.ui.components.ContactActionsDialog
+import com.anu.launcher.core.ui.ContactActionsDialog
 import com.anu.launcher.model.ContactPhoneEntry
 import com.anu.launcher.data.setContactDefaultAction
 import com.anu.launcher.data.setAppLocked
-import com.anu.launcher.service.AppLockSessionStore
-import com.anu.launcher.ui.components.ManageLockedAppsDialog
+import com.anu.launcher.data.AppLockSessionStore
+import com.anu.launcher.feature.settings.ManageLockedAppsDialog
 import com.anu.launcher.data.hydrateShortcutIconAsync
 import com.anu.launcher.data.togglePinContactInDrawer
 

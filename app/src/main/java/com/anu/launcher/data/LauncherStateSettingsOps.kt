@@ -41,8 +41,7 @@ import com.anu.launcher.model.DockAppearanceConfig
 import com.anu.launcher.model.DockTokens
 import com.anu.launcher.model.DrawerBarTokens
 import com.anu.launcher.model.ContactDefaultAction
-import com.anu.launcher.service.AppLockConfig
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.model.AppLockConfig
 import android.content.Context
 import android.content.pm.ShortcutInfo
 import kotlinx.coroutines.Dispatchers

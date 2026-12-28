@@ -14,10 +14,10 @@ import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.FolderOpenOverlay
-import com.anu.launcher.ui.components.FolderOverlayDragCallbacks
-import com.anu.launcher.ui.components.FolderOverlayMenuCallbacks
-import com.anu.launcher.ui.components.FolderOverlayWidgetCallbacks
+import com.anu.launcher.feature.folder.FolderOpenOverlay
+import com.anu.launcher.feature.folder.FolderOverlayDragCallbacks
+import com.anu.launcher.feature.folder.FolderOverlayMenuCallbacks
+import com.anu.launcher.feature.folder.FolderOverlayWidgetCallbacks
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.data.clearUsageHistory
 import com.anu.launcher.data.linkFolderToDrawer

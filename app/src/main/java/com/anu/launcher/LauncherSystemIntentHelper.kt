@@ -12,7 +12,7 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Settings
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.UpcomingCalendarEvent
 import com.anu.launcher.data.UserProfileRepository
 import com.anu.launcher.model.AppInfo

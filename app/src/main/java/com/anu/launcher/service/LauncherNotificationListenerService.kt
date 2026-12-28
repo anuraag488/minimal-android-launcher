@@ -1,6 +1,6 @@
 package com.anu.launcher.service
 import java.util.concurrent.atomic.AtomicBoolean
-import com.anu.launcher.runQuietly
+import com.anu.launcher.core.runQuietly
 
 import android.content.pm.LauncherApps
 import android.os.UserManager
@@ -17,12 +17,12 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
-import com.anu.launcher.data.LauncherLogger
-import com.anu.launcher.LauncherAppSession
+import com.anu.launcher.core.LauncherLogger
+import com.anu.launcher.data.LauncherStateRegistry
 import com.anu.launcher.data.LauncherStorage
 import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.data.toImageBitmap
-import com.anu.launcher.ui.components.NotificationSnoozeStore
+import com.anu.launcher.data.NotificationSnoozeStore
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -353,7 +353,7 @@ class LauncherNotificationListenerService : NotificationListenerService() {
             try {
                 if (!NotificationHub.rulesLoaded) {
                     try {
-                        val savedState = LauncherAppSession.loadedStateOrNull()
+                        val savedState = LauncherStateRegistry.loadedStateOrNull()
                             ?: LauncherStorage(applicationContext).load()
                         NotificationHub.applyInitialConfigIfUnloaded(
                             initialRules = savedState.notificationRules,

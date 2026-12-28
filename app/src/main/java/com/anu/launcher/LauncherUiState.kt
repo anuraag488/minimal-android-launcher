@@ -37,8 +37,8 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.model.WidgetProviderItem
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationActionItem
-import com.anu.launcher.ui.components.RuleEditorSheetSeed
-import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
+import com.anu.launcher.feature.notifications.RuleEditorSheetSeed
+import com.anu.launcher.feature.drawer.ActiveAzPadOverlayState
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.model.DeviceProfileInfo
 import com.anu.launcher.data.AtomicJsonFileStore

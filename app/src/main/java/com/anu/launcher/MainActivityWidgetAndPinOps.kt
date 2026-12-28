@@ -10,7 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
 import com.anu.launcher.data.AppRepository
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.addPinnedShortcutToDrawer
 import com.anu.launcher.data.addPinnedShortcutToFolder
 import com.anu.launcher.data.addPinnedShortcutToHome

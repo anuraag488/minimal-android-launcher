@@ -19,7 +19,7 @@ import android.os.Parcelable
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.model.NotificationRule
 
 internal data class ParsedConversation(

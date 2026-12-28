@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -22,7 +23,7 @@ import com.anu.launcher.widget.WidgetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.async
@@ -43,7 +44,7 @@ import androidx.compose.runtime.setValue
 import com.anu.launcher.data.syncRefreshedCachedContacts
 import android.os.UserManager
 import com.anu.launcher.model.AppInfo
-import com.anu.launcher.ui.components.SharedMainHandler
+import com.anu.launcher.core.SharedMainHandler
 
 private sealed interface PendingPackageEvent {
     data object Added : PendingPackageEvent
@@ -477,7 +478,7 @@ private fun LauncherPackageAndAppSyncEffects(
                     currentApps = currentApps.sortedBy { it.label.lowercase() }
                     ContactsRepository.invalidateSearchCache()
                     ui.allApps = currentApps
-                    LauncherAppSession.cachedInstalledApps = currentApps
+                    LauncherContainer.from(appCtx).cachedInstalledApps = currentApps
                     stateHolder.reconcileInstalledApps(currentApps)
                 }
                 val latestShortcuts = stateHolder.state.pinnedShortcuts
@@ -521,7 +522,7 @@ private fun LauncherPackageAndAppSyncEffects(
             normalizeIconSizes = iconStyle.normalizeIconSizes
         )
         ui.allApps = loadedApps
-        LauncherAppSession.cachedInstalledApps = loadedApps
+        LauncherContainer.from(appCtx).cachedInstalledApps = loadedApps
         stateHolder.reconcileInstalledApps(loadedApps)
         LauncherLogger.d(
             "LauncherData",

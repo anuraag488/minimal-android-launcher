@@ -24,7 +24,6 @@ import com.anu.launcher.model.NotificationSwipeAction
 import com.anu.launcher.model.ThemeSchemeStyleOption
 import com.anu.launcher.model.WeatherIconStyle
 import com.anu.launcher.model.CachedContact
-import com.anu.launcher.service.AppLockSessionStore
 import com.anu.launcher.model.DrawerSearchBarPosition
 import com.anu.launcher.model.DrawerBrowseSection
 import com.anu.launcher.model.DrawerSortMode

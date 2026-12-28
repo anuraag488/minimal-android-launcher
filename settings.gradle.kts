@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "MinimalLauncher"
 include(":app")
+include(":core:common")
+include(":core:model")
+include(":core:design")

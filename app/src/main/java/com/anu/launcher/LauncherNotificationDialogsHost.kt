@@ -6,11 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import com.anu.launcher.ui.components.SnoozedNotificationsSheetDialog
-import com.anu.launcher.ui.components.NotificationSnoozeStore
-import com.anu.launcher.ui.components.ItemsWidgetEditorDialog
-import com.anu.launcher.ui.components.DockEditorDialog
-import com.anu.launcher.ui.components.DrawerBarEditorDialog
+import com.anu.launcher.feature.notifications.SnoozedNotificationsSheetDialog
+import com.anu.launcher.data.NotificationSnoozeStore
+import com.anu.launcher.feature.home.ItemsWidgetEditorDialog
+import com.anu.launcher.feature.home.DockEditorDialog
+import com.anu.launcher.feature.drawer.DrawerBarEditorDialog
 import com.anu.launcher.data.addBuiltinWidgetToHome
 import com.anu.launcher.data.updateBuiltinItemsWidgetConfig
 import com.anu.launcher.model.BuiltinWidgetType
@@ -21,24 +21,24 @@ import com.anu.launcher.data.NotificationHistoryStore
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.AllNotificationsSheetDialog
-import com.anu.launcher.ui.components.AppNotificationsPreviewDialog
+import com.anu.launcher.feature.notifications.AllNotificationsSheetDialog
+import com.anu.launcher.feature.notifications.AppNotificationsPreviewDialog
 
-import com.anu.launcher.ui.components.LauncherLogViewerDialog
-import com.anu.launcher.ui.components.NotificationRowDisplayConfig
-import com.anu.launcher.ui.components.NotificationUiRuntimeStore
-import com.anu.launcher.ui.components.NotificationRuleEditorSheetDialog
-import com.anu.launcher.ui.components.RuleEditorSheetSeed
-import com.anu.launcher.ui.components.NotificationHistoryDialog
-import com.anu.launcher.ui.components.NotificationRulesSheetDialog
-import com.anu.launcher.ui.components.NotificationsWidgetSettingsDialog
-import com.anu.launcher.ui.components.WeatherCalendarWidgetSettingsDialog
+import com.anu.launcher.feature.settings.LauncherLogViewerDialog
+import com.anu.launcher.feature.notifications.NotificationRowDisplayConfig
+import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
+import com.anu.launcher.feature.notifications.NotificationRuleEditorSheetDialog
+import com.anu.launcher.feature.notifications.RuleEditorSheetSeed
+import com.anu.launcher.feature.notifications.NotificationHistoryDialog
+import com.anu.launcher.feature.notifications.NotificationRulesSheetDialog
+import com.anu.launcher.feature.home.NotificationsWidgetSettingsDialog
+import com.anu.launcher.feature.home.WeatherCalendarWidgetSettingsDialog
 import com.anu.launcher.data.addOrUpdateNotificationRule
 import com.anu.launcher.data.deleteNotificationRule
 import com.anu.launcher.data.toggleNotificationRuleEnabled
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.AppLockSessionStore
 
 @Composable
 internal fun LauncherNotificationsAndRulesDialogsHost(

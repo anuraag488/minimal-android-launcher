@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.AtomicJsonFileStore
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.model.PinnedShortcut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

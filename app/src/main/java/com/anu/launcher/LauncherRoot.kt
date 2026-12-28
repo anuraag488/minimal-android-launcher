@@ -54,56 +54,50 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LegacyPinShortcutHub
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.LocalIconLabelSizeSp
-import com.anu.launcher.ui.components.LocalShowIconLabelBackground
-import com.anu.launcher.ui.components.LocalLauncherFolders
-import com.anu.launcher.ui.components.LocalIsLauncherStarted
-import com.anu.launcher.ui.components.LocalSystemTimeChangeTick
-import com.anu.launcher.ui.components.LocalWidgetThemeEpoch
-import com.anu.launcher.ui.components.LocalAppPackageRefreshEpoch
-import com.anu.launcher.ui.components.LocalWidgetPackageRefreshEpochs
-import com.anu.launcher.ui.components.LocalNotificationWidgetBehavior
-import com.anu.launcher.ui.components.LocalBuiltinWidgetBridge
-import com.anu.launcher.ui.components.LocalNotificationBadgesByPackage
-import com.anu.launcher.ui.components.LocalNotifiedAppKeys
-import com.anu.launcher.ui.components.LocalWeatherDisplayOptions
-import com.anu.launcher.ui.components.NotificationUiRuntimeStore
-import com.anu.launcher.ui.components.WeatherDisplayOptions
-import com.anu.launcher.ui.components.RuleEditorSheetSeed
-import com.anu.launcher.ui.screens.ActiveAzPadOverlayState
-import com.anu.launcher.ui.screens.DrawerAzPadOverlay
-import com.anu.launcher.ui.screens.HomeScreen
+import com.anu.launcher.core.ui.IconLabelStyle
+import com.anu.launcher.core.ui.LocalIconLabelStyle
+import com.anu.launcher.feature.folder.LocalLauncherFolders
+import com.anu.launcher.feature.notifications.LocalIsLauncherStarted
+import com.anu.launcher.feature.notifications.LocalSystemTimeChangeTick
+import com.anu.launcher.feature.home.WidgetRefreshState
+import com.anu.launcher.feature.home.LocalWidgetRefreshState
+import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
+import LocalBuiltinWidgetBridge
+import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
+import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
+import com.anu.launcher.feature.weather.LocalWeatherDisplayOptions
+import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
+import com.anu.launcher.feature.weather.WeatherDisplayOptions
+import com.anu.launcher.feature.notifications.RuleEditorSheetSeed
+import com.anu.launcher.feature.drawer.ActiveAzPadOverlayState
+import com.anu.launcher.feature.drawer.DrawerAzPadOverlay
+import com.anu.launcher.feature.home.HomeScreen
 import com.anu.launcher.ui.theme.LocalLauncherTransitions
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlin.math.roundToInt
-import com.anu.launcher.ui.components.IconBadgeAppearance
-import com.anu.launcher.ui.components.LocalIconBadgeAppearance
+import com.anu.launcher.core.ui.IconBadgeAppearance
+import com.anu.launcher.core.ui.LocalIconBadgeAppearance
 import com.anu.launcher.data.clearUsageHistory
 import com.anu.launcher.data.recordContactInteraction
 import com.anu.launcher.data.recordFolderOpen
 import com.anu.launcher.data.resizeWidgetRect
 import androidx.compose.ui.graphics.RenderEffect
 import kotlin.math.abs
-import com.anu.launcher.ui.components.LocalOnLaunchContactDynamicAction
+import com.anu.launcher.core.ui.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDynamicAction
-import com.anu.launcher.ui.screens.LocalDeviceProfiles
-import com.anu.launcher.ui.screens.LocalOnLongPressProfileApp
-import com.anu.launcher.ui.screens.LocalOnOpenPrivateSpaceSettings
-import com.anu.launcher.ui.screens.LocalOnToggleProfileQuietMode
-import com.anu.launcher.ui.components.LocalContactDefaultActions
-import com.anu.launcher.ui.components.LocalLockedAppKeys
-import com.anu.launcher.ui.screens.HomeScreenBoundsCallbacks
-import com.anu.launcher.ui.screens.HomeScreenData
-import com.anu.launcher.ui.screens.HomeScreenDragState
-import com.anu.launcher.ui.components.LauncherCommand
-import com.anu.launcher.ui.components.LocalLauncherDispatch
-import com.anu.launcher.ui.screens.HomeScreenInteractionCallbacks
+import com.anu.launcher.feature.drawer.DrawerProfileContext
+import com.anu.launcher.feature.drawer.LocalProfileContext
+import com.anu.launcher.core.ui.LocalContactDefaultActions
+import com.anu.launcher.core.ui.LocalLockedAppKeys
+import com.anu.launcher.feature.home.HomeScreenBoundsCallbacks
+import com.anu.launcher.feature.home.HomeScreenData
+import com.anu.launcher.feature.home.HomeScreenDragState
+import com.anu.launcher.feature.home.HomeScreenInteractionCallbacks
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.anu.launcher.ui.components.LocalFolderPreviewStyle
-import com.anu.launcher.ui.components.FolderPreviewSortContext
-import com.anu.launcher.ui.components.LocalFolderPreviewSortContext
-import com.anu.launcher.ui.components.LocalIconSizePercent
+import com.anu.launcher.feature.folder.FolderPreviewConfig
+import com.anu.launcher.feature.folder.LocalFolderPreviewConfig
+import com.anu.launcher.feature.folder.FolderPreviewSortContext
 
 @Composable
 internal fun LauncherRoot(
@@ -667,40 +661,66 @@ internal fun LauncherRoot(
         LocalLauncherDispatch provides launcherDispatch,
         LocalWeatherDisplayOptions provides weatherDisplayOptions,
         LocalLauncherFolders provides rootChrome.folders,
-        LocalFolderPreviewStyle provides rootChrome.folderPreviewStyle,
-        LocalIconSizePercent provides rootChrome.iconSizePercent,
-        LocalFolderPreviewSortContext provides remember(
+        LocalFolderPreviewConfig provides remember(
+            rootChrome.folderPreviewStyle,
+            rootChrome.iconSizePercent,
             rootChrome.folderSortMode,
             stateHolder
         ) {
-            FolderPreviewSortContext(
-                defaultSortMode = rootChrome.folderSortMode,
-                usageStatsProvider = { stateHolder.usageStatsSlice }
+            FolderPreviewConfig(
+                previewStyle = rootChrome.folderPreviewStyle,
+                iconSizePercent = rootChrome.iconSizePercent,
+                sortContext = FolderPreviewSortContext(
+                    defaultSortMode = rootChrome.folderSortMode,
+                    usageStatsProvider = { stateHolder.usageStatsSlice }
+                )
             )
         },
         LocalNotificationWidgetBehavior provides notificationWidgetBehavior,
         LocalBuiltinWidgetBridge provides builtinWidgetBridge,
         LocalNotificationBadgesByPackage provides notificationBadgesByPackage,
         LocalNotifiedAppKeys provides notifiedAppKeys,
-        LocalIconLabelSizeSp provides rootChrome.iconLabelSizeSp,
-        LocalShowIconLabelBackground provides rootChrome.showIconLabelBackground,
+        LocalIconLabelStyle provides remember(
+            rootChrome.iconLabelSizeSp,
+            rootChrome.showIconLabelBackground
+        ) {
+            IconLabelStyle(
+                sizeSp = rootChrome.iconLabelSizeSp,
+                showBackground = rootChrome.showIconLabelBackground
+            )
+        },
         LocalIconBadgeAppearance provides iconBadgeAppearance,
         LocalLockedAppKeys provides stateHolder.appLockSlice.lockedAppKeys,
         LocalContactDefaultActions provides stateHolder.contactDefaultsSlice.contactDefaultActions,
         LocalIsLauncherStarted provides isActivityStarted,
         LocalSystemTimeChangeTick provides systemTimeChangeTick,
-        LocalWidgetThemeEpoch provides themeConfigTick,
-        LocalAppPackageRefreshEpoch provides ui.widgetPackageRefreshEpoch,
-        LocalWidgetPackageRefreshEpochs provides ui.widgetPackageEpochs,
-        LocalDeviceProfiles provides ui.deviceProfiles,
-        LocalOnToggleProfileQuietMode provides callbacks.onToggleProfileQuietMode,
-        LocalOnOpenPrivateSpaceSettings provides callbacks.onOpenPrivateSpaceSettings,
-        LocalOnLongPressProfileApp provides remember(ui) {
-            { app: AppInfo ->
-                ui.activeContextMenu = ContextMenuTarget.App(
-                    AppMenuTarget(app = app, homeItemId = null, isInDrawer = true)
-                )
-            }
+        LocalWidgetRefreshState provides remember(
+            themeConfigTick,
+            ui.widgetPackageRefreshEpoch,
+            ui.widgetPackageEpochs
+        ) {
+            WidgetRefreshState(
+                themeEpoch = themeConfigTick,
+                packageRefreshEpoch = ui.widgetPackageRefreshEpoch,
+                packageEpochs = ui.widgetPackageEpochs
+            )
+        },
+        LocalProfileContext provides remember(
+            ui.deviceProfiles,
+            callbacks.onToggleProfileQuietMode,
+            callbacks.onOpenPrivateSpaceSettings,
+            ui
+        ) {
+            DrawerProfileContext(
+                profiles = ui.deviceProfiles,
+                onToggleQuietMode = callbacks.onToggleProfileQuietMode,
+                onOpenPrivateSpaceSettings = callbacks.onOpenPrivateSpaceSettings,
+                onLongPressProfileApp = { app: AppInfo ->
+                    ui.activeContextMenu = ContextMenuTarget.App(
+                        AppMenuTarget(app = app, homeItemId = null, isInDrawer = true)
+                    )
+                }
+            )
         },
         LocalOnLaunchContactDynamicAction provides remember(ui, stateHolder, callbacks) {
             { contact: CachedContact, action: ContactDynamicAction ->

@@ -1,5 +1,5 @@
 package com.anu.launcher.data
-import com.anu.launcher.runQuietly
+import com.anu.launcher.core.runQuietly
 import java.io.File
 
 import android.content.ComponentName

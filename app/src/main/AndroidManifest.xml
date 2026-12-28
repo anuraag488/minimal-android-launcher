@@ -33,6 +33,7 @@
     </queries>
 
     <application
+        android:name=".MinimalLauncherApp"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"

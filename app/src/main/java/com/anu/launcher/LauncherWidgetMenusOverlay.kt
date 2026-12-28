@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import com.anu.launcher.model.HomeGridConfig
 
@@ -19,8 +20,8 @@ import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.WidgetDestination
-import com.anu.launcher.ui.components.LauncherSettingsSection
-import com.anu.launcher.ui.components.WidgetOptionsOverlay
+import com.anu.launcher.feature.settings.LauncherSettingsSection
+import com.anu.launcher.feature.home.WidgetOptionsOverlay
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(

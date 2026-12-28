@@ -11,7 +11,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.ImageBitmap
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.model.NotificationRule
 import com.anu.launcher.model.NotificationWidgetConfig
 import kotlinx.coroutines.flow.MutableStateFlow

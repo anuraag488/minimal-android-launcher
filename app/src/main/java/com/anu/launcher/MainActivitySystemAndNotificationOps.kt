@@ -1,4 +1,5 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -7,20 +8,20 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.UserProfileRepository
 import com.anu.launcher.data.recordAppLaunch
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.ContactDynamicAction
 import com.anu.launcher.model.PinDestination
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.LauncherAccessibilityService
 import com.anu.launcher.service.LockScreenResult
 import com.anu.launcher.service.NotificationActionItem
 import com.anu.launcher.service.NotificationHub
 import com.anu.launcher.service.PendingIntentCompat
-import com.anu.launcher.ui.components.SharedMainHandler
+import com.anu.launcher.core.SharedMainHandler
 
 internal fun MainActivity.launchApp(app: AppInfo) {
     val liveState = stateHolder.state

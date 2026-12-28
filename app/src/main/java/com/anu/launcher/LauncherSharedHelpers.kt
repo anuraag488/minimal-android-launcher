@@ -15,9 +15,9 @@ import com.anu.launcher.model.AvailableAppShortcutItem
 import com.anu.launcher.model.DragPayload
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.service.ActiveNotificationItem
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.NotificationSnoozeStore
+import com.anu.launcher.data.NotificationSnoozeStore
 
 /**
  * Runs [onUnlocked] immediately if [packageName] is not locked or is within its active unlock

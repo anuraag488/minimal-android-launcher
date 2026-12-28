@@ -1,10 +1,9 @@
 package com.anu.launcher.data
-import com.anu.launcher.runQuietly
+import com.anu.launcher.core.runQuietly
+import com.anu.launcher.core.AppCoroutineScopes
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -20,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object AtomicJsonFileStore {
 
-    val ioScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val ioScope: CoroutineScope get() = AppCoroutineScopes.io
 
     /**
      * Atomically writes [payload] to [targetFile] via [tempFile] with fsync, optionally

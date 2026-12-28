@@ -1,5 +1,6 @@
 package com.anu.launcher.data
-import com.anu.launcher.runQuietly
+import com.anu.launcher.core.LauncherLogger
+import com.anu.launcher.core.runQuietly
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo

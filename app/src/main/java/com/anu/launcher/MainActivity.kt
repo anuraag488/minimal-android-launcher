@@ -1,11 +1,11 @@
 package com.anu.launcher
+import com.anu.launcher.core.runQuietly
 
 import android.Manifest
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -37,10 +37,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.anu.launcher.data.AppRepository
 import com.anu.launcher.data.ContactsRepository
-import com.anu.launcher.data.DebugLogExporter
-import com.anu.launcher.data.LauncherLogger
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.LauncherStateHolder
-import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.addContactToDrawer
 import com.anu.launcher.data.addContactToFolder
 import com.anu.launcher.data.addContactToHome
@@ -50,11 +48,10 @@ import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.data.recordAppShortcutLaunch
 import com.anu.launcher.data.hydrateShortcutIconAsync
-import com.anu.launcher.service.AppLockSessionStore
+import com.anu.launcher.data.AppLockSessionStore
 import com.anu.launcher.service.NotificationHub
-import com.anu.launcher.ui.components.NotificationUiRuntimeStore
+import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 import com.anu.launcher.ui.theme.MinimalLauncherTheme
-import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -209,8 +206,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        LauncherLogger.init(this)
-        DebugLogExporter.installCrashHandler(this)
         val cleanRestart = clearSavedStateOnNextCreate
         clearSavedStateOnNextCreate = false
         super.onCreate(if (cleanRestart) null else savedInstanceState)
@@ -222,7 +217,7 @@ class MainActivity : ComponentActivity() {
 
         val appCtx = applicationContext
         val createMsg = "onCreate@${System.identityHashCode(this)} cleanRestart=$cleanRestart savedState=${savedInstanceState != null} orient=${resources.configuration.orientation}"
-        val (sharedHolder, sharedHost, sharedManager) = LauncherAppSession.getOrCreate(appCtx) {
+        val (sharedHolder, sharedHost, sharedManager) = LauncherContainer.from(appCtx).getOrCreateSession {
             LauncherLogger.i(LIFECYCLE_TAG, createMsg)
         }
         stateHolder = sharedHolder
@@ -479,7 +474,7 @@ class MainActivity : ComponentActivity() {
             lastNightMode = curNightMode
             themeConfigTick++
         }
-        if (LauncherAppSession.consumePendingLauncherRestart()) {
+        if (LauncherContainer.from(this).consumePendingLauncherRestart()) {
             restartLauncher()
             return
         }
@@ -510,7 +505,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        com.anu.launcher.ui.components.SystemIconMaskUnitCache.invalidate()
         super.onConfigurationChanged(newConfig)
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val nightChanged = newNightMode != lastNightMode
@@ -522,20 +516,6 @@ class MainActivity : ComponentActivity() {
         LauncherLogger.d(LIFECYCLE_TAG, cfgMsg)
     }
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            WallpaperBlurRepository.clearPreviewThumbnailCache()
-        }
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            ContactsRepository.clearMemoryCaches()
-            WeatherRepository.clearMemoryCaches()
-            AppRepository.invalidateShortcutSearchCache()
-            WallpaperBlurRepository.invalidateCache()
-            AppRepository.clearRenderedIconCache()
-            LauncherAppSession.cachedInstalledApps = emptyList()
-        }
-    }
 
     override fun onDestroy() {
         val destroyMsg = "onDestroy@${System.identityHashCode(this)} finishing=$isFinishing changingConfigs=$isChangingConfigurations"
@@ -545,8 +525,7 @@ class MainActivity : ComponentActivity() {
             runQuietly { unregisterReceiver(screenOffReceiver) }
         }
         if (isFinishing) {
-            WeatherRepository.cancelInFlightFetches()
-            com.anu.launcher.data.WeatherForecastRepository.cancelInFlightFetches()
+            LauncherContainer.from(this).cancelTransientNetworkWork()
             cleanupPendingWidget()
         }
         deviceAuthHelper.cancelAndClear()

@@ -1,4 +1,5 @@
 package com.anu.launcher.data
+import com.anu.launcher.core.LauncherLogger
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.EncodeDefault
 
@@ -51,7 +52,7 @@ import com.anu.launcher.model.ThemePresetConfig
 import com.anu.launcher.model.ThemeRoleSeedAdjustment
 import com.anu.launcher.model.WeatherConfig
 import com.anu.launcher.model.CalendarWidgetConfig
-import com.anu.launcher.service.AppLockConfig
+import com.anu.launcher.model.AppLockConfig
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString

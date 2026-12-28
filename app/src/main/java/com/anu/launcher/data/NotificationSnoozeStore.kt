@@ -1,0 +1,232 @@
+package com.anu.launcher.data
+
+import android.content.Context
+import com.anu.launcher.core.LauncherLogger
+import com.anu.launcher.core.SharedMainHandler
+import com.anu.launcher.service.ActiveNotificationItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+@Serializable
+data class SnoozedNotificationEntry(
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String,
+    val wakeAtMillis: Long
+)
+
+object NotificationSnoozeStore {
+    private const val PREFS_NAME = "notification_snooze_queue_store"
+    private const val KEY_ENTRIES_JSON = "entries_json"
+
+    private const val TAG = "SnoozedNotificationStore"
+
+    @Volatile
+    private var loadedFromPrefs = false
+    @Volatile
+    private var pendingPersistAfterLoad = false
+    private val preloadStarted = AtomicBoolean(false)
+    private val removedKeysBeforeLoad = ConcurrentHashMap.newKeySet<String>()
+    private val persistWriter = CoalescingDiskWriter<Pair<Context, List<SnoozedNotificationEntry>>>(
+        onWrite = { (appCtx, snapshot) -> writeSnapshotToPrefs(appCtx, snapshot) }
+    )
+    private val _entries = MutableStateFlow<List<SnoozedNotificationEntry>>(emptyList())
+    val entriesFlow: StateFlow<List<SnoozedNotificationEntry>> = _entries.asStateFlow()
+    val entries: List<SnoozedNotificationEntry> get() = _entries.value
+
+    private fun runOnMain(block: () -> Unit) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            block()
+        } else {
+            SharedMainHandler.post(block)
+        }
+    }
+
+    private fun parseEntriesFromPrefs(appCtx: Context): Pair<List<SnoozedNotificationEntry>, Boolean> {
+        val raw = runCatching {
+            appCtx
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ENTRIES_JSON, null)
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to read snoozed notifications prefs", err)
+        }.getOrNull() ?: return emptyList<SnoozedNotificationEntry>() to false
+        val now = System.currentTimeMillis()
+        return runCatching {
+            val decoded = LauncherJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
+            val valid = decoded.filter { it.key.isNotBlank() && it.wakeAtMillis > now }
+            valid to (valid.size != decoded.size)
+        }.onFailure { err ->
+            LauncherLogger.w(TAG, "Failed to parse snoozed notifications JSON", err)
+        }.getOrDefault(emptyList<SnoozedNotificationEntry>() to false)
+    }
+
+    private fun applyLoadedEntriesOnMain(
+        appCtx: Context,
+        parsed: List<SnoozedNotificationEntry>,
+        prunedExpired: Boolean
+    ) {
+        if (loadedFromPrefs) return
+        loadedFromPrefs = true
+        var needsPersist = prunedExpired
+        if (parsed.isNotEmpty()) {
+            val current = _entries.value
+            val existingKeys = current.mapTo(HashSet()) { it.key }
+            val additions = ArrayList<SnoozedNotificationEntry>()
+            parsed.forEach { entry ->
+                if (entry.key in removedKeysBeforeLoad) {
+                    needsPersist = true
+                } else if (entry.key !in existingKeys) {
+                    additions.add(entry)
+                }
+            }
+            if (additions.isNotEmpty()) {
+                _entries.value = current + additions
+            }
+        }
+        removedKeysBeforeLoad.clear()
+        val shouldPersist = needsPersist || pendingPersistAfterLoad
+        pendingPersistAfterLoad = false
+        if (shouldPersist) {
+            persist(appCtx)
+        }
+    }
+
+    private fun triggerAsyncPreloadIfNeeded(context: Context) {
+        if (loadedFromPrefs) return
+        if (preloadStarted.compareAndSet(false, true)) {
+            val appCtx = context.applicationContext
+            AtomicJsonFileStore.ioScope.launch {
+                preloadFromBackground(appCtx)
+            }
+        }
+    }
+
+    suspend fun ensureLoadedAsync(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val (parsed, prunedExpired) = withContext(Dispatchers.IO) {
+            parseEntriesFromPrefs(appCtx)
+        }
+        withContext(Dispatchers.Main.immediate) {
+            applyLoadedEntriesOnMain(appCtx, parsed, prunedExpired)
+        }
+    }
+
+    fun preloadFromBackground(context: Context) {
+        if (loadedFromPrefs) return
+        val appCtx = context.applicationContext
+        val (parsed, prunedExpired) = parseEntriesFromPrefs(appCtx)
+        runOnMain {
+            applyLoadedEntriesOnMain(appCtx, parsed, prunedExpired)
+        }
+    }
+
+    private fun writeSnapshotToPrefs(appCtx: Context, snapshot: List<SnoozedNotificationEntry>) {
+        try {
+            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ENTRIES_JSON, LauncherJson.encodeToString(snapshot))
+                .apply()
+        } catch (err: Throwable) {
+            if (err is kotlin.coroutines.cancellation.CancellationException) throw err
+            LauncherLogger.w(TAG, "Failed to persist snoozed notifications", err)
+        }
+    }
+
+    private fun persist(context: Context?) {
+        val appCtx = context?.applicationContext ?: return
+        if (!loadedFromPrefs) {
+            pendingPersistAfterLoad = true
+            return
+        }
+        persistWriter.enqueue(appCtx to entries.toList())
+    }
+
+    fun recordSnooze(item: ActiveNotificationItem, durationMinutes: Int, context: Context? = null) {
+        recordSnooze(
+            key = item.key,
+            packageName = item.packageName,
+            appName = item.appName,
+            title = item.title,
+            text = item.text,
+            durationMinutes = durationMinutes,
+            context = context
+        )
+    }
+
+    fun recordSnooze(
+        key: String,
+        packageName: String,
+        appName: String,
+        title: String,
+        text: String,
+        durationMinutes: Int,
+        context: Context? = null
+    ) {
+        val appCtx = context?.applicationContext
+        val now = System.currentTimeMillis()
+        val wakeAt = now + durationMinutes.toLong().coerceAtLeast(1L) * 60_000L
+        val entry = SnoozedNotificationEntry(
+            key = key,
+            packageName = packageName,
+            appName = appName.ifBlank { packageName },
+            title = title.trim(),
+            text = text.trim(),
+            wakeAtMillis = wakeAt
+        )
+        runOnMain {
+            if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+            removedKeysBeforeLoad.remove(key)
+            _entries.value = listOf(entry) + _entries.value.filterNot { it.key == key }
+            persist(appCtx)
+        }
+    }
+
+    fun removeByKey(key: String, context: Context? = null) {
+        val appCtx = context?.applicationContext
+        runOnMain {
+            if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+            if (!loadedFromPrefs) removedKeysBeforeLoad.add(key)
+            val current = _entries.value
+            val next = current.filterNot { it.key == key }
+            if (next.size != current.size) {
+                _entries.value = next
+                persist(appCtx)
+            }
+        }
+    }
+
+    fun pruneExpiredOrReappeared(
+        activeKeys: Set<String>,
+        nowMillis: Long = System.currentTimeMillis(),
+        context: Context? = null
+    ) {
+        val appCtx = context?.applicationContext
+        val activeCopy = if (activeKeys.isEmpty()) emptySet() else HashSet(activeKeys)
+        runOnMain {
+            if (appCtx != null) triggerAsyncPreloadIfNeeded(appCtx)
+            if (!loadedFromPrefs && activeCopy.isNotEmpty()) {
+                removedKeysBeforeLoad.addAll(activeCopy)
+            }
+            val current = _entries.value
+            if (current.isEmpty()) return@runOnMain
+            val next = current.filterNot { it.wakeAtMillis <= nowMillis || it.key in activeCopy }
+            if (next.size != current.size) {
+                _entries.value = next
+                persist(appCtx)
+            }
+        }
+    }
+}
+
