@@ -777,7 +777,7 @@ fun SnoozedNotificationsSheetDialog(
     val isLauncherStarted = LocalIsLauncherStarted.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(isLauncherStarted, entries.size) {
+    LaunchedEffect(isLauncherStarted, entries) {
         if (!isLauncherStarted || entries.isEmpty()) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
@@ -787,7 +787,16 @@ fun SnoozedNotificationsSheetDialog(
                 nowMillis = now,
                 context = context.applicationContext
             )
-            delay(15_000L)
+            val nextWakeMs = entries.minOfOrNull { it.wakeAtMillis } ?: break
+            val remMs = (nextWakeMs - now).coerceAtLeast(0L)
+            if (remMs <= 0L) {
+                delay(1_000L)
+            } else {
+                val remModMin = remMs % 60_000L
+                val untilNextMinTick = if (remModMin == 0L) 60_000L else remModMin
+                val waitMs = minOf(remMs, untilNextMinTick).coerceIn(1_000L, 60_000L)
+                delay(waitMs + 250L)
+            }
         }
     }
 

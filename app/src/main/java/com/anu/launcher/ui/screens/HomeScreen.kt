@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -353,8 +354,9 @@ fun HomeScreen(
             // Subtle AOSP peeking neighbor-page edge silhouettes during spring-loaded drag
             if (isDropTargetActive) {
                 val curIdx = pagerState.currentPage
-                val peekShapeLeft = remember { RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp) }
-                val peekShapeRight = remember { RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp) }
+                val peekCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 24).dp
+                val peekShapeLeft = remember(peekCornerDp) { RoundedCornerShape(topEnd = peekCornerDp, bottomEnd = peekCornerDp) }
+                val peekShapeRight = remember(peekCornerDp) { RoundedCornerShape(topStart = peekCornerDp, bottomStart = peekCornerDp) }
                 if (curIdx > 0 || state.pages.size < HomeGridConfig.MAX_PAGES) {
                     Box(
                         modifier = Modifier
@@ -692,13 +694,16 @@ fun HomeScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    val emptyHintShadow = remember(palette.homeTextShadow) {
+                                        Shadow(color = palette.homeTextShadow, offset = Offset(0f, 1.4f), blurRadius = 5.0f)
+                                    }
                                     Text(
                                         text = if (pageIndex == state.safePrimaryPageIndex) {
                                             "Long-press wallpaper for widgets, folders & settings"
                                         } else {
                                             "Page ${pageIndex + 1} is empty"
                                         },
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmall.copy(shadow = emptyHintShadow),
                                         color = palette.homeTextPrimary,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(horizontal = 24.dp)
@@ -722,7 +727,7 @@ fun HomeScreen(
                                             }
                                             if (isEmpty()) add("Long-press icons for options")
                                         }.joinToString(" • "),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(shadow = emptyHintShadow),
                                         color = palette.homeTextMuted,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(horizontal = 24.dp)

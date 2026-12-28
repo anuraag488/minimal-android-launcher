@@ -585,14 +585,16 @@ internal fun rememberLauncherNotificationUiState(
         )
     }
 
-    LaunchedEffect(isActivityStarted, snoozedEntries.size) {
+    LaunchedEffect(isActivityStarted, snoozedEntries) {
         if (!isActivityStarted || snoozedEntries.isEmpty()) return@LaunchedEffect
         NotificationSnoozeStore.pruneExpiredOrReappeared(
             activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
             context = appCtx
         )
         while (NotificationSnoozeStore.entries.isNotEmpty()) {
-            delay(15_000L)
+            val nextWakeMs = NotificationSnoozeStore.entries.minOfOrNull { it.wakeAtMillis } ?: break
+            val waitMs = (nextWakeMs - System.currentTimeMillis() + 500L).coerceIn(1_000L, 60L * 60L * 1000L)
+            delay(waitMs)
             NotificationSnoozeStore.pruneExpiredOrReappeared(
                 activeKeys = NotificationHub.notifications.value.mapTo(HashSet()) { it.key },
                 context = appCtx

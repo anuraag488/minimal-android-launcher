@@ -101,6 +101,7 @@ internal fun LauncherDataEffects(
     LauncherPackageAndAppSyncEffects(
         ui = ui,
         stateHolder = stateHolder,
+        isActivityStarted = isActivityStarted,
         hasContactsPermission = hasContactsPermission,
         resumeTick = resumeTick,
         permissionTick = permissionTick
@@ -158,6 +159,7 @@ private fun LauncherSystemBarAppearanceEffect(
 private fun LauncherPackageAndAppSyncEffects(
     ui: LauncherUiState,
     stateHolder: LauncherStateHolder,
+    isActivityStarted: Boolean,
     hasContactsPermission: Boolean,
     resumeTick: Int,
     permissionTick: Int
@@ -527,8 +529,8 @@ private fun LauncherPackageAndAppSyncEffects(
     }
 
     var contactsObserverTick by remember { mutableIntStateOf(0) }
-    DisposableEffect(appCtx, hasContactsPermission) {
-        if (!hasContactsPermission) {
+    DisposableEffect(appCtx, isActivityStarted, hasContactsPermission) {
+        if (!isActivityStarted || !hasContactsPermission) {
             return@DisposableEffect onDispose {}
         }
         val resolver = appCtx.contentResolver

@@ -257,6 +257,7 @@ internal fun AppWidgetHostContent(
             },
             onRelease = { hostView ->
                 if (hostView is LauncherAppWidgetHostView) {
+                    hostView.cancelLongPress()
                     hostView.onWidgetLongPress = null
                     hostView.shouldSuppressLongPress = null
                 }

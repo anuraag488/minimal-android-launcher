@@ -1240,6 +1240,7 @@ fun ConfirmDeleteItemDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
+                                colors = launcherCheckboxColors(),
                                 checked = checkboxChecked,
                                 onCheckedChange = onCheckboxCheckedChange
                             )

@@ -92,16 +92,16 @@ internal fun LauncherWeatherSyncEffects(
                     }
                 }
 
-                val isCachedRecheck = loaded.usedCachedLocationFallback && cachedLocationRecheckCount < 2
+                val isCachedRecheck = loaded.usedCachedLocationFallback && weatherRuntime.cachedLocationRecheckCount < 2
                 if (isCachedRecheck) {
-                    val recheckDelay = if (cachedLocationRecheckCount == 0) 30_000L else 90_000L
+                    val recheckDelay = if (weatherRuntime.cachedLocationRecheckCount == 0) 30_000L else 90_000L
                     if (recheckDelay < remaining) remaining = recheckDelay
                 }
 
                 delay(remaining)
                 if (isActivityStarted && isScreenInteractive()) {
                     if (isCachedRecheck) {
-                        cachedLocationRecheckCount++
+                        weatherRuntime.cachedLocationRecheckCount++
                     }
                     ui.weatherScheduleTick++
                 }
@@ -111,7 +111,7 @@ internal fun LauncherWeatherSyncEffects(
                     return@LaunchedEffect
                 }
                 val retryDelaysMs = longArrayOf(15_000L, 35_000L, 75_000L, 180_000L)
-                val attempt = weatherErrorRetryCount
+                val attempt = weatherRuntime.errorRetryCount
                 val retryDelayMs = if (attempt < retryDelaysMs.size) {
                     retryDelaysMs[attempt]
                 } else {
@@ -120,7 +120,7 @@ internal fun LauncherWeatherSyncEffects(
                 delay(retryDelayMs)
                 if (isActivityStarted && isScreenInteractive()) {
                     if (attempt < retryDelaysMs.size) {
-                        weatherErrorRetryCount = attempt + 1
+                        weatherRuntime.errorRetryCount = attempt + 1
                     }
                     ui.weatherScheduleTick++
                 }
@@ -143,7 +143,7 @@ internal fun LauncherWeatherSyncEffects(
             ?: return@DisposableEffect onDispose {}
         val retryRunnable = Runnable {
             if (isActivityStarted && isScreenInteractive() && ui.weatherState is WeatherUiState.Error) {
-                weatherErrorRetryCount = 0
+                weatherRuntime.errorRetryCount = 0
                 ui.weatherScheduleTick++
             }
         }
@@ -171,11 +171,17 @@ internal fun LauncherWeatherSyncEffects(
     val includeSunTimes = weatherSlice.includeSunTimes
 
     val weatherFetchScope = rememberCoroutineScope()
+    DisposableEffect(weatherRuntime) {
+        onDispose {
+            weatherRuntime.activeDeferred?.cancel()
+            weatherRuntime.activeDeferred = null
+        }
+    }
     LaunchedEffect(anyHomeWidgetNeedsWeather) {
         if (!anyHomeWidgetNeedsWeather) {
-            activeWeatherDeferred?.cancel()
-            activeWeatherDeferred = null
-            activeWeatherKey = null
+            weatherRuntime.activeDeferred?.cancel()
+            weatherRuntime.activeDeferred = null
+            weatherRuntime.activeKey = null
             WeatherRepository.cancelInFlightFetches()
         }
     }
@@ -206,20 +212,20 @@ internal fun LauncherWeatherSyncEffects(
 
         val nowMs = System.currentTimeMillis()
         val isManualRefresh = ui.weatherRefreshTick != ui.lastHandledWeatherRefreshTick
-        val isScheduledRefresh = ui.weatherScheduleTick != lastHandledWeatherScheduleTick
+        val isScheduledRefresh = ui.weatherScheduleTick != weatherRuntime.lastHandledScheduleTick
         val isInitialBootFetch = ui.lastWeatherFetchKey.isEmpty()
         val isConfigChanged = configKey != ui.lastWeatherFetchKey
         if (isManualRefresh || isConfigChanged) {
-            weatherErrorRetryCount = 0
-            cachedLocationRecheckCount = 0
+            weatherRuntime.errorRetryCount = 0
+            weatherRuntime.cachedLocationRecheckCount = 0
         }
 
         if (provider.requiresApiKey && activeKey.isBlank()) {
             ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
-            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
-            activeWeatherDeferred?.cancel()
-            activeWeatherDeferred = null
-            activeWeatherToken++
+            weatherRuntime.lastHandledScheduleTick = ui.weatherScheduleTick
+            weatherRuntime.activeDeferred?.cancel()
+            weatherRuntime.activeDeferred = null
+            weatherRuntime.activeToken++
             ui.lastWeatherFetchKey = configKey
             ui.weatherState = WeatherUiState.MissingApiKey
             return@LaunchedEffect
@@ -227,16 +233,16 @@ internal fun LauncherWeatherSyncEffects(
 
         if (weatherSlice.manualLocation.isBlank() && !hasLocationPermission) {
             ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
-            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
-            activeWeatherDeferred?.cancel()
-            activeWeatherDeferred = null
-            activeWeatherToken++
+            weatherRuntime.lastHandledScheduleTick = ui.weatherScheduleTick
+            weatherRuntime.activeDeferred?.cancel()
+            weatherRuntime.activeDeferred = null
+            weatherRuntime.activeToken++
             ui.lastWeatherFetchKey = configKey
             ui.weatherState = WeatherUiState.NeedsLocation
             return@LaunchedEffect
         }
 
-        val inFlightSameConfig = activeWeatherDeferred?.isActive == true && activeWeatherKey == configKey
+        val inFlightSameConfig = weatherRuntime.activeDeferred?.isActive == true && weatherRuntime.activeKey == configKey
         val hydratedSnapshot = if (prevSnapshot == null && isInitialBootFetch && !inFlightSameConfig) {
             WeatherRepository.loadCachedSnapshot(
                 context = context.applicationContext,
@@ -268,7 +274,7 @@ internal fun LauncherWeatherSyncEffects(
             !hydratedSnapshot.usedCachedLocationFallback
         ) {
             ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
-            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
+            weatherRuntime.lastHandledScheduleTick = ui.weatherScheduleTick
             ui.lastWeatherFetchKey = configKey
             ui.weatherState = WeatherUiState.Loaded(hydratedSnapshot)
             val ageMins = ((nowMs - hydratedSnapshot.fetchedAtMillis) / 60_000L).coerceAtLeast(0L)
@@ -285,30 +291,30 @@ internal fun LauncherWeatherSyncEffects(
             !isStale &&
             ui.weatherState is WeatherUiState.Loaded
         ) {
-            lastHandledWeatherScheduleTick = ui.weatherScheduleTick
+            weatherRuntime.lastHandledScheduleTick = ui.weatherScheduleTick
             return@LaunchedEffect
         }
 
         ui.lastHandledWeatherRefreshTick = ui.weatherRefreshTick
-        lastHandledWeatherScheduleTick = ui.weatherScheduleTick
+        weatherRuntime.lastHandledScheduleTick = ui.weatherScheduleTick
 
-        val existingDeferred = activeWeatherDeferred
+        val existingDeferred = weatherRuntime.activeDeferred
         val reuseInFlight = !isManualRefresh &&
             !isConfigChanged &&
             existingDeferred?.isActive == true &&
-            activeWeatherKey == configKey
+            weatherRuntime.activeKey == configKey
         val weatherDeferred = if (reuseInFlight) {
             existingDeferred
         } else {
-            if (activeWeatherKey != configKey) {
-                activeWeatherDeferred?.cancel()
+            if (weatherRuntime.activeKey != configKey) {
+                weatherRuntime.activeDeferred?.cancel()
             }
-            val fetchToken = activeWeatherToken + 1L
-            activeWeatherToken = fetchToken
+            val fetchToken = weatherRuntime.activeToken + 1L
+            weatherRuntime.activeToken = fetchToken
             val previousFetchKey = ui.lastWeatherFetchKey
             val isCoreConfigChanged = !isInitialBootFetch && !previousFetchKey.startsWith("$coreConfigKey|")
             val effectivePrevious = if (isCoreConfigChanged) null else effectiveSnapshot
-            activeWeatherKey = configKey
+            weatherRuntime.activeKey = configKey
             ui.lastWeatherFetchKey = configKey
             LauncherLogger.d(
                 "WeatherSync",
@@ -333,11 +339,11 @@ internal fun LauncherWeatherSyncEffects(
                     } else {
                         rawFetched
                     }
-                    if (isActive && activeWeatherToken == fetchToken) {
+                    if (isActive && weatherRuntime.activeToken == fetchToken) {
                         if (fetched is WeatherUiState.Loaded) {
-                            weatherErrorRetryCount = 0
+                            weatherRuntime.errorRetryCount = 0
                             if (!fetched.snapshot.usedCachedLocationFallback) {
-                                cachedLocationRecheckCount = 0
+                                weatherRuntime.cachedLocationRecheckCount = 0
                             }
                         }
                         ui.weatherState = fetched
@@ -352,12 +358,12 @@ internal fun LauncherWeatherSyncEffects(
                     }
                     fetched
                 } finally {
-                    if (activeWeatherToken == fetchToken) {
-                        activeWeatherDeferred = null
+                    if (weatherRuntime.activeToken == fetchToken) {
+                        weatherRuntime.activeDeferred = null
                     }
                 }
             }
-            activeWeatherDeferred = created
+            weatherRuntime.activeDeferred = created
             created
         }
         weatherDeferred.await()

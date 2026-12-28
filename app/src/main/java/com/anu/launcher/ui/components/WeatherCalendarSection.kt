@@ -891,14 +891,26 @@ private fun CalendarSidePane(
         todayDate = LocalDate.now()
         nowMillis = System.currentTimeMillis()
     }
-    LaunchedEffect(isLauncherStarted, events.isNotEmpty()) {
+    LaunchedEffect(isLauncherStarted, events) {
         nowMillis = System.currentTimeMillis()
         val currentDay = LocalDate.now()
         if (currentDay != todayDate) todayDate = currentDay
         if (!isLauncherStarted || events.isEmpty()) return@LaunchedEffect
         while (true) {
-            val msToNextMinute = (60_000L - (nowMillis % 60_000L)).coerceIn(1_000L, 60_000L)
-            delay(msToNextMinute + 250L)
+            val now = System.currentTimeMillis()
+            val nextBoundaryMs = events
+                .asSequence()
+                .filterNot { it.allDay }
+                .flatMap { sequenceOf(it.beginMillis, it.endMillis) }
+                .filter { it > now }
+                .minOrNull() ?: break
+            val nowLdt = LocalDateTime.now()
+            val untilMidnightMs = Duration.between(
+                nowLdt,
+                nowLdt.toLocalDate().plusDays(1).atStartOfDay()
+            ).toMillis().coerceAtLeast(1_000L)
+            val waitMs = minOf((nextBoundaryMs - now).coerceAtLeast(1_000L), untilMidnightMs)
+            delay(waitMs + 250L)
             nowMillis = System.currentTimeMillis()
             val tickDay = LocalDate.now()
             if (tickDay != todayDate) todayDate = tickDay

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
@@ -40,7 +40,6 @@ internal class HomeViewportBoundsHolder {
     var rect: Rect? = null
 }
 
-private val DefaultHomeTileClipShape = RoundedCornerShape(16.dp)
 
 private class HomeTilePositionHolder {
     var tileCoords: LayoutCoordinates? = null
@@ -74,7 +73,7 @@ internal fun DraggableHomeTile(
                 scaleX = mergeScaleState.value
                 scaleY = mergeScaleState.value
             }
-            .clip(if (isMergeHighlighted) CircleShape else DefaultHomeTileClipShape)
+            .clip(if (isMergeHighlighted) CircleShape else MaterialTheme.shapes.medium)
             .then(
                 if (isMergeHighlighted) {
                     Modifier
