@@ -260,7 +260,7 @@ internal object AppShortcutRepository {
         if (packageName.isBlank()) return
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return
-        invalidateShortcutSearchCache()
+        invalidateSearchCache()
         runQuietly {
             launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), Process.myUserHandle())
         }
