@@ -78,7 +78,7 @@ import com.anu.launcher.LauncherCommand
 import com.anu.launcher.feature.settings.LauncherSettingsSection
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
-import LocalBuiltinWidgetBridge
+import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.feature.home.BuiltinWidgetBridge
 import com.anu.launcher.model.LauncherSurfaceTarget

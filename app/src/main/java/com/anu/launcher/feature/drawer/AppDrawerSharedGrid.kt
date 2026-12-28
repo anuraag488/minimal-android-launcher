@@ -48,7 +48,7 @@ import com.anu.launcher.model.LauncherState
 import com.anu.launcher.model.PinnedShortcut
 import com.anu.launcher.feature.folder.AppLibraryFolderCard
 import com.anu.launcher.core.ui.GridTileLabel
-import LocalBuiltinWidgetBridge
+import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
 import com.anu.launcher.feature.home.ItemsWidgetTile
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 

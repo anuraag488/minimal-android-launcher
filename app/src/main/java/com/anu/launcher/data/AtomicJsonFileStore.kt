@@ -8,9 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -148,43 +145,3 @@ internal class CoalescingDiskWriter<T : Any>(
     }
 }
 
-/**
- * FIFO serialized coroutine task queue on [Dispatchers.IO] without a dedicated idle thread.
- */
-internal class SerializedIoQueue(
-    private val scope: CoroutineScope = AtomicJsonFileStore.ioScope
-) {
-    private val queue = ConcurrentLinkedQueue<() -> Unit>()
-    private val draining = AtomicBoolean(false)
-
-    fun execute(task: () -> Unit) {
-        queue.add(task)
-        scheduleDrain()
-    }
-
-    fun flush(timeoutMs: Long = 350L) {
-        val latch = CountDownLatch(1)
-        execute { latch.countDown() }
-        runQuietly { latch.await(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS) }
-    }
-
-    private fun scheduleDrain() {
-        if (draining.compareAndSet(false, true)) {
-            scope.launch { drain() }
-        }
-    }
-
-    private fun drain() {
-        try {
-            while (true) {
-                val next = queue.poll() ?: break
-                runQuietly(next)
-            }
-        } finally {
-            draining.set(false)
-            if (!queue.isEmpty()) {
-                scheduleDrain()
-            }
-        }
-    }
-}

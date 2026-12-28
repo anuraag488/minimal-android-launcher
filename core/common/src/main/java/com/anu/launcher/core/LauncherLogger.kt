@@ -50,6 +50,7 @@ object LauncherLogger {
     private const val ERROR_LOG_FILE_NAME = "launcher_errors.log"
     private const val ERROR_LOG_PREV_FILE_NAME = "launcher_errors.prev.log"
     private const val DEBUG_LOG_FILE_NAME = "launcher_debug.log"
+    const val CRASH_LOG_FILE_NAME = "last_crash.log"
     private const val DEBUG_LOG_PREV_FILE_NAME = "launcher_debug.prev.log"
     private const val MAX_ERROR_FILE_BYTES = 256L * 1024L
     private const val MAX_DEBUG_FILE_BYTES = 256L * 1024L
@@ -176,6 +177,12 @@ object LauncherLogger {
         }
     }
 
+    fun readSavedCrashLog(context: Context): String {
+        val file = File(context.applicationContext.filesDir, CRASH_LOG_FILE_NAME)
+        if (!file.exists() || file.length() <= 0L) return ""
+        return runCatching { file.readText(Charsets.UTF_8).trimEnd() }.getOrDefault("")
+    }
+
     fun hasSavedErrorLog(context: Context): Boolean {
         init(context)
         val active = errorLogFile(context)
@@ -261,7 +268,7 @@ object LauncherLogger {
         }
 
         if (includeCrashLog) {
-            val crashText = DebugLogExporter.readSavedCrashLog(context)
+            val crashText = readSavedCrashLog(context)
             if (crashText.isNotBlank()) {
                 val lines = crashText.lines()
                 val ts = lines.firstOrNull { it.startsWith("Timestamp:") }

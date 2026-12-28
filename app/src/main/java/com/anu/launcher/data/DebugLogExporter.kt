@@ -27,7 +27,7 @@ import androidx.profileinstaller.ProfileVerifier
 object DebugLogExporter {
 
     private const val TAG = "DebugLogExporter"
-    private const val CRASH_FILE_NAME = "last_crash.log"
+    private const val CRASH_FILE_NAME = LauncherLogger.CRASH_LOG_FILE_NAME
     private const val MAX_LOGCAT_LINES = 4000
     private const val MAX_LOGCAT_CHARS = 1_200_000
     private const val LOGCAT_TIMEOUT_SECONDS = 4L

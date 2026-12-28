@@ -62,7 +62,7 @@ import com.anu.launcher.feature.notifications.LocalSystemTimeChangeTick
 import com.anu.launcher.feature.home.WidgetRefreshState
 import com.anu.launcher.feature.home.LocalWidgetRefreshState
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
-import LocalBuiltinWidgetBridge
+import com.anu.launcher.feature.home.LocalBuiltinWidgetBridge
 import com.anu.launcher.core.ui.LocalNotificationBadgesByPackage
 import com.anu.launcher.feature.notifications.LocalNotifiedAppKeys
 import com.anu.launcher.feature.weather.LocalWeatherDisplayOptions

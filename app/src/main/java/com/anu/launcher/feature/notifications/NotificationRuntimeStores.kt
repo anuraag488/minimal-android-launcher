@@ -12,7 +12,7 @@ import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.service.NotificationHub
 import java.util.concurrent.ConcurrentHashMap
 import com.anu.launcher.data.AtomicJsonFileStore
-import com.anu.launcher.data.SerializedIoQueue
+import com.anu.launcher.core.SerializedIoQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
 import com.anu.launcher.core.LauncherLogger
