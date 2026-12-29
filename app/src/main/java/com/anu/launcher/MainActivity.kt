@@ -325,11 +325,13 @@ class MainActivity : ComponentActivity() {
                             onLaunchShortcut = { shortcut ->
                                 val pkg = shortcut.shortcutInfo.`package`
                                 val launchBlock = {
-                                    val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(this@MainActivity, shortcut.shortcutInfo)
-                                    stateHolder.recordAppShortcutLaunch(cachedShortcut)
-                                    stateHolder.hydrateShortcutIconAsync(this@MainActivity, shortcut.shortcutInfo)
-                                    if (!AppRepository.launchShortcut(this@MainActivity, shortcut)) {
-                                        showToast("Unable to open shortcut")
+                                    val result = AppRepository.launchShortcutDetailed(this@MainActivity, shortcut)
+                                    if (result.isSuccess) {
+                                        val cachedShortcut = AppRepository.buildPinnedShortcutFromShortcutInfo(this@MainActivity, shortcut.shortcutInfo)
+                                        stateHolder.recordAppShortcutLaunch(cachedShortcut)
+                                        stateHolder.hydrateShortcutIconAsync(this@MainActivity, shortcut.shortcutInfo)
+                                    } else {
+                                        showToast(result.userMessage())
                                     }
                                 }
                                 runIfPackageUnlocked(pkg, shortcut.label, launchBlock)
@@ -337,9 +339,11 @@ class MainActivity : ComponentActivity() {
                             onLaunchPinnedShortcut = { pinned ->
                                 if (!LauncherBuiltinShortcuts.isBuiltin(pinned)) {
                                     val launchBlock = {
-                                        stateHolder.recordShortcutLaunch(pinned.id)
-                                        if (!AppRepository.launchPinnedShortcut(this@MainActivity, pinned)) {
-                                            showToast("Unable to open shortcut")
+                                        val result = AppRepository.launchPinnedShortcutDetailed(this@MainActivity, pinned)
+                                        if (result.isSuccess) {
+                                            stateHolder.recordShortcutLaunch(pinned.id)
+                                        } else {
+                                            showToast(result.userMessage())
                                         }
                                     }
                                     val resolvedPkg = pinned.packageName.ifBlank {

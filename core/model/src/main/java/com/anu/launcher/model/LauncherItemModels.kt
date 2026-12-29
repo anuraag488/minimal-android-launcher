@@ -352,7 +352,8 @@ data class PinnedShortcut(
     val iconBase64: String? = null,
     val popupWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
     val popupWidgetProvider: String? = null,
-    val popupWidgetHeightDp: Int = LauncherBuiltinShortcuts.DEFAULT_POPUP_WIDGET_HEIGHT_DP
+    val popupWidgetHeightDp: Int = LauncherBuiltinShortcuts.DEFAULT_POPUP_WIDGET_HEIGHT_DP,
+    val userSerialNumber: Long = -1L
 )
 
 /**

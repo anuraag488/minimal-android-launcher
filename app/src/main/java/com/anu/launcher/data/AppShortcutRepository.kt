@@ -1,5 +1,7 @@
 package com.anu.launcher.data
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,10 +17,15 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import android.os.UserHandle
+import android.os.UserManager
 import android.util.Base64
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.core.runQuietly
+import com.anu.launcher.service.PendingIntentCompat
+import java.net.URISyntaxException
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.AppSearchMatcher
 import com.anu.launcher.model.AppShortcutItem
@@ -42,6 +49,29 @@ import java.util.concurrent.ConcurrentHashMap
  * Dynamic, manifest, pinned, and create-shortcut queries, search indexing, launching,
  * icon caching, and Base64 PNG encoding extracted from [AppRepository].
  */
+sealed interface ShortcutLaunchResult {
+    data object Success : ShortcutLaunchResult
+    data object NotDefaultLauncher : ShortcutLaunchResult
+    data object ProfilePaused : ShortcutLaunchResult
+    data class AppNotInstalled(val packageName: String) : ShortcutLaunchResult
+    data class ShortcutDisabled(val disabledMessage: String? = null) : ShortcutLaunchResult
+    data object ShortcutMissing : ShortcutLaunchResult
+    data class Failed(val reason: String? = null) : ShortcutLaunchResult
+
+    val isSuccess: Boolean get() = this is Success
+
+    fun userMessage(): String = when (this) {
+        Success -> ""
+        NotDefaultLauncher -> "Set Anu Launcher as default home app to open shortcuts"
+        ProfilePaused -> "Profile is paused — unpause it to open this shortcut"
+        is AppNotInstalled -> "App is no longer installed"
+        is ShortcutDisabled -> disabledMessage?.takeIf { it.isNotBlank() }
+            ?: "This shortcut is currently unavailable"
+        ShortcutMissing -> "Shortcut is no longer available — try re-pinning it"
+        is Failed -> reason?.takeIf { it.isNotBlank() } ?: "Unable to open shortcut"
+    }
+}
+
 internal object AppShortcutRepository {
 
     private const val SHORTCUT_SEARCH_CACHE_TTL_MS = 30_000L
@@ -156,58 +186,300 @@ internal object AppShortcutRepository {
         return runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
     }
 
-    fun launchShortcutInfo(context: Context, shortcutInfo: ShortcutInfo): Boolean {
-        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return false
+    private fun shortcutQueryFlags(): Int {
+        var flags = LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            flags = flags or LauncherApps.ShortcutQuery.FLAG_MATCH_CACHED
+        }
+        return flags
+    }
+
+    private fun isProfilePaused(context: Context, userHandle: UserHandle): Boolean {
+        if (userHandle == Process.myUserHandle()) return false
+        val um = context.applicationContext.getSystemService(UserManager::class.java) ?: return false
+        return runCatching { um.isQuietModeEnabled(userHandle) }.getOrDefault(false)
+    }
+
+    private fun isPackageInstalledForUser(
+        launcherApps: LauncherApps,
+        packageName: String,
+        userHandle: UserHandle
+    ): Boolean {
+        if (packageName.isBlank()) return false
         return runCatching {
-            launcherApps.startShortcut(shortcutInfo, null, null)
+            launcherApps.getApplicationInfo(packageName, 0, userHandle)
             true
         }.getOrDefault(false)
     }
 
+    private fun queryLiveShortcut(
+        launcherApps: LauncherApps,
+        packageName: String,
+        shortcutId: String,
+        userHandle: UserHandle
+    ): ShortcutInfo? {
+        if (packageName.isBlank() || shortcutId.isBlank()) return null
+        val query = LauncherApps.ShortcutQuery().apply {
+            setPackage(packageName)
+            setShortcutIds(listOf(shortcutId))
+            setQueryFlags(shortcutQueryFlags())
+        }
+        return runCatching {
+            launcherApps.getShortcuts(query, userHandle)?.firstOrNull()
+        }.getOrNull()
+    }
+
+    private fun startSystemShortcut(
+        launcherApps: LauncherApps,
+        packageName: String,
+        shortcutId: String,
+        userHandle: UserHandle
+    ): Result<Unit> {
+        val startOptions = PendingIntentCompat.buildBackgroundStartOptions()
+        val firstAttempt = runCatching {
+            launcherApps.startShortcut(packageName, shortcutId, null, startOptions, userHandle)
+        }
+        if (firstAttempt.isSuccess || startOptions == null) {
+            return firstAttempt
+        }
+        return runCatching {
+            launcherApps.startShortcut(packageName, shortcutId, null, null, userHandle)
+        }
+    }
+
+    fun launchShortcutInfoDetailed(context: Context, shortcutInfo: ShortcutInfo): ShortcutLaunchResult {
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+            ?: return ShortcutLaunchResult.Failed()
+        if (!hasShortcutPermission(context)) {
+            LauncherLogger.w("AppShortcutRepository", "Shortcut launch blocked: missing shortcut host permission for ${shortcutInfo.`package`}/${shortcutInfo.id}")
+            return ShortcutLaunchResult.NotDefaultLauncher
+        }
+        if (!shortcutInfo.isEnabled) {
+            val disabledMsg = shortcutInfo.disabledMessage?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            return ShortcutLaunchResult.ShortcutDisabled(disabledMsg)
+        }
+        val handle = shortcutInfo.userHandle
+        if (isProfilePaused(context, handle)) {
+            return ShortcutLaunchResult.ProfilePaused
+        }
+
+        val startOptions = PendingIntentCompat.buildBackgroundStartOptions()
+        val directAttempt = runCatching {
+            launcherApps.startShortcut(shortcutInfo, null, startOptions)
+        }
+        if (directAttempt.isSuccess) return ShortcutLaunchResult.Success
+
+        // Retry by package + id (and without startOptions) in case the ShortcutInfo snapshot went stale
+        val retryAttempt = startSystemShortcut(launcherApps, shortcutInfo.`package`, shortcutInfo.id, handle)
+        if (retryAttempt.isSuccess) return ShortcutLaunchResult.Success
+
+        val err = retryAttempt.exceptionOrNull() ?: directAttempt.exceptionOrNull()
+        LauncherLogger.e(
+            "AppShortcutRepository",
+            "Failed to launch ShortcutInfo ${shortcutInfo.`package`}/${shortcutInfo.id}",
+            err
+        )
+        return classifySystemShortcutFailure(
+            context = context,
+            launcherApps = launcherApps,
+            packageName = shortcutInfo.`package`,
+            handles = listOf(handle),
+            err = err
+        )
+    }
+
+    fun launchShortcutDetailed(context: Context, shortcut: AppShortcutItem): ShortcutLaunchResult {
+        return launchShortcutInfoDetailed(context, shortcut.shortcutInfo)
+    }
+
+    fun launchPinnedShortcutDetailed(context: Context, shortcut: PinnedShortcut): ShortcutLaunchResult {
+        if (LauncherBuiltinShortcuts.isBuiltin(shortcut)) return ShortcutLaunchResult.Failed()
+
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val sid = shortcut.shortcutId
+        val hasIntentFallback = !shortcut.intentUri.isNullOrBlank()
+
+        if (!sid.isNullOrBlank()) {
+            if (launcherApps == null) {
+                if (!hasIntentFallback) return ShortcutLaunchResult.Failed()
+            } else if (!hasShortcutPermission(context)) {
+                LauncherLogger.w("AppShortcutRepository", "Pinned shortcut launch blocked: not default launcher (${shortcut.packageName}/$sid)")
+                if (!hasIntentFallback) return ShortcutLaunchResult.NotDefaultLauncher
+            } else {
+                val preferredHandle = UserProfileRepository.resolveUserHandle(context, shortcut.userSerialNumber)
+                val candidateHandles = buildList {
+                    add(preferredHandle)
+                    if (shortcut.userSerialNumber < 0L) {
+                        runCatching { launcherApps.profiles }.getOrNull().orEmpty().forEach { h ->
+                            if (h != preferredHandle) add(h)
+                        }
+                    }
+                }
+
+                var sawPausedProfile = false
+                var lastErr: Throwable? = null
+
+                for (handle in candidateHandles) {
+                    val liveInfo = queryLiveShortcut(launcherApps, shortcut.packageName, sid, handle)
+                    if (liveInfo != null && !liveInfo.isEnabled) {
+                        val disabledMsg = liveInfo.disabledMessage?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        return ShortcutLaunchResult.ShortcutDisabled(disabledMsg)
+                    }
+                    if (isProfilePaused(context, handle)) {
+                        if (liveInfo != null || isPackageInstalledForUser(launcherApps, shortcut.packageName, handle)) {
+                            sawPausedProfile = true
+                        }
+                        continue
+                    }
+                    // If probing fallback profiles for a legacy shortcut, skip profiles that don't have it
+                    if (handle != preferredHandle && liveInfo == null) {
+                        continue
+                    }
+
+                    val attempt = startSystemShortcut(launcherApps, shortcut.packageName, sid, handle)
+                    if (attempt.isSuccess) return ShortcutLaunchResult.Success
+                    lastErr = attempt.exceptionOrNull()
+                }
+
+                if (!hasIntentFallback) {
+                    if (sawPausedProfile) return ShortcutLaunchResult.ProfilePaused
+                    LauncherLogger.e(
+                        "AppShortcutRepository",
+                        "Failed to launch pinned shortcut ${shortcut.packageName}/$sid (serial=${shortcut.userSerialNumber})",
+                        lastErr
+                    )
+                    return classifySystemShortcutFailure(
+                        context = context,
+                        launcherApps = launcherApps,
+                        packageName = shortcut.packageName,
+                        handles = candidateHandles,
+                        err = lastErr
+                    )
+                }
+            }
+        }
+
+        if (!shortcut.intentUri.isNullOrBlank()) {
+            return launchLegacyIntentShortcut(context, shortcut)
+        }
+
+        return ShortcutLaunchResult.ShortcutMissing
+    }
+
+    private fun classifySystemShortcutFailure(
+        context: Context,
+        launcherApps: LauncherApps,
+        packageName: String,
+        handles: List<UserHandle>,
+        err: Throwable?
+    ): ShortcutLaunchResult {
+        if (!hasShortcutPermission(context)) {
+            return ShortcutLaunchResult.NotDefaultLauncher
+        }
+        if (handles.any { isProfilePaused(context, it) }) {
+            return ShortcutLaunchResult.ProfilePaused
+        }
+        if (packageName.isNotBlank() && handles.none { isPackageInstalledForUser(launcherApps, packageName, it) }) {
+            return ShortcutLaunchResult.AppNotInstalled(packageName)
+        }
+        return when (err) {
+            is SecurityException -> ShortcutLaunchResult.Failed("Permission denied by target app")
+            is ActivityNotFoundException,
+            is IllegalStateException -> ShortcutLaunchResult.ShortcutMissing
+            else -> ShortcutLaunchResult.ShortcutMissing
+        }
+    }
+
+    private fun launchLegacyIntentShortcut(
+        context: Context,
+        shortcut: PinnedShortcut
+    ): ShortcutLaunchResult {
+        val rawUri = shortcut.intentUri ?: return ShortcutLaunchResult.ShortcutMissing
+        val parsedIntent = try {
+            Intent.parseUri(rawUri, Intent.URI_INTENT_SCHEME)
+        } catch (_: URISyntaxException) {
+            runCatching { Intent.parseUri(rawUri, 0) }.getOrNull()
+        } ?: run {
+            LauncherLogger.e("AppShortcutRepository", "Malformed shortcut intentUri for '${shortcut.label}'")
+            return ShortcutLaunchResult.ShortcutMissing
+        }
+
+        val grantFlagsMask = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+            Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+
+        val intent = parsedIntent.apply {
+            selector = null
+            flags = (flags and grantFlagsMask.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+
+        if (
+            intent.component?.packageName == context.packageName ||
+            intent.`package` == context.packageName
+        ) {
+            LauncherLogger.w("AppShortcutRepository", "Blocked self-targeting shortcut intent for '${shortcut.label}'")
+            return ShortcutLaunchResult.Failed()
+        }
+
+        // Direct Dial shortcuts use ACTION_CALL; fall back to ACTION_DIAL if CALL_PHONE is not granted
+        if (
+            intent.action == Intent.ACTION_CALL &&
+            context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            intent.action = Intent.ACTION_DIAL
+        }
+
+        val startOptions = PendingIntentCompat.buildBackgroundStartOptions()
+        val firstAttempt = runCatching {
+            if (startOptions != null) {
+                context.startActivity(intent, startOptions)
+            } else {
+                context.startActivity(intent)
+            }
+        }
+        if (firstAttempt.isSuccess) return ShortcutLaunchResult.Success
+
+        if (startOptions != null) {
+            val plainAttempt = runCatching { context.startActivity(intent) }
+            if (plainAttempt.isSuccess) return ShortcutLaunchResult.Success
+        }
+
+        val err = firstAttempt.exceptionOrNull()
+        LauncherLogger.e(
+            "AppShortcutRepository",
+            "Failed to start legacy shortcut intent for '${shortcut.label}' (pkg=${shortcut.packageName})",
+            err
+        )
+        val targetPkg = intent.component?.packageName
+            ?: intent.`package`
+            ?: shortcut.packageName
+        if (err is ActivityNotFoundException && targetPkg.isNotBlank()) {
+            val installed = runCatching {
+                context.packageManager.getApplicationInfo(targetPkg, 0)
+                true
+            }.getOrDefault(false)
+            if (!installed) return ShortcutLaunchResult.AppNotInstalled(targetPkg)
+            return ShortcutLaunchResult.ShortcutMissing
+        }
+        if (err is SecurityException) {
+            return ShortcutLaunchResult.Failed("Permission denied by target app")
+        }
+        return ShortcutLaunchResult.Failed()
+    }
+
+    fun launchShortcutInfo(context: Context, shortcutInfo: ShortcutInfo): Boolean {
+        return launchShortcutInfoDetailed(context, shortcutInfo).isSuccess
+    }
+
     fun launchShortcut(context: Context, shortcut: AppShortcutItem): Boolean {
-        return launchShortcutInfo(context, shortcut.shortcutInfo)
+        return launchShortcutDetailed(context, shortcut).isSuccess
     }
 
     fun launchPinnedShortcut(context: Context, shortcut: PinnedShortcut): Boolean {
-        if (LauncherBuiltinShortcuts.isBuiltin(shortcut)) return false
-        if (!shortcut.shortcutId.isNullOrBlank()) {
-            val launcherApps = context.getSystemService(LauncherApps::class.java)
-            val sid = shortcut.shortcutId
-            if (launcherApps != null && !sid.isNullOrBlank()) {
-                val ok = runCatching {
-                    launcherApps.startShortcut(
-                        shortcut.packageName,
-                        sid,
-                        null,
-                        null,
-                        Process.myUserHandle()
-                    )
-                    true
-                }.getOrDefault(false)
-                if (ok) return true
-            }
-        }
-        if (!shortcut.intentUri.isNullOrBlank()) {
-            return runCatching {
-                val grantFlagsMask = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-                val intent = Intent.parseUri(shortcut.intentUri, Intent.URI_INTENT_SCHEME).apply {
-                    selector = null
-                    flags = (flags and grantFlagsMask.inv()) or Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                if (
-                    intent.component?.packageName == context.packageName ||
-                    intent.`package` == context.packageName
-                ) {
-                    return@runCatching false
-                }
-                context.startActivity(intent)
-                true
-            }.getOrDefault(false)
-        }
-        return false
+        return launchPinnedShortcutDetailed(context, shortcut).isSuccess
     }
 
     fun buildPinnedShortcutFromShortcutInfo(
@@ -219,6 +491,12 @@ internal object AppShortcutRepository {
             ?.toString()?.trim().orEmpty()
             .ifEmpty { "Shortcut" }
         val pkg = shortcutInfo.`package`
+        val userSerial = if (shortcutInfo.userHandle == Process.myUserHandle()) {
+            -1L
+        } else {
+            val um = context.applicationContext.getSystemService(UserManager::class.java)
+            runCatching { um?.getSerialNumberForUser(shortcutInfo.userHandle) }.getOrNull() ?: -1L
+        }
         val iconBase64 = if (includeIconBase64) {
             val launcherApps = context.getSystemService(LauncherApps::class.java)
             val densityDpi = context.resources.displayMetrics.densityDpi
@@ -235,7 +513,8 @@ internal object AppShortcutRepository {
             packageName = pkg,
             shortcutId = shortcutInfo.id,
             intentUri = null,
-            iconBase64 = iconBase64
+            iconBase64 = iconBase64,
+            userSerialNumber = userSerial
         )
     }
 
@@ -255,14 +534,18 @@ internal object AppShortcutRepository {
     fun syncSystemPinnedShortcutsForPackage(
         context: Context,
         packageName: String,
-        shortcutIds: List<String>
+        shortcutIds: List<String>,
+        userSerialNumber: Long = -1L
     ) {
         if (packageName.isBlank()) return
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return
         invalidateSearchCache()
-        runQuietly {
-            launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), Process.myUserHandle())
+        val handle = UserProfileRepository.resolveUserHandle(context, userSerialNumber)
+        runCatching {
+            launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), handle)
+        }.onFailure { err ->
+            LauncherLogger.w("AppShortcutRepository", "pinShortcuts failed for $packageName (serial=$userSerialNumber)", err)
         }
     }
 

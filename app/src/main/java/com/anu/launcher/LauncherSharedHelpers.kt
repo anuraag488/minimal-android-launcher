@@ -153,12 +153,14 @@ internal fun launchAvailableShortcutRespectingLock(
         subtitle = "Verify identity to open ${item.label}",
         callbacks = callbacks
     ) {
-        val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
-        stateHolder.recordAppShortcutLaunch(cached)
-        stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
-        beforeLaunch()
-        if (!AppRepository.launchShortcutInfo(context, item.shortcutInfo)) {
-            callbacks.onShowToast("Unable to open shortcut")
+        val result = AppRepository.launchShortcutInfoDetailed(context, item.shortcutInfo)
+        if (result.isSuccess) {
+            val cached = AppRepository.buildPinnedShortcutFromShortcutInfo(context, item.shortcutInfo)
+            stateHolder.recordAppShortcutLaunch(cached)
+            stateHolder.hydrateShortcutIconAsync(context, item.shortcutInfo)
+            beforeLaunch()
+        } else {
+            callbacks.onShowToast(result.userMessage())
         }
     }
 }

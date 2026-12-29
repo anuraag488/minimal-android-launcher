@@ -586,6 +586,15 @@ object AppRepository {
     fun hasShortcutPermission(context: Context): Boolean =
         AppShortcutRepository.hasShortcutPermission(context)
 
+    fun launchShortcutInfoDetailed(context: Context, shortcutInfo: ShortcutInfo): ShortcutLaunchResult =
+        AppShortcutRepository.launchShortcutInfoDetailed(context, shortcutInfo)
+
+    fun launchShortcutDetailed(context: Context, shortcut: AppShortcutItem): ShortcutLaunchResult =
+        AppShortcutRepository.launchShortcutDetailed(context, shortcut)
+
+    fun launchPinnedShortcutDetailed(context: Context, shortcut: PinnedShortcut): ShortcutLaunchResult =
+        AppShortcutRepository.launchPinnedShortcutDetailed(context, shortcut)
+
     fun launchShortcutInfo(context: Context, shortcutInfo: ShortcutInfo): Boolean =
         AppShortcutRepository.launchShortcutInfo(context, shortcutInfo)
 
