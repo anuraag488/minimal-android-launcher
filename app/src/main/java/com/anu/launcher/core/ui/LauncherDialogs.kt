@@ -1214,6 +1214,110 @@ fun ConfirmDeleteItemDialog(
     }
 }
 
+@Composable
+fun UnavailableShortcutDialog(
+    title: String,
+    itemLabel: String,
+    itemSubtitle: String? = null,
+    message: String,
+    openAppLabel: String? = null,
+    previewIcon: @Composable () -> Unit,
+    onDismiss: () -> Unit,
+    onOpenParentApp: (() -> Unit)? = null,
+    onRemove: () -> Unit
+) {
+    val previewShape = MaterialTheme.shapes.medium
+    LauncherCenteredDialog(
+        onDismiss = onDismiss,
+        maxWidth = 360.dp,
+        outerHorizontalPadding = 24.dp,
+        outerVerticalPadding = 0.dp,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+        val palette = LocalLauncherPalette.current
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(previewShape)
+                .background(palette.cardSurfaceSubtle)
+                .border(0.75.dp, palette.borderSubtle, previewShape)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            previewIcon()
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = itemLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!itemSubtitle.isNullOrBlank()) {
+                    Text(
+                        text = itemSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textSecondary
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), color = palette.textSecondary)
+            }
+            if (onOpenParentApp != null && !openAppLabel.isNullOrBlank()) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenParentApp()
+                    }
+                ) {
+                    Text(
+                        text = openAppLabel,
+                        color = palette.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onRemove()
+                }
+            ) {
+                Text(
+                    text = "Remove",
+                    color = palette.danger,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

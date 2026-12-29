@@ -295,10 +295,17 @@ class LauncherStateHolder(
         update(pruneEmptyPages = true) { it }
     }
 
-    fun referencedLauncherShortcutIdsForPackage(packageName: String): List<String> {
+    fun referencedLauncherShortcutIdsForPackage(
+        packageName: String,
+        userSerialNumber: Long = -1L
+    ): List<String> {
         if (packageName.isBlank()) return emptyList()
         return state.pinnedShortcuts.values
-            .filter { it.packageName == packageName && !it.shortcutId.isNullOrBlank() }
+            .filter {
+                it.packageName == packageName &&
+                    !it.shortcutId.isNullOrBlank() &&
+                    it.userSerialNumber == userSerialNumber
+            }
             .mapNotNull { it.shortcutId }
             .distinct()
     }

@@ -622,8 +622,14 @@ object AppRepository {
     fun syncSystemPinnedShortcutsForPackage(
         context: Context,
         packageName: String,
-        shortcutIds: List<String>
-    ) = AppShortcutRepository.syncSystemPinnedShortcutsForPackage(context, packageName, shortcutIds)
+        shortcutIds: List<String>,
+        userSerialNumber: Long = -1L
+    ) = AppShortcutRepository.syncSystemPinnedShortcutsForPackage(
+        context = context,
+        packageName = packageName,
+        shortcutIds = shortcutIds,
+        userSerialNumber = userSerialNumber
+    )
 
     suspend fun loadPinnedShortcutIcons(
         context: Context,

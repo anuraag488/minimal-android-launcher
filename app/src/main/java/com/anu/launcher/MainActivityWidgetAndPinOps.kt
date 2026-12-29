@@ -137,9 +137,10 @@ internal fun MainActivity.acceptSystemPinRequest(
             stateHolder.hydrateShortcutIconAsync(this, info)
             val appCtx = applicationContext
             val pkg = pinned.packageName
-            val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
+            val serial = pinned.userSerialNumber
+            val ids = (stateHolder.referencedLauncherShortcutIdsForPackage(pkg, serial) + info.id).distinct()
             runIoTask {
-                AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids)
+                AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids, serial)
             }
         }
 

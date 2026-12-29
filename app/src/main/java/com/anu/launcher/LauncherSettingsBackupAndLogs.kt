@@ -115,6 +115,7 @@ internal fun LauncherSettingsActivity.handleSettingsBackupImport(uri: Uri?) {
             if (isDestroyed || isFinishing) return@runOnUiThread
             prepareResult.onSuccess { prepared ->
                 val summary = stateHolder.applyPreparedRestore(prepared)
+                syncAllPinnedShortcuts(applicationContext, stateHolder)
                 showToast("Restored ${summary.pageCount} page(s), ${summary.folderCount} folder(s)")
             }.onFailure { err ->
                 LauncherLogger.e(LauncherSettingsActivity.TAG, "Backup restore failed", err)

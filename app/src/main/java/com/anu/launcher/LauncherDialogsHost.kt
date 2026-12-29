@@ -34,6 +34,7 @@ import com.anu.launcher.model.PinDestination
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.service.ActiveNotificationItem
 import com.anu.launcher.core.ui.ConfirmDeleteItemDialog
+import com.anu.launcher.core.ui.UnavailableShortcutDialog
 import com.anu.launcher.core.ui.ConfirmExternalPinDialog
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
@@ -367,6 +368,7 @@ private fun LauncherPinConfirmDialogsHost(
             ui.activeDialogs.any {
                 it is LauncherDialog.DeleteFolderConfirm ||
                     it is LauncherDialog.DeleteShortcutConfirm ||
+                    it is LauncherDialog.UnavailableShortcut ||
                     it is LauncherDialog.DeleteContactConfirm ||
                     it is LauncherDialog.PinSearchShortcutConfirm
             }
@@ -375,6 +377,7 @@ private fun LauncherPinConfirmDialogsHost(
     if (!hasOwnDialog && pendingSystemPinRequest == null) return
     val deleteFolderDialog = ui.findDialog<LauncherDialog.DeleteFolderConfirm>()
     val deleteShortcutDialog = ui.findDialog<LauncherDialog.DeleteShortcutConfirm>()
+    val unavailableShortcutDialog = ui.findDialog<LauncherDialog.UnavailableShortcut>()
     val deleteContactDialog = ui.findDialog<LauncherDialog.DeleteContactConfirm>()
     val pinSearchShortcutDialog = ui.findDialog<LauncherDialog.PinSearchShortcutConfirm>()
     val context = LocalContext.current
@@ -446,9 +449,57 @@ private fun LauncherPinConfirmDialogsHost(
                 onDismiss = { ui.closeDialog<LauncherDialog.DeleteShortcutConfirm>() },
                 onConfirm = {
                     val pkg = sc.packageName
+                    val serial = sc.userSerialNumber
                     stateHolder.deleteShortcutEverywhere(sc.id)
-                    syncPinnedShortcutsForPkg(context, stateHolder, pkg)
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg, serial)
                     callbacks.onShowToast("Deleted '${sc.label}'")
+                }
+            )
+        }
+    }
+
+    unavailableShortcutDialog?.let { dialog ->
+        val sc = launcherState.pinnedShortcuts[dialog.shortcutId]
+        if (sc == null) {
+            LaunchedEffect(dialog.shortcutId) { ui.closeDialog<LauncherDialog.UnavailableShortcut>() }
+        } else {
+            val parentApp = remember(sc.packageName, sc.userSerialNumber, appsByKey) {
+                appsByKey.values.firstOrNull {
+                    it.packageName == sc.packageName &&
+                        (sc.userSerialNumber < 0L || it.userSerialNumber == sc.userSerialNumber)
+                } ?: appsByKey.values.firstOrNull { it.packageName == sc.packageName }
+            }
+            UnavailableShortcutDialog(
+                title = dialog.title,
+                itemLabel = sc.label,
+                itemSubtitle = parentApp?.label ?: sc.packageName.ifBlank { "Shortcut" },
+                message = dialog.message,
+                openAppLabel = if (dialog.canOpenParentApp && parentApp != null) "Open ${parentApp.label}" else null,
+                previewIcon = {
+                    PinnedShortcutIcon(
+                        shortcut = sc,
+                        icon = ui.shortcutIcons[sc.id],
+                        parentAppIcon = appIconByPackage[sc.packageName],
+                        size = 40.dp,
+                        iconShape = launcherState.settings.iconShape
+                    )
+                },
+                onDismiss = { ui.closeDialog<LauncherDialog.UnavailableShortcut>() },
+                onOpenParentApp = if (dialog.canOpenParentApp && parentApp != null) {
+                    {
+                        ui.openFolderTarget = null
+                        ui.isDrawerOpen = false
+                        callbacks.onLaunchApp(parentApp)
+                    }
+                } else {
+                    null
+                },
+                onRemove = {
+                    val pkg = sc.packageName
+                    val serial = sc.userSerialNumber
+                    stateHolder.deleteShortcutEverywhere(sc.id)
+                    syncPinnedShortcutsForPkg(context, stateHolder, pkg, serial)
+                    callbacks.onShowToast("Removed '${sc.label}'")
                 }
             )
         }

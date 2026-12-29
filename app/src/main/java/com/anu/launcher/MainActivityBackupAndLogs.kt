@@ -49,6 +49,7 @@ internal fun MainActivity.handleRestoreDocumentResult(uri: Uri?) {
             if (isDestroyed || isFinishing) return@runOnUiThread
             prepareResult.onSuccess { prepared ->
                 val summary = stateHolder.applyPreparedRestore(prepared)
+                syncAllPinnedShortcuts(applicationContext, stateHolder)
                 LauncherLogger.i(
                     MainActivity.ERROR_TAG,
                     "Backup restored: pages=${summary.pageCount} folders=${summary.folderCount} needRebind=${summary.widgetsNeedRebind} skipped=${summary.skippedUnavailableWidgets}"

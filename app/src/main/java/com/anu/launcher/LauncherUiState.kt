@@ -123,6 +123,12 @@ internal sealed interface LauncherDialog {
     data class MoveWidgetToFolder(val widgetItemId: String) : LauncherDialog
     data class DeleteFolderConfirm(val folderId: String) : LauncherDialog
     data class DeleteShortcutConfirm(val shortcutId: String) : LauncherDialog
+    data class UnavailableShortcut(
+        val shortcutId: String,
+        val title: String,
+        val message: String,
+        val canOpenParentApp: Boolean
+    ) : LauncherDialog
     data class DeleteContactConfirm(val lookupKey: String) : LauncherDialog
     data class RemovePageConfirm(val pageIndex: Int) : LauncherDialog
     data class PinSearchShortcutConfirm(val item: AvailableAppShortcutItem) : LauncherDialog
@@ -604,13 +610,40 @@ internal class LauncherUiState {
 internal fun syncPinnedShortcutsForPkg(
     context: Context,
     stateHolder: LauncherStateHolder,
-    pkg: String
+    pkg: String,
+    userSerialNumber: Long = -1L
 ) {
     if (pkg.isNotBlank() && pkg != LauncherBuiltinShortcuts.PACKAGE_NAME) {
         val appCtx = context.applicationContext
-        val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg)
         AtomicJsonFileStore.ioScope.launch {
-            AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids)
+            val ids = stateHolder.referencedLauncherShortcutIdsForPackage(pkg, userSerialNumber)
+            AppRepository.syncSystemPinnedShortcutsForPackage(appCtx, pkg, ids, userSerialNumber)
+        }
+    }
+}
+
+internal fun syncAllPinnedShortcuts(
+    context: Context,
+    stateHolder: LauncherStateHolder
+) {
+    val appCtx = context.applicationContext
+    val grouped = stateHolder.state.pinnedShortcuts.values
+        .filter {
+            it.packageName.isNotBlank() &&
+                it.packageName != LauncherBuiltinShortcuts.PACKAGE_NAME &&
+                !it.shortcutId.isNullOrBlank()
+        }
+        .groupBy { it.packageName to it.userSerialNumber }
+        .mapValues { (_, list) -> list.mapNotNull { it.shortcutId }.distinct() }
+    if (grouped.isEmpty()) return
+    AtomicJsonFileStore.ioScope.launch {
+        grouped.forEach { (key, ids) ->
+            AppRepository.syncSystemPinnedShortcutsForPackage(
+                context = appCtx,
+                packageName = key.first,
+                shortcutIds = ids,
+                userSerialNumber = key.second
+            )
         }
     }
 }

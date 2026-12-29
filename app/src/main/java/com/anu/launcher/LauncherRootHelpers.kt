@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.anu.launcher.data.AppRepository
+import com.anu.launcher.data.ShortcutLaunchResult
 import com.anu.launcher.data.recordShortcutLaunch
 import com.anu.launcher.model.HomeGestureAction
 import com.anu.launcher.model.LauncherActionType
@@ -373,7 +375,72 @@ internal fun rememberLauncherActionHandlers(
                     ui.drawerSearchQuery = ""
                     ui.openDialog(LauncherDialog.NotificationHistory)
                 }
-                else -> callbacks.onLaunchPinnedShortcut(sc)
+                else -> {
+                    val resolvedPkg = sc.packageName.ifBlank {
+                        sc.intentUri?.let { uriStr ->
+                            runCatching {
+                                val parsed = android.content.Intent.parseUri(
+                                    uriStr,
+                                    android.content.Intent.URI_INTENT_SCHEME
+                                )
+                                parsed.component?.packageName
+                                    ?: parsed.`package`
+                                    ?: context.packageManager.resolveActivity(parsed, 0)?.activityInfo?.packageName
+                            }.getOrNull()
+                        }.orEmpty()
+                    }
+                    stateHolder.runWithPackageUnlock(
+                        packageName = resolvedPkg,
+                        title = "Unlock ${sc.label}",
+                        subtitle = "Verify identity to open ${sc.label}",
+                        callbacks = callbacks
+                    ) {
+                        val result = AppRepository.launchPinnedShortcutDetailed(context, sc)
+                        when (result) {
+                            ShortcutLaunchResult.Success -> {
+                                stateHolder.recordShortcutLaunch(sc.id)
+                            }
+                            ShortcutLaunchResult.ShortcutMissing,
+                            is ShortcutLaunchResult.ShortcutDisabled,
+                            is ShortcutLaunchResult.AppNotInstalled -> {
+                                val parentApp = latestAppsByKey.values.firstOrNull {
+                                    it.packageName == sc.packageName &&
+                                        (sc.userSerialNumber < 0L || it.userSerialNumber == sc.userSerialNumber)
+                                } ?: latestAppsByKey.values.firstOrNull { it.packageName == sc.packageName }
+                                val appLabel = parentApp?.label ?: sc.packageName.ifBlank { "the app" }
+                                val (dialogTitle, dialogMsg, canOpenApp) = when (result) {
+                                    is ShortcutLaunchResult.AppNotInstalled -> Triple(
+                                        "App not installed",
+                                        "'${sc.label}' can't be opened because its app is no longer installed on this device.",
+                                        false
+                                    )
+                                    is ShortcutLaunchResult.ShortcutDisabled -> Triple(
+                                        "Shortcut unavailable",
+                                        result.disabledMessage?.takeIf { it.isNotBlank() }
+                                            ?: "$appLabel disabled or expired this shortcut. Open $appLabel to re-pin it, or remove this shortcut.",
+                                        parentApp != null
+                                    )
+                                    else -> Triple(
+                                        "Shortcut unavailable",
+                                        "$appLabel removed or expired this shortcut (or Android cleared it after a restore/reinstall), so it can no longer be started. Open $appLabel to re-pin it, or remove this shortcut.",
+                                        parentApp != null
+                                    )
+                                }
+                                ui.openDialog(
+                                    LauncherDialog.UnavailableShortcut(
+                                        shortcutId = sc.id,
+                                        title = dialogTitle,
+                                        message = dialogMsg,
+                                        canOpenParentApp = canOpenApp
+                                    )
+                                )
+                            }
+                            else -> {
+                                callbacks.onShowToast(result.userMessage())
+                            }
+                        }
+                    }
+                }
             }
         }
     }

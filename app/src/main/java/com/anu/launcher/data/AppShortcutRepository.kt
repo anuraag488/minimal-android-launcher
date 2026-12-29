@@ -91,6 +91,7 @@ internal object AppShortcutRepository {
 
     private val shortcutIconCacheLock = Any()
     private val shortcutIndexLock = Any()
+    private val pinSyncLock = Any()
     private val renderedShortcutIconCache = LruCache<String, ImageBitmap>(MAX_RENDERED_SHORTCUT_ICONS)
 
     @Volatile
@@ -218,17 +219,77 @@ internal object AppShortcutRepository {
         launcherApps: LauncherApps,
         packageName: String,
         shortcutId: String,
-        userHandle: UserHandle
+        userHandle: UserHandle,
+        includeAnyLauncherPinned: Boolean = false
     ): ShortcutInfo? {
         if (packageName.isBlank() || shortcutId.isBlank()) return null
+        var flags = shortcutQueryFlags()
+        if (includeAnyLauncherPinned && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            flags = flags or LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED_BY_ANY_LAUNCHER
+        }
         val query = LauncherApps.ShortcutQuery().apply {
             setPackage(packageName)
             setShortcutIds(listOf(shortcutId))
-            setQueryFlags(shortcutQueryFlags())
+            setQueryFlags(flags)
         }
         return runCatching {
             launcherApps.getShortcuts(query, userHandle)?.firstOrNull()
         }.getOrNull()
+    }
+
+    private fun describeDisabledShortcut(info: ShortcutInfo): String? {
+        val explicit = info.disabledMessage?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        if (explicit != null) return explicit
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return when (info.disabledReason) {
+                ShortcutInfo.DISABLED_REASON_APP_CHANGED,
+                ShortcutInfo.DISABLED_REASON_BACKUP_NOT_SUPPORTED,
+                ShortcutInfo.DISABLED_REASON_VERSION_LOWER,
+                ShortcutInfo.DISABLED_REASON_SIGNATURE_MISMATCH ->
+                    "Shortcut expired after an app update or restore — re-pin it from the app"
+                ShortcutInfo.DISABLED_REASON_BY_APP ->
+                    "This shortcut was disabled by its app"
+                else -> null
+            }
+        }
+        return null
+    }
+
+    private fun tryAdoptAndStartShortcut(
+        launcherApps: LauncherApps,
+        packageName: String,
+        shortcutId: String,
+        userHandle: UserHandle
+    ): Result<Unit> {
+        synchronized(pinSyncLock) {
+            val currentPinnedIds = runCatching {
+                val pinQuery = LauncherApps.ShortcutQuery().apply {
+                    setPackage(packageName)
+                    setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+                }
+                launcherApps.getShortcuts(pinQuery, userHandle).orEmpty().map { it.id }
+            }.getOrDefault(emptyList())
+            val mergedIds = (currentPinnedIds + shortcutId).distinct()
+            runCatching {
+                launcherApps.pinShortcuts(packageName, mergedIds, userHandle)
+            }.onFailure { err ->
+                LauncherLogger.w("AppShortcutRepository", "Auto-adopt pinShortcuts failed for $packageName/$shortcutId", err)
+            }
+        }
+        return startSystemShortcut(launcherApps, packageName, shortcutId, userHandle)
+    }
+
+    private fun formatShortcutDiagnostics(
+        liveInfo: ShortcutInfo?,
+        anyLauncherInfo: ShortcutInfo?
+    ): String {
+        val info = liveInfo ?: anyLauncherInfo ?: return "liveFound=false anyLauncherFound=false"
+        val cached = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) info.isCached else false
+        val disabledReason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.disabledReason else -1
+        return "liveFound=${liveInfo != null} anyLauncherFound=${anyLauncherInfo != null} " +
+            "pinned=${info.isPinned} dynamic=${info.isDynamic} manifest=${info.isDeclaredInManifest} " +
+            "cached=$cached enabled=${info.isEnabled} disabledReason=$disabledReason " +
+            "activity=${info.activity?.flattenToShortString() ?: "null"}"
     }
 
     private fun startSystemShortcut(
@@ -320,34 +381,52 @@ internal object AppShortcutRepository {
 
                 var sawPausedProfile = false
                 var lastErr: Throwable? = null
+                var lastDiag = "liveFound=false anyLauncherFound=false"
 
                 for (handle in candidateHandles) {
                     val liveInfo = queryLiveShortcut(launcherApps, shortcut.packageName, sid, handle)
-                    if (liveInfo != null && !liveInfo.isEnabled) {
-                        val disabledMsg = liveInfo.disabledMessage?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                        return ShortcutLaunchResult.ShortcutDisabled(disabledMsg)
+                    val anyLauncherInfo = if (liveInfo == null) {
+                        queryLiveShortcut(launcherApps, shortcut.packageName, sid, handle, includeAnyLauncherPinned = true)
+                    } else {
+                        null
+                    }
+                    val resolvedInfo = liveInfo ?: anyLauncherInfo
+                    if (resolvedInfo != null) {
+                        lastDiag = formatShortcutDiagnostics(liveInfo, anyLauncherInfo)
+                    }
+                    if (resolvedInfo != null && !resolvedInfo.isEnabled) {
+                        return ShortcutLaunchResult.ShortcutDisabled(describeDisabledShortcut(resolvedInfo))
                     }
                     if (isProfilePaused(context, handle)) {
-                        if (liveInfo != null || isPackageInstalledForUser(launcherApps, shortcut.packageName, handle)) {
+                        if (resolvedInfo != null || isPackageInstalledForUser(launcherApps, shortcut.packageName, handle)) {
                             sawPausedProfile = true
                         }
                         continue
                     }
                     // If probing fallback profiles for a legacy shortcut, skip profiles that don't have it
-                    if (handle != preferredHandle && liveInfo == null) {
+                    if (handle != preferredHandle && resolvedInfo == null) {
                         continue
                     }
 
                     val attempt = startSystemShortcut(launcherApps, shortcut.packageName, sid, handle)
                     if (attempt.isSuccess) return ShortcutLaunchResult.Success
-                    lastErr = attempt.exceptionOrNull()
+
+                    // If Android still knows about this shortcut (e.g., dynamic/cached/other-launcher),
+                    // adopt it into Anu Launcher's pin set and retry once.
+                    if (resolvedInfo != null && !resolvedInfo.isPinned) {
+                        val adoptAttempt = tryAdoptAndStartShortcut(launcherApps, shortcut.packageName, sid, handle)
+                        if (adoptAttempt.isSuccess) return ShortcutLaunchResult.Success
+                        lastErr = adoptAttempt.exceptionOrNull() ?: attempt.exceptionOrNull()
+                    } else {
+                        lastErr = attempt.exceptionOrNull()
+                    }
                 }
 
                 if (!hasIntentFallback) {
                     if (sawPausedProfile) return ShortcutLaunchResult.ProfilePaused
                     LauncherLogger.e(
                         "AppShortcutRepository",
-                        "Failed to launch pinned shortcut ${shortcut.packageName}/$sid (serial=${shortcut.userSerialNumber})",
+                        "Failed to launch pinned shortcut ${shortcut.packageName}/$sid (serial=${shortcut.userSerialNumber}, $lastDiag)",
                         lastErr
                     )
                     return classifySystemShortcutFailure(
@@ -542,10 +621,12 @@ internal object AppShortcutRepository {
         if (!runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)) return
         invalidateSearchCache()
         val handle = UserProfileRepository.resolveUserHandle(context, userSerialNumber)
-        runCatching {
-            launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), handle)
-        }.onFailure { err ->
-            LauncherLogger.w("AppShortcutRepository", "pinShortcuts failed for $packageName (serial=$userSerialNumber)", err)
+        synchronized(pinSyncLock) {
+            runCatching {
+                launcherApps.pinShortcuts(packageName, shortcutIds.distinct(), handle)
+            }.onFailure { err ->
+                LauncherLogger.w("AppShortcutRepository", "pinShortcuts failed for $packageName (serial=$userSerialNumber)", err)
+            }
         }
     }
 
@@ -705,7 +786,7 @@ internal object AppShortcutRepository {
         val selfPkg = context.packageName
         val filtered = rawShortcuts
             .asSequence()
-            .filter { it.isEnabled && it.`package` != selfPkg }
+            .filter { it.isEnabled && it.`package` != selfPkg && (it.activity != null || it.isPinned) }
             .distinctBy { "${it.`package`}/${it.id}" }
             .toList()
         val workerCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
@@ -797,7 +878,7 @@ internal object AppShortcutRepository {
                     val selfPkg = context.packageName
                     val built = rawShortcuts
                         .asSequence()
-                        .filter { it.isEnabled && it.`package` != selfPkg }
+                        .filter { it.isEnabled && it.`package` != selfPkg && (it.activity != null || it.isPinned) }
                         .distinctBy { "${it.`package`}/${it.id}" }
                         .map { info ->
                             val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim().orEmpty()
