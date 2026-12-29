@@ -84,6 +84,10 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
@@ -173,6 +177,27 @@ internal fun AppWidgetHostContent(
     val onWidgetVerticalScrollCb: () -> Unit = remember(homeGestureGuard) {
         { homeGestureGuard?.markWidgetScrolled() }
     }
+    val widgetNestedScrollObserver = remember(homeGestureGuard) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (consumed.y != 0f) {
+                    homeGestureGuard?.markWidgetScrolled()
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (consumed.y != 0f) {
+                    homeGestureGuard?.markWidgetScrolled()
+                }
+                return Velocity.Zero
+            }
+        }
+    }
     val guardedLongPress: () -> Unit = remember(appWidgetId, touchGuard) {
         {
             if (!isLongPressSuppressed()) {
@@ -194,10 +219,14 @@ internal fun AppWidgetHostContent(
                     touchGuard.movedBeyondSlop = false
                     touchGuard.startedWhileSuppressed = latestSuppressLongPress()
                     homeGestureGuard?.suppressDoubleTap()
-                    val isScrollableWidget = (appliedState.lastView as? LauncherAppWidgetHostView)
-                        ?.hasVerticallyScrollableChild() == true
-                    if (isScrollableWidget) {
-                        homeGestureGuard?.suppressVerticalSwipe()
+                    val hostView = appliedState.lastView as? LauncherAppWidgetHostView
+                    val canScrollBackward = hostView?.canAnyChildScrollVertically(-1) == true
+                    val canScrollForward = hostView?.canAnyChildScrollVertically(1) == true
+                    if (canScrollBackward) {
+                        homeGestureGuard?.blockSwipeDownForGesture()
+                    }
+                    if (canScrollForward) {
+                        homeGestureGuard?.blockSwipeUpForGesture()
                     }
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -212,13 +241,16 @@ internal fun AppWidgetHostContent(
                         val delta = primary.position - downPos
                         if (delta.getDistance() > touchSlopPx) {
                             touchGuard.movedBeyondSlop = true
-                            if (isScrollableWidget && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
-                                homeGestureGuard?.markWidgetScrolled()
+                            if (kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
+                                if ((delta.y > 0f && canScrollBackward) || (delta.y < 0f && canScrollForward)) {
+                                    homeGestureGuard?.markWidgetScrolled()
+                                }
                             }
                         }
                     }
                 }
             }
+            .nestedScroll(widgetNestedScrollObserver)
     ) {
     key(appWidgetId, systemNightMode, widgetThemeEpoch, providerPackageEpoch) {
         AndroidView(

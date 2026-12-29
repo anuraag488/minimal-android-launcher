@@ -266,40 +266,43 @@ fun HomeScreen(
                 var accumulatedUp = 0f
                 var accumulatedDown = 0f
                 var triggeredInGesture = false
-                var blockedInGesture = false
                 detectVerticalDragGestures(
                     onDragStart = {
                         accumulatedUp = 0f
                         accumulatedDown = 0f
                         triggeredInGesture = false
-                        blockedInGesture = homeGestureGuard.isVerticalSwipeBlocked()
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (
-                            triggeredInGesture ||
-                            blockedInGesture ||
-                            latestIsDragActive ||
-                            latestResizingWidgetId != null ||
-                            homeGestureGuard.isVerticalSwipeBlocked()
-                        ) {
-                            blockedInGesture = true
+                        if (triggeredInGesture || latestIsDragActive || latestResizingWidgetId != null) {
                             return@detectVerticalDragGestures
                         }
                         if (dragAmount < 0f && isSwipeUpEnabled) {
+                            if (homeGestureGuard.isSwipeUpBlocked()) {
+                                accumulatedUp = 0f
+                                return@detectVerticalDragGestures
+                            }
                             accumulatedDown = 0f
                             accumulatedUp += -dragAmount
                             if (accumulatedUp >= swipeThresholdPx) {
                                 triggeredInGesture = true
                                 accumulatedUp = 0f
-                                latestOnSwipeUp()
+                                if (homeGestureGuard.tryClaimVerticalSwipe()) {
+                                    latestOnSwipeUp()
+                                }
                             }
                         } else if (dragAmount > 0f && isSwipeDownEnabled) {
+                            if (homeGestureGuard.isSwipeDownBlocked()) {
+                                accumulatedDown = 0f
+                                return@detectVerticalDragGestures
+                            }
                             accumulatedUp = 0f
                             accumulatedDown += dragAmount
                             if (accumulatedDown >= swipeThresholdPx) {
                                 triggeredInGesture = true
                                 accumulatedDown = 0f
-                                latestOnSwipeDown()
+                                if (homeGestureGuard.tryClaimVerticalSwipe()) {
+                                    latestOnSwipeDown()
+                                }
                             }
                         }
                     }
@@ -518,11 +521,20 @@ fun HomeScreen(
                         enableUp = pageGesturesAllowed && isSwipeUpEnabled,
                         dragThresholdPx = pageSwipeThresholdPx,
                         flingThresholdPx = pageSwipeThresholdPx * 11f,
-                        isAtTop = { pageScrollState.value == 0 },
-                        isAtBottom = { !pageScrollState.canScrollForward },
-                        isGestureAllowed = { !homeGestureGuard.isVerticalSwipeBlocked() },
-                        onSwipeDown = { latestOnSwipeDown() },
-                        onSwipeUp = { latestOnSwipeUp() }
+                        isAtTop = { !page.verticalScrollEnabled || pageScrollState.value == 0 },
+                        isAtBottom = { !page.verticalScrollEnabled || !pageScrollState.canScrollForward },
+                        isDownAllowed = { !homeGestureGuard.isSwipeDownBlocked() },
+                        isUpAllowed = { !homeGestureGuard.isSwipeUpBlocked() },
+                        onSwipeDown = {
+                            if (homeGestureGuard.tryClaimVerticalSwipe()) {
+                                latestOnSwipeDown()
+                            }
+                        },
+                        onSwipeUp = {
+                            if (homeGestureGuard.tryClaimVerticalSwipe()) {
+                                latestOnSwipeUp()
+                            }
+                        }
                     )
 
                     BoxWithConstraints(
@@ -622,26 +634,33 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .pointerInput(pageBoundaryTracker, pageScrollState, effectiveVerticalScroll) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(
+                                            requireUnconsumed = false,
+                                            pass = PointerEventPass.Initial
+                                        )
+                                        pageBoundaryTracker.onTouchDown(
+                                            isRestingAtTop = if (effectiveVerticalScroll) {
+                                                pageScrollState.value == 0 && !pageScrollState.isScrollInProgress
+                                            } else {
+                                                true
+                                            },
+                                            isRestingAtBottom = if (effectiveVerticalScroll) {
+                                                !pageScrollState.canScrollForward && !pageScrollState.isScrollInProgress
+                                            } else {
+                                                true
+                                            }
+                                        )
+                                    }
+                                }
+                                .nestedScroll(pageBoundaryNestedScroll)
                                 .then(
                                     if (effectiveVerticalScroll) {
-                                        Modifier
-                                            .pointerInput(pageBoundaryTracker, pageScrollState) {
-                                                awaitEachGesture {
-                                                    awaitFirstDown(
-                                                        requireUnconsumed = false,
-                                                        pass = PointerEventPass.Initial
-                                                    )
-                                                    pageBoundaryTracker.onTouchDown(
-                                                        isRestingAtTop = pageScrollState.value == 0 && !pageScrollState.isScrollInProgress,
-                                                        isRestingAtBottom = !pageScrollState.canScrollForward && !pageScrollState.isScrollInProgress
-                                                    )
-                                                }
-                                            }
-                                            .nestedScroll(pageBoundaryNestedScroll)
-                                            .verticalScroll(
-                                                state = pageScrollState,
-                                                enabled = !isDragActive && resizingWidgetId == null
-                                            )
+                                        Modifier.verticalScroll(
+                                            state = pageScrollState,
+                                            enabled = !isDragActive && resizingWidgetId == null
+                                        )
                                     } else {
                                         Modifier
                                     }

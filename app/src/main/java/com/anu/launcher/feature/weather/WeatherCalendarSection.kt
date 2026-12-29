@@ -4,7 +4,7 @@ import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
-import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
+import com.anu.launcher.core.ui.guardHomeGesturesForScrollableWidget
 
 import com.anu.launcher.ui.theme.PillShape
 import kotlin.math.roundToInt
@@ -133,9 +133,9 @@ internal fun WeatherCalendarCombinedCard(
                 val calendarScrollState = rememberScrollState()
                 val weatherScrollMod = if (fillHeight) {
                     Modifier
-                        .suppressHomeGesturesWhileScrollable(
-                            isScrollable = { weatherScrollState.maxValue > 0 },
-                            isScrolling = { weatherScrollState.isScrollInProgress }
+                        .guardHomeGesturesForScrollableWidget(
+                            canScrollBackward = { weatherScrollState.canScrollBackward },
+                            canScrollForward = { weatherScrollState.canScrollForward }
                         )
                         .verticalScroll(weatherScrollState)
                 } else {
@@ -143,9 +143,9 @@ internal fun WeatherCalendarCombinedCard(
                 }
                 val calendarScrollMod = if (fillHeight) {
                     Modifier
-                        .suppressHomeGesturesWhileScrollable(
-                            isScrollable = { calendarScrollState.maxValue > 0 },
-                            isScrolling = { calendarScrollState.isScrollInProgress }
+                        .guardHomeGesturesForScrollableWidget(
+                            canScrollBackward = { calendarScrollState.canScrollBackward },
+                            canScrollForward = { calendarScrollState.canScrollForward }
                         )
                         .verticalScroll(calendarScrollState)
                 } else {
@@ -210,9 +210,9 @@ internal fun WeatherCalendarCombinedCard(
                         .then(
                             if (fillHeight) {
                                 Modifier
-                                    .suppressHomeGesturesWhileScrollable(
-                                        isScrollable = { stackedScrollState.maxValue > 0 },
-                                        isScrolling = { stackedScrollState.isScrollInProgress }
+                                    .guardHomeGesturesForScrollableWidget(
+                                        canScrollBackward = { stackedScrollState.canScrollBackward },
+                                        canScrollForward = { stackedScrollState.canScrollForward }
                                     )
                                     .verticalScroll(stackedScrollState)
                             } else {
@@ -263,9 +263,9 @@ internal fun WeatherCalendarCombinedCard(
                             if (fillHeight) {
                                 val soloWeatherScroll = rememberScrollState()
                                 Modifier
-                                    .suppressHomeGesturesWhileScrollable(
-                                        isScrollable = { soloWeatherScroll.maxValue > 0 },
-                                        isScrolling = { soloWeatherScroll.isScrollInProgress }
+                                    .guardHomeGesturesForScrollableWidget(
+                                        canScrollBackward = { soloWeatherScroll.canScrollBackward },
+                                        canScrollForward = { soloWeatherScroll.canScrollForward }
                                     )
                                     .verticalScroll(soloWeatherScroll)
                             } else {
@@ -291,9 +291,9 @@ internal fun WeatherCalendarCombinedCard(
                             if (fillHeight) {
                                 val soloCalendarScroll = rememberScrollState()
                                 Modifier
-                                    .suppressHomeGesturesWhileScrollable(
-                                        isScrollable = { soloCalendarScroll.maxValue > 0 },
-                                        isScrolling = { soloCalendarScroll.isScrollInProgress }
+                                    .guardHomeGesturesForScrollableWidget(
+                                        canScrollBackward = { soloCalendarScroll.canScrollBackward },
+                                        canScrollForward = { soloCalendarScroll.canScrollForward }
                                     )
                                     .verticalScroll(soloCalendarScroll)
                             } else {

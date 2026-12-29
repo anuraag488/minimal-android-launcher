@@ -14,7 +14,7 @@ import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.feature.folder.LocalFolderPreviewConfig
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
-import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
+import com.anu.launcher.core.ui.guardHomeGesturesForScrollableWidget
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 
 
@@ -832,9 +832,9 @@ internal fun ItemsWidgetCard(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .suppressHomeGesturesWhileScrollable(
-                                        isScrollable = { itemsScrollState.maxValue > 0 },
-                                        isScrolling = { itemsScrollState.isScrollInProgress }
+                                    .guardHomeGesturesForScrollableWidget(
+                                        canScrollBackward = { itemsScrollState.canScrollBackward },
+                                        canScrollForward = { itemsScrollState.canScrollForward }
                                     )
                                     .verticalScroll(itemsScrollState)
                             ) {

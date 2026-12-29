@@ -3,9 +3,9 @@ import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.BoundaryOverscrollTracker
 import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
+import com.anu.launcher.core.ui.guardHomeGesturesForScrollableWidget
 import com.anu.launcher.core.ui.lazyItemScrolledPastPx
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
-import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.feature.notifications.LocalNotificationTextDensityApplied
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
@@ -541,10 +541,13 @@ private fun StandaloneNotificationsCard(
     val notifSwipeFlingThresholdPx = with(baseDensity) { 520.dp.toPx() }
     val latestSwipeUpHome by rememberUpdatedState(behavior.onSwipeUpHome)
     val latestSwipeDownHome by rememberUpdatedState(behavior.onSwipeDownHome)
+    val homeGestureGuard = LocalHomeGestureTouchGuard.current
+    // When hosted inside HomeScreen, HomeScreen's unified pageBoundaryNestedScroll handles
+    // boundary swipes so there is no duplicate trigger.
     val gesturesEnabled = !isResizing &&
         !isOnScrollableHomePage &&
+        homeGestureGuard == null &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
-    val homeGestureGuard = LocalHomeGestureTouchGuard.current
     val listTracker = remember { BoundaryOverscrollTracker() }
     val listBoundarySwipe = rememberBoundaryOverscrollConnection(
         tracker = listTracker,
@@ -554,11 +557,6 @@ private fun StandaloneNotificationsCard(
         flingThresholdPx = notifSwipeFlingThresholdPx,
         isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
         isAtBottom = { !listState.canScrollForward },
-        isGestureAllowed = {
-            !listState.canScrollForward &&
-                !listState.canScrollBackward &&
-                homeGestureGuard?.isVerticalSwipeBlocked() != true
-        },
         onSwipeDown = { latestSwipeDownHome?.invoke() },
         onSwipeUp = { latestSwipeUpHome?.invoke() }
     )
@@ -675,9 +673,9 @@ private fun StandaloneNotificationsCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
-                                .suppressHomeGesturesWhileScrollable(
-                                    isScrollable = { listState.canScrollForward || listState.canScrollBackward },
-                                    isScrolling = { listState.isScrollInProgress }
+                                .guardHomeGesturesForScrollableWidget(
+                                    canScrollBackward = { listState.canScrollBackward },
+                                    canScrollForward = { listState.canScrollForward }
                                 )
                                 .pointerInput(listState, gesturesEnabled) {
                                     awaitEachGesture {
