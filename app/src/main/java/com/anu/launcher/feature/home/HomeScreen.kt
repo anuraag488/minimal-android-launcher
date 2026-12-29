@@ -83,6 +83,8 @@ import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.BoundaryOverscrollTracker
+import com.anu.launcher.core.ui.HomeGestureTouchGuard
+import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
 import com.anu.launcher.ui.theme.LocalLauncherPalette
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
@@ -171,11 +173,20 @@ fun HomeScreen(
         )
     }
 
+    val homeGestureGuard = remember { HomeGestureTouchGuard() }
+
+    CompositionLocalProvider(LocalHomeGestureTouchGuard provides homeGestureGuard) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(homeScrimBrush)
             .clipToBounds()
+            .pointerInput(homeGestureGuard) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    homeGestureGuard.onHomeTouchDown()
+                }
+            }
             .pointerInput(density) {
                 val minPinchDeltaPx = with(density) { 46.dp.toPx() }
                 awaitEachGesture {
@@ -222,10 +233,14 @@ fun HomeScreen(
                     }
                 }
             }
-            .pointerInput(resizingWidgetId, isDragActive, isDoubleTapEnabled) {
+            .pointerInput(resizingWidgetId, isDragActive, isDoubleTapEnabled, homeGestureGuard) {
                 detectTapGestures(
                     onDoubleTap = if (isDoubleTapEnabled && resizingWidgetId == null && !isDragActive) {
-                        { latestOnDoubleTap() }
+                        {
+                            if (!homeGestureGuard.suppressDoubleTapForGesture) {
+                                latestOnDoubleTap()
+                            }
+                        }
                     } else {
                         null
                     },
@@ -245,20 +260,29 @@ fun HomeScreen(
                     }
                 )
             }
-            .pointerInput(isSwipeUpEnabled, isSwipeDownEnabled, density) {
+            .pointerInput(isSwipeUpEnabled, isSwipeDownEnabled, density, homeGestureGuard) {
                 if (!isSwipeUpEnabled && !isSwipeDownEnabled) return@pointerInput
                 val swipeThresholdPx = with(density) { 48.dp.toPx() }
                 var accumulatedUp = 0f
                 var accumulatedDown = 0f
                 var triggeredInGesture = false
+                var blockedInGesture = false
                 detectVerticalDragGestures(
                     onDragStart = {
                         accumulatedUp = 0f
                         accumulatedDown = 0f
                         triggeredInGesture = false
+                        blockedInGesture = homeGestureGuard.isVerticalSwipeBlocked()
                     },
                     onVerticalDrag = { _, dragAmount ->
-                        if (triggeredInGesture || latestIsDragActive || latestResizingWidgetId != null) {
+                        if (
+                            triggeredInGesture ||
+                            blockedInGesture ||
+                            latestIsDragActive ||
+                            latestResizingWidgetId != null ||
+                            homeGestureGuard.isVerticalSwipeBlocked()
+                        ) {
+                            blockedInGesture = true
                             return@detectVerticalDragGestures
                         }
                         if (dragAmount < 0f && isSwipeUpEnabled) {
@@ -496,6 +520,7 @@ fun HomeScreen(
                         flingThresholdPx = pageSwipeThresholdPx * 11f,
                         isAtTop = { pageScrollState.value == 0 },
                         isAtBottom = { !pageScrollState.canScrollForward },
+                        isGestureAllowed = { !homeGestureGuard.isVerticalSwipeBlocked() },
                         onSwipeDown = { latestOnSwipeDown() },
                         onSwipeUp = { latestOnSwipeUp() }
                     )
@@ -974,6 +999,7 @@ fun HomeScreen(
             }
         }
 
+    }
     }
 }
 

@@ -4,6 +4,7 @@ import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
+import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
 
 import com.anu.launcher.ui.theme.PillShape
 import kotlin.math.roundToInt
@@ -128,8 +129,28 @@ internal fun WeatherCalendarCombinedCard(
         when {
             sideBySide -> {
                 val dividerColor = palette.divider
-                val weatherScrollMod = if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
-                val calendarScrollMod = if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                val weatherScrollState = rememberScrollState()
+                val calendarScrollState = rememberScrollState()
+                val weatherScrollMod = if (fillHeight) {
+                    Modifier
+                        .suppressHomeGesturesWhileScrollable(
+                            isScrollable = { weatherScrollState.maxValue > 0 },
+                            isScrolling = { weatherScrollState.isScrollInProgress }
+                        )
+                        .verticalScroll(weatherScrollState)
+                } else {
+                    Modifier
+                }
+                val calendarScrollMod = if (fillHeight) {
+                    Modifier
+                        .suppressHomeGesturesWhileScrollable(
+                            isScrollable = { calendarScrollState.maxValue > 0 },
+                            isScrolling = { calendarScrollState.isScrollInProgress }
+                        )
+                        .verticalScroll(calendarScrollState)
+                } else {
+                    Modifier
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -182,10 +203,22 @@ internal fun WeatherCalendarCombinedCard(
 
             showWeather && showCalendar -> {
                 // Very narrow card fallback: keep both inside the single card stacked cleanly
+                val stackedScrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                        .then(
+                            if (fillHeight) {
+                                Modifier
+                                    .suppressHomeGesturesWhileScrollable(
+                                        isScrollable = { stackedScrollState.maxValue > 0 },
+                                        isScrolling = { stackedScrollState.isScrollInProgress }
+                                    )
+                                    .verticalScroll(stackedScrollState)
+                            } else {
+                                Modifier
+                            }
+                        ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WeatherSidePane(
@@ -226,7 +259,19 @@ internal fun WeatherCalendarCombinedCard(
                     onLongPress = onLongPress,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        .then(
+                            if (fillHeight) {
+                                val soloWeatherScroll = rememberScrollState()
+                                Modifier
+                                    .suppressHomeGesturesWhileScrollable(
+                                        isScrollable = { soloWeatherScroll.maxValue > 0 },
+                                        isScrolling = { soloWeatherScroll.isScrollInProgress }
+                                    )
+                                    .verticalScroll(soloWeatherScroll)
+                            } else {
+                                Modifier
+                            }
+                        )
                 )
             }
 
@@ -242,7 +287,19 @@ internal fun WeatherCalendarCombinedCard(
                     onLongPress = onLongPress,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (fillHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                        .then(
+                            if (fillHeight) {
+                                val soloCalendarScroll = rememberScrollState()
+                                Modifier
+                                    .suppressHomeGesturesWhileScrollable(
+                                        isScrollable = { soloCalendarScroll.maxValue > 0 },
+                                        isScrolling = { soloCalendarScroll.isScrollInProgress }
+                                    )
+                                    .verticalScroll(soloCalendarScroll)
+                            } else {
+                                Modifier
+                            }
+                        )
                 )
             }
         }

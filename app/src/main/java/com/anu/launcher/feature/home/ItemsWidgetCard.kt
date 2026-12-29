@@ -14,6 +14,7 @@ import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.feature.folder.LocalFolderPreviewConfig
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
+import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
 import com.anu.launcher.feature.notifications.NotificationUiRuntimeStore
 
 
@@ -827,10 +828,15 @@ internal fun ItemsWidgetCard(
                                 .weight(1f)
                         ) {
                             val viewportH = maxHeight
+                            val itemsScrollState = rememberScrollState()
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
+                                    .suppressHomeGesturesWhileScrollable(
+                                        isScrollable = { itemsScrollState.maxValue > 0 },
+                                        isScrolling = { itemsScrollState.isScrollInProgress }
+                                    )
+                                    .verticalScroll(itemsScrollState)
                             ) {
                                 Box(
                                     modifier = Modifier

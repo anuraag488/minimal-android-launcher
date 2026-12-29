@@ -84,6 +84,7 @@ import com.anu.launcher.model.NotificationWidgetConfig
 import androidx.compose.ui.graphics.toArgb
 import com.anu.launcher.ui.theme.LocalLauncherCornerRadiusDp
 import com.anu.launcher.ui.theme.LocalLauncherPalette
+import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.widget.LauncherAppWidgetHostView
 import kotlin.math.roundToInt
@@ -168,6 +169,10 @@ internal fun AppWidgetHostContent(
     val isLongPressSuppressed: () -> Boolean = remember(appWidgetId, touchGuard) {
         { touchGuard.movedBeyondSlop || touchGuard.startedWhileSuppressed || latestSuppressLongPress() }
     }
+    val homeGestureGuard = LocalHomeGestureTouchGuard.current
+    val onWidgetVerticalScrollCb: () -> Unit = remember(homeGestureGuard) {
+        { homeGestureGuard?.markWidgetScrolled() }
+    }
     val guardedLongPress: () -> Unit = remember(appWidgetId, touchGuard) {
         {
             if (!isLongPressSuppressed()) {
@@ -179,7 +184,7 @@ internal fun AppWidgetHostContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(appWidgetId, touchSlopPx) {
+            .pointerInput(appWidgetId, touchSlopPx, homeGestureGuard) {
                 awaitEachGesture {
                     val down = awaitFirstDown(
                         requireUnconsumed = false,
@@ -188,6 +193,12 @@ internal fun AppWidgetHostContent(
                     val downPos = down.position
                     touchGuard.movedBeyondSlop = false
                     touchGuard.startedWhileSuppressed = latestSuppressLongPress()
+                    homeGestureGuard?.suppressDoubleTap()
+                    val isScrollableWidget = (appliedState.lastView as? LauncherAppWidgetHostView)
+                        ?.hasVerticallyScrollableChild() == true
+                    if (isScrollableWidget) {
+                        homeGestureGuard?.suppressVerticalSwipe()
+                    }
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val activeChanges = event.changes
@@ -198,8 +209,12 @@ internal fun AppWidgetHostContent(
                         if (primary == null || !primary.pressed) {
                             break
                         }
-                        if ((primary.position - downPos).getDistance() > touchSlopPx) {
+                        val delta = primary.position - downPos
+                        if (delta.getDistance() > touchSlopPx) {
                             touchGuard.movedBeyondSlop = true
+                            if (isScrollableWidget && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
+                                homeGestureGuard?.markWidgetScrolled()
+                            }
                         }
                     }
                 }
@@ -235,6 +250,7 @@ internal fun AppWidgetHostContent(
                         this.errorCornerRadiusDp = errorRadiusDp
                         onWidgetLongPress = guardedLongPress
                         shouldSuppressLongPress = isLongPressSuppressed
+                        onWidgetVerticalScroll = onWidgetVerticalScrollCb
                     }
                 }
             },
@@ -244,6 +260,7 @@ internal fun AppWidgetHostContent(
                     hostView.errorTextArgb = errorTextArgb
                     hostView.errorBorderArgb = errorBorderArgb
                     hostView.errorCornerRadiusDp = errorRadiusDp
+                    hostView.onWidgetVerticalScroll = onWidgetVerticalScrollCb
                 }
                 if (appliedState.lastView !== hostView) {
                     hostView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -251,6 +268,7 @@ internal fun AppWidgetHostContent(
                     if (hostView is LauncherAppWidgetHostView) {
                         hostView.onWidgetLongPress = guardedLongPress
                         hostView.shouldSuppressLongPress = isLongPressSuppressed
+                        hostView.onWidgetVerticalScroll = onWidgetVerticalScrollCb
                     }
                     appliedState.resetFor(hostView)
                 }
@@ -267,6 +285,7 @@ internal fun AppWidgetHostContent(
                     hostView.cancelLongPress()
                     hostView.onWidgetLongPress = null
                     hostView.shouldSuppressLongPress = null
+                    hostView.onWidgetVerticalScroll = null
                 }
                 appliedState.resetFor(null)
             }

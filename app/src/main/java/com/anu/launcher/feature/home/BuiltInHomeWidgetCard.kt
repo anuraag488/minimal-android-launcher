@@ -2,8 +2,10 @@ package com.anu.launcher.feature.home
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
 import com.anu.launcher.core.ui.BoundaryOverscrollTracker
+import com.anu.launcher.core.ui.LocalHomeGestureTouchGuard
 import com.anu.launcher.core.ui.lazyItemScrolledPastPx
 import com.anu.launcher.core.ui.rememberBoundaryOverscrollConnection
+import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.feature.notifications.LocalNotificationTextDensityApplied
 import com.anu.launcher.feature.notifications.LocalNotificationWidgetBehavior
@@ -542,14 +544,21 @@ private fun StandaloneNotificationsCard(
     val gesturesEnabled = !isResizing &&
         !isOnScrollableHomePage &&
         (behavior.onSwipeUpHome != null || behavior.onSwipeDownHome != null)
+    val homeGestureGuard = LocalHomeGestureTouchGuard.current
     val listTracker = remember { BoundaryOverscrollTracker() }
     val listBoundarySwipe = rememberBoundaryOverscrollConnection(
         tracker = listTracker,
-        enableDown = gesturesEnabled,
+        enableDown = gesturesEnabled && behavior.onSwipeDownHome != null,
+        enableUp = gesturesEnabled && behavior.onSwipeUpHome != null,
         dragThresholdPx = notifSwipeDragThresholdPx,
         flingThresholdPx = notifSwipeFlingThresholdPx,
         isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
         isAtBottom = { !listState.canScrollForward },
+        isGestureAllowed = {
+            !listState.canScrollForward &&
+                !listState.canScrollBackward &&
+                homeGestureGuard?.isVerticalSwipeBlocked() != true
+        },
         onSwipeDown = { latestSwipeDownHome?.invoke() },
         onSwipeUp = { latestSwipeUpHome?.invoke() }
     )
@@ -666,6 +675,10 @@ private fun StandaloneNotificationsCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
+                                .suppressHomeGesturesWhileScrollable(
+                                    isScrollable = { listState.canScrollForward || listState.canScrollBackward },
+                                    isScrolling = { listState.isScrollInProgress }
+                                )
                                 .pointerInput(listState, gesturesEnabled) {
                                     awaitEachGesture {
                                         awaitFirstDown(

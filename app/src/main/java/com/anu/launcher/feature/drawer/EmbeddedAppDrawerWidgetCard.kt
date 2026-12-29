@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.drawer
+import com.anu.launcher.core.ui.suppressHomeGesturesWhileScrollable
 import com.anu.launcher.ui.theme.PillShape
 import com.anu.launcher.core.runQuietly
 
@@ -457,7 +458,12 @@ internal fun EmbeddedAppDrawerWidgetCard(
                     state = gridState,
                     columns = GridCells.Fixed(cols),
                     userScrollEnabled = !isResizing,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .suppressHomeGesturesWhileScrollable(
+                            isScrollable = { gridState.canScrollForward || gridState.canScrollBackward },
+                            isScrolling = { gridState.isScrollInProgress }
+                        ),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(vSpacing),
                     horizontalArrangement = Arrangement.spacedBy(hSpacing)
