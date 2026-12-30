@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,6 +40,7 @@ import com.anu.launcher.data.resizeHomeItemFreeform
 import com.anu.launcher.data.sendHomeItemToBack
 import com.anu.launcher.data.setFreeformSnapDp
 import com.anu.launcher.feature.home.FreeformEditToolbar
+import com.anu.launcher.model.FreeformBounds
 import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
@@ -106,6 +110,23 @@ internal fun LauncherRoot(
     val rootChrome = stateHolder.rootChromeSlice
     val ui = remember { LauncherUiState() }
     ui.layout.displayDensity = density.density
+    val resizeUndoStack = remember { mutableStateListOf<FreeformBounds>() }
+    val resizeRedoStack = remember { mutableStateListOf<FreeformBounds>() }
+    var resizeDragStartBounds by remember { mutableStateOf<FreeformBounds?>(null) }
+    val pushResizeUndo: (FreeformBounds) -> Unit = remember(resizeUndoStack, resizeRedoStack) {
+        { before ->
+            if (resizeUndoStack.lastOrNull() != before) {
+                resizeUndoStack.add(before)
+                if (resizeUndoStack.size > 40) resizeUndoStack.removeAt(0)
+            }
+            resizeRedoStack.clear()
+        }
+    }
+    LaunchedEffect(ui.resizingWidgetId) {
+        resizeUndoStack.clear()
+        resizeRedoStack.clear()
+        resizeDragStartBounds = null
+    }
 
     val pagerState = rememberPagerState(
         initialPage = rootChrome.safePrimaryPageIndex,
@@ -712,7 +733,8 @@ internal fun LauncherRoot(
                 },
                 onEndHomeDrag = { wasShort -> latestOnEndDragAction(wasShort) },
                 onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) },
-                onResizeItemFreeform = { id, bounds, viewportHDp -> stateHolder.resizeHomeItemFreeform(id, bounds, viewportHDp) }
+                onResizeItemFreeform = { id, bounds, viewportHDp -> stateHolder.resizeHomeItemFreeform(id, bounds, viewportHDp) },
+                onCommitFreeformResizeHistory = { id, before -> if (id == ui.resizingWidgetId) pushResizeUndo(before) }
             )
         }
 
@@ -824,6 +846,25 @@ internal fun LauncherRoot(
         }
 
         val activeResizeId = ui.resizingWidgetId
+        LaunchedEffect(isDragSessionActive, activeResizeId) {
+            if (activeResizeId == null) {
+                resizeDragStartBounds = null
+                return@LaunchedEffect
+            }
+            val live = stateHolder.state
+            val currentItem = live.pages.asSequence().flatMap { it.items.asSequence() }
+                .firstOrNull { it.id == activeResizeId }
+            val currentBounds = currentItem?.resolvedFreeform(live.subColumns, live.subRows)
+            if (isDragSessionActive) {
+                resizeDragStartBounds = currentBounds
+            } else {
+                val before = resizeDragStartBounds
+                resizeDragStartBounds = null
+                if (before != null && currentBounds != null && currentBounds != before) {
+                    pushResizeUndo(before)
+                }
+            }
+        }
         if (activeResizeId != null && !isDragSessionActive) {
             val liveState = stateHolder.state
             val ownerPageIdx = liveState.pages.indexOfFirst { p -> p.items.any { it.id == activeResizeId } }
@@ -846,10 +887,36 @@ internal fun LauncherRoot(
                     bounds = itemBounds,
                     snapStepDp = activeSnapDp,
                     dockAtTop = dockAtTop,
+                    canUndo = resizeUndoStack.isNotEmpty(),
+                    canRedo = resizeRedoStack.isNotEmpty(),
                     canBringToFront = hasOverlap && sameTier.lastOrNull()?.id != editingItem.id,
                     canSendToBack = hasOverlap && sameTier.firstOrNull()?.id != editingItem.id,
+                    onUndo = {
+                        if (resizeUndoStack.isNotEmpty()) {
+                            val previous = resizeUndoStack.removeAt(resizeUndoStack.lastIndex)
+                            resizeRedoStack.add(itemBounds)
+                            if (resizeRedoStack.size > 40) resizeRedoStack.removeAt(0)
+                            stateHolder.resizeHomeItemFreeform(
+                                itemId = editingItem.id,
+                                targetBounds = previous,
+                                viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                            )
+                        }
+                    },
+                    onRedo = {
+                        if (resizeRedoStack.isNotEmpty()) {
+                            val next = resizeRedoStack.removeAt(resizeRedoStack.lastIndex)
+                            resizeUndoStack.add(itemBounds)
+                            if (resizeUndoStack.size > 40) resizeUndoStack.removeAt(0)
+                            stateHolder.resizeHomeItemFreeform(
+                                itemId = editingItem.id,
+                                targetBounds = next,
+                                viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                            )
+                        }
+                    },
                     onNudge = { dx, dy, dw, dh ->
-                        stateHolder.nudgeHomeItemFreeform(
+                        val changed = stateHolder.nudgeHomeItemFreeform(
                             itemId = editingItem.id,
                             dxDp = dx,
                             dyDp = dy,
@@ -858,6 +925,9 @@ internal fun LauncherRoot(
                             pageWidthDp = ui.layout.resolvePageWidthDp(ownerPageIdx),
                             viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
                         )
+                        if (changed) {
+                            pushResizeUndo(itemBounds)
+                        }
                     },
                     onCycleSnapDp = {
                         val presets = FreeformConfig.SNAP_PRESETS_DP

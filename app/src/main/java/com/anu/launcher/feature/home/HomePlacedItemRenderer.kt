@@ -116,6 +116,7 @@ internal fun HomePlacedItem(
     val onEndHomeDrag = interactions.onEndHomeDrag
     val onResizeWidgetRect = interactions.onResizeWidgetRect
     val onResizeItemFreeform = interactions.onResizeItemFreeform
+    val onCommitFreeformResizeHistory = interactions.onCommitFreeformResizeHistory
     val pageIndex = metrics.pageIndex
     val canvasSubRows = metrics.canvasSubRows
     val subCellWidthDp = metrics.subCellWidthDp
@@ -196,6 +197,9 @@ internal fun HomePlacedItem(
         val commitFreeformResize: (com.anu.launcher.model.FreeformBounds) -> Boolean = { nextBounds ->
             onResizeItemFreeform(item.id, nextBounds, metrics.gridViewportHeightDp.value)
         }
+        val commitFreeformHistory: (com.anu.launcher.model.FreeformBounds) -> Unit = { beforeBounds ->
+            onCommitFreeformResizeHistory(item.id, beforeBounds)
+        }
         val pageRemovePadding = state.pages.getOrNull(pageIndex)?.removePadding == true
         fun dispatchOrFinishResize(cmd: LauncherCommand) =
             dispatch(if (anyWidgetResizing) LauncherCommand.FinishResizeWidget else cmd)
@@ -244,7 +248,8 @@ internal fun HomePlacedItem(
                         maxBottomDp = resizeMaxBottomDp,
                         snapStepDp = state.settings.freeformSnapDp,
                         siblingBounds = siblingFreeformBounds,
-                        onResizeFreeform = commitFreeformResize
+                        onResizeFreeform = commitFreeformResize,
+                        onCommitFreeformHistory = commitFreeformHistory
                     )
                 }
             }
@@ -289,7 +294,8 @@ internal fun HomePlacedItem(
                         maxBottomDp = resizeMaxBottomDp,
                         snapStepDp = state.settings.freeformSnapDp,
                         siblingBounds = siblingFreeformBounds,
-                        onResizeFreeform = commitFreeformResize
+                        onResizeFreeform = commitFreeformResize,
+                        onCommitFreeformHistory = commitFreeformHistory
                     )
                 }
             }
@@ -341,6 +347,7 @@ internal fun HomePlacedItem(
                                 siblingBounds = siblingFreeformBounds,
                                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
                                 onResizeBounds = commitFreeformResize,
+                                onCommitHistory = commitFreeformHistory,
                                 onStartDrag = { startRoot ->
                                     onStartHomeDrag(
                                         DragPayload.HomeApp(
@@ -532,6 +539,7 @@ internal fun HomePlacedItem(
                                 siblingBounds = siblingFreeformBounds,
                                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
                                 onResizeBounds = commitFreeformResize,
+                                onCommitHistory = commitFreeformHistory,
                                 onStartDrag = { startRoot ->
                                     onStartHomeDrag(
                                         DragPayload.HomeFolder(
@@ -604,6 +612,7 @@ internal fun HomePlacedItem(
                                 siblingBounds = siblingFreeformBounds,
                                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
                                 onResizeBounds = commitFreeformResize,
+                                onCommitHistory = commitFreeformHistory,
                                 onStartDrag = { startRoot ->
                                     onStartHomeDrag(
                                         DragPayload.HomePinnedShortcut(
@@ -673,6 +682,7 @@ internal fun HomePlacedItem(
                                 siblingBounds = siblingFreeformBounds,
                                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
                                 onResizeBounds = commitFreeformResize,
+                                onCommitHistory = commitFreeformHistory,
                                 onStartDrag = { startRoot ->
                                     onStartHomeDrag(
                                         DragPayload.HomeContact(

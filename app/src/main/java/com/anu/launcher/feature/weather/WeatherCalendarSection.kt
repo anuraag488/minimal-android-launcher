@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -121,9 +122,11 @@ internal fun WeatherCalendarCombinedCard(
                 borderWidth = if (showBorder) 0.75.dp else 0.dp,
                 elevatedSheen = false
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        contentAlignment = Alignment.CenterStart
+,
+        contentAlignment = if (fillHeight) Alignment.TopStart else Alignment.CenterStart
     ) {
+        val tightHeight = fillHeight && maxHeight < 138.dp
+        val cardVertPad = if (tightHeight) 4.dp else 6.dp
         val sideBySide = showWeather && showCalendar && maxWidth >= 220.dp
 
         when {
@@ -155,6 +158,7 @@ internal fun WeatherCalendarCombinedCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+                        .padding(horizontal = 8.dp, vertical = cardVertPad)
                         .drawBehind {
                             val x = size.width * 0.5f
                             val inset = 3.dp.toPx()
@@ -165,12 +169,13 @@ internal fun WeatherCalendarCombinedCard(
                                 strokeWidth = 1.dp.toPx()
                             )
                         },
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = if (fillHeight) Alignment.Top else Alignment.CenterVertically
                 ) {
-                    // Left side (50%): Weather (Google Weather API)
+                    // Left side (50%): Weather
                     WeatherSidePane(
                         weatherState = weatherState,
                         compact = true,
+                        tightHeight = tightHeight,
                         cardCornerRadius = cardCornerRadius,
                         onRefresh = onRefreshWeather,
                         onConfigure = onConfigureWeather,
@@ -188,6 +193,7 @@ internal fun WeatherCalendarCombinedCard(
                         hasCalendarPermission = hasCalendarPermission,
                         events = upcomingEvents,
                         compact = true,
+                        tightHeight = tightHeight,
                         onRequestPermission = onRequestCalendarPermission,
                         onOpenEvent = onOpenCalendarEvent,
                         onOpenCalendarApp = onOpenCalendarApp,
@@ -207,6 +213,7 @@ internal fun WeatherCalendarCombinedCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = cardVertPad)
                         .then(
                             if (fillHeight) {
                                 Modifier
@@ -219,7 +226,7 @@ internal fun WeatherCalendarCombinedCard(
                                 Modifier
                             }
                         ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (tightHeight) 4.dp else 8.dp)
                 ) {
                     WeatherSidePane(
                         weatherState = weatherState,
@@ -251,6 +258,7 @@ internal fun WeatherCalendarCombinedCard(
                 WeatherSidePane(
                     weatherState = weatherState,
                     compact = false,
+                    tightHeight = tightHeight,
                     cardCornerRadius = cardCornerRadius,
                     onRefresh = onRefreshWeather,
                     onConfigure = onConfigureWeather,
@@ -259,6 +267,7 @@ internal fun WeatherCalendarCombinedCard(
                     onLongPress = onLongPress,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = cardVertPad)
                         .then(
                             if (fillHeight) {
                                 val soloWeatherScroll = rememberScrollState()
@@ -280,6 +289,7 @@ internal fun WeatherCalendarCombinedCard(
                     hasCalendarPermission = hasCalendarPermission,
                     events = upcomingEvents,
                     compact = false,
+                    tightHeight = tightHeight,
                     onRequestPermission = onRequestCalendarPermission,
                     onOpenEvent = onOpenCalendarEvent,
                     onOpenCalendarApp = onOpenCalendarApp,
@@ -287,6 +297,7 @@ internal fun WeatherCalendarCombinedCard(
                     onLongPress = onLongPress,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = cardVertPad)
                         .then(
                             if (fillHeight) {
                                 val soloCalendarScroll = rememberScrollState()
@@ -311,6 +322,7 @@ internal fun WeatherCalendarCombinedCard(
 private fun WeatherSidePane(
     weatherState: WeatherUiState,
     compact: Boolean,
+    tightHeight: Boolean = false,
     cardCornerRadius: Dp = 14.dp,
     onRefresh: () -> Unit,
     onConfigure: () -> Unit,
@@ -345,7 +357,7 @@ private fun WeatherSidePane(
                 },
                 onLongClick = onLongPress
             )
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(horizontal = 4.dp, vertical = if (tightHeight) 0.dp else 2.dp)
     ) {
         when (weatherState) {
             is WeatherUiState.MissingApiKey -> {
@@ -539,6 +551,7 @@ private fun WeatherSidePane(
                     WeatherLoadedContent(
                         snapshot = prev,
                         compact = compact,
+                        tightHeight = tightHeight,
                         isRefreshing = true,
                         onRefresh = onRefresh,
                         onConfigure = onConfigure
@@ -567,6 +580,7 @@ private fun WeatherSidePane(
                 WeatherLoadedContent(
                     snapshot = weatherState.snapshot,
                     compact = compact,
+                    tightHeight = tightHeight,
                     isRefreshing = false,
                     onRefresh = onRefresh,
                     onConfigure = onConfigure
@@ -579,6 +593,7 @@ private fun WeatherSidePane(
                     WeatherLoadedContent(
                         snapshot = prev,
                         compact = compact,
+                        tightHeight = tightHeight,
                         isRefreshing = false,
                         onRefresh = onRefresh,
                         onConfigure = onConfigure
@@ -623,22 +638,22 @@ private fun WeatherSidePane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_refresh),
-                                    contentDescription = "Retry weather",
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                            IconButton(onClick = onConfigure, modifier = Modifier.size(30.dp)) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_settings),
-                                    contentDescription = "Weather settings",
-                                    tint = palette.textMuted,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                            CompactWeatherActionButton(
+                                iconRes = R.drawable.ic_refresh,
+                                contentDescription = "Retry weather",
+                                tint = palette.primary,
+                                buttonSize = if (tightHeight) 20.dp else 22.dp,
+                                iconSize = 14.dp,
+                                onClick = onRefresh
+                            )
+                            CompactWeatherActionButton(
+                                iconRes = R.drawable.ic_settings,
+                                contentDescription = "Weather settings",
+                                tint = palette.textMuted,
+                                buttonSize = if (tightHeight) 20.dp else 22.dp,
+                                iconSize = 14.dp,
+                                onClick = onConfigure
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(3.dp))
@@ -656,9 +671,35 @@ private fun WeatherSidePane(
 }
 
 @Composable
+private fun CompactWeatherActionButton(
+    iconRes: Int,
+    contentDescription: String,
+    tint: Color,
+    buttonSize: Dp,
+    iconSize: Dp,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(buttonSize)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
 private fun WeatherLoadedContent(
     snapshot: WeatherSnapshot,
     compact: Boolean,
+    tightHeight: Boolean = false,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onConfigure: () -> Unit
@@ -669,11 +710,12 @@ private fun WeatherLoadedContent(
 
     if (compact) {
         // Left-side stacked layout designed for the equal-width (50%) Weather pane
+        val actionBtnSize = if (tightHeight) 20.dp else 22.dp
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = snapshot.locationName.ifBlank { "Weather" },
@@ -684,37 +726,31 @@ private fun WeatherLoadedContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_refresh),
-                        contentDescription = "Refresh weather",
-                        tint = if (isRefreshing) palette.primary else palette.textMuted,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onConfigure,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = "Weather settings",
-                        tint = palette.textHint,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                CompactWeatherActionButton(
+                    iconRes = R.drawable.ic_refresh,
+                    contentDescription = "Refresh weather",
+                    tint = if (isRefreshing) palette.primary else palette.textMuted,
+                    buttonSize = actionBtnSize,
+                    iconSize = 13.dp,
+                    onClick = onRefresh
+                )
+                CompactWeatherActionButton(
+                    iconRes = R.drawable.ic_settings,
+                    contentDescription = "Weather settings",
+                    tint = palette.textHint,
+                    buttonSize = actionBtnSize,
+                    iconSize = 13.dp,
+                    onClick = onConfigure
+                )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(if (tightHeight) 2.dp else 4.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 WeatherConditionIcon(
                     snapshot = snapshot,
                     iconStyle = options.iconStyle,
-                    size = 30.dp
+                    size = if (tightHeight) 26.dp else 30.dp
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -726,7 +762,7 @@ private fun WeatherLoadedContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(if (tightHeight) 1.dp else 3.dp))
 
             Text(
                 text = snapshot.conditionText,
@@ -774,7 +810,7 @@ private fun WeatherLoadedContent(
             }
 
             if (feelsLikeLine.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(if (tightHeight) 1.dp else 3.dp))
                 Text(
                     text = feelsLikeLine,
                     style = MaterialTheme.typography.labelSmall,
@@ -785,7 +821,7 @@ private fun WeatherLoadedContent(
             }
 
             if (highLowLine.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(if (tightHeight) 1.dp else 2.dp))
                 Text(
                     text = highLowLine,
                     style = MaterialTheme.typography.labelSmall,
@@ -920,6 +956,7 @@ private fun CalendarSidePane(
     hasCalendarPermission: Boolean,
     events: List<UpcomingCalendarEvent>,
     compact: Boolean,
+    tightHeight: Boolean = false,
     onRequestPermission: () -> Unit,
     onOpenEvent: (UpcomingCalendarEvent) -> Unit,
     onOpenCalendarApp: () -> Unit,
@@ -971,7 +1008,7 @@ private fun CalendarSidePane(
     }
 
     Column(
-        modifier = modifier.padding(vertical = 2.dp)
+        modifier = modifier.padding(vertical = if (tightHeight) 0.dp else 2.dp)
     ) {
         Row(
             modifier = Modifier

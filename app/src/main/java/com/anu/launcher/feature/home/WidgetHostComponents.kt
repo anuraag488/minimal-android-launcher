@@ -361,6 +361,7 @@ fun GridWidgetCard(
     snapStepDp: Int = FreeformConfig.DEFAULT_SNAP_DP,
     siblingBounds: List<FreeformBounds> = emptyList(),
     onResizeFreeform: ((FreeformBounds) -> Boolean)? = null,
+    onCommitFreeformHistory: ((FreeformBounds) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLauncherPalette.current
@@ -491,6 +492,7 @@ fun GridWidgetCard(
                     siblingBounds = siblingBounds,
                     onFinishResize = onFinishResize,
                     onResizeBounds = onResizeFreeform,
+                    onCommitHistory = onCommitFreeformHistory,
                     onStartDrag = widgetDragStart,
                     onEndDrag = onEndWidgetDrag
                 )
@@ -1184,6 +1186,7 @@ internal fun BoxScope.FreeformResizeFrame(
     siblingBounds: List<FreeformBounds> = emptyList(),
     onFinishResize: () -> Unit,
     onResizeBounds: (FreeformBounds) -> Boolean,
+    onCommitHistory: ((FreeformBounds) -> Unit)? = null,
     onStartDrag: (startRoot: Offset) -> Unit,
     onEndDrag: () -> Unit
 ) {
@@ -1222,7 +1225,8 @@ internal fun BoxScope.FreeformResizeFrame(
         maxBottomDp = maxBottomDp,
         snapStepDp = snapStepDp,
         siblingBounds = siblingBounds,
-        onResizeBounds = onResizeBounds
+        onResizeBounds = onResizeBounds,
+        onCommitHistory = onCommitHistory
     )
     WidgetResizeFloatingDoneChip(
         spanLabel = FreeformConfig.formatBoundsSummary(currentBounds),
@@ -1242,6 +1246,7 @@ private fun FreeformResizeHandlesOverlay(
     snapStepDp: Int,
     siblingBounds: List<FreeformBounds>,
     onResizeBounds: (FreeformBounds) -> Boolean,
+    onCommitHistory: ((FreeformBounds) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var activeHandle by remember(itemId) { mutableStateOf<WidgetResizeHandle?>(null) }
@@ -1266,7 +1271,7 @@ private fun FreeformResizeHandlesOverlay(
             pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
             siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.TOP_LEFT,
             compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.TOP_LEFT, it) },
-            onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.TopStart)
+            onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.TopStart)
         )
         FreeformResizeHandleGrip(
             itemId = itemId, handle = WidgetResizeHandle.TOP_RIGHT,
@@ -1274,7 +1279,7 @@ private fun FreeformResizeHandlesOverlay(
             pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
             siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.TOP_RIGHT,
             compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.TOP_RIGHT, it) },
-            onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.TopEnd)
+            onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.TopEnd)
         )
         FreeformResizeHandleGrip(
             itemId = itemId, handle = WidgetResizeHandle.BOTTOM_LEFT,
@@ -1282,7 +1287,7 @@ private fun FreeformResizeHandlesOverlay(
             pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
             siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.BOTTOM_LEFT,
             compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.BOTTOM_LEFT, it) },
-            onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.BottomStart)
+            onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.BottomStart)
         )
         FreeformResizeHandleGrip(
             itemId = itemId, handle = WidgetResizeHandle.BOTTOM_RIGHT,
@@ -1290,7 +1295,7 @@ private fun FreeformResizeHandlesOverlay(
             pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
             siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.BOTTOM_RIGHT,
             compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.BOTTOM_RIGHT, it) },
-            onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.BottomEnd)
+            onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.BottomEnd)
         )
         if (showTopEdge) {
             FreeformResizeHandleGrip(
@@ -1299,7 +1304,7 @@ private fun FreeformResizeHandlesOverlay(
                 pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
                 siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.TOP,
                 compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.TOP, it) },
-                onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.TopCenter)
+                onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.TopCenter)
             )
         }
         if (showBottomEdge) {
@@ -1309,7 +1314,7 @@ private fun FreeformResizeHandlesOverlay(
                 pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
                 siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.BOTTOM,
                 compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.BOTTOM, it) },
-                onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.BottomCenter)
+                onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
         if (showLeftEdge) {
@@ -1319,7 +1324,7 @@ private fun FreeformResizeHandlesOverlay(
                 pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
                 siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.LEFT,
                 compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.LEFT, it) },
-                onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.CenterStart)
+                onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.CenterStart)
             )
         }
         if (showRightEdge) {
@@ -1329,7 +1334,7 @@ private fun FreeformResizeHandlesOverlay(
                 pageWidthDp = pageWidthDp, maxBottomDp = maxBottomDp, snapStepDp = snapStepDp,
                 siblingBounds = siblingBounds, isActive = activeHandle == WidgetResizeHandle.RIGHT,
                 compact = compactCorners, onActiveChange = { setHandleActive(WidgetResizeHandle.RIGHT, it) },
-                onResizeBounds = onResizeBounds, modifier = Modifier.align(Alignment.CenterEnd)
+                onResizeBounds = onResizeBounds, onCommitHistory = onCommitHistory, modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
     }
@@ -1369,6 +1374,7 @@ private fun FreeformResizeHandleGrip(
     compact: Boolean,
     onActiveChange: (Boolean) -> Unit,
     onResizeBounds: (FreeformBounds) -> Boolean,
+    onCommitHistory: ((FreeformBounds) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current.density.coerceAtLeast(0.5f)
@@ -1384,6 +1390,7 @@ private fun FreeformResizeHandleGrip(
     val latestSiblings by rememberUpdatedState(siblingBounds)
     val latestOnActive by rememberUpdatedState(onActiveChange)
     val latestOnResize by rememberUpdatedState(onResizeBounds)
+    val latestOnCommitHistory by rememberUpdatedState(onCommitHistory)
 
     DisposableEffect(itemId, handle) {
         onDispose { latestOnActive(false) }
@@ -1506,10 +1513,16 @@ private fun FreeformResizeHandleGrip(
                         }
                     },
                     onDragEnd = {
+                        if (hasAnchor && lastDesired != startBounds) {
+                            latestOnCommitHistory?.invoke(startBounds)
+                        }
                         hasAnchor = false
                         latestOnActive(false)
                     },
                     onDragCancel = {
+                        if (hasAnchor && lastDesired != startBounds) {
+                            latestOnCommitHistory?.invoke(startBounds)
+                        }
                         hasAnchor = false
                         latestOnActive(false)
                     }

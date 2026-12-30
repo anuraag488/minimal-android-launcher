@@ -130,6 +130,7 @@ fun BuiltInHomeWidgetCard(
     snapStepDp: Int = FreeformConfig.DEFAULT_SNAP_DP,
     siblingBounds: List<FreeformBounds> = emptyList(),
     onResizeFreeform: ((FreeformBounds) -> Boolean)? = null,
+    onCommitFreeformHistory: ((FreeformBounds) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val dispatch = LocalLauncherDispatch.current
@@ -266,6 +267,7 @@ fun BuiltInHomeWidgetCard(
                     siblingBounds = siblingBounds,
                     onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
                     onResizeBounds = onResizeFreeform,
+                    onCommitHistory = onCommitFreeformHistory,
                     onStartDrag = builtinDragStart,
                     onEndDrag = onEndDrag
                 )

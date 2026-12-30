@@ -69,5 +69,6 @@ data class HomeScreenInteractionCallbacks(
     val onStartHomeDrag: (DragPayload, Offset) -> Unit,
     val onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
     val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
-    val onResizeItemFreeform: (itemId: String, bounds: FreeformBounds, viewportHeightDp: Float) -> Boolean = { _, _, _ -> false }
+    val onResizeItemFreeform: (itemId: String, bounds: FreeformBounds, viewportHeightDp: Float) -> Boolean = { _, _, _ -> false },
+    val onCommitFreeformResizeHistory: (itemId: String, beforeBounds: FreeformBounds) -> Unit = { _, _ -> }
 )
