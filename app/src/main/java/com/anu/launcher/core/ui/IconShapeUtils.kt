@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.unit.dp
 import com.anu.launcher.core.createIconMaskPath
 import com.anu.launcher.model.IconShapeOption
 import com.anu.launcher.ui.theme.LocalLauncherIconShape
@@ -26,6 +27,8 @@ private fun createGenericIconShape(shape: IconShapeOption): Shape = GenericShape
 private val CACHED_ROUNDED_SQUARE_SHAPE: Shape = RoundedCornerShape(percent = 24)
 private val CACHED_SQUARE_SHAPE: Shape = RectangleShape
 private val CACHED_SOFT_SQUARE_SHAPE: Shape = RoundedCornerShape(percent = 8)
+private val CACHED_FOLDER_HIGHLIGHT_SOFT_SHAPE: Shape = RoundedCornerShape(10.dp)
+private val CACHED_FOLDER_HIGHLIGHT_DEFAULT_SHAPE: Shape = RoundedCornerShape(16.dp)
 private val CACHED_TEARDROP_SHAPE: Shape = RoundedCornerShape(
     topStartPercent = 50,
     topEndPercent = 50,
@@ -66,3 +69,12 @@ fun iconComposeShape(shape: IconShapeOption): Shape = when (shape) {
  */
 @Composable
 fun rememberLauncherIconShape(): Shape = iconComposeShape(LocalLauncherIconShape.current)
+
+/**
+ * Cached highlight border/background [Shape] shared by enlarged Home folders and Drawer folders.
+ */
+fun folderCardHighlightShape(shape: IconShapeOption): Shape = when (shape) {
+    IconShapeOption.SQUARE -> CACHED_SQUARE_SHAPE
+    IconShapeOption.SOFT_SQUARE -> CACHED_FOLDER_HIGHLIGHT_SOFT_SHAPE
+    else -> CACHED_FOLDER_HIGHLIGHT_DEFAULT_SHAPE
+}

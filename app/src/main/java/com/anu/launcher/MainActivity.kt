@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
     private var systemTimeChangeTick by mutableIntStateOf(0)
     private var hasStoppedSinceLaunch: Boolean = false
     private var isActivityStarted by mutableStateOf(false)
+    private var isScreenInteractive by mutableStateOf(true)
     private var lastAppliedWindowBlurPx: Int = -1
     private var lastRequestedWindowBlurPx: Int = 0
     private val activityIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,7 +97,13 @@ class MainActivity : ComponentActivity() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> AppLockSessionStore.lockAllNow()
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    AppLockSessionStore.lockAllNow()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenInteractive = true
+                }
                 Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                     systemTimeChangeTick++
                 }
@@ -229,6 +236,7 @@ class MainActivity : ComponentActivity() {
                 screenOffReceiver,
                 IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_DATE_CHANGED)
                     addAction(Intent.ACTION_TIME_CHANGED)
                     addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -381,7 +389,7 @@ class MainActivity : ComponentActivity() {
                     pendingSystemPinRequest = pendingSystemPinRequest,
                     resumeTick = resumeTick,
                     themeConfigTick = themeConfigTick,
-                    isActivityStarted = isActivityStarted,
+                    isActivityStarted = isActivityStarted && isScreenInteractive,
                     permissionTick = permissionTick,
                     homeButtonPressTick = homeButtonPressTick,
                     returnToLauncherTick = returnToLauncherTick,
@@ -393,6 +401,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        isScreenInteractive = applicationContext.getSystemService(PowerManager::class.java)?.isInteractive != false
         isActivityStarted = true
         if (hasStoppedSinceLaunch) {
             hasStoppedSinceLaunch = false
@@ -427,6 +436,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isScreenInteractive = applicationContext.getSystemService(PowerManager::class.java)?.isInteractive != false
         val curNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (curNightMode != lastNightMode) {
             lastNightMode = curNightMode

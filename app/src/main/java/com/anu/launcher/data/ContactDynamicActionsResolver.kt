@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 internal object ContactDynamicActionsResolver {
 
     private const val TAG = "ContactsRepository"
-    private const val ACTION_ICON_CACHE_SIZE = 32
+    private const val ACTION_ICON_CACHE_KB = 1024
     private const val MIME_HANDLER_CACHE_SIZE = 64
     private const val CURSOR_ITEM_PREFIX = "vnd.android.cursor.item/"
     private const val DYNAMIC_MIME_SQL_PATTERN = "vnd.android.cursor.item/%.%"
@@ -53,7 +53,10 @@ internal object ContactDynamicActionsResolver {
         val handler: ResolvedMimeHandler?
     )
 
-    private val actionAppIconCache = LruCache<String, ImageBitmap>(ACTION_ICON_CACHE_SIZE)
+    private val actionAppIconCache = object : LruCache<String, ImageBitmap>(ACTION_ICON_CACHE_KB) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            ((value.width.toLong() * value.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+    }
     private val mimeHandlerCache = LruCache<String, CachedMimeHandlerBox>(MIME_HANDLER_CACHE_SIZE)
 
     fun clearMemoryCaches() {

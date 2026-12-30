@@ -261,13 +261,6 @@ sealed interface HoverTarget {
     data class HomeFolder(val itemId: String, val folderId: String) : HoverTarget
 
     @Immutable
-    data class HomeGridSlot(
-        val rect: GridRect,
-        val canPlace: Boolean,
-        val reflowPositions: Map<String, GridRect> = emptyMap()
-    ) : HoverTarget
-
-    @Immutable
     data class HomeFreeformSlot(
         val bounds: FreeformBounds,
         val canPlace: Boolean = true,

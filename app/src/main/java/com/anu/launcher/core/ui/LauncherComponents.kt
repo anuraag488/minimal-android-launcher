@@ -7,6 +7,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -315,4 +317,26 @@ fun launcherCheckboxColors(): CheckboxColors {
         disabledUncheckedColor = palette.borderSubtle,
         disabledIndeterminateColor = palette.primary.copy(alpha = 0.45f)
     )
+}
+
+/**
+ * Bounded compact icon button for controls smaller than 44dp, avoiding Material 3 IconButton's
+ * 48dp minimum-touch-target layout inflation and forced circular inner ripple clipping.
+ */
+@Composable
+fun CompactIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = CircleShape,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
 }

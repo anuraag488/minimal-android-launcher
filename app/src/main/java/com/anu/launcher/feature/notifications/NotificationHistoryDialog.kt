@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.notifications
 import com.anu.launcher.data.SnoozedNotificationEntry
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
@@ -191,7 +192,7 @@ fun NotificationHistoryDialog(
                 },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { searchState.clearText() }, modifier = Modifier.size(28.dp)) {
+                        CompactIconButton(onClick = { searchState.clearText() }, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",
@@ -822,7 +823,7 @@ fun SnoozedNotificationsSheetDialog(
                                         color = palette.onPrimaryContainer
                                     )
                                 }
-                                IconButton(
+                                CompactIconButton(
                                     onClick = { onRemoveEntry(entry.key) },
                                     modifier = Modifier.size(28.dp)
                                 ) {

@@ -34,8 +34,6 @@ data class LauncherSettings(
     val showDrawerSections: Boolean = true,
     val drawerSectionOrder: List<DrawerBrowseSection> = DrawerBrowseSection.DEFAULT_ORDER,
     val hiddenDrawerSections: List<DrawerBrowseSection> = emptyList(),
-    val subGridPositioning: Boolean = true,
-    val allowOverlappingWidgets: Boolean = false,
     val lockLayoutEditing: Boolean = false,
     val showNotificationBadges: Boolean = true,
     val openNotificationDialogOnAppTap: Boolean = false,
@@ -348,23 +346,6 @@ data class LauncherState(
 
     fun pageMaxSubRows(page: HomePage): Int =
         if (page.verticalScrollEnabled) maxOf(subRows, HomeGridConfig.MAX_SCROLLABLE_SUB_ROWS) else subRows
-
-    fun pageCanvasSubRows(page: HomePage, includeEditBuffer: Boolean = false): Int {
-        if (!page.verticalScrollEnabled) return subRows
-        val maxItemBottom = page.items
-            .asSequence()
-            .filter { it.pinMode == HomeItemPinMode.NONE }
-            .maxOfOrNull { it.row + it.rowSpan }
-            ?: 0
-        val extraBuffer = if (includeEditBuffer) 2 * HomeGridConfig.SUBGRID_SCALE else 0
-        val desired = maxOf(subRows + extraBuffer, maxItemBottom + extraBuffer)
-        val finalRows = if (settings.subGridPositioning) {
-            desired
-        } else {
-            ((desired + HomeGridConfig.SUBGRID_SCALE - 1) / HomeGridConfig.SUBGRID_SCALE) * HomeGridConfig.SUBGRID_SCALE
-        }
-        return finalRows.coerceIn(subRows, pageMaxSubRows(page))
-    }
 
     fun pageCanvasHeightDp(
         page: HomePage,

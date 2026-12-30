@@ -44,11 +44,16 @@ private data class CachedRenderedAppIcon(
 
 object AppRepository {
 
-    private const val MAX_RENDERED_APP_ICONS = 512
+    private const val MAX_RENDERED_APP_ICON_CACHE_KB = 12 * 1024
 
     private val iconCacheLock = Any()
     private var cachedIconStyle: AppIconStyleKey? = null
-    private val renderedAppIconCache = LruCache<String, CachedRenderedAppIcon>(MAX_RENDERED_APP_ICONS)
+    private val renderedAppIconCache = object : LruCache<String, CachedRenderedAppIcon>(MAX_RENDERED_APP_ICON_CACHE_KB) {
+        override fun sizeOf(key: String, value: CachedRenderedAppIcon): Int {
+            val bmp = value.bitmap ?: return 1
+            return ((bmp.width.toLong() * bmp.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+        }
+    }
 
     /**
      * Builds a packageName -> icon map that prefers Personal profile apps over Work, Clone,

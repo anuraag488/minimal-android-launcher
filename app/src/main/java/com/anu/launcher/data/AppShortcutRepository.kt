@@ -75,7 +75,7 @@ sealed interface ShortcutLaunchResult {
 internal object AppShortcutRepository {
 
     private const val SHORTCUT_SEARCH_CACHE_TTL_MS = 30_000L
-    private const val MAX_RENDERED_SHORTCUT_ICONS = 128
+    private const val MAX_RENDERED_SHORTCUT_ICON_CACHE_KB = 4 * 1024
 
     private data class IndexedAppShortcut(
         val info: ShortcutInfo,
@@ -92,7 +92,10 @@ internal object AppShortcutRepository {
     private val shortcutIconCacheLock = Any()
     private val shortcutIndexLock = Any()
     private val pinSyncLock = Any()
-    private val renderedShortcutIconCache = LruCache<String, ImageBitmap>(MAX_RENDERED_SHORTCUT_ICONS)
+    private val renderedShortcutIconCache = object : LruCache<String, ImageBitmap>(MAX_RENDERED_SHORTCUT_ICON_CACHE_KB) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            ((value.width.toLong() * value.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+    }
 
     @Volatile
     private var cachedShortcutIndex: CachedShortcutSearchIndex? = null

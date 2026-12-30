@@ -116,12 +116,7 @@ fun BuiltInHomeWidgetCard(
     closeButtonOnLeft: Boolean = false,
     cornerRadiusDp: Int = NotificationWidgetConfig.DEFAULT_CORNER_RADIUS_DP,
     outerPaddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
     onLongPressCard: () -> Unit,
-    onResizeRect: (GridRect) -> Boolean,
     onStartDrag: (DragPayload.HomeBuiltinWidget, Offset) -> Unit,
     onEndDrag: () -> Unit,
     freeformBounds: FreeformBounds? = null,
@@ -268,21 +263,6 @@ fun BuiltInHomeWidgetCard(
                     onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
                     onResizeBounds = onResizeFreeform,
                     onCommitHistory = onCommitFreeformHistory,
-                    onStartDrag = builtinDragStart,
-                    onEndDrag = onEndDrag
-                )
-            } else {
-                HomeWidgetResizeFrame(
-                    itemId = item.id,
-                    currentRect = item.gridRect(),
-                    minColSpan = item.type.minHomeColSpan(maxSubColumns),
-                    minRowSpan = item.type.minHomeRowSpan(maxSubRows),
-                    maxSubColumns = maxSubColumns,
-                    maxSubRows = maxSubRows,
-                    subCellWidthPx = subCellWidthPx,
-                    subCellHeightPx = subCellHeightPx,
-                    onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
-                    onResizeRect = onResizeRect,
                     onStartDrag = builtinDragStart,
                     onEndDrag = onEndDrag
                 )

@@ -71,7 +71,6 @@ import com.anu.launcher.widget.LauncherAppWidgetHost
 import com.anu.launcher.core.ui.IconBadgeAppearance
 import com.anu.launcher.core.ui.LocalIconBadgeAppearance
 import com.anu.launcher.data.recordContactInteraction
-import com.anu.launcher.data.resizeWidgetRect
 import com.anu.launcher.core.ui.LocalOnLaunchContactDynamicAction
 import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.ContactDynamicAction
@@ -348,7 +347,6 @@ internal fun LauncherRoot(
     val isDragSessionActive = dragSession.isDragSessionActive
     val dragEdgeDirection = dragSession.dragEdgeDirection
     val hoverTarget = dragSession.hoverTarget
-    val previewReflowPositions = dragSession.previewReflowPositions
     val activeDragFlags = dragSession.flags
     val onEndDragAction = dragSession.onEndDragAction
     val latestRootOnEndDragAction by rememberUpdatedState(onEndDragAction)
@@ -732,7 +730,6 @@ internal fun LauncherRoot(
                     }
                 },
                 onEndHomeDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) },
                 onResizeItemFreeform = { id, bounds, viewportHDp -> stateHolder.resizeHomeItemFreeform(id, bounds, viewportHDp) },
                 onCommitFreeformResizeHistory = { id, before -> if (id == ui.resizingWidgetId) pushResizeUndo(before) }
             )
@@ -762,7 +759,6 @@ internal fun LauncherRoot(
                 resizingWidgetId = ui.resizingWidgetId,
                 draggedHomeItemId = draggedHomeItemId,
                 hoverTarget = hoverTarget,
-                previewReflowPositions = previewReflowPositions,
                 isDropTargetActive = activeDragFlags.isOverHomeCanvas && hoverTarget != HoverTarget.BottomCancelZone,
                 isDragActive = activeDragFlags.isDragActive,
                 highlightWidgetBorders = ui.highlightWidgetBorders,

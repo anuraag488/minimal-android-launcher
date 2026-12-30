@@ -15,6 +15,7 @@ import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.LauncherState
 import com.anu.launcher.ui.theme.WallpaperBlurRepository
 import com.anu.launcher.ui.theme.clearGlassSurfaceBrushCache
+import com.anu.launcher.ui.theme.clearTonalPaletteCache
 import com.anu.launcher.widget.LauncherAppWidgetHost
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -101,6 +102,7 @@ internal class LauncherContainer(
             AppRepository.invalidateShortcutSearchCache()
             WallpaperBlurRepository.invalidateCache()
             clearGlassSurfaceBrushCache()
+            clearTonalPaletteCache()
             AppRepository.clearRenderedIconCache()
             cachedInstalledApps = emptyList()
         }

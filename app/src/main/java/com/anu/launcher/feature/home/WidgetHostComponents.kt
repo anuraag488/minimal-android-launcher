@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.home
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ConfirmableDangerIconButton
 
 import com.anu.launcher.ui.theme.PillShape
@@ -344,14 +345,9 @@ fun GridWidgetCard(
     isResizing: Boolean,
     showOutlineHighlight: Boolean = false,
     paddingDp: Int = LayoutSpacingConfig.DEFAULT_WIDGET_PADDING_DP,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
     suppressLongPress: () -> Boolean = { false },
     onLongPressWidget: () -> Unit,
     onFinishResize: () -> Unit,
-    onResizeRect: (GridRect) -> Boolean,
     onRebindWidgetClick: () -> Unit,
     onStartWidgetDrag: (DragPayload.HomeWidget, Offset) -> Unit,
     onEndWidgetDrag: () -> Unit,
@@ -496,21 +492,6 @@ fun GridWidgetCard(
                     onStartDrag = widgetDragStart,
                     onEndDrag = onEndWidgetDrag
                 )
-            } else {
-                HomeWidgetResizeFrame(
-                    itemId = widgetItem.id,
-                    currentRect = widgetItem.gridRect(),
-                    minColSpan = 1,
-                    minRowSpan = 1,
-                    maxSubColumns = maxSubColumns,
-                    maxSubRows = maxSubRows,
-                    subCellWidthPx = subCellWidthPx,
-                    subCellHeightPx = subCellHeightPx,
-                    onFinishResize = onFinishResize,
-                    onResizeRect = onResizeRect,
-                    onStartDrag = widgetDragStart,
-                    onEndDrag = onEndWidgetDrag
-                )
             }
         }
     }
@@ -594,7 +575,7 @@ fun FolderWidgetCard(
                         highlighted = isZeroPadding,
                         onClick = onToggleRemovePadding
                     )
-                    IconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
+                    CompactIconButton(onClick = { onResizeDeltaDp(-32) }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_remove),
                             contentDescription = "Shorter",
@@ -602,7 +583,7 @@ fun FolderWidgetCard(
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = { onResizeDeltaDp(+32) }, modifier = Modifier.size(28.dp)) {
+                    CompactIconButton(onClick = { onResizeDeltaDp(+32) }, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_add),
                             contentDescription = "Taller",
@@ -611,7 +592,7 @@ fun FolderWidgetCard(
                         )
                     }
                     if (hasWidgetSettings) {
-                        IconButton(onClick = onWidgetSettingsClick, modifier = Modifier.size(28.dp)) {
+                        CompactIconButton(onClick = onWidgetSettingsClick, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_settings),
                                 contentDescription = "Widget settings",
@@ -620,7 +601,7 @@ fun FolderWidgetCard(
                             )
                         }
                     }
-                    IconButton(onClick = onMoveToHome, modifier = Modifier.size(28.dp)) {
+                    CompactIconButton(onClick = onMoveToHome, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_home),
                             contentDescription = "Move to Home",
@@ -634,7 +615,7 @@ fun FolderWidgetCard(
                         buttonSize = 28.dp,
                         onConfirm = onRemove
                     )
-                    IconButton(onClick = onFinishEdit, modifier = Modifier.size(28.dp)) {
+                    CompactIconButton(onClick = onFinishEdit, modifier = Modifier.size(28.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = "Done",
@@ -740,359 +721,6 @@ internal enum class WidgetResizeHandle(
     val isHorizontalEdge: Boolean get() = !isCorner && (affectsTop || affectsBottom)
 }
 
-/**
- * Interactive 8-handle resize overlay (all 4 corners + all 4 edges) for Home Screen widgets
- * and built-in cards. Uses root-space pointer tracking via [LayoutCoordinates.localToRoot]
- * so dragging Top or Left handles never suffers local-coordinate feedback jitter.
- */
-@Composable
-internal fun WidgetResizeHandlesOverlay(
-    itemId: String,
-    currentRect: GridRect,
-    minColSpan: Int,
-    minRowSpan: Int,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
-    onResizeRect: (GridRect) -> Boolean,
-    modifier: Modifier = Modifier
-) {
-    var activeHandle by remember(itemId) { mutableStateOf<WidgetResizeHandle?>(null) }
-
-    fun setHandleActive(handle: WidgetResizeHandle, active: Boolean) {
-        if (active) {
-            activeHandle = handle
-        } else if (activeHandle == handle) {
-            activeHandle = null
-        }
-    }
-
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val compactCorners = maxWidth < 96.dp || maxHeight < 96.dp
-        val showTopEdge = maxWidth >= 78.dp || activeHandle == WidgetResizeHandle.TOP
-        val showBottomEdge = maxWidth >= 78.dp || activeHandle == WidgetResizeHandle.BOTTOM
-        val showLeftEdge = maxHeight >= 78.dp || activeHandle == WidgetResizeHandle.LEFT
-        val showRightEdge = maxHeight >= 78.dp || activeHandle == WidgetResizeHandle.RIGHT
-
-        // 4 Corners (always available)
-        ResizeHandleGrip(
-            itemId = itemId,
-            handle = WidgetResizeHandle.TOP_LEFT,
-            currentRect = currentRect,
-            minColSpan = minColSpan,
-            minRowSpan = minRowSpan,
-            maxSubColumns = maxSubColumns,
-            maxSubRows = maxSubRows,
-            subCellWidthPx = subCellWidthPx,
-            subCellHeightPx = subCellHeightPx,
-            isActive = activeHandle == WidgetResizeHandle.TOP_LEFT,
-            compact = compactCorners,
-            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.TOP_LEFT, active) },
-            onResizeRect = onResizeRect,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
-        ResizeHandleGrip(
-            itemId = itemId,
-            handle = WidgetResizeHandle.TOP_RIGHT,
-            currentRect = currentRect,
-            minColSpan = minColSpan,
-            minRowSpan = minRowSpan,
-            maxSubColumns = maxSubColumns,
-            maxSubRows = maxSubRows,
-            subCellWidthPx = subCellWidthPx,
-            subCellHeightPx = subCellHeightPx,
-            isActive = activeHandle == WidgetResizeHandle.TOP_RIGHT,
-            compact = compactCorners,
-            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.TOP_RIGHT, active) },
-            onResizeRect = onResizeRect,
-            modifier = Modifier.align(Alignment.TopEnd)
-        )
-        ResizeHandleGrip(
-            itemId = itemId,
-            handle = WidgetResizeHandle.BOTTOM_LEFT,
-            currentRect = currentRect,
-            minColSpan = minColSpan,
-            minRowSpan = minRowSpan,
-            maxSubColumns = maxSubColumns,
-            maxSubRows = maxSubRows,
-            subCellWidthPx = subCellWidthPx,
-            subCellHeightPx = subCellHeightPx,
-            isActive = activeHandle == WidgetResizeHandle.BOTTOM_LEFT,
-            compact = compactCorners,
-            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.BOTTOM_LEFT, active) },
-            onResizeRect = onResizeRect,
-            modifier = Modifier.align(Alignment.BottomStart)
-        )
-        ResizeHandleGrip(
-            itemId = itemId,
-            handle = WidgetResizeHandle.BOTTOM_RIGHT,
-            currentRect = currentRect,
-            minColSpan = minColSpan,
-            minRowSpan = minRowSpan,
-            maxSubColumns = maxSubColumns,
-            maxSubRows = maxSubRows,
-            subCellWidthPx = subCellWidthPx,
-            subCellHeightPx = subCellHeightPx,
-            isActive = activeHandle == WidgetResizeHandle.BOTTOM_RIGHT,
-            compact = compactCorners,
-            onActiveChange = { active -> setHandleActive(WidgetResizeHandle.BOTTOM_RIGHT, active) },
-            onResizeRect = onResizeRect,
-            modifier = Modifier.align(Alignment.BottomEnd)
-        )
-
-        // Top & Bottom Edge Handles
-        if (showTopEdge) {
-            ResizeHandleGrip(
-                itemId = itemId,
-                handle = WidgetResizeHandle.TOP,
-                currentRect = currentRect,
-                minColSpan = minColSpan,
-                minRowSpan = minRowSpan,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                isActive = activeHandle == WidgetResizeHandle.TOP,
-                compact = compactCorners,
-                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.TOP, active) },
-                onResizeRect = onResizeRect,
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
-        }
-        if (showBottomEdge) {
-            ResizeHandleGrip(
-                itemId = itemId,
-                handle = WidgetResizeHandle.BOTTOM,
-                currentRect = currentRect,
-                minColSpan = minColSpan,
-                minRowSpan = minRowSpan,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                isActive = activeHandle == WidgetResizeHandle.BOTTOM,
-                compact = compactCorners,
-                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.BOTTOM, active) },
-                onResizeRect = onResizeRect,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-
-        // Left & Right Edge Handles
-        if (showLeftEdge) {
-            ResizeHandleGrip(
-                itemId = itemId,
-                handle = WidgetResizeHandle.LEFT,
-                currentRect = currentRect,
-                minColSpan = minColSpan,
-                minRowSpan = minRowSpan,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                isActive = activeHandle == WidgetResizeHandle.LEFT,
-                compact = compactCorners,
-                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.LEFT, active) },
-                onResizeRect = onResizeRect,
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-        }
-        if (showRightEdge) {
-            ResizeHandleGrip(
-                itemId = itemId,
-                handle = WidgetResizeHandle.RIGHT,
-                currentRect = currentRect,
-                minColSpan = minColSpan,
-                minRowSpan = minRowSpan,
-                maxSubColumns = maxSubColumns,
-                maxSubRows = maxSubRows,
-                subCellWidthPx = subCellWidthPx,
-                subCellHeightPx = subCellHeightPx,
-                isActive = activeHandle == WidgetResizeHandle.RIGHT,
-                compact = compactCorners,
-                onActiveChange = { active -> setHandleActive(WidgetResizeHandle.RIGHT, active) },
-                onResizeRect = onResizeRect,
-                modifier = Modifier.align(Alignment.CenterEnd)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ResizeHandleGrip(
-    itemId: String,
-    handle: WidgetResizeHandle,
-    currentRect: GridRect,
-    minColSpan: Int,
-    minRowSpan: Int,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
-    isActive: Boolean,
-    compact: Boolean,
-    onActiveChange: (Boolean) -> Unit,
-    onResizeRect: (GridRect) -> Boolean,
-    modifier: Modifier = Modifier
-) {
-    val haptic = LocalHapticFeedback.current
-    val handleCoordsHolder = remember(itemId, handle) { ResizeHandleCoordsHolder() }
-
-    val latestRect by rememberUpdatedState(currentRect)
-    val latestMinCol by rememberUpdatedState(minColSpan)
-    val latestMinRow by rememberUpdatedState(minRowSpan)
-    val latestMaxCols by rememberUpdatedState(maxSubColumns)
-    val latestMaxRows by rememberUpdatedState(maxSubRows)
-    val latestSubW by rememberUpdatedState(subCellWidthPx)
-    val latestSubH by rememberUpdatedState(subCellHeightPx)
-    val latestOnActive by rememberUpdatedState(onActiveChange)
-    val latestOnResizeRect by rememberUpdatedState(onResizeRect)
-
-    DisposableEffect(itemId, handle) {
-        onDispose { latestOnActive(false) }
-    }
-
-    val touchModifier = when {
-        handle.isCorner -> Modifier.size(if (compact) 24.dp else 28.dp)
-        handle.isHorizontalEdge -> Modifier.width(if (compact) 38.dp else 48.dp).height(20.dp)
-        else -> Modifier.width(20.dp).height(if (compact) 38.dp else 48.dp)
-    }
-
-    val palette = LocalLauncherPalette.current
-    val fillColor = if (isActive) palette.secondary else palette.primary
-    val borderColor = if (isActive) palette.onSecondary else palette.onPrimary
-    val borderWidth = if (isActive) 2.dp else 1.5.dp
-
-    Box(
-        modifier = modifier
-            .then(touchModifier)
-            .onGloballyPositioned { coords -> handleCoordsHolder.coords = coords }
-            .pointerInput(itemId, handle) {
-                var anchorRoot = Offset.Zero
-                var startRect = GridRect(0, 0, 1, 1)
-                var lastDesiredRect = GridRect(0, 0, 1, 1)
-                var hasAnchor = false
-
-                detectDragGestures(
-                    onDragStart = { localOffset ->
-                        val coords = handleCoordsHolder.coords
-                        if (coords != null && coords.isAttached) {
-                            anchorRoot = coords.localToRoot(localOffset)
-                            startRect = latestRect
-                            lastDesiredRect = latestRect
-                            hasAnchor = true
-                            latestOnActive(true)
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        } else {
-                            hasAnchor = false
-                        }
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        if (!hasAnchor) return@detectDragGestures
-                        val coords = handleCoordsHolder.coords
-                        if (coords == null || !coords.isAttached) return@detectDragGestures
-
-                        val currentRoot = coords.localToRoot(change.position)
-                        val deltaX = currentRoot.x - anchorRoot.x
-                        val deltaY = currentRoot.y - anchorRoot.y
-
-                        val cellW = latestSubW.coerceAtLeast(12f)
-                        val cellH = latestSubH.coerceAtLeast(12f)
-                        val stepsX = (deltaX / cellW).roundToInt()
-                        val stepsY = (deltaY / cellH).roundToInt()
-
-                        val startLeft = startRect.col
-                        val startRight = startRect.col + startRect.colSpan
-                        val startTop = startRect.row
-                        val startBottom = startRect.row + startRect.rowSpan
-
-                        var newLeft = startLeft
-                        var newRight = startRight
-                        var newTop = startTop
-                        var newBottom = startBottom
-
-                        if (handle.affectsLeft) {
-                            newLeft = (startLeft + stepsX).coerceIn(0, (startRight - latestMinCol).coerceAtLeast(0))
-                        }
-                        if (handle.affectsRight) {
-                            val minRight = (startLeft + latestMinCol).coerceAtMost(latestMaxCols)
-                            newRight = (startRight + stepsX).coerceIn(minRight, latestMaxCols)
-                        }
-                        if (handle.affectsTop) {
-                            newTop = (startTop + stepsY).coerceIn(0, (startBottom - latestMinRow).coerceAtLeast(0))
-                        }
-                        if (handle.affectsBottom) {
-                            val minBottom = (startTop + latestMinRow).coerceAtMost(latestMaxRows)
-                            newBottom = (startBottom + stepsY).coerceIn(minBottom, latestMaxRows)
-                        }
-
-                        val desired = GridRect(
-                            col = newLeft,
-                            row = newTop,
-                            colSpan = (newRight - newLeft).coerceAtLeast(latestMinCol),
-                            rowSpan = (newBottom - newTop).coerceAtLeast(latestMinRow)
-                        )
-
-                        if (desired != lastDesiredRect) {
-                            lastDesiredRect = desired
-                            if (latestOnResizeRect(desired)) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        }
-                    },
-                    onDragEnd = {
-                        hasAnchor = false
-                        latestOnActive(false)
-                    },
-                    onDragCancel = {
-                        hasAnchor = false
-                        latestOnActive(false)
-                    }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        when {
-            handle.isCorner -> {
-                val dotSize = when {
-                    isActive -> 20.dp
-                    compact -> 15.dp
-                    else -> 18.dp
-                }
-                Box(
-                    modifier = Modifier
-                        .size(dotSize)
-                        .clip(CircleShape)
-                        .background(fillColor)
-                        .border(borderWidth, borderColor, CircleShape)
-                )
-            }
-            handle.isHorizontalEdge -> {
-                Box(
-                    modifier = Modifier
-                        .width(if (isActive) 38.dp else if (compact) 26.dp else 34.dp)
-                        .height(if (isActive) 9.dp else 7.dp)
-                        .clip(PillShape)
-                        .background(fillColor)
-                        .border(borderWidth, borderColor, PillShape)
-                )
-            }
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .width(if (isActive) 9.dp else 7.dp)
-                        .height(if (isActive) 38.dp else if (compact) 26.dp else 34.dp)
-                        .clip(PillShape)
-                        .background(fillColor)
-                        .border(borderWidth, borderColor, PillShape)
-                )
-            }
-        }
-    }
-}
-
 private class WidgetBarOffsetHolder {
     var coords: LayoutCoordinates? = null
     var rootPos: Offset = Offset.Zero
@@ -1116,64 +744,6 @@ private class WidgetViewAppliedState {
     }
 }
 
-@Composable
-internal fun BoxScope.HomeWidgetResizeFrame(
-    itemId: String,
-    currentRect: GridRect,
-    minColSpan: Int,
-    minRowSpan: Int,
-    maxSubColumns: Int,
-    maxSubRows: Int,
-    subCellWidthPx: Float,
-    subCellHeightPx: Float,
-    onFinishResize: () -> Unit,
-    onResizeRect: (GridRect) -> Boolean,
-    onStartDrag: (startRoot: Offset) -> Unit,
-    onEndDrag: () -> Unit
-) {
-    val barPosHolder = remember(itemId) { WidgetBarOffsetHolder() }
-    val latestStartDrag by rememberUpdatedState(onStartDrag)
-    val latestEndDrag by rememberUpdatedState(onEndDrag)
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(14.dp)
-            .onGloballyPositioned { coords ->
-                barPosHolder.coords = coords
-                barPosHolder.rootPos = coords.positionInRoot()
-            }
-            .pointerInput(itemId) {
-                detectDragGestures(
-                    onDragStart = { localOffset ->
-                        val startRoot = barPosHolder.coords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(localOffset)
-                            ?: (barPosHolder.rootPos + localOffset)
-                        latestStartDrag(startRoot)
-                    },
-                    onDrag = { change, _ -> change.consume() },
-                    onDragEnd = { latestEndDrag() }
-                )
-            }
-    )
-    WidgetResizeHandlesOverlay(
-        itemId = itemId,
-        currentRect = currentRect,
-        minColSpan = minColSpan,
-        minRowSpan = minRowSpan,
-        maxSubColumns = maxSubColumns,
-        maxSubRows = maxSubRows,
-        subCellWidthPx = subCellWidthPx,
-        subCellHeightPx = subCellHeightPx,
-        onResizeRect = onResizeRect
-    )
-    WidgetResizeFloatingDoneChip(
-        spanLabel = "${HomeGridConfig.formatSubSpan(currentRect.colSpan)}×${HomeGridConfig.formatSubSpan(currentRect.rowSpan)}",
-        onFinish = onFinishResize,
-        modifier = Modifier.align(Alignment.Center)
-    )
-}
 @Composable
 internal fun BoxScope.FreeformResizeFrame(
     itemId: String,

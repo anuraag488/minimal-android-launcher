@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.drawer
 
+import com.anu.launcher.core.ui.folderCardHighlightShape
 import com.anu.launcher.ui.theme.PillShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -254,13 +255,7 @@ internal fun LazyGridScope.sharedAppLibraryFolderItems(
                     DisposableEffect(bKey) {
                         onDispose { onUnregisterBounds(bKey) }
                     }
-                    val highlightShape = remember(iconShape) {
-                        when (iconShape) {
-                            IconShapeOption.SQUARE -> RectangleShape
-                            IconShapeOption.SOFT_SQUARE -> RoundedCornerShape(10.dp)
-                            else -> RoundedCornerShape(16.dp)
-                        }
-                    }
+                    val highlightShape = folderCardHighlightShape(iconShape)
                     Column(
                         modifier = Modifier
                             .weight(1f)

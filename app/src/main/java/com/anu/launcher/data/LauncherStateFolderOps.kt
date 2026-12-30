@@ -3,6 +3,7 @@ package com.anu.launcher.data
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderGridConfig
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.FolderItemOrderKeys
 import com.anu.launcher.model.FolderSortMode
 import com.anu.launcher.model.FolderWidget
@@ -258,14 +259,18 @@ fun LauncherStateHolder.mergeAppsIntoHomeFolder(
     val iconSpan = HomeGridConfig.SUBGRID_SCALE
     update(pruneEmptyPages = draggedHomeItemId != null) { current ->
         val targetIdx = safePageIndex(current, targetPageIndex)
-        val targetItem = current.pages[targetIdx].items.firstOrNull { it.id == targetHomeItemId }
+        val targetPage = current.pages[targetIdx]
+        val targetItem = targetPage.items.firstOrNull { it.id == targetHomeItemId }
         val col = targetItem?.col ?: 0
         val row = targetItem?.row ?: 0
+        val targetBounds = targetItem?.resolvedFreeform(current.subColumns, current.subRows)
         val folderRef = HomeItem.FolderRef(
             id = UUID.randomUUID().toString(),
             folderId = folder.id,
             col = col,
-            row = row
+            row = row,
+            pinMode = targetItem?.pinMode ?: com.anu.launcher.model.HomeItemPinMode.NONE,
+            freeform = targetBounds
         )
 
         val nextPages = current.pages.mapIndexed { idx, page ->
@@ -281,15 +286,27 @@ fun LauncherStateHolder.mergeAppsIntoHomeFolder(
                 val finalItems = if (replaced.any { it.id == folderRef.id }) {
                     replaced
                 } else {
-                    val slot = findFreeCellInList(
+                    val maxBottomDp = if (page.verticalScrollEnabled) {
+                        FreeformConfig.MAX_CANVAS_HEIGHT_DP
+                    } else {
+                        FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+                    }
+                    val chosen = findFreeFreeformBounds(
                         items = replaced,
+                        desiredWFrac = targetBounds?.wFrac ?: FreeformConfig.DEFAULT_ICON_W_FRAC,
+                        desiredHDp = targetBounds?.hDp ?: FreeformConfig.DEFAULT_ICON_H_DP,
                         subColumns = current.subColumns,
-                        subRows = current.pageMaxSubRows(current.pages[targetIdx]),
-                        colSpan = iconSpan,
-                        rowSpan = iconSpan,
-                        preferred = GridCell(col, row)
-                    ) ?: return@update current
-                    replaced + folderRef.copy(col = slot.col, row = slot.row)
+                        subRows = current.subRows,
+                        maxBottomDp = maxBottomDp
+                    )
+                    val placed = withFreeformBounds(
+                        item = folderRef,
+                        bounds = chosen,
+                        subColumns = current.subColumns,
+                        subRows = current.subRows,
+                        maxSubRows = current.pageMaxSubRows(page)
+                    )
+                    replaced + placed
                 }
                 page.copy(items = finalItems)
             } else {

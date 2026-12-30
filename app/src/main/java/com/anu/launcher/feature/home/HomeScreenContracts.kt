@@ -41,7 +41,6 @@ data class HomeScreenDragState(
     val resizingWidgetId: String?,
     val draggedHomeItemId: String?,
     val hoverTarget: HoverTarget?,
-    val previewReflowPositions: Map<String, GridRect> = emptyMap(),
     val isDropTargetActive: Boolean,
     val isDragActive: Boolean,
     val highlightWidgetBorders: Boolean = false,
@@ -68,7 +67,6 @@ data class HomeScreenInteractionCallbacks(
     val onSwipeDownHome: () -> Unit,
     val onStartHomeDrag: (DragPayload, Offset) -> Unit,
     val onEndHomeDrag: (wasShortLongPress: Boolean) -> Unit,
-    val onResizeWidgetRect: (itemId: String, newRect: GridRect) -> Boolean,
     val onResizeItemFreeform: (itemId: String, bounds: FreeformBounds, viewportHeightDp: Float) -> Boolean = { _, _, _ -> false },
     val onCommitFreeformResizeHistory: (itemId: String, beforeBounds: FreeformBounds) -> Unit = { _, _ -> }
 )

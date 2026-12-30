@@ -274,13 +274,14 @@ internal fun BoxScope.LauncherSystemBarScrims(
     transparentStatusBar: Boolean,
     transparentNavigationBar: Boolean
 ) {
+    val barBg = LocalLauncherPalette.current.background
     if (!transparentStatusBar) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(Color.Black)
+                .background(barBg)
         )
     }
 
@@ -290,7 +291,7 @@ internal fun BoxScope.LauncherSystemBarScrims(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                .background(Color.Black)
+                .background(barBg)
         )
     }
 }

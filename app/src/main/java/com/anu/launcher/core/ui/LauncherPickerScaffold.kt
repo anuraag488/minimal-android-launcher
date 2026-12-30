@@ -99,7 +99,7 @@ internal fun PickerSheetHeader(
             }
         }
         trailingAction?.invoke()
-        IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+        CompactIconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = stringResource(R.string.cancel),
@@ -141,7 +141,7 @@ internal fun PickerSearchField(
         },
         trailingIcon = if (query.isNotEmpty()) {
             {
-                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                CompactIconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = "Clear search",

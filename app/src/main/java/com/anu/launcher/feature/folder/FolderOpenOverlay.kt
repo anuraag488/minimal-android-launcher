@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.folder
 import com.anu.launcher.core.ui.AnchoredOverlayBox
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LauncherPopupMenu
 import com.anu.launcher.core.ui.LauncherPopupMenuDivider
 import com.anu.launcher.core.ui.LauncherPopupMenuItem
@@ -818,7 +819,7 @@ fun FolderOpenOverlay(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (selectedReorderToken != null) {
-                                IconButton(
+                                CompactIconButton(
                                     onClick = { selectedReorderToken?.let { moveOrderToken(it, -1) } },
                                     modifier = Modifier.size(30.dp)
                                 ) {
@@ -831,7 +832,7 @@ fun FolderOpenOverlay(
                                             .rotate(if (isRtl) 90f else -90f)
                                     )
                                 }
-                                IconButton(
+                                CompactIconButton(
                                     onClick = { selectedReorderToken?.let { moveOrderToken(it, +1) } },
                                     modifier = Modifier.size(30.dp)
                                 ) {

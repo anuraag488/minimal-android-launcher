@@ -38,14 +38,19 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object ContactPhotoLoader {
 
     private const val TAG = "ContactsRepository"
-    private const val PICKER_PHOTO_CACHE_SIZE = 96
+    private const val PICKER_PHOTO_CACHE_KB = 3 * 1024
     private const val MAX_CONTACT_PHOTO_BYTES = 8 * 1024 * 1024
 
     private class CachedPhotoBox(
         val bitmap: ImageBitmap?
     )
 
-    private val pickerPhotoCache = LruCache<String, CachedPhotoBox>(PICKER_PHOTO_CACHE_SIZE)
+    private val pickerPhotoCache = object : LruCache<String, CachedPhotoBox>(PICKER_PHOTO_CACHE_KB) {
+        override fun sizeOf(key: String, value: CachedPhotoBox): Int {
+            val bmp = value.bitmap ?: return 1
+            return ((bmp.width.toLong() * bmp.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+        }
+    }
 
     fun clearMemoryCaches() {
         pickerPhotoCache.evictAll()

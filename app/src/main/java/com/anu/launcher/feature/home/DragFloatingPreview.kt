@@ -90,14 +90,12 @@ fun DragFloatingPreview(
         HoverTarget.BottomCancelZone -> "Cancel"
         is HoverTarget.TopPageDropZone -> "Page ${hoverTarget.pageIndex + 1}"
         is HoverTarget.TopNewPageDropZone -> "New page"
-        is HoverTarget.HomeGridSlot -> if (!hoverTarget.canPlace) "No space" else null
         else -> null
     }
 
     val isDangerHover = hoverTarget == HoverTarget.TopRemoveZone ||
         hoverTarget == HoverTarget.TopUninstallZone ||
-        hoverTarget == HoverTarget.BottomCancelZone ||
-        (hoverTarget is HoverTarget.HomeGridSlot && !hoverTarget.canPlace)
+        hoverTarget == HoverTarget.BottomCancelZone
     val isMergeHover = hoverTarget is HoverTarget.HomeApp ||
         hoverTarget is HoverTarget.HomeFolder ||
         hoverTarget is HoverTarget.DrawerApp ||

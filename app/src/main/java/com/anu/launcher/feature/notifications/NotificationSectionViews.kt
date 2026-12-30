@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.notifications
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
@@ -196,7 +197,7 @@ internal fun NotificationsSectionHeader(
             }
             @Composable
             fun HeaderIconBtn(iconRes: Int, desc: String, onClick: () -> Unit) {
-                IconButton(onClick = onClick, modifier = Modifier.size(30.dp)) {
+                CompactIconButton(onClick = onClick, modifier = Modifier.size(28.dp)) {
                     Icon(painter = painterResource(iconRes), contentDescription = desc, tint = headerMutedColor, modifier = Modifier.size(15.dp))
                 }
             }
@@ -399,7 +400,7 @@ internal fun NotificationSheetIconHeader(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             trailingActions?.invoke()
-            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+            CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = stringResource(R.string.done),

@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.home
 import com.anu.launcher.core.ui.AppIconImage
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.core.ui.GridStepperRow
 import com.anu.launcher.core.ui.PinnedShortcutIcon
@@ -1053,7 +1054,7 @@ private fun ItemsEditorReorderRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(26.dp)) {
+        CompactIconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(26.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_up),
                 contentDescription = "Move up",
@@ -1061,7 +1062,7 @@ private fun ItemsEditorReorderRow(
                 modifier = Modifier.size(15.dp)
             )
         }
-        IconButton(onClick = onMoveDown, enabled = index < lastIndex, modifier = Modifier.size(26.dp)) {
+        CompactIconButton(onClick = onMoveDown, enabled = index < lastIndex, modifier = Modifier.size(26.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_down),
                 contentDescription = "Move down",
@@ -1070,7 +1071,7 @@ private fun ItemsEditorReorderRow(
             )
         }
         if (onRemove != null) {
-            IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
+            CompactIconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
                     contentDescription = "Remove",

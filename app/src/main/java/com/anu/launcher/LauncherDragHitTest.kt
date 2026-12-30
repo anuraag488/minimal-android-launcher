@@ -32,7 +32,6 @@ import com.anu.launcher.data.moveFolderContactToHome
 import com.anu.launcher.data.moveFolderShortcutToFolder
 import com.anu.launcher.data.moveFolderShortcutToHome
 import com.anu.launcher.data.moveHomeItemFreeform
-import com.anu.launcher.data.moveHomeItemToCell
 import com.anu.launcher.data.moveHomeItemToPage
 import com.anu.launcher.data.moveHomeWidgetToFolder
 import com.anu.launcher.data.pinCachedContactToHome
@@ -234,7 +233,6 @@ private class DragDropExecutor(
     private fun folderName(folderId: String): String = liveState.folders[folderId]?.name ?: "folder"
 
     private fun preferredGridCell(): GridCell? = when (val h = finalHover) {
-        is HoverTarget.HomeGridSlot -> GridCell(h.rect.col, h.rect.row)
         is HoverTarget.HomeFreeformSlot -> {
             val page = stateHolder.state.pages.getOrNull(livePageIndex)
             val legacy = FreeformConfig.toLegacyGridRect(
@@ -640,15 +638,6 @@ private class DragDropExecutor(
                             targetBounds = h.bounds,
                             viewportHeightDp = ui.layout.resolveViewportHeightDp(livePageIndex)
                         )
-                    }
-                    is HoverTarget.HomeGridSlot -> {
-                        val moved = stateHolder.moveHomeItemToCell(
-                            itemId = origin.itemId,
-                            targetPageIndex = livePageIndex,
-                            targetCell = GridCell(h.rect.col, h.rect.row),
-                            reflowPositions = h.reflowPositions
-                        )
-                        if (!moved && isWidget) toast("Not enough space there")
                     }
                     else -> if (origin.pageIndex != livePageIndex) {
                         val moved = stateHolder.moveHomeItemToPage(origin.itemId, livePageIndex)

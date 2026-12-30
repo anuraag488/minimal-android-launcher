@@ -146,12 +146,12 @@ private fun LauncherSystemBarAppearanceEffect(
     val palette = LocalLauncherPalette.current
     val systemBarSlice = stateHolder.systemBarSlice
     val lightStatusBarIcons = when {
-        !systemBarSlice.transparentStatusBar -> false
+        !systemBarSlice.transparentStatusBar -> !palette.isDark
         ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
     val lightNavBarIcons = when {
-        !systemBarSlice.transparentNavigationBar -> false
+        !systemBarSlice.transparentNavigationBar -> !palette.isDark
         ui.isDrawerOpen -> !palette.isDark
         else -> palette.homeUsesDarkText
     }
@@ -205,45 +205,6 @@ private fun LauncherPackageAndAppSyncEffects(
     }
 
     DisposableEffect(appCtx) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                val action = intent?.action ?: return
-                val pkg = intent.data?.schemeSpecificPart.orEmpty()
-                if (pkg == appCtx.packageName) return
-                if (
-                    action == Intent.ACTION_PACKAGE_REMOVED &&
-                    intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
-                ) {
-                    return
-                }
-                if (pkg.isBlank()) {
-                    ui.refreshTrigger++
-                    ui.widgetPackageRefreshEpoch++
-                    return
-                }
-                val incoming: PendingPackageEvent = when (action) {
-                    Intent.ACTION_PACKAGE_ADDED -> PendingPackageEvent.Added
-                    Intent.ACTION_PACKAGE_REMOVED -> PendingPackageEvent.Removed
-                    Intent.ACTION_PACKAGE_CHANGED -> {
-                        val changedComponents = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
-                            ?.filter { it.isNotBlank() }
-                            ?.toSet()
-                            ?.takeIf { it.isNotEmpty() }
-                        PendingPackageEvent.Changed(changedComponents)
-                    }
-                    else -> return
-                }
-                enqueuePackageEvent(pkg, -1L, incoming)
-            }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addDataScheme("package")
-        }
-        ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-
         val profileReceiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 ui.profileRefreshTick++
@@ -265,15 +226,21 @@ private fun LauncherPackageAndAppSyncEffects(
         }
         ContextCompat.registerReceiver(appCtx, profileReceiver, profileFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
+        // Single event-driven LauncherApps.Callback handles Personal, Work, Clone, and Private Space
         val launcherApps = appCtx.getSystemService(LauncherApps::class.java)
         val userManager = appCtx.getSystemService(UserManager::class.java)
         val myHandle = Process.myUserHandle()
         val launcherAppsCallback = if (launcherApps != null) {
             object : LauncherApps.Callback() {
-                private fun enqueueForProfile(pkg: String, user: UserHandle, event: PendingPackageEvent) {
-                    if (user == myHandle) return
-                    val serial = runCatching { userManager?.getSerialNumberForUser(user) }.getOrNull() ?: -1L
-                    if (serial < 0L) {
+                private fun enqueueForUser(pkg: String, user: UserHandle, event: PendingPackageEvent) {
+                    if (pkg.isBlank() || pkg == appCtx.packageName) return
+                    val isPersonal = user == myHandle
+                    val serial = if (isPersonal) {
+                        -1L
+                    } else {
+                        runCatching { userManager?.getSerialNumberForUser(user) }.getOrNull() ?: -1L
+                    }
+                    if (!isPersonal && serial < 0L) {
                         ui.profileRefreshTick++
                         ui.refreshTrigger++
                         return
@@ -282,23 +249,21 @@ private fun LauncherPackageAndAppSyncEffects(
                 }
 
                 override fun onPackageRemoved(packageName: String, user: UserHandle) =
-                    enqueueForProfile(packageName, user, PendingPackageEvent.Removed)
+                    enqueueForUser(packageName, user, PendingPackageEvent.Removed)
 
                 override fun onPackageAdded(packageName: String, user: UserHandle) =
-                    enqueueForProfile(packageName, user, PendingPackageEvent.Added)
+                    enqueueForUser(packageName, user, PendingPackageEvent.Added)
 
                 override fun onPackageChanged(packageName: String, user: UserHandle) =
-                    enqueueForProfile(packageName, user, PendingPackageEvent.Changed(null))
+                    enqueueForUser(packageName, user, PendingPackageEvent.Changed(null))
 
                 override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) {
-                    if (user == myHandle) return
-                    packageNames.forEach { pkg -> enqueueForProfile(pkg, user, PendingPackageEvent.Changed(null)) }
+                    packageNames.forEach { pkg -> enqueueForUser(pkg, user, PendingPackageEvent.Changed(null)) }
                 }
 
                 override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) {
-                    if (user == myHandle) return
                     val ev = if (replacing) PendingPackageEvent.Changed(null) else PendingPackageEvent.Removed
-                    packageNames.forEach { pkg -> enqueueForProfile(pkg, user, ev) }
+                    packageNames.forEach { pkg -> enqueueForUser(pkg, user, ev) }
                 }
 
                 override fun onShortcutsChanged(
@@ -320,7 +285,6 @@ private fun LauncherPackageAndAppSyncEffects(
 
         onDispose {
             packageEventSignal.close()
-            runQuietly { appCtx.unregisterReceiver(receiver) }
             runQuietly { appCtx.unregisterReceiver(profileReceiver) }
             if (launcherApps != null && launcherAppsCallback != null) {
                 runQuietly { launcherApps.unregisterCallback(launcherAppsCallback) }
@@ -402,6 +366,8 @@ private fun LauncherPackageAndAppSyncEffects(
                             if (hasPlacedWidget) {
                                 shouldRefreshWidgets = true
                                 updatedWidgetPackages.add(pkg)
+                            } else if (isPersonalEvent) {
+                                ui.widgetPackageEpochs.remove(pkg)
                             }
                             LauncherLogger.d(
                                 "LauncherData",

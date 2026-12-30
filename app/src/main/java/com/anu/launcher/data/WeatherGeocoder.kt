@@ -251,13 +251,26 @@ internal object WeatherGeocoder {
             return bestLastKnown
         }
 
-        val enabledProviders = providers
-            .filterNot { it == LocationManager.PASSIVE_PROVIDER }
-            .filter { provider ->
-                runCatching {
-                    lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)
-                }.getOrDefault(false)
+        fun isProviderReady(provider: String): Boolean = runCatching {
+            lm.allProviders.contains(provider) && lm.isProviderEnabled(provider)
+        }.getOrDefault(false)
+
+        // Battery-friendly city-level lookup: prefer FUSED (API 31+) or NETWORK without racing
+        // hardware GPS in parallel; only fall back to GPS when no low-power provider is available
+        // and we have no cached/last-known coordinates at all.
+        val lowPowerProvider = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
             }
+            add(LocationManager.NETWORK_PROVIDER)
+        }.firstOrNull(::isProviderReady)
+
+        val enabledProviders = when {
+            lowPowerProvider != null -> listOf(lowPowerProvider)
+            bestLastKnown == null && !hasCachedFallback && isProviderReady(LocationManager.GPS_PROVIDER) ->
+                listOf(LocationManager.GPS_PROVIDER)
+            else -> emptyList()
+        }
 
         if (enabledProviders.isEmpty()) {
             return bestLastKnown

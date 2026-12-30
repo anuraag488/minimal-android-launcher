@@ -353,11 +353,6 @@ fun HomeScreen(
                     else -> false
                 }
                 return HomePlacedItemDragState(
-                    effectiveRect = if (isCurrentPage) {
-                        drag.previewReflowPositions[item.id] ?: item.gridRect()
-                    } else {
-                        item.gridRect()
-                    },
                     isResizing = resizingWidgetId == item.id,
                     anyWidgetResizing = resizingWidgetId != null,
                     isBeingDragged = draggedHomeItemId == item.id,
@@ -557,18 +552,13 @@ fun HomeScreen(
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
                         val pageWidthDp = maxWidth
-                        val canvasSubRows = state.pageCanvasSubRows(page, includeEditBuffer = showEditBuffer)
                         val cellWidthDp = maxWidth / fullCols
                         val cellHeightDp = maxHeight / fullRows
-                        val subCellWidthDp = maxWidth / state.subColumns
-                        val subCellHeightDp = maxHeight / state.subRows
                         val baseCanvasHeightDp = state.pageCanvasHeightDp(
                             page = page,
                             viewportHeightDp = gridViewportHeightDp.value,
                             includeEditBuffer = showEditBuffer
                         ).dp
-                        val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
-                        val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val effectiveVerticalScroll = page.verticalScrollEnabled
                         val lastPageScrollEndMs = remember(page.id) { longArrayOf(0L) }
                         LaunchedEffect(pageScrollState) {
@@ -765,20 +755,6 @@ fun HomeScreen(
                                     .background(ghostColor)
                                     .border(2.dp, ghostBorder, MaterialTheme.shapes.large)
                             )
-                        } else if (isCurrentPage && hoverTarget is HoverTarget.HomeGridSlot) {
-                            val slot = hoverTarget.rect
-                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else palette.danger.copy(alpha = 0.28f)
-                            val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.85f) else palette.danger
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = subCellWidthDp * slot.col, y = subCellHeightDp * slot.row)
-                                    .width(subCellWidthDp * slot.colSpan)
-                                    .height(subCellHeightDp * slot.rowSpan)
-                                    .padding(4.dp)
-                                    .clip(MaterialTheme.shapes.large)
-                                    .background(ghostColor)
-                                    .border(2.dp, ghostBorder, MaterialTheme.shapes.large)
-                            )
                         }
 
                         // Empty page hint
@@ -840,12 +816,7 @@ fun HomeScreen(
                             pageIndex,
                             pageWidthDp,
                             baseCanvasHeightDp,
-                            canvasSubRows,
                             gridViewportHeightDp,
-                            subCellWidthDp,
-                            subCellHeightDp,
-                            subCellWidthPx,
-                            subCellHeightPx,
                             adaptiveIconSize,
                             tilePadding,
                             tileLabelGap,
@@ -855,12 +826,7 @@ fun HomeScreen(
                                 pageIndex = pageIndex,
                                 pageWidthDp = pageWidthDp,
                                 canvasHeightDp = baseCanvasHeightDp,
-                                canvasSubRows = canvasSubRows,
                                 gridViewportHeightDp = gridViewportHeightDp,
-                                subCellWidthDp = subCellWidthDp,
-                                subCellHeightDp = subCellHeightDp,
-                                subCellWidthPx = subCellWidthPx,
-                                subCellHeightPx = subCellHeightPx,
                                 adaptiveIconSize = adaptiveIconSize,
                                 tilePadding = tilePadding,
                                 tileLabelGap = tileLabelGap,
@@ -908,12 +874,7 @@ fun HomeScreen(
                             val pinnedPageMetrics = remember(
                                 pageIndex,
                                 pageWidthDp,
-                                state.subRows,
                                 gridViewportHeightDp,
-                                subCellWidthDp,
-                                subCellHeightDp,
-                                subCellWidthPx,
-                                subCellHeightPx,
                                 adaptiveIconSize,
                                 tilePadding,
                                 tileLabelGap
@@ -922,12 +883,7 @@ fun HomeScreen(
                                     pageIndex = pageIndex,
                                     pageWidthDp = pageWidthDp,
                                     canvasHeightDp = gridViewportHeightDp,
-                                    canvasSubRows = state.subRows,
                                     gridViewportHeightDp = gridViewportHeightDp,
-                                    subCellWidthDp = subCellWidthDp,
-                                    subCellHeightDp = subCellHeightDp,
-                                    subCellWidthPx = subCellWidthPx,
-                                    subCellHeightPx = subCellHeightPx,
                                     adaptiveIconSize = adaptiveIconSize,
                                     tilePadding = tilePadding,
                                     tileLabelGap = tileLabelGap,
@@ -986,10 +942,6 @@ fun HomeScreen(
                     val fullRows = state.settings.homeRows
                     val cellWidthDp = maxWidth / fullCols
                     val cellHeightDp = maxHeight / fullRows
-                    val subCellWidthDp = maxWidth / state.subColumns
-                    val subCellHeightDp = maxHeight / state.subRows
-                    val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
-                    val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                     val baseIconSize = (minOf(cellWidthDp, cellHeightDp) * 0.64f).coerceIn(32.dp, 60.dp)
                     val maxSafeIconSize = minOf(
                         cellWidthDp - (tilePadding * 2),
@@ -1009,12 +961,7 @@ fun HomeScreen(
                                 val ownerMetrics = remember(
                                     ownerPageIdx,
                                     overlayPageWidthDp,
-                                    state.subRows,
                                     viewportH,
-                                    subCellWidthDp,
-                                    subCellHeightDp,
-                                    subCellWidthPx,
-                                    subCellHeightPx,
                                     adaptiveIconSize,
                                     tilePadding,
                                     tileLabelGap
@@ -1023,12 +970,7 @@ fun HomeScreen(
                                         pageIndex = ownerPageIdx,
                                         pageWidthDp = overlayPageWidthDp,
                                         canvasHeightDp = viewportH,
-                                        canvasSubRows = state.subRows,
                                         gridViewportHeightDp = viewportH,
-                                        subCellWidthDp = subCellWidthDp,
-                                        subCellHeightDp = subCellHeightDp,
-                                        subCellWidthPx = subCellWidthPx,
-                                        subCellHeightPx = subCellHeightPx,
                                         adaptiveIconSize = adaptiveIconSize,
                                         tilePadding = tilePadding,
                                         tileLabelGap = tileLabelGap,

@@ -1,6 +1,7 @@
 package com.anu.launcher.feature.weather
 import com.anu.launcher.LauncherCommand
 import com.anu.launcher.LocalLauncherDispatch
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsCurrentHomePage
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
@@ -924,9 +925,9 @@ private fun WeatherLoadedContent(
                 }
             }
 
-            IconButton(
+            CompactIconButton(
                 onClick = onRefresh,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_refresh),
@@ -935,9 +936,9 @@ private fun WeatherLoadedContent(
                     modifier = Modifier.size(16.dp)
                 )
             }
-            IconButton(
+            CompactIconButton(
                 onClick = onConfigure,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_settings),

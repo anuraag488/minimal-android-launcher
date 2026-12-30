@@ -1,6 +1,7 @@
 package com.anu.launcher.feature.home
 
 import androidx.compose.material3.MaterialTheme
+import com.anu.launcher.core.ui.folderCardHighlightShape
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.foundation.background
@@ -57,12 +58,7 @@ internal data class HomePageRenderMetrics(
     val pageIndex: Int,
     val pageWidthDp: Dp,
     val canvasHeightDp: Dp,
-    val canvasSubRows: Int,
     val gridViewportHeightDp: Dp,
-    val subCellWidthDp: Dp,
-    val subCellHeightDp: Dp,
-    val subCellWidthPx: Float,
-    val subCellHeightPx: Float,
     val adaptiveIconSize: Dp,
     val tilePadding: Dp,
     val tileLabelGap: Dp,
@@ -86,7 +82,6 @@ private fun resolveFreeformIconSize(
 
 @Immutable
 internal data class HomePlacedItemDragState(
-    val effectiveRect: GridRect,
     val isResizing: Boolean,
     val anyWidgetResizing: Boolean,
     val isBeingDragged: Boolean,
@@ -114,15 +109,9 @@ internal fun HomePlacedItem(
     val appWidgetManager = data.appWidgetManager
     val onStartHomeDrag = interactions.onStartHomeDrag
     val onEndHomeDrag = interactions.onEndHomeDrag
-    val onResizeWidgetRect = interactions.onResizeWidgetRect
     val onResizeItemFreeform = interactions.onResizeItemFreeform
     val onCommitFreeformResizeHistory = interactions.onCommitFreeformResizeHistory
     val pageIndex = metrics.pageIndex
-    val canvasSubRows = metrics.canvasSubRows
-    val subCellWidthDp = metrics.subCellWidthDp
-    val subCellHeightDp = metrics.subCellHeightDp
-    val subCellWidthPx = metrics.subCellWidthPx
-    val subCellHeightPx = metrics.subCellHeightPx
     val adaptiveIconSize = metrics.adaptiveIconSize
     val tilePadding = metrics.tilePadding
     val tileLabelGap = metrics.tileLabelGap
@@ -132,17 +121,7 @@ internal fun HomePlacedItem(
 
     key(item.id) {
         val transitions = LocalLauncherTransitions.current
-        val effectiveRect = itemDrag.effectiveRect
-        val rawBounds = if (effectiveRect != item.gridRect()) {
-            FreeformConfig.fromGridRect(
-                rect = effectiveRect,
-                subColumns = state.subColumns,
-                subRows = state.subRows,
-                referenceViewportHeightDp = metrics.gridViewportHeightDp.value
-            )
-        } else {
-            item.resolvedFreeform(state.subColumns, state.subRows)
-        }
+        val rawBounds = item.resolvedFreeform(state.subColumns, state.subRows)
         val effectiveBounds = if (!metrics.effectiveVerticalScroll) {
             rawBounds.sanitized(
                 minWFrac = item.minFreeformWFrac(),
@@ -224,10 +203,6 @@ internal fun HomePlacedItem(
                         isResizing = isWidgetResizing,
                         showOutlineHighlight = showOtherWidgetGuides && !isWidgetResizing && !isBeingDragged,
                         paddingDp = resolveWidgetPaddingDp(item.removePadding),
-                        maxSubColumns = state.subColumns,
-                        maxSubRows = canvasSubRows,
-                        subCellWidthPx = subCellWidthPx,
-                        subCellHeightPx = subCellHeightPx,
                         suppressLongPress = isPageWidgetLongPressSuppressed,
                         onLongPressWidget = {
                             if (!isPageWidgetLongPressSuppressed()) {
@@ -235,9 +210,6 @@ internal fun HomePlacedItem(
                             }
                         },
                         onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
-                        onResizeRect = { newRect ->
-                            onResizeWidgetRect(item.id, newRect)
-                        },
                         onRebindWidgetClick = { dispatch(LauncherCommand.RebindHomeWidget(item)) },
                         onStartWidgetDrag = { payload, startPos ->
                             onStartHomeDrag(payload, startPos)
@@ -281,12 +253,7 @@ internal fun HomePlacedItem(
                         closeButtonOnLeft = state.settings.notificationCloseButtonOnLeft,
                         cornerRadiusDp = state.settings.cardCornerRadiusDp,
                         outerPaddingDp = resolveWidgetPaddingDp(item.removePadding),
-                        maxSubColumns = state.subColumns,
-                        maxSubRows = canvasSubRows,
-                        subCellWidthPx = subCellWidthPx,
-                        subCellHeightPx = subCellHeightPx,
                         onLongPressCard = { guardedOnLongPressWidget(item.id) },
-                        onResizeRect = { newRect -> onResizeWidgetRect(item.id, newRect) },
                         onStartDrag = { payload, startPos -> onStartHomeDrag(payload, startPos) },
                         onEndDrag = { onEndHomeDrag(false) },
                         freeformBounds = effectiveBounds,
@@ -402,13 +369,7 @@ internal fun HomePlacedItem(
                         )
                         val onHomeFolderTap = { dispatchOrFinishResize(LauncherCommand.OpenHomeFolder(folder)) }
                         if (isEnlargedCard) {
-                            val enlargedHighlightShape = remember(iconShape) {
-                                when (iconShape) {
-                                    IconShapeOption.SQUARE -> RectangleShape
-                                    IconShapeOption.SOFT_SQUARE -> RoundedCornerShape(10.dp)
-                                    else -> RoundedCornerShape(16.dp)
-                                }
-                            }
+                            val enlargedHighlightShape = folderCardHighlightShape(iconShape)
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()

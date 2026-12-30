@@ -1,6 +1,7 @@
 package com.anu.launcher.feature.home
 
 import android.appwidget.AppWidgetManager
+import com.anu.launcher.core.ui.CompactIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -137,7 +138,7 @@ fun PopupWidgetDialog(
                                 )
                             }
                             if (providerInfo?.configure != null && onWidgetSettings != null) {
-                                IconButton(
+                                CompactIconButton(
                                     onClick = {
                                         onDismiss()
                                         onWidgetSettings()
@@ -153,7 +154,7 @@ fun PopupWidgetDialog(
                                 }
                             }
                             if (onOpenApp != null) {
-                                IconButton(
+                                CompactIconButton(
                                     onClick = {
                                         onDismiss()
                                         onOpenApp()
@@ -168,7 +169,7 @@ fun PopupWidgetDialog(
                                     )
                                 }
                             }
-                            IconButton(
+                            CompactIconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.size(30.dp)
                             ) {

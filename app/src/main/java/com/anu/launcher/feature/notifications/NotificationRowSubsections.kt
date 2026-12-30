@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.notifications
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LocalIsLauncherStarted
 import com.anu.launcher.core.ui.LauncherPopupMenu
 import com.anu.launcher.core.ui.LauncherPopupMenuItem
@@ -688,9 +689,10 @@ internal fun NotificationInlineDirectReply(
             )
         )
 
-        IconButton(
+        CompactIconButton(
             onClick = submitReply,
             enabled = replyDraft.isNotBlank(),
+            shape = mediaBtnShape,
             modifier = Modifier
                 .size(36.dp)
                 .clip(mediaBtnShape)
@@ -704,7 +706,7 @@ internal fun NotificationInlineDirectReply(
             )
         }
 
-        IconButton(
+        CompactIconButton(
             onClick = onCancelReply,
             modifier = Modifier.size(30.dp)
         ) {

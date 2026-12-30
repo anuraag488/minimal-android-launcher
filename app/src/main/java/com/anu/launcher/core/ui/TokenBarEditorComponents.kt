@@ -78,7 +78,7 @@ internal fun TokenBarReorderRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(actionButtonSize)) {
+        CompactIconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(actionButtonSize)) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_up),
                 contentDescription = moveUpDescription,
@@ -86,7 +86,7 @@ internal fun TokenBarReorderRow(
                 modifier = Modifier.size(16.dp)
             )
         }
-        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(actionButtonSize)) {
+        CompactIconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(actionButtonSize)) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_down),
                 contentDescription = moveDownDescription,
@@ -94,7 +94,7 @@ internal fun TokenBarReorderRow(
                 modifier = Modifier.size(16.dp)
             )
         }
-        IconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(actionButtonSize)) {
+        CompactIconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(actionButtonSize)) {
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = removeDescription,

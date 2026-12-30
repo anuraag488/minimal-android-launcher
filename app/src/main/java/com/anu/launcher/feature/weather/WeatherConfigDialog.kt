@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.weather
 import com.anu.launcher.core.ui.AppIconImage
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.SettingToggleRow
 import com.anu.launcher.core.ui.SettingsFilterChip
@@ -128,7 +129,7 @@ fun WeatherConfigDialog(
                         color = palette.textPrimary
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                CompactIconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.cancel),

@@ -12,43 +12,6 @@ internal fun safePageIndex(current: LauncherState, requested: Int): Int {
     return requested.coerceIn(0, (current.pages.size - 1).coerceAtLeast(0))
 }
 
-internal fun canPlaceInList(
-    items: List<HomeItem>,
-    rect: GridRect,
-    subColumns: Int,
-    subRows: Int,
-    ignoreItemId: String? = null
-): Boolean {
-    if (!rect.isWithinGrid(subColumns, subRows)) return false
-    return items.none { it.id != ignoreItemId && it.gridRect().overlaps(rect) }
-}
-
-internal fun findFreeCellInList(
-    items: List<HomeItem>,
-    subColumns: Int,
-    subRows: Int,
-    colSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-    rowSpan: Int = HomeGridConfig.SUBGRID_SCALE,
-    preferred: GridCell? = null,
-    ignoreItemId: String? = null
-): GridRect? {
-    val cSpan = colSpan.coerceIn(1, subColumns)
-    val rSpan = rowSpan.coerceIn(1, subRows)
-    if (preferred != null) {
-        val c = preferred.col.coerceIn(0, subColumns - cSpan)
-        val r = preferred.row.coerceIn(0, subRows - rSpan)
-        val direct = GridRect(c, r, cSpan, rSpan)
-        if (canPlaceInList(items, direct, subColumns, subRows, ignoreItemId)) return direct
-    }
-    for (r in 0..(subRows - rSpan)) {
-        for (c in 0..(subColumns - cSpan)) {
-            val rect = GridRect(c, r, cSpan, rSpan)
-            if (canPlaceInList(items, rect, subColumns, subRows, ignoreItemId)) return rect
-        }
-    }
-    return null
-}
-
 internal fun pageContainsDuplicateOf(page: HomePage, item: HomeItem): Boolean = when (item) {
     is HomeItem.AppShortcut -> page.items.any { it is HomeItem.AppShortcut && it.appKey == item.appKey }
     is HomeItem.PinnedShortcutRef -> page.items.any { it is HomeItem.PinnedShortcutRef && it.shortcutId == item.shortcutId }

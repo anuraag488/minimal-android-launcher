@@ -18,6 +18,12 @@ import com.materialkolor.palettes.TonalPalette
 private val tonalPaletteCacheLock = Any()
 private val tonalPaletteCache = LruCache<Int, TonalPalette>(32)
 
+fun clearTonalPaletteCache() {
+    synchronized(tonalPaletteCacheLock) {
+        tonalPaletteCache.evictAll()
+    }
+}
+
 internal data class TunedColorSchemeResult(
     val scheme: ColorScheme,
     val primarySeed: Color,

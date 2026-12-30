@@ -1,5 +1,6 @@
 package com.anu.launcher.feature.home
 import com.anu.launcher.core.ui.AppIconImage
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.ConfirmableDangerIconButton
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.core.ui.PinnedShortcutIcon
@@ -184,7 +185,7 @@ fun HomePagesOverviewOverlay(
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                    CompactIconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close),
                             contentDescription = "Close pages overview",
@@ -308,7 +309,7 @@ private fun PageOverviewCard(
                     )
                 }
             }
-            IconButton(
+            CompactIconButton(
                 onClick = onSetPrimary,
                 enabled = !isEditLocked && !isPrimary,
                 modifier = Modifier.size(32.dp)

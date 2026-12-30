@@ -368,11 +368,12 @@ private fun AppLongPressWidgetsSection(
                         maxLines = 1
                     )
                 }
-                IconButton(
+                CompactIconButton(
                     onClick = {
                         onAddWidgetToHome(wItem)
                         onDismiss()
                     },
+                    shape = itemIconShape,
                     modifier = Modifier
                         .size(30.dp)
                         .clip(itemIconShape)
@@ -387,8 +388,9 @@ private fun AppLongPressWidgetsSection(
                 }
                 if (folders.isNotEmpty() || onCreateFolder != null) {
                     Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
+                    CompactIconButton(
                         onClick = { onPickFolderForWidget(wItem) },
+                        shape = itemIconShape,
                         modifier = Modifier
                             .size(30.dp)
                             .clip(itemIconShape)
@@ -772,11 +774,12 @@ private fun AppLongPressShortcutsSection(
                         modifier = Modifier.weight(1f)
                     )
                     if (!isEditLocked) {
-                        IconButton(
+                        CompactIconButton(
                             onClick = {
                                 onPinShortcutToHome(item)
                                 onDismiss()
                             },
+                            shape = itemIconShape,
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(itemIconShape)
@@ -790,11 +793,12 @@ private fun AppLongPressShortcutsSection(
                             )
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(
+                        CompactIconButton(
                             onClick = {
                                 onPinShortcutToDrawer(item)
                                 onDismiss()
                             },
+                            shape = itemIconShape,
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(itemIconShape)
@@ -809,8 +813,9 @@ private fun AppLongPressShortcutsSection(
                         }
                         if (folders.isNotEmpty() || onCreateFolder != null) {
                             Spacer(modifier = Modifier.width(4.dp))
-                            IconButton(
+                            CompactIconButton(
                                 onClick = { onPickFolderForShortcut(item) },
+                                shape = itemIconShape,
                                 modifier = Modifier
                                     .size(30.dp)
                                     .clip(itemIconShape)
@@ -875,11 +880,12 @@ private fun AppLongPressShortcutsSection(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(
+                    CompactIconButton(
                         onClick = {
                             onCreateShortcut(createItem, PinDestination.HomePageTarget(currentPageIndex))
                             onDismiss()
                         },
+                        shape = itemIconShape,
                         modifier = Modifier
                             .size(30.dp)
                             .clip(itemIconShape)
@@ -893,11 +899,12 @@ private fun AppLongPressShortcutsSection(
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
+                    CompactIconButton(
                         onClick = {
                             onCreateShortcut(createItem, PinDestination.DrawerTarget)
                             onDismiss()
                         },
+                        shape = itemIconShape,
                         modifier = Modifier
                             .size(30.dp)
                             .clip(itemIconShape)
@@ -912,8 +919,9 @@ private fun AppLongPressShortcutsSection(
                     }
                     if (folders.isNotEmpty() || onCreateFolder != null) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(
+                        CompactIconButton(
                             onClick = { onPickFolderForCreateShortcut(createItem) },
+                            shape = itemIconShape,
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(itemIconShape)

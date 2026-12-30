@@ -64,7 +64,6 @@ internal class LauncherDragSession(
     val isDragSessionActive: Boolean,
     val dragEdgeDirection: Int,
     val hoverTarget: HoverTarget?,
-    val previewReflowPositions: Map<String, GridRect>,
     val flags: ActiveDragDerivedFlags,
     val onEndDragAction: (Boolean) -> Unit
 )
@@ -247,8 +246,6 @@ internal fun rememberLauncherDragSession(
         }
     }
 
-    val previewReflowPositions = emptyMap<String, GridRect>()
-
     // Tactile tick when entering folder-merge rings or Remove/Uninstall danger pills
     val hapticHoverKey = when (val h = hoverTarget) {
         is HoverTarget.HomeApp -> "merge_app:${h.itemId}"
@@ -339,7 +336,6 @@ internal fun rememberLauncherDragSession(
         isDragSessionActive,
         dragEdgeDirection,
         hoverTarget,
-        previewReflowPositions,
         activeDragFlags,
         onEndDragAction
     ) {
@@ -347,7 +343,6 @@ internal fun rememberLauncherDragSession(
             isDragSessionActive = isDragSessionActive,
             dragEdgeDirection = dragEdgeDirection,
             hoverTarget = hoverTarget,
-            previewReflowPositions = previewReflowPositions,
             flags = activeDragFlags,
             onEndDragAction = onEndDragAction
         )

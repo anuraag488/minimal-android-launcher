@@ -49,31 +49,6 @@ fun LauncherStateHolder.addAppToHome(
     return true
 }
 
-fun LauncherStateHolder.moveHomeItemToCell(
-    itemId: String,
-    targetPageIndex: Int,
-    targetCell: GridCell,
-    reflowPositions: Map<String, GridRect> = emptyMap()
-): Boolean {
-    val sourcePageIndex = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
-    if (sourcePageIndex == -1) return false
-    val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
-    val targetIdx = safePageIndex(state, targetPageIndex)
-    val subCols = state.subColumns.coerceAtLeast(1)
-    val subRows = state.subRows.coerceAtLeast(1)
-    val curBounds = item.resolvedFreeform(subCols, subRows)
-    val rectBounds = FreeformConfig.fromGridRect(
-        rect = GridRect(targetCell.col, targetCell.row, item.colSpan, item.rowSpan),
-        subColumns = subCols,
-        subRows = subRows
-    )
-    return moveHomeItemFreeform(
-        itemId = itemId,
-        targetPageIndex = targetIdx,
-        targetBounds = curBounds.copy(xFrac = rectBounds.xFrac, yDp = rectBounds.yDp)
-    )
-}
-
 fun LauncherStateHolder.moveHomeItemToPage(itemId: String, targetPageIndex: Int): Boolean {
     val sourcePageIndex = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
     if (sourcePageIndex == -1) return false
@@ -1024,59 +999,6 @@ fun LauncherStateHolder.updateBoundHomeWidgetId(
     return updated
 }
 
-fun LauncherStateHolder.resizeWidgetRect(
-    itemId: String,
-    targetRect: GridRect
-): Boolean {
-    val pageIdx = state.pages.indexOfFirst { page -> page.items.any { it.id == itemId } }
-    if (pageIdx == -1) return false
-    val page = state.pages[pageIdx]
-    val existing = page.items.firstOrNull { it.id == itemId } ?: return false
-    val subCols = state.subColumns
-    val subRows = if (existing.pinMode.isPinned) state.subRows else state.pageMaxSubRows(page)
 
-    val (minColSpan, minRowSpan) = when (existing) {
-        is HomeItem.Widget -> 1 to 1 // 0.5 x 0.5 cell minimum
-        is HomeItem.BuiltinWidget ->
-            existing.type.minHomeColSpan(subCols) to existing.type.minHomeRowSpan(subRows)
-        is HomeItem.FolderRef -> HomeGridConfig.SUBGRID_SCALE to HomeGridConfig.SUBGRID_SCALE // 1.0 x 1.0 cell minimum
-        else -> return false
-    }
-
-    val clampedLeft = targetRect.col.coerceIn(0, (subCols - minColSpan).coerceAtLeast(0))
-    val clampedRight = (targetRect.col + targetRect.colSpan).coerceIn(clampedLeft + minColSpan, subCols)
-    val clampedTop = targetRect.row.coerceIn(0, (subRows - minRowSpan).coerceAtLeast(0))
-    val clampedBottom = (targetRect.row + targetRect.rowSpan).coerceIn(clampedTop + minRowSpan, subRows)
-
-    val desired = GridRect(
-        col = clampedLeft,
-        row = clampedTop,
-        colSpan = clampedRight - clampedLeft,
-        rowSpan = clampedBottom - clampedTop
-    )
-
-    val existingRect = existing.gridRect()
-    if (desired == existingRect) return false
-
-    val candidate = desired
-
-    if (candidate == existingRect) return false
-
-    update { current ->
-        val nextPages = current.pages.mapIndexed { idx, p ->
-            if (idx != pageIdx) {
-                p
-            } else {
-                p.copy(
-                    items = p.items.map { item ->
-                        if (item.id == itemId) withPosition(item, candidate) else item
-                    }
-                )
-            }
-        }
-        current.copy(pages = nextPages)
-    }
-    return true
-}
 
 

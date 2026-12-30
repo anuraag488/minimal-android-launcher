@@ -1,4 +1,5 @@
 package com.anu.launcher.feature.weather
+import com.anu.launcher.core.ui.CompactIconButton
 import com.anu.launcher.core.ui.LauncherBottomSheetDialog
 import com.anu.launcher.core.ui.LocalSystemTimeChangeTick
 
@@ -239,7 +240,7 @@ internal fun WeatherForecastSheetDialog(
                         )
                     }
                 }
-                IconButton(
+                CompactIconButton(
                     onClick = {
                         onRefreshCurrent()
                         forecastRefreshTick++
@@ -253,7 +254,7 @@ internal fun WeatherForecastSheetDialog(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(
+                CompactIconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.size(32.dp)
                 ) {
@@ -264,7 +265,7 @@ internal fun WeatherForecastSheetDialog(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(
+                CompactIconButton(
                     onClick = onDismiss,
                     modifier = Modifier.size(32.dp)
                 ) {

@@ -39,8 +39,18 @@ class LauncherNotificationListenerService : NotificationListenerService() {
 
     private val cacheLock = Any()
     private val appLabelCache = LruCache<String, String>(MAX_CACHED_ICONS)
-    private val iconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_ICONS)
-    private val actionResIconCache = LruCache<String, CachedBox<ImageBitmap?>>(MAX_CACHED_RESOURCE_ICONS)
+    private val iconCache = object : LruCache<String, CachedBox<ImageBitmap?>>(MAX_ICON_CACHE_KB) {
+        override fun sizeOf(key: String, value: CachedBox<ImageBitmap?>): Int {
+            val bmp = value.value ?: return 1
+            return ((bmp.width.toLong() * bmp.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+        }
+    }
+    private val actionResIconCache = object : LruCache<String, CachedBox<ImageBitmap?>>(MAX_ACTION_RES_ICON_CACHE_KB) {
+        override fun sizeOf(key: String, value: CachedBox<ImageBitmap?>): Int {
+            val bmp = value.value ?: return 1
+            return ((bmp.width.toLong() * bmp.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
+        }
+    }
     private val iconColorCache = LruCache<String, CachedBox<Int?>>(MAX_CACHED_ICONS)
     private val packageResourcesCache = LruCache<String, CachedBox<Resources?>>(MAX_CACHED_PACKAGE_RESOURCES)
     internal val pendingCancelKeys = ConcurrentHashMap<String, Long>()
@@ -1027,7 +1037,8 @@ class LauncherNotificationListenerService : NotificationListenerService() {
         private const val PENDING_CANCEL_TTL_MS = 3_000L
         private const val MIN_SYNC_INTERVAL_MS = 120L
         private const val MAX_CACHED_ICONS = 96
-        private const val MAX_CACHED_RESOURCE_ICONS = 96
+        private const val MAX_ICON_CACHE_KB = 4 * 1024
+        private const val MAX_ACTION_RES_ICON_CACHE_KB = 2 * 1024
         private const val MAX_CACHED_PACKAGE_RESOURCES = 24
     }
 }
