@@ -122,9 +122,8 @@ internal fun WeatherCalendarCombinedCard(
                 surfaceColor = palette.cardSurfaceSubtle,
                 borderWidth = if (showBorder) 0.75.dp else 0.dp,
                 elevatedSheen = false
-            )
-,
-        contentAlignment = if (fillHeight) Alignment.TopStart else Alignment.CenterStart
+            ),
+        contentAlignment = Alignment.CenterStart
     ) {
         val tightHeight = fillHeight && maxHeight < 138.dp
         val cardVertPad = if (tightHeight) 4.dp else 6.dp
@@ -170,7 +169,7 @@ internal fun WeatherCalendarCombinedCard(
                                 strokeWidth = 1.dp.toPx()
                             )
                         },
-                    verticalAlignment = if (fillHeight) Alignment.Top else Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Left side (50%): Weather
                     WeatherSidePane(
