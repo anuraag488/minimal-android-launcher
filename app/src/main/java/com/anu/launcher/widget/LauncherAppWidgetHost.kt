@@ -17,6 +17,7 @@ import android.widget.AdapterViewAnimator
 import android.widget.ScrollView
 import android.widget.StackView
 import android.widget.TextView
+import com.anu.launcher.core.LauncherLogger
 import com.anu.launcher.data.toImageBitmap
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.WidgetProviderItem
@@ -31,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 class LauncherAppWidgetHost(
     context: Context,
@@ -56,7 +58,8 @@ class LauncherAppWidgetHost(
 
 /**
  * Custom AppWidgetHostView that detects long-press gestures cleanly without breaking
- * normal widget clicks, genuine internal widget scrolling, or parent Home page scrolling.
+ * normal widget clicks, genuine internal vertical scrolling, horizontal page swiping,
+ * or parent vertical page scrolling.
  */
 class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
 
@@ -75,19 +78,19 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     var errorCornerRadiusDp: Float = 12f
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val widgetLockSlop = (touchSlop * 0.65f).coerceAtLeast(1f)
+    private val horizontalHandoffSlop = (touchSlop * 0.45f).coerceAtLeast(1f)
+    private val verticalLockSlop = (touchSlop * 0.65f).coerceAtLeast(1f)
     private val minMeaningfulOverflowPx = (12f * context.resources.displayMetrics.density).toInt().coerceAtLeast(8)
     private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong()
-    private var downX = 0f
-    private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var hasPerformedLongPress = false
     private var canScrollBackwardOnDown = false
     private var canScrollForwardOnDown = false
-    private var canScrollLeftOnDown = false
-    private var canScrollRightOnDown = false
     private var lockedVerticalScrollForGesture = false
-    private var lockedHorizontalScrollForGesture = false
     private var handedOffToParentForGesture = false
+    private var loggedDecisionForGesture = false
+    private var loggedChildDisallowForGesture = false
 
     private val longPressRunnable = Runnable {
         if (shouldSuppressLongPress?.invoke() == true) {
@@ -104,39 +107,40 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
      * vertically in [direction] (-1 = toward top / finger drags down, +1 = toward bottom / finger drags up).
      */
     fun canAnyChildScrollVertically(direction: Int): Boolean =
-        canAnyChildScrollVertically(this, direction)
+        findVerticallyScrollableChild(this, direction) != null
 
-    private fun canAnyChildScrollVertically(view: View, direction: Int): Boolean {
+    private fun findVerticallyScrollableChild(view: View, direction: Int): View? {
         if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) {
-            return false
+            return null
         }
         when (view) {
             is StackView -> {
-                if (view.childCount > 1) return true
+                if (view.childCount > 1) return view
             }
             is AdapterViewAnimator -> {
                 // Non-StackView animators (e.g. AdapterViewFlipper) do not scroll via vertical drag.
-                return false
+                return null
             }
             is AbsListView -> {
-                if (canAbsListViewMeaningfullyScroll(view, direction)) return true
+                if (canAbsListViewMeaningfullyScroll(view, direction)) return view
             }
             is ScrollView -> {
-                if (canScrollViewMeaningfullyScroll(view, direction)) return true
+                if (canScrollViewMeaningfullyScroll(view, direction)) return view
             }
             is TextView -> {
-                if (view.movementMethod != null && view.canScrollVertically(direction)) return true
+                if (view.movementMethod != null && view.canScrollVertically(direction)) return view
             }
             else -> {
-                if (view !== this && view.canScrollVertically(direction)) return true
+                if (view !== this && view.canScrollVertically(direction)) return view
             }
         }
         if (view is android.view.ViewGroup) {
             for (i in 0 until view.childCount) {
-                if (canAnyChildScrollVertically(view.getChildAt(i), direction)) return true
+                val found = findVerticallyScrollableChild(view.getChildAt(i), direction)
+                if (found != null) return found
             }
         }
-        return false
+        return null
     }
 
     private fun canAbsListViewMeaningfullyScroll(view: AbsListView, direction: Int): Boolean {
@@ -176,53 +180,54 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
         }
     }
 
-    /**
-     * Checks whether any visible child view inside this AppWidget can scroll horizontally
-     * in [direction] (-1 = toward start / finger drags right, +1 = toward end / finger drags left).
-     */
-    fun canAnyChildScrollHorizontally(direction: Int): Boolean =
-        canAnyChildScrollHorizontally(this, direction)
-
-    private fun canAnyChildScrollHorizontally(view: View, direction: Int): Boolean {
-        if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) {
-            return false
-        }
-        if (view !== this && view !is AdapterViewAnimator && view !is AbsListView && view.canScrollHorizontally(direction)) {
-            return true
-        }
-        if (view is android.view.ViewGroup) {
-            for (i in 0 until view.childCount) {
-                if (canAnyChildScrollHorizontally(view.getChildAt(i), direction)) return true
-            }
-        }
-        return false
-    }
-
     override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
         if (!disallowIntercept) {
             super.requestDisallowInterceptTouchEvent(false)
             return
         }
-        // Only forward disallow-intercept to Compose's AndroidViewHolder when we verified
-        // this widget can actually scroll in the active gesture direction.
-        val allowParentLock = !handedOffToParentForGesture &&
-            (lockedVerticalScrollForGesture || lockedHorizontalScrollForGesture)
+        // Standard RemoteViews AppWidgets do not support horizontal drag scrolling.
+        // Only forward disallow-intercept to Compose's AndroidViewHolder when we explicitly
+        // locked a verified vertical scroll inside this widget.
+        val allowParentLock = !handedOffToParentForGesture && lockedVerticalScrollForGesture
+        if (LauncherLogger.mirrorDebugToLogcat && !loggedChildDisallowForGesture) {
+            loggedChildDisallowForGesture = true
+            LauncherLogger.d(
+                LOG_TAG,
+                "id=$appWidgetId childDisallow=true -> allowParentLock=$allowParentLock " +
+                    "(lockedV=$lockedVerticalScrollForGesture handedOff=$handedOffToParentForGesture)"
+            )
+        }
         parent?.requestDisallowInterceptTouchEvent(allowParentLock)
     }
 
     private fun resetGestureState() {
         lockedVerticalScrollForGesture = false
-        lockedHorizontalScrollForGesture = false
         handedOffToParentForGesture = false
         canScrollBackwardOnDown = false
         canScrollForwardOnDown = false
-        canScrollLeftOnDown = false
-        canScrollRightOnDown = false
+        loggedDecisionForGesture = false
+        loggedChildDisallowForGesture = false
+    }
+
+    private fun logGestureEnd(ev: MotionEvent, fromOnTouch: Boolean) {
+        if (!LauncherLogger.mirrorDebugToLogcat) return
+        val dx = (ev.rawX - downRawX).roundToInt()
+        val dy = (ev.rawY - downRawY).roundToInt()
+        val actionName = if (ev.actionMasked == MotionEvent.ACTION_CANCEL) "CANCEL" else "UP"
+        if (abs(dx) >= touchSlop / 2 || abs(dy) >= touchSlop / 2 || lockedVerticalScrollForGesture || handedOffToParentForGesture) {
+            LauncherLogger.d(
+                LOG_TAG,
+                "id=$appWidgetId end=$actionName src=${if (fromOnTouch) "touch" else "intercept"} " +
+                    "dx=$dx dy=$dy lockedV=$lockedVerticalScrollForGesture handedOff=$handedOffToParentForGesture " +
+                    "longPress=$hasPerformedLongPress"
+            )
+        }
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (hasPerformedLongPress && ev.actionMasked != MotionEvent.ACTION_DOWN) {
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                logGestureEnd(ev, fromOnTouch = false)
                 hasPerformedLongPress = false
                 resetGestureState()
             }
@@ -233,22 +238,29 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             MotionEvent.ACTION_DOWN -> {
                 hasPerformedLongPress = false
                 resetGestureState()
-                downX = ev.x
-                downY = ev.y
-                canScrollBackwardOnDown = canAnyChildScrollVertically(-1)
-                canScrollForwardOnDown = canAnyChildScrollVertically(1)
-                canScrollLeftOnDown = canAnyChildScrollHorizontally(-1)
-                canScrollRightOnDown = canAnyChildScrollHorizontally(1)
+                downRawX = ev.rawX
+                downRawY = ev.rawY
+                val backChild = findVerticallyScrollableChild(this, -1)
+                val fwdChild = findVerticallyScrollableChild(this, 1)
+                canScrollBackwardOnDown = backChild != null
+                canScrollForwardOnDown = fwdChild != null
                 parent?.requestDisallowInterceptTouchEvent(false)
+                if (LauncherLogger.mirrorDebugToLogcat) {
+                    LauncherLogger.d(
+                        LOG_TAG,
+                        "id=$appWidgetId DOWN canVBack=$canScrollBackwardOnDown(${backChild?.javaClass?.simpleName ?: "-"}) " +
+                            "canVFwd=$canScrollForwardOnDown(${fwdChild?.javaClass?.simpleName ?: "-"}) slop=$touchSlop"
+                    )
+                }
                 removeCallbacks(longPressRunnable)
                 if (shouldSuppressLongPress?.invoke() != true) {
                     postDelayed(longPressRunnable, longPressTimeoutMs)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                val rawDx = ev.x - downX
+                val rawDx = ev.rawX - downRawX
                 val dx = abs(rawDx)
-                val rawDy = ev.y - downY
+                val rawDy = ev.rawY - downRawY
                 val dy = abs(rawDy)
                 val dist = hypot(dx.toDouble(), dy.toDouble())
                 if (dist > touchSlop) {
@@ -257,32 +269,58 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                 if (lockedVerticalScrollForGesture) {
                     onWidgetVerticalScroll?.invoke()
                     parent?.requestDisallowInterceptTouchEvent(true)
-                } else if (lockedHorizontalScrollForGesture) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
                 } else if (handedOffToParentForGesture) {
                     parent?.requestDisallowInterceptTouchEvent(false)
-                } else if (dy > widgetLockSlop && dy > dx) {
+                    // Once movement exceeds touch slop, intercept & cancel child view press/scroll
+                    // state so parent HorizontalPager / verticalScroll owns the gesture cleanly.
+                    if (dist >= touchSlop) {
+                        return true
+                    }
+                } else if (dx > horizontalHandoffSlop && dx > dy * 1.15f) {
+                    handedOffToParentForGesture = true
+                    removeCallbacks(longPressRunnable)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    if (LauncherLogger.mirrorDebugToLogcat && !loggedDecisionForGesture) {
+                        loggedDecisionForGesture = true
+                        LauncherLogger.d(
+                            LOG_TAG,
+                            "id=$appWidgetId HANDOFF_PARENT_H dx=${rawDx.roundToInt()} dy=${rawDy.roundToInt()}"
+                        )
+                    }
+                    if (dx >= touchSlop) {
+                        return true
+                    }
+                } else if (dy > verticalLockSlop && dy > dx * 1.5f) {
                     val scrollDir = if (rawDy > 0f) -1 else 1
+                    val liveChild = findVerticallyScrollableChild(this, scrollDir)
                     val canScrollDir = (if (scrollDir < 0) canScrollBackwardOnDown else canScrollForwardOnDown) ||
-                        canAnyChildScrollVertically(scrollDir)
+                        liveChild != null
                     if (canScrollDir) {
                         lockedVerticalScrollForGesture = true
                         onWidgetVerticalScroll?.invoke()
                         parent?.requestDisallowInterceptTouchEvent(true)
+                        if (LauncherLogger.mirrorDebugToLogcat && !loggedDecisionForGesture) {
+                            loggedDecisionForGesture = true
+                            LauncherLogger.d(
+                                LOG_TAG,
+                                "id=$appWidgetId LOCK_WIDGET_V dir=$scrollDir dx=${rawDx.roundToInt()} dy=${rawDy.roundToInt()} " +
+                                    "child=${liveChild?.javaClass?.simpleName ?: "cached"}"
+                            )
+                        }
                     } else {
                         handedOffToParentForGesture = true
+                        removeCallbacks(longPressRunnable)
                         parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                } else if (dx > widgetLockSlop && dx >= dy) {
-                    val scrollDir = if (rawDx > 0f) -1 else 1
-                    val canScrollDir = (if (scrollDir < 0) canScrollLeftOnDown else canScrollRightOnDown) ||
-                        canAnyChildScrollHorizontally(scrollDir)
-                    if (canScrollDir) {
-                        lockedHorizontalScrollForGesture = true
-                        parent?.requestDisallowInterceptTouchEvent(true)
-                    } else {
-                        handedOffToParentForGesture = true
-                        parent?.requestDisallowInterceptTouchEvent(false)
+                        if (LauncherLogger.mirrorDebugToLogcat && !loggedDecisionForGesture) {
+                            loggedDecisionForGesture = true
+                            LauncherLogger.d(
+                                LOG_TAG,
+                                "id=$appWidgetId HANDOFF_PARENT_V dir=$scrollDir dx=${rawDx.roundToInt()} dy=${rawDy.roundToInt()}"
+                            )
+                        }
+                        if (dy >= touchSlop) {
+                            return true
+                        }
                     }
                 }
             }
@@ -293,11 +331,38 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
                 if (lockedVerticalScrollForGesture) {
                     onWidgetVerticalScroll?.invoke()
                 }
+                logGestureEnd(ev, fromOnTouch = false)
                 removeCallbacks(longPressRunnable)
                 resetGestureState()
             }
         }
         return false
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                if (hasPerformedLongPress) return true
+                if (handedOffToParentForGesture) {
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return false
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasLongPress = hasPerformedLongPress
+                val wasHandedOff = handedOffToParentForGesture
+                if (lockedVerticalScrollForGesture) {
+                    onWidgetVerticalScroll?.invoke()
+                }
+                logGestureEnd(ev, fromOnTouch = true)
+                removeCallbacks(longPressRunnable)
+                hasPerformedLongPress = false
+                resetGestureState()
+                if (wasLongPress) return true
+                if (wasHandedOff) return false
+            }
+        }
+        return super.onTouchEvent(ev)
     }
 
     override fun cancelLongPress() {
@@ -358,6 +423,10 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             gravity = Gravity.CENTER
             setPadding(padPx, padPx, padPx, padPx)
         }
+    }
+
+    companion object {
+        private const val LOG_TAG = "WidgetTouch"
     }
 }
 
