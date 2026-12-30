@@ -730,6 +730,7 @@ fun FolderOptionsOverlay(
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onResizeHomeFolder: (() -> Unit)? = null,
+    onPositionAndSize: (() -> Unit)? = null,
     onFolderSettings: (() -> Unit)? = null,
     onCreateSubfolder: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
@@ -861,6 +862,9 @@ fun FolderOptionsOverlay(
                 ActionMenuRow(R.drawable.ic_folder, "Open folder") { onDismiss(); onOpen() }
                 if (!isEditLocked && onResizeHomeFolder != null) {
                     ActionMenuRow(R.drawable.ic_resize, "Resize") { onDismiss(); onResizeHomeFolder() }
+                }
+                if (!isEditLocked && onPositionAndSize != null) {
+                    ActionMenuRow(R.drawable.ic_edit, "Position & size (X, Y, W, H)", tint = palette.primary) { onDismiss(); onPositionAndSize() }
                 }
                 if (isNotifSmart && onPreviewAllNotifications != null) {
                     ActionMenuRow(R.drawable.ic_notifications, "Preview all notifications") {

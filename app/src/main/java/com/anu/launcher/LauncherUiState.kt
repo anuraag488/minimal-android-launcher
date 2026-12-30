@@ -93,6 +93,7 @@ internal sealed interface ContextMenuTarget {
 internal sealed interface LauncherDialog {
     data object HomeMenu : LauncherDialog
     data object HomeAddItemPicker : LauncherDialog
+    data class HomeItemPositionSize(val itemId: String) : LauncherDialog
     data object BackupExportConfirm : LauncherDialog
     data object WeatherConfig : LauncherDialog
     data object WeatherForecast : LauncherDialog

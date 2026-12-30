@@ -173,6 +173,10 @@ internal fun rememberLauncherCommandDispatcher(
                 }
 
                 LauncherCommand.FinishResizeWidget -> ui.resizingWidgetId = null
+                is LauncherCommand.OpenHomeItemPositionSize -> {
+                    ui.resizingWidgetId = null
+                    ui.openDialog(LauncherDialog.HomeItemPositionSize(cmd.itemId))
+                }
                 is LauncherCommand.RebindHomeWidget -> {
                     cmd.widget.providerComponent?.let { comp ->
                         callbacks.onRequestRebindWidget(comp, WidgetDestination.RebindHomeWidget(cmd.widget.id))

@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.FreeformGuides
+import com.anu.launcher.model.FreeformRect
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -55,7 +57,10 @@ import com.anu.launcher.model.IconShapeOption
 internal data class HomePageRenderMetrics(
     val pageIndex: Int,
     val canvasSubRows: Int,
+    val viewportWidthDp: Dp,
     val gridViewportHeightDp: Dp,
+    val viewportWidthPx: Float,
+    val densityScale: Float,
     val subCellWidthDp: Dp,
     val subCellHeightDp: Dp,
     val subCellWidthPx: Float,
@@ -63,7 +68,8 @@ internal data class HomePageRenderMetrics(
     val adaptiveIconSize: Dp,
     val tilePadding: Dp,
     val tileLabelGap: Dp,
-    val effectiveVerticalScroll: Boolean
+    val effectiveVerticalScroll: Boolean,
+    val onActiveResizeGuidesChange: (FreeformGuides) -> Unit = {}
 )
 
 @Immutable
@@ -110,23 +116,43 @@ internal fun HomePlacedItem(
     val palette = LocalLauncherPalette.current
     val notifiedAppKeys = LocalNotifiedAppKeys.current
 
+    val onResizeFreeform = interactions.onResizeFreeform
+    val viewportHeightDpVal = metrics.gridViewportHeightDp.value
     key(item.id) {
         val transitions = LocalLauncherTransitions.current
-        val effectiveRect = itemDrag.effectiveRect
+        val freeformRect = item.resolvedFreeformRect(state.subColumns, state.subRows, viewportHeightDpVal)
+        val targetXDp = metrics.viewportWidthDp * (freeformRect.xPct / 100f)
+        val targetYDp = freeformRect.yDp.dp
+        val targetWDp = metrics.viewportWidthDp * (freeformRect.widthPct / 100f)
+        val targetHDp = freeformRect.heightDp.dp
         val animXState = animateDpAsState(
-            targetValue = subCellWidthDp * effectiveRect.col,
+            targetValue = targetXDp,
             animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_x"
         )
         val animYState = animateDpAsState(
-            targetValue = subCellHeightDp * effectiveRect.row,
+            targetValue = targetYDp,
             animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_y"
         )
         val itemModifier = Modifier
-            .offset { IntOffset(animXState.value.roundToPx(), animYState.value.roundToPx()) }
-            .width(subCellWidthDp * effectiveRect.colSpan)
-            .height(subCellHeightDp * effectiveRect.rowSpan)
+            .offset {
+                if (itemDrag.isResizing) {
+                    IntOffset(targetXDp.roundToPx(), targetYDp.roundToPx())
+                } else {
+                    IntOffset(animXState.value.roundToPx(), animYState.value.roundToPx())
+                }
+            }
+            .width(targetWDp)
+            .height(targetHDp)
+        val resizeMaxBottomDp = if (item.pinMode.isPinned || !metrics.effectiveVerticalScroll) viewportHeightDpVal else null
+        val resizeNeighborRects = if (itemDrag.isResizing) {
+            state.pages.getOrNull(pageIndex)?.items.orEmpty()
+                .filter { it.id != item.id && it.pinMode == item.pinMode }
+                .map { it.resolvedFreeformRect(state.subColumns, state.subRows, viewportHeightDpVal) }
+        } else {
+            emptyList()
+        }
 
         val showOtherWidgetGuides = itemDrag.showOtherWidgetGuides
         val isBeingDragged = itemDrag.isBeingDragged
@@ -166,9 +192,15 @@ internal fun HomePlacedItem(
                             }
                         },
                         onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
-                        onResizeRect = { newRect ->
-                            onResizeWidgetRect(item.id, newRect)
-                        },
+                        onResizeRect = { newRect -> onResizeWidgetRect(item.id, newRect) },
+                        currentFreeformRect = freeformRect,
+                        viewportWidthPx = metrics.viewportWidthPx,
+                        densityScale = metrics.densityScale,
+                        maxBottomDp = resizeMaxBottomDp,
+                        neighborRects = resizeNeighborRects,
+                        snapEnabled = state.settings.freeformSnapEnabled,
+                        onActiveGuidesChange = metrics.onActiveResizeGuidesChange,
+                        onResizeFreeform = { nextFf -> onResizeFreeform(item.id, nextFf, viewportHeightDpVal) },
                         onRebindWidgetClick = { dispatch(LauncherCommand.RebindHomeWidget(item)) },
                         onStartWidgetDrag = { payload, startPos ->
                             onStartHomeDrag(payload, startPos)
@@ -211,6 +243,14 @@ internal fun HomePlacedItem(
                         subCellHeightPx = subCellHeightPx,
                         onLongPressCard = { guardedOnLongPressWidget(item.id) },
                         onResizeRect = { newRect -> onResizeWidgetRect(item.id, newRect) },
+                        currentFreeformRect = freeformRect,
+                        viewportWidthPx = metrics.viewportWidthPx,
+                        densityScale = metrics.densityScale,
+                        maxBottomDp = resizeMaxBottomDp,
+                        neighborRects = resizeNeighborRects,
+                        snapEnabled = state.settings.freeformSnapEnabled,
+                        onActiveGuidesChange = metrics.onActiveResizeGuidesChange,
+                        onResizeFreeform = { nextFf -> onResizeFreeform(item.id, nextFf, viewportHeightDpVal) },
                         onStartDrag = { payload, startPos -> onStartHomeDrag(payload, startPos) },
                         onEndDrag = { onEndHomeDrag(false) }
                     )
@@ -222,15 +262,11 @@ internal fun HomePlacedItem(
                 if (app != null) {
                     val isHighlighted = itemDrag.isMergeHighlighted
                     Box(
-                        modifier = itemModifier,
+                        modifier = itemModifier.zIndex(if (itemDrag.isResizing) 10f else 0f),
                         contentAlignment = Alignment.Center
                     ) {
                         DraggableHomeTile(
-                            payload = DragPayload.HomeApp(
-                                itemId = item.id,
-                                appKey = item.appKey,
-                                sourcePageIndex = pageIndex
-                            ),
+                            payload = DragPayload.HomeApp(item.id, item.appKey, pageIndex),
                             dragKey = item.id,
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = isHighlighted,
@@ -242,6 +278,24 @@ internal fun HomePlacedItem(
                             AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape, showNotificationBadge = true)
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(app.label, onWallpaper = true)
+                        }
+                        if (itemDrag.isResizing) {
+                            HomeWidgetResizeFrame(
+                                itemId = item.id,
+                                currentRect = freeformRect,
+                                minWidthPct = item.minFreeformWidthPct(state.subColumns),
+                                minHeightDp = item.minFreeformHeightDp(),
+                                maxBottomDp = resizeMaxBottomDp,
+                                viewportWidthPx = metrics.viewportWidthPx,
+                                densityScale = metrics.densityScale,
+                                neighborRects = resizeNeighborRects,
+                                snapEnabled = state.settings.freeformSnapEnabled,
+                                onActiveGuidesChange = metrics.onActiveResizeGuidesChange,
+                                onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
+                                onResizeFreeform = { nextFf -> onResizeFreeform(item.id, nextFf, viewportHeightDpVal) },
+                                onStartDrag = { startRoot -> onStartHomeDrag(DragPayload.HomeApp(item.id, item.appKey, pageIndex), startRoot) },
+                                onEndDrag = { onEndHomeDrag(false) }
+                            )
                         }
                     }
                 }
@@ -404,26 +458,20 @@ internal fun HomePlacedItem(
                         if (isFolderResizing) {
                             HomeWidgetResizeFrame(
                                 itemId = item.id,
-                                currentRect = item.gridRect(),
-                                minColSpan = HomeGridConfig.SUBGRID_SCALE,
-                                minRowSpan = HomeGridConfig.SUBGRID_SCALE,
-                                maxSubColumns = state.subColumns,
-                                maxSubRows = canvasSubRows,
-                                subCellWidthPx = subCellWidthPx,
-                                subCellHeightPx = subCellHeightPx,
+                                currentRect = freeformRect,
+                                minWidthPct = item.minFreeformWidthPct(state.subColumns),
+                                minHeightDp = item.minFreeformHeightDp(),
+                                maxBottomDp = resizeMaxBottomDp,
+                                viewportWidthPx = metrics.viewportWidthPx,
+                                densityScale = metrics.densityScale,
+                                neighborRects = resizeNeighborRects,
+                                snapEnabled = state.settings.freeformSnapEnabled,
+                                onActiveGuidesChange = metrics.onActiveResizeGuidesChange,
                                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
-                                onResizeRect = { newRect ->
-                                    onResizeWidgetRect(item.id, newRect)
-                                },
+                                onResizeFreeform = { nextFf -> onResizeFreeform(item.id, nextFf, viewportHeightDpVal) },
                                 onStartDrag = { startRoot ->
                                     onStartHomeDrag(
-                                        DragPayload.HomeFolder(
-                                            itemId = item.id,
-                                            folderId = folder.id,
-                                            sourcePageIndex = pageIndex,
-                                            colSpan = item.colSpan,
-                                            rowSpan = item.rowSpan
-                                        ),
+                                        DragPayload.HomeFolder(item.id, folder.id, pageIndex, item.colSpan, item.rowSpan),
                                         startRoot
                                     )
                                 },
@@ -439,15 +487,11 @@ internal fun HomePlacedItem(
                 if (sc != null) {
                     val parentIcon = appIconByPackage[sc.packageName]
                     Box(
-                        modifier = itemModifier,
+                        modifier = itemModifier.zIndex(if (itemDrag.isResizing) 10f else 0f),
                         contentAlignment = Alignment.Center
                     ) {
                         DraggableHomeTile(
-                            payload = DragPayload.HomePinnedShortcut(
-                                itemId = item.id,
-                                shortcutId = sc.id,
-                                sourcePageIndex = pageIndex
-                            ),
+                            payload = DragPayload.HomePinnedShortcut(item.id, sc.id, pageIndex),
                             dragKey = item.id,
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = false,
@@ -456,15 +500,27 @@ internal fun HomePlacedItem(
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
                         ) {
-                            PinnedShortcutIcon(
-                                shortcut = sc,
-                                icon = shortcutIcons[sc.id],
-                                parentAppIcon = parentIcon,
-                                size = adaptiveIconSize,
-                                iconShape = iconShape
-                            )
+                            PinnedShortcutIcon(sc, shortcutIcons[sc.id], parentIcon, adaptiveIconSize, iconShape)
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(sc.label, onWallpaper = true)
+                        }
+                        if (itemDrag.isResizing) {
+                            HomeWidgetResizeFrame(
+                                itemId = item.id,
+                                currentRect = freeformRect,
+                                minWidthPct = item.minFreeformWidthPct(state.subColumns),
+                                minHeightDp = item.minFreeformHeightDp(),
+                                maxBottomDp = resizeMaxBottomDp,
+                                viewportWidthPx = metrics.viewportWidthPx,
+                                densityScale = metrics.densityScale,
+                                neighborRects = resizeNeighborRects,
+                                snapEnabled = state.settings.freeformSnapEnabled,
+                                onActiveGuidesChange = metrics.onActiveResizeGuidesChange,
+                                onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
+                                onResizeFreeform = { nextFf -> onResizeFreeform(item.id, nextFf, viewportHeightDpVal) },
+                                onStartDrag = { startRoot -> onStartHomeDrag(DragPayload.HomePinnedShortcut(item.id, sc.id, pageIndex), startRoot) },
+                                onEndDrag = { onEndHomeDrag(false) }
+                            )
                         }
                     }
                 }
@@ -474,15 +530,11 @@ internal fun HomePlacedItem(
                 val contact = state.cachedContacts[item.lookupKey]
                 if (contact != null) {
                     Box(
-                        modifier = itemModifier,
+                        modifier = itemModifier.zIndex(if (itemDrag.isResizing) 10f else 0f),
                         contentAlignment = Alignment.Center
                     ) {
                         DraggableHomeTile(
-                            payload = DragPayload.HomeContact(
-                                itemId = item.id,
-                                lookupKey = contact.lookupKey,
-                                sourcePageIndex = pageIndex
-                            ),
+                            payload = DragPayload.HomeContact(item.id, contact.lookupKey, pageIndex),
                             dragKey = item.id,
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = false,
@@ -491,15 +543,27 @@ internal fun HomePlacedItem(
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
                         ) {
-                            ContactAvatarIcon(
-                                displayName = contact.displayName,
-                                photo = cachedContactPhotos[contact.lookupKey],
-                                size = adaptiveIconSize,
-                                iconShape = iconShape,
-                                contactLookupKey = contact.lookupKey
-                            )
+                            ContactAvatarIcon(contact.displayName, cachedContactPhotos[contact.lookupKey], adaptiveIconSize, iconShape, contactLookupKey = contact.lookupKey)
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(contact.displayName, onWallpaper = true)
+                        }
+                        if (itemDrag.isResizing) {
+                            HomeWidgetResizeFrame(
+                                itemId = item.id,
+                                currentRect = freeformRect,
+                                minWidthPct = item.minFreeformWidthPct(state.subColumns),
+                                minHeightDp = item.minFreeformHeightDp(),
+                                maxBottomDp = resizeMaxBottomDp,
+                                viewportWidthPx = metrics.viewportWidthPx,
+                                densityScale = metrics.densityScale,
+                                neighborRects = resizeNeighborRects,
+                                snapEnabled = state.settings.freeformSnapEnabled,
+                                onActiveGuidesChange = metrics.onActiveResizeGuidesChange,
+                                onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
+                                onResizeFreeform = { nextFf -> onResizeFreeform(item.id, nextFf, viewportHeightDpVal) },
+                                onStartDrag = { startRoot -> onStartHomeDrag(DragPayload.HomeContact(item.id, contact.lookupKey, pageIndex), startRoot) },
+                                onEndDrag = { onEndHomeDrag(false) }
+                            )
                         }
                     }
                 }

@@ -49,6 +49,7 @@ fun WidgetOptionsOverlay(
     openAppLabel: String? = null,
     onOpenApp: (() -> Unit)? = null,
     onResizeAndMove: (() -> Unit)? = null,
+    onPositionAndSize: (() -> Unit)? = null,
     onBringToFront: (() -> Unit)? = null,
     onSendToBack: (() -> Unit)? = null,
     onWidgetSettings: (() -> Unit)? = null,
@@ -138,6 +139,17 @@ fun WidgetOptionsOverlay(
                     ) {
                         onDismiss()
                         onResizeAndMove()
+                    }
+                }
+
+                if (onPositionAndSize != null) {
+                    ActionMenuRow(
+                        iconRes = R.drawable.ic_edit,
+                        label = "Position & size (X, Y, W, H)",
+                        tint = palette.primary
+                    ) {
+                        onDismiss()
+                        onPositionAndSize()
                     }
                 }
 

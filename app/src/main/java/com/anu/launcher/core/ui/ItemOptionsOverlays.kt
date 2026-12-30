@@ -71,6 +71,8 @@ fun PinnedShortcutOptionsOverlay(
     onToggleHideInDrawer: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)? = null,
     onOpenAccessibilitySettings: (() -> Unit)? = null,
+    onResizeHomeItem: (() -> Unit)? = null,
+    onPositionAndSize: (() -> Unit)? = null,
     onOpenNotificationAccessSettings: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
@@ -156,6 +158,18 @@ fun PinnedShortcutOptionsOverlay(
                         }
                     }
                     if (!isEditLocked) {
+                        if (isOnHomeContext && onResizeHomeItem != null) {
+                            ActionMenuRow(R.drawable.ic_resize, "Resize & move", tint = palette.primary) {
+                                onDismiss()
+                                onResizeHomeItem()
+                            }
+                        }
+                        if (isOnHomeContext && onPositionAndSize != null) {
+                            ActionMenuRow(R.drawable.ic_edit, "Position & size (X, Y, W, H)", tint = palette.primary) {
+                                onDismiss()
+                                onPositionAndSize()
+                            }
+                        }
                         if (!isOnHomeContext && onMoveToHome != null) {
                             ActionMenuRow(
                                 R.drawable.ic_home,
@@ -283,6 +297,8 @@ fun ContactOptionsOverlay(
     onReorderPinnedItems: (() -> Unit)? = null,
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
+    onResizeHomeItem: (() -> Unit)? = null,
+    onPositionAndSize: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
@@ -374,7 +390,8 @@ fun ContactOptionsOverlay(
                     }
 
                     val hasPlacementActions = !isEditLocked && (
-                        (!isOnHomeContext && onPinOrMoveToHome != null) ||
+                        (isOnHomeContext && (onResizeHomeItem != null || onPositionAndSize != null)) ||
+                            (!isOnHomeContext && onPinOrMoveToHome != null) ||
                             (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
                             (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null)) ||
                             onTogglePinInDrawer != null
@@ -387,6 +404,18 @@ fun ContactOptionsOverlay(
                         )
                     }
 
+                    if (!isEditLocked && isOnHomeContext && onResizeHomeItem != null) {
+                        ActionMenuRow(R.drawable.ic_resize, "Resize & move", tint = palette.primary) {
+                            onDismiss()
+                            onResizeHomeItem()
+                        }
+                    }
+                    if (!isEditLocked && isOnHomeContext && onPositionAndSize != null) {
+                        ActionMenuRow(R.drawable.ic_edit, "Position & size (X, Y, W, H)", tint = palette.primary) {
+                            onDismiss()
+                            onPositionAndSize()
+                        }
+                    }
                     if (!isEditLocked && !isOnHomeContext && onPinOrMoveToHome != null) {
                         ActionMenuRow(
                             iconRes = R.drawable.ic_home,

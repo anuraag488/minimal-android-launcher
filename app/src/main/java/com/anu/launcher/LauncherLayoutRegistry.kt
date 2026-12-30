@@ -39,6 +39,7 @@ internal class LauncherLayoutRegistry {
     var topActionRowBottomY: Float = 0f
     var fullDrawerTopY: Float = 0f
     var lastTouchRootPos: Offset? = null
+    var densityScale: Float = 1f
 
     private fun closestDrawerRect(candidates: List<Rect?>, touchPos: Offset?): Rect? {
         val valid = candidates.filterNotNull()
@@ -58,18 +59,17 @@ internal class LauncherLayoutRegistry {
     ): Rect? {
         val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return null
         if (grid.width < 1f || grid.height < 1f) return null
-        val subCols = state.subColumns.coerceAtLeast(1)
-        val subRows = state.subRows.coerceAtLeast(1)
-        val subCellW = grid.width / subCols
-        val subCellH = grid.height / subRows
+        val safeDensity = densityScale.coerceAtLeast(0.5f)
+        val viewportHeightDp = grid.height / safeDensity
+        val ff = item.resolvedFreeformRect(state.subColumns, state.subRows, viewportHeightDp)
         val scrollY = if (item.pinMode.isPinned) 0f else getPageScrollY(pageIndex)
-        val left = grid.left + item.col * subCellW
-        val top = grid.top + item.row * subCellH - scrollY
+        val left = grid.left + (ff.xPct / 100f) * grid.width
+        val top = grid.top + ff.yDp * safeDensity - scrollY
         return Rect(
             left = left,
             top = top,
-            right = left + item.colSpan * subCellW,
-            bottom = top + item.rowSpan * subCellH
+            right = left + (ff.widthPct / 100f) * grid.width,
+            bottom = top + ff.heightDp * safeDensity
         )
     }
 

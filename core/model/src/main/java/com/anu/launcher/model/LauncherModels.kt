@@ -36,6 +36,7 @@ data class LauncherSettings(
     val hiddenDrawerSections: List<DrawerBrowseSection> = emptyList(),
     val subGridPositioning: Boolean = true,
     val allowOverlappingWidgets: Boolean = false,
+    val freeformSnapEnabled: Boolean = true,
     val lockLayoutEditing: Boolean = false,
     val showNotificationBadges: Boolean = true,
     val openNotificationDialogOnAppTap: Boolean = false,
@@ -362,6 +363,23 @@ data class LauncherState(
             ((desired + HomeGridConfig.SUBGRID_SCALE - 1) / HomeGridConfig.SUBGRID_SCALE) * HomeGridConfig.SUBGRID_SCALE
         }
         return finalRows.coerceIn(subRows, pageMaxSubRows(page))
+    }
+
+    fun pageCanvasHeightDp(
+        page: HomePage,
+        viewportHeightDp: Float,
+        includeEditBuffer: Boolean = false
+    ): Float {
+        val safeViewport = viewportHeightDp.coerceAtLeast(320f)
+        if (!page.verticalScrollEnabled) return safeViewport
+        val maxItemBottom = page.items
+            .asSequence()
+            .filter { it.pinMode == HomeItemPinMode.NONE }
+            .maxOfOrNull { it.resolvedFreeformRect(subColumns, subRows, safeViewport).bottomDp }
+            ?: 0f
+        val editBuffer = if (includeEditBuffer) 180f else 0f
+        return maxOf(safeViewport + editBuffer, maxItemBottom + editBuffer)
+            .coerceAtMost(FreeformRect.MAX_Y_DP + FreeformRect.MAX_HEIGHT_DP)
     }
 
     fun hasActiveUsage(usageKey: String): Boolean =

@@ -363,6 +363,8 @@ private fun LauncherAppMenuOverlay(
                 callbacks.onShowToast("Locked '${app.label}'")
             }
         },
+        onResizeHomeItem = target.homeItemId?.let { id -> { ui.resizingWidgetId = id } },
+        onPositionAndSize = target.homeItemId?.let { id -> { ui.openDialog(LauncherDialog.HomeItemPositionSize(id)) } },
         onResetUsage = resetUsageAction(launcherState.hasActiveUsage(target.app.key), target.app.key, target.app.label, stateHolder, callbacks),
         isEditLocked = launcherState.settings.lockLayoutEditing
     )
@@ -429,6 +431,14 @@ private fun LauncherFolderMenuOverlay(
                 {
                     ui.openFolderTarget = null
                     ui.resizingWidgetId = homeFolderItemId
+                }
+            } else {
+                null
+            },
+            onPositionAndSize = if (homeFolderItemId != null && target.parentFolderId == null) {
+                {
+                    ui.openFolderTarget = null
+                    ui.openDialog(LauncherDialog.HomeItemPositionSize(homeFolderItemId))
                 }
             } else {
                 null
@@ -715,6 +725,8 @@ private fun LauncherContactMenuOverlay(
             target.homeItemId == null && target.folderId == null && launcherState.isContactInDrawer(contact.lookupKey),
             DrawerHiddenItemKeys.forContact(contact.lookupKey), contact.displayName, stateHolder, callbacks
         ),
+        onResizeHomeItem = target.homeItemId?.let { id -> { ui.resizingWidgetId = id } },
+        onPositionAndSize = target.homeItemId?.let { id -> { ui.openDialog(LauncherDialog.HomeItemPositionSize(id)) } },
         onResetUsage = resetUsageAction(!isTransientFrequent && isInFrequent, usageKey, contact.displayName, stateHolder, callbacks),
         isEditLocked = launcherState.settings.lockLayoutEditing
     )
@@ -883,6 +895,8 @@ private fun LauncherShortcutMenuOverlay(
                 val scUsageKey = UsageKeys.forShortcut(sc.id)
                 resetUsageAction(allowReset && launcherState.hasActiveUsage(scUsageKey), scUsageKey, sc.label, stateHolder, callbacks)
             },
+            onResizeHomeItem = target.homeItemId?.let { id -> { ui.resizingWidgetId = id } },
+            onPositionAndSize = target.homeItemId?.let { id -> { ui.openDialog(LauncherDialog.HomeItemPositionSize(id)) } },
             onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) callbacks.onOpenAccessibilitySettings else null,
             onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) callbacks.onOpenNotificationAccessSettings else null,
             isEditLocked = launcherState.settings.lockLayoutEditing

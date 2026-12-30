@@ -39,6 +39,8 @@ import com.anu.launcher.core.ui.ConfirmExternalPinDialog
 import com.anu.launcher.core.ui.ContactAvatarIcon
 import com.anu.launcher.feature.folder.FolderPreviewIcon
 import com.anu.launcher.core.ui.HomeBackgroundMenuDialog
+import com.anu.launcher.feature.home.HomeItemPositionSizeSheetDialog
+import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.core.ui.iconComposeShape
 import com.anu.launcher.core.ui.PinnedShortcutIcon
 import com.anu.launcher.core.ui.ReorderPinnedDrawerItemsDialog
@@ -634,6 +636,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
         derivedStateOf {
             ui.activeDialogs.any {
                 it is LauncherDialog.HomeMenu ||
+                    it is LauncherDialog.HomeItemPositionSize ||
                     it is LauncherDialog.RemovePageConfirm ||
                     it is LauncherDialog.ReorderPinnedDrawer ||
                     it is LauncherDialog.BackupExportConfirm ||
@@ -645,6 +648,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
     if (!hasOwnDialog) return
     val context = LocalContext.current
     val homeMenuOpen = ui.hasDialog<LauncherDialog.HomeMenu>()
+    val positionSizeDialog = ui.findDialog<LauncherDialog.HomeItemPositionSize>()
     val removePageDialog = ui.findDialog<LauncherDialog.RemovePageConfirm>()
     val reorderPinnedOpen = ui.hasDialog<LauncherDialog.ReorderPinnedDrawer>()
     val backupConfirmOpen = ui.hasDialog<LauncherDialog.BackupExportConfirm>()
@@ -661,6 +665,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             isVerticalScrollEnabled = activePage?.verticalScrollEnabled == true,
             isRemovePaddingEnabled = activePage?.removePadding == true,
             isOverlapEnabled = launcherState.settings.allowOverlappingWidgets,
+            isFreeformSnapEnabled = launcherState.settings.freeformSnapEnabled,
             isHighlightWidgetBordersEnabled = ui.highlightWidgetBorders,
             isEditLocked = launcherState.settings.lockLayoutEditing,
             onDismiss = { ui.closeDialog<LauncherDialog.HomeMenu>() },
@@ -706,6 +711,13 @@ private fun LauncherHomeAndSettingsDialogsHost(
                     else "Overlapping disabled"
                 )
             },
+            onToggleFreeformSnap = { enabled ->
+                stateHolder.updateSettings { copy(freeformSnapEnabled = enabled) }
+                callbacks.onShowToast(
+                    if (enabled) "Magnetic snap guides enabled"
+                    else "Magnetic snap guides off (raw freeform)"
+                )
+            },
             onToggleHighlightWidgetBorders = { enabled ->
                 ui.highlightWidgetBorders = enabled
                 callbacks.onShowToast(
@@ -735,6 +747,39 @@ private fun LauncherHomeAndSettingsDialogsHost(
             onOpenThemeEditor = { LauncherSettingsActivity.launch(context, openThemeEditor = true) },
             onOpenSettings = { LauncherSettingsActivity.launch(context) }
         )
+    }
+
+    positionSizeDialog?.let { dlg ->
+        val ownerPageIdx = launcherState.pages.indexOfFirst { p -> p.items.any { it.id == dlg.itemId } }
+        val targetItem = launcherState.pages.getOrNull(ownerPageIdx)?.items?.firstOrNull { it.id == dlg.itemId }
+        if (targetItem == null) {
+            LaunchedEffect(dlg.itemId) { ui.closeDialog<LauncherDialog.HomeItemPositionSize>() }
+        } else {
+            val gridRect = ui.layout.pageGridBounds[ownerPageIdx] ?: ui.layout.pageGridBounds[-1]
+            val safeDensity = ui.layout.densityScale.coerceAtLeast(0.5f)
+            val viewportHeightDp = (gridRect?.height?.div(safeDensity))?.coerceAtLeast(320f) ?: 640f
+            val itemLabel = when (targetItem) {
+                is HomeItem.AppShortcut -> appsByKey[targetItem.appKey]?.label ?: "App"
+                is HomeItem.FolderRef -> launcherState.folders[targetItem.folderId]?.name ?: "Folder"
+                is HomeItem.PinnedShortcutRef -> launcherState.pinnedShortcuts[targetItem.shortcutId]?.label ?: "Shortcut"
+                is HomeItem.ContactRef -> launcherState.cachedContacts[targetItem.lookupKey]?.displayName ?: "Contact"
+                is HomeItem.BuiltinWidget -> when (targetItem.type) {
+                    BuiltinWidgetType.ITEMS -> targetItem.itemsConfig?.title?.takeIf { it.isNotBlank() } ?: BuiltinWidgetType.ITEMS.defaultTitle
+                    else -> targetItem.type.defaultTitle
+                }
+                is HomeItem.Widget -> targetItem.providerComponent?.substringAfterLast('/')?.substringAfterLast('.') ?: "App Widget"
+            }
+            HomeItemPositionSizeSheetDialog(
+                item = targetItem,
+                itemLabel = itemLabel,
+                pageIndex = ownerPageIdx,
+                viewportHeightDp = viewportHeightDp,
+                stateHolder = stateHolder,
+                onOpenResizeHandles = { ui.resizingWidgetId = targetItem.id },
+                onShowToast = callbacks.onShowToast,
+                onDismiss = { ui.closeDialog<LauncherDialog.HomeItemPositionSize>() }
+            )
+        }
     }
 
     removePageDialog?.pageIndex?.let { targetPageIdx ->

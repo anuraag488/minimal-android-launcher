@@ -22,6 +22,7 @@ import com.anu.launcher.model.HomeItemPinMode
 import com.anu.launcher.model.WidgetDestination
 import com.anu.launcher.feature.settings.LauncherSettingsSection
 import com.anu.launcher.feature.home.WidgetOptionsOverlay
+import kotlin.math.roundToInt
 
 @Composable
 internal fun LauncherWidgetMenusOverlay(
@@ -57,11 +58,16 @@ internal fun LauncherWidgetMenusOverlay(
         HomeItemPinMode.THIS_PAGE -> " • Pinned"
         HomeItemPinMode.ALL_PAGES -> " • All pages"
     }
-    val spanSub = "${HomeGridConfig.formatSubSpan(item.colSpan)}×${HomeGridConfig.formatSubSpan(item.rowSpan)} cells$pinSuffix"
+    val gridBounds = ui.layout.pageGridBounds[ownerPageIndex] ?: ui.layout.pageGridBounds[-1]
+    val safeDensity = ui.layout.densityScale.coerceAtLeast(0.5f)
+    val viewportHeightDp = (gridBounds?.height?.div(safeDensity))?.coerceAtLeast(320f) ?: 640f
+    val ffRect = item.resolvedFreeformRect(launcherState.subColumns, launcherState.subRows, viewportHeightDp)
+    val spanSub = "${ffRect.widthPct.roundToInt()}%×${ffRect.heightDp.roundToInt()}dp • (${ffRect.xPct.roundToInt()}%, ${ffRect.yDp.roundToInt()}dp)$pinSuffix"
     val ownerItems = launcherState.pages.getOrNull(ownerPageIndex)?.items.orEmpty()
     val sameTierItems = ownerItems.filter { it.pinMode == item.pinMode }
-    val itemRect = item.gridRect()
-    val hasOverlap = sameTierItems.any { it.id != item.id && it.gridRect().overlaps(itemRect) }
+    val hasOverlap = sameTierItems.any {
+        it.id != item.id && it.resolvedFreeformRect(launcherState.subColumns, launcherState.subRows, viewportHeightDp).overlaps(ffRect)
+    }
     val onBringToFront: (() -> Unit)? = if (hasOverlap && sameTierItems.lastOrNull()?.id != item.id) {
         {
             stateHolder.bringHomeItemToFront(item.id)
@@ -129,6 +135,7 @@ internal fun LauncherWidgetMenusOverlay(
                 openAppLabel = openWidgetAppLabel,
                 onOpenApp = onOpenWidgetApp,
                 onResizeAndMove = { ui.resizingWidgetId = item.id },
+                onPositionAndSize = { ui.openDialog(LauncherDialog.HomeItemPositionSize(item.id)) },
                 onBringToFront = onBringToFront,
                 onSendToBack = onSendToBack,
                 onWidgetSettings = if (hasConfigure) {
@@ -229,6 +236,7 @@ internal fun LauncherWidgetMenusOverlay(
                 onSelectPinMode = onSelectPin,
                 onDismiss = { ui.activeContextMenu = null },
                 onResizeAndMove = { ui.resizingWidgetId = item.id },
+                onPositionAndSize = { ui.openDialog(LauncherDialog.HomeItemPositionSize(item.id)) },
                 onBringToFront = onBringToFront,
                 onSendToBack = onSendToBack,
                 onWidgetSettings = onSettingsAction,
