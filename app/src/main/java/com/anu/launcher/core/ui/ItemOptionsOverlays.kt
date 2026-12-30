@@ -72,6 +72,9 @@ fun PinnedShortcutOptionsOverlay(
     onResetUsage: (() -> Unit)? = null,
     onOpenAccessibilitySettings: (() -> Unit)? = null,
     onOpenNotificationAccessSettings: (() -> Unit)? = null,
+    onResize: (() -> Unit)? = null,
+    onBringToFront: (() -> Unit)? = null,
+    onSendToBack: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     var pickingFolder by remember(shortcut.id) { mutableStateOf(false) }
@@ -169,6 +172,24 @@ fun PinnedShortcutOptionsOverlay(
                             ActionMenuRow(R.drawable.ic_apps, "Add to App Drawer") {
                                 onDismiss()
                                 onAddToDrawer()
+                            }
+                        }
+                        if (onResize != null) {
+                            ActionMenuRow(R.drawable.ic_resize, "Resize & move", tint = palette.primary) {
+                                onDismiss()
+                                onResize()
+                            }
+                        }
+                        if (onBringToFront != null) {
+                            ActionMenuRow(R.drawable.ic_arrow_up, "Bring to front") {
+                                onDismiss()
+                                onBringToFront()
+                            }
+                        }
+                        if (onSendToBack != null) {
+                            ActionMenuRow(R.drawable.ic_arrow_down, "Send to back") {
+                                onDismiss()
+                                onSendToBack()
                             }
                         }
                         if ((isOnHomeContext || isInDrawerContext || isFrequentOnly) && (folders.isNotEmpty() || onCreateFolder != null)) {
@@ -284,6 +305,9 @@ fun ContactOptionsOverlay(
     isHiddenInDrawer: Boolean = false,
     onToggleHideInDrawer: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)? = null,
+    onResize: (() -> Unit)? = null,
+    onBringToFront: (() -> Unit)? = null,
+    onSendToBack: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     val palette = LocalLauncherPalette.current
@@ -374,7 +398,10 @@ fun ContactOptionsOverlay(
                     }
 
                     val hasPlacementActions = !isEditLocked && (
-                        (!isOnHomeContext && onPinOrMoveToHome != null) ||
+                        onResize != null ||
+                            onBringToFront != null ||
+                            onSendToBack != null ||
+                            (!isOnHomeContext && onPinOrMoveToHome != null) ||
                             (!isInDrawerContext && !isAlreadyInDrawer && onAddToDrawer != null) ||
                             (onMoveToFolder != null && (folders.isNotEmpty() || onCreateFolder != null)) ||
                             onTogglePinInDrawer != null
@@ -385,6 +412,25 @@ fun ContactOptionsOverlay(
                             color = palette.divider,
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
+                    }
+
+                    if (!isEditLocked && onResize != null) {
+                        ActionMenuRow(R.drawable.ic_resize, "Resize & move", tint = palette.primary) {
+                            onDismiss()
+                            onResize()
+                        }
+                    }
+                    if (!isEditLocked && onBringToFront != null) {
+                        ActionMenuRow(R.drawable.ic_arrow_up, "Bring to front") {
+                            onDismiss()
+                            onBringToFront()
+                        }
+                    }
+                    if (!isEditLocked && onSendToBack != null) {
+                        ActionMenuRow(R.drawable.ic_arrow_down, "Send to back") {
+                            onDismiss()
+                            onSendToBack()
+                        }
                     }
 
                     if (!isEditLocked && !isOnHomeContext && onPinOrMoveToHome != null) {

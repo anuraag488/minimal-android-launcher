@@ -640,7 +640,7 @@ private fun LauncherHomeAndSettingsDialogsHost(
             isPrimaryPage = currentPageIndex == launcherState.safePrimaryPageIndex,
             isVerticalScrollEnabled = activePage?.verticalScrollEnabled == true,
             isRemovePaddingEnabled = activePage?.removePadding == true,
-            isOverlapEnabled = launcherState.settings.allowOverlappingWidgets,
+            isOverlapEnabled = launcherState.settings.freeformShowGuides,
             isHighlightWidgetBordersEnabled = ui.highlightWidgetBorders,
             isEditLocked = launcherState.settings.lockLayoutEditing,
             onDismiss = { ui.closeDialog<LauncherDialog.HomeMenu>() },
@@ -680,10 +680,10 @@ private fun LauncherHomeAndSettingsDialogsHost(
                 )
             },
             onToggleAllowOverlapping = { enabled ->
-                stateHolder.updateSettings { copy(allowOverlappingWidgets = enabled) }
+                stateHolder.updateSettings { copy(freeformShowGuides = enabled) }
                 callbacks.onShowToast(
-                    if (enabled) "Overlapping enabled"
-                    else "Overlapping disabled"
+                    if (enabled) "Snap & alignment guides enabled"
+                    else "Snap & alignment guides hidden"
                 )
             },
             onToggleHighlightWidgetBorders = { enabled ->

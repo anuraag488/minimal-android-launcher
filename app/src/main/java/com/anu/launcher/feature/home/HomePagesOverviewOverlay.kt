@@ -52,6 +52,7 @@ import com.anu.launcher.R
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.BuiltinWidgetType
 import com.anu.launcher.model.HomeGridConfig
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.HomeItem
 import com.anu.launcher.model.HomePage
 import com.anu.launcher.model.LauncherState
@@ -338,10 +339,14 @@ private fun PageOverviewCard(
                 .padding(5.dp)
         ) {
             val subCols = state.subColumns.coerceAtLeast(2)
-            val maxOccupiedSubRow = page.items.maxOfOrNull { it.row + it.rowSpan } ?: state.subRows
-            val subRows = maxOf(state.subRows, maxOccupiedSubRow).coerceAtLeast(2)
-            val cellW = maxWidth / subCols
-            val cellH = maxHeight / subRows
+            val subRows = state.subRows.coerceAtLeast(2)
+            val maxBottomDp = page.items
+                .maxOfOrNull { it.resolvedFreeform(subCols, subRows).bottomDp }
+                ?: FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+            val previewCanvasHeightDp = maxOf(
+                FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP,
+                maxBottomDp
+            )
 
             if (page.items.isEmpty()) {
                 Box(
@@ -357,10 +362,11 @@ private fun PageOverviewCard(
             } else {
                 page.items.forEach { item ->
                     key(item.id) {
-                    val x = cellW * item.col
-                    val y = cellH * item.row
-                    val w = (cellW * item.colSpan).coerceAtLeast(10.dp)
-                    val h = (cellH * item.rowSpan).coerceAtLeast(10.dp)
+                    val ff = item.resolvedFreeform(subCols, subRows)
+                    val x = maxWidth * ff.xFrac
+                    val y = maxHeight * (ff.yDp / previewCanvasHeightDp)
+                    val w = (maxWidth * ff.wFrac).coerceAtLeast(10.dp)
+                    val h = (maxHeight * (ff.hDp / previewCanvasHeightDp)).coerceAtLeast(10.dp)
                     Box(
                         modifier = Modifier
                             .offset(x = x, y = y)

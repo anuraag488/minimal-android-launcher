@@ -18,6 +18,17 @@ import androidx.compose.runtime.mutableIntStateOf
 internal class LauncherLayoutRegistry {
     val pageGridBounds = HashMap<Int, Rect>()
     val pageScrollOffsetProviders = HashMap<Int, () -> Float>()
+    var displayDensity: Float = 1f
+
+    fun resolvePageWidthDp(pageIndex: Int): Float {
+        val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return 360f
+        return (grid.width / displayDensity.coerceAtLeast(0.5f)).coerceAtLeast(180f)
+    }
+
+    fun resolveViewportHeightDp(pageIndex: Int): Float {
+        val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return 720f
+        return (grid.height / displayDensity.coerceAtLeast(0.5f)).coerceAtLeast(240f)
+    }
 
     fun getPageScrollY(pageIndex: Int): Float =
         pageScrollOffsetProviders[pageIndex]?.invoke() ?: 0f
@@ -58,18 +69,18 @@ internal class LauncherLayoutRegistry {
     ): Rect? {
         val grid = pageGridBounds[pageIndex] ?: pageGridBounds[-1] ?: return null
         if (grid.width < 1f || grid.height < 1f) return null
-        val subCols = state.subColumns.coerceAtLeast(1)
-        val subRows = state.subRows.coerceAtLeast(1)
-        val subCellW = grid.width / subCols
-        val subCellH = grid.height / subRows
+        val d = displayDensity.coerceAtLeast(0.5f)
+        val ff = item.resolvedFreeform(state.subColumns, state.subRows)
         val scrollY = if (item.pinMode.isPinned) 0f else getPageScrollY(pageIndex)
-        val left = grid.left + item.col * subCellW
-        val top = grid.top + item.row * subCellH - scrollY
+        val left = grid.left + ff.xFrac * grid.width
+        val top = grid.top + ff.yDp * d - scrollY
+        val wPx = (ff.wFrac * grid.width).coerceAtLeast(1f)
+        val hPx = (ff.hDp * d).coerceAtLeast(1f)
         return Rect(
             left = left,
             top = top,
-            right = left + item.colSpan * subCellW,
-            bottom = top + item.rowSpan * subCellH
+            right = left + wPx,
+            bottom = top + hPx
         )
     }
 

@@ -124,14 +124,16 @@ internal fun Modifier.homeTileClickAndDrag(
 }
 
 @Immutable
-private data class HomeVisibleSubRowWindow(
-    val standardMinSubRow: Int,
-    val standardMaxSubRow: Int,
-    val heavyMinSubRow: Int,
-    val heavyMaxSubRow: Int
+private data class HomeVisibleDpWindow(
+    val standardMinYDp: Float,
+    val standardMaxYDp: Float,
+    val heavyMinYDp: Float,
+    val heavyMaxYDp: Float
 ) {
     fun isItemVisible(
         item: HomeItem,
+        subColumns: Int,
+        subRows: Int,
         keepAliveItemId: String?,
         resizingWidgetId: String?,
         draggedHomeItemId: String?
@@ -139,57 +141,60 @@ private data class HomeVisibleSubRowWindow(
         if (item.id == resizingWidgetId || item.id == draggedHomeItemId || item.id == keepAliveItemId) {
             return true
         }
-        val itemTop = item.row
-        val itemBottom = item.row + item.rowSpan
+        val ff = item.resolvedFreeform(subColumns, subRows)
+        val itemTop = ff.yDp
+        val itemBottom = ff.bottomDp
         return if (item is HomeItem.Resizable) {
-            itemBottom > heavyMinSubRow && itemTop < heavyMaxSubRow
+            itemBottom > heavyMinYDp && itemTop < heavyMaxYDp
         } else {
-            itemBottom > standardMinSubRow && itemTop < standardMaxSubRow
+            itemBottom > standardMinYDp && itemTop < standardMaxYDp
         }
     }
 }
 
 /**
- * Isolates row-quantized scroll window observation into its own recomposition scope so the outer
- * Home page BoxWithConstraints never recomposes during vertical scrolling, and this host only
- * recomposes when crossing a 2-full-row scroll band boundary.
+ * Isolates dp-band-quantized scroll window observation into its own recomposition scope so the
+ * outer Home page BoxWithConstraints never recomposes during vertical scrolling, and this host
+ * only recomposes when crossing a 160dp scroll band boundary.
  */
 @Composable
 internal fun HomeVirtualizedItemsHost(
     items: List<HomeItem>,
     effectiveVerticalScroll: Boolean,
-    canvasSubRows: Int,
-    viewportSubRows: Int,
-    subCellHeightPx: Float,
+    canvasHeightDp: Float,
+    viewportHeightDp: Float,
+    densityPx: Float,
+    subColumns: Int,
+    subRows: Int,
     pageScrollState: ScrollState,
     keepAliveItemId: String?,
     resizingWidgetId: String?,
     draggedHomeItemId: String?,
     renderItem: @Composable (HomeItem) -> Unit
 ) {
-    val safeViewportSubRows = viewportSubRows.coerceAtLeast(HomeGridConfig.SUBGRID_SCALE)
-    if (!effectiveVerticalScroll || canvasSubRows <= safeViewportSubRows || subCellHeightPx <= 1f) {
+    val safeViewportDp = viewportHeightDp.coerceAtLeast(160f)
+    if (!effectiveVerticalScroll || canvasHeightDp <= safeViewportDp + 1f || densityPx <= 0.1f) {
         items.forEach { item -> renderItem(item) }
         return
     }
 
     val visibleWindow by remember(
         pageScrollState,
-        canvasSubRows,
-        safeViewportSubRows,
-        subCellHeightPx
+        canvasHeightDp,
+        safeViewportDp,
+        densityPx
     ) {
-        val bandStep = (2 * HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(2)
-        val stdBuffer = ((safeViewportSubRows * 3) / 4).coerceAtLeast(bandStep)
-        val heavyBuffer = ((safeViewportSubRows * 3) / 2).coerceAtLeast(bandStep * 2)
+        val bandStepDp = 160f
+        val stdBufferDp = maxOf(safeViewportDp * 0.75f, bandStepDp)
+        val heavyBufferDp = maxOf(safeViewportDp * 1.5f, bandStepDp * 2f)
         derivedStateOf {
-            val scrollSubRow = (pageScrollState.value / subCellHeightPx).toInt().coerceAtLeast(0)
-            val quantizedTop = (scrollSubRow / bandStep) * bandStep
-            HomeVisibleSubRowWindow(
-                standardMinSubRow = (quantizedTop - stdBuffer).coerceAtLeast(0),
-                standardMaxSubRow = (quantizedTop + safeViewportSubRows + stdBuffer + bandStep).coerceAtMost(canvasSubRows),
-                heavyMinSubRow = (quantizedTop - heavyBuffer).coerceAtLeast(0),
-                heavyMaxSubRow = (quantizedTop + safeViewportSubRows + heavyBuffer + bandStep).coerceAtMost(canvasSubRows)
+            val scrollYDp = (pageScrollState.value / densityPx).coerceAtLeast(0f)
+            val quantizedTop = ((scrollYDp / bandStepDp).toInt() * bandStepDp)
+            HomeVisibleDpWindow(
+                standardMinYDp = (quantizedTop - stdBufferDp).coerceAtLeast(0f),
+                standardMaxYDp = (quantizedTop + safeViewportDp + stdBufferDp + bandStepDp).coerceAtMost(canvasHeightDp + bandStepDp),
+                heavyMinYDp = (quantizedTop - heavyBufferDp).coerceAtLeast(0f),
+                heavyMaxYDp = (quantizedTop + safeViewportDp + heavyBufferDp + bandStepDp).coerceAtMost(canvasHeightDp + bandStepDp)
             )
         }
     }
@@ -198,6 +203,8 @@ internal fun HomeVirtualizedItemsHost(
         if (
             visibleWindow.isItemVisible(
                 item = item,
+                subColumns = subColumns,
+                subRows = subRows,
                 keepAliveItemId = keepAliveItemId,
                 resizingWidgetId = resizingWidgetId,
                 draggedHomeItemId = draggedHomeItemId

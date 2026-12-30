@@ -370,8 +370,8 @@ fun HomeBackgroundMenuDialog(
                     )
                     HomeMenuToggleRow(
                         iconRes = R.drawable.ic_widgets,
-                        title = "Allow overlapping",
-                        subtitle = "Overlap widgets & place icons over widgets",
+                        title = "Snap & alignment guides",
+                        subtitle = "Show dot grid & magnetic alignment lines while editing",
                         checked = isOverlapEnabled,
                         onCheckedChange = { enabled ->
                             onToggleAllowOverlapping(enabled)

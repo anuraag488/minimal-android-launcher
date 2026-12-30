@@ -37,7 +37,9 @@ import com.anu.launcher.data.addContactToHome
 import com.anu.launcher.data.addPinnedShortcutToDrawer
 import com.anu.launcher.data.addPinnedShortcutToFolder
 import com.anu.launcher.data.addPinnedShortcutToHome
+import com.anu.launcher.data.bringHomeItemToFront
 import com.anu.launcher.data.clearUsageHistory
+import com.anu.launcher.data.sendHomeItemToBack
 import com.anu.launcher.data.createDrawerFolder
 import com.anu.launcher.data.createHomeFolder
 import com.anu.launcher.data.dropContactIntoFolder
@@ -365,6 +367,9 @@ private fun LauncherAppMenuOverlay(
             }
         },
         onResetUsage = resetUsageAction(launcherState.hasActiveUsage(target.app.key), target.app.key, target.app.label, stateHolder, callbacks),
+        onResize = target.homeItemId?.let { homeId -> { ui.resizingWidgetId = homeId } },
+        onBringToFront = resolveHomeLayerAction(launcherState, target.homeItemId, bringToFront = true, stateHolder = stateHolder, callbacks = callbacks),
+        onSendToBack = resolveHomeLayerAction(launcherState, target.homeItemId, bringToFront = false, stateHolder = stateHolder, callbacks = callbacks),
         isEditLocked = launcherState.settings.lockLayoutEditing
     )
 }
@@ -717,6 +722,9 @@ private fun LauncherContactMenuOverlay(
             DrawerHiddenItemKeys.forContact(contact.lookupKey), contact.displayName, stateHolder, callbacks
         ),
         onResetUsage = resetUsageAction(!isTransientFrequent && isInFrequent, usageKey, contact.displayName, stateHolder, callbacks),
+        onResize = target.homeItemId?.let { homeId -> { ui.resizingWidgetId = homeId } },
+        onBringToFront = resolveHomeLayerAction(launcherState, target.homeItemId, bringToFront = true, stateHolder = stateHolder, callbacks = callbacks),
+        onSendToBack = resolveHomeLayerAction(launcherState, target.homeItemId, bringToFront = false, stateHolder = stateHolder, callbacks = callbacks),
         isEditLocked = launcherState.settings.lockLayoutEditing
     )
 }
@@ -887,8 +895,44 @@ private fun LauncherShortcutMenuOverlay(
             },
             onOpenAccessibilitySettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsAccessibility == true && !hasLockAccessibility) ({ dispatch(LauncherCommand.OpenAccessibilitySettings) }) else null,
             onOpenNotificationAccessSettings = if (LauncherBuiltinShortcuts.resolveAction(sc)?.needsNotificationAccess == true && !hasNotificationAccess) ({ dispatch(LauncherCommand.RequestNotificationAccess) }) else null,
+            onResize = target.homeItemId?.let { homeId -> { ui.resizingWidgetId = homeId } },
+            onBringToFront = resolveHomeLayerAction(launcherState, target.homeItemId, bringToFront = true, stateHolder = stateHolder, callbacks = callbacks),
+            onSendToBack = resolveHomeLayerAction(launcherState, target.homeItemId, bringToFront = false, stateHolder = stateHolder, callbacks = callbacks),
             isEditLocked = launcherState.settings.lockLayoutEditing
         )
+    }
+}
+
+private fun resolveHomeLayerAction(
+    launcherState: com.anu.launcher.model.LauncherState,
+    homeItemId: String?,
+    bringToFront: Boolean,
+    stateHolder: LauncherStateHolder,
+    callbacks: LauncherActivityCallbacks
+): (() -> Unit)? {
+    if (homeItemId == null) return null
+    val page = launcherState.pages.firstOrNull { p -> p.items.any { it.id == homeItemId } } ?: return null
+    val item = page.items.firstOrNull { it.id == homeItemId } ?: return null
+    val sameTier = page.items.filter { it.pinMode == item.pinMode }
+    val bounds = item.resolvedFreeform(launcherState.subColumns, launcherState.subRows)
+    val hasOverlap = sameTier.any {
+        it.id != item.id && it.resolvedFreeform(launcherState.subColumns, launcherState.subRows).overlaps(bounds)
+    }
+    if (!hasOverlap) return null
+    return if (bringToFront) {
+        if (sameTier.lastOrNull()?.id != item.id) {
+            {
+                stateHolder.bringHomeItemToFront(item.id)
+                callbacks.onShowToast("Brought to front")
+            }
+        } else null
+    } else {
+        if (sameTier.firstOrNull()?.id != item.id) {
+            {
+                stateHolder.sendHomeItemToBack(item.id)
+                callbacks.onShowToast("Sent to back")
+            }
+        } else null
     }
 }
 

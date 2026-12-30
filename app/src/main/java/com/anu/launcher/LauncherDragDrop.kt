@@ -240,30 +240,14 @@ internal fun rememberLauncherDragSession(
                     drawerTileBounds = ui.layout.drawerTileBounds,
                     widgetFolderBounds = ui.layout.widgetFolderBounds,
                     isFullDrawerOpen = ui.isDrawerOpen,
-                    topPagePillBounds = ui.layout.topPagePillBounds
+                    topPagePillBounds = ui.layout.topPagePillBounds,
+                    displayDensity = ui.layout.displayDensity
                 )
             }
         }
     }
 
-    // AOSP Launcher3 dwell-debounced live push-aside reflow preview (130ms) so fast sweeps
-    // across the screen never jitter neighboring icons, while pausing smoothly parts them.
-    var previewReflowPositions by remember { mutableStateOf<Map<String, GridRect>>(emptyMap()) }
-    val slotHover = hoverTarget as? HoverTarget.HomeGridSlot
-    LaunchedEffect(slotHover?.rect, slotHover?.canPlace, slotHover?.reflowPositions, currentPageIndex) {
-        val nextReflow = slotHover?.takeIf { it.canPlace }?.reflowPositions.orEmpty()
-        if (nextReflow.isEmpty()) {
-            if (previewReflowPositions.isNotEmpty()) {
-                previewReflowPositions = emptyMap()
-            }
-            return@LaunchedEffect
-        }
-        delay(130L)
-        if (previewReflowPositions != nextReflow) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            previewReflowPositions = nextReflow
-        }
-    }
+    val previewReflowPositions = emptyMap<String, GridRect>()
 
     // Tactile tick when entering folder-merge rings or Remove/Uninstall danger pills
     val hapticHoverKey = when (val h = hoverTarget) {
@@ -272,6 +256,9 @@ internal fun rememberLauncherDragSession(
         HoverTarget.TopRemoveZone -> "top_remove"
         HoverTarget.TopUninstallZone -> "top_uninstall"
         is HoverTarget.TopPageDropZone -> "page_pill:${h.pageIndex}"
+        is HoverTarget.HomeFreeformSlot -> if (h.snapGuides.verticalXFracs.isNotEmpty() || h.snapGuides.horizontalYDps.isNotEmpty()) {
+            "ff_snap:${h.snapGuides.verticalXFracs.firstOrNull() ?: -1f}:${h.snapGuides.horizontalYDps.firstOrNull() ?: -1f}"
+        } else null
         else -> null
     }
     LaunchedEffect(hapticHoverKey) {

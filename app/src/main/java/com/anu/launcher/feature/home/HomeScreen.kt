@@ -556,13 +556,17 @@ fun HomeScreen(
                             (isDropTargetActive && isCurrentPage) ||
                                 (resizingWidgetId != null && page.items.any { it.id == resizingWidgetId })
                             )
+                        val pageWidthDp = maxWidth
                         val canvasSubRows = state.pageCanvasSubRows(page, includeEditBuffer = showEditBuffer)
-                        val canvasFullRows = (canvasSubRows / HomeGridConfig.SUBGRID_SCALE).coerceAtLeast(fullRows)
                         val cellWidthDp = maxWidth / fullCols
                         val cellHeightDp = maxHeight / fullRows
                         val subCellWidthDp = maxWidth / state.subColumns
                         val subCellHeightDp = maxHeight / state.subRows
-                        val baseCanvasHeightDp = subCellHeightDp * canvasSubRows
+                        val baseCanvasHeightDp = state.pageCanvasHeightDp(
+                            page = page,
+                            viewportHeightDp = gridViewportHeightDp.value,
+                            includeEditBuffer = showEditBuffer
+                        ).dp
                         val subCellWidthPx = with(density) { subCellWidthDp.toPx() }
                         val subCellHeightPx = with(density) { subCellHeightDp.toPx() }
                         val effectiveVerticalScroll = page.verticalScrollEnabled
@@ -671,65 +675,97 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(baseCanvasHeightDp)
                         ) {
-                        // Subtle grid cell guides while dragging over this page
-                        if (isDropTargetActive && isCurrentPage) {
-                            val showSubDots = state.settings.subGridPositioning
-                            val guideBorderColor = palette.homeTextPrimary.copy(alpha = 0.18f)
+                        // Subtle freeform snap dot matrix + center guide lines while editing/dragging
+                        if (isDropTargetActive && isCurrentPage && state.settings.freeformShowGuides) {
+                            val guideLineColor = palette.homeTextPrimary.copy(alpha = 0.16f)
                             val guideDotColor = palette.homeTextPrimary.copy(alpha = 0.24f)
-                            val guideCornerDp = LocalLauncherCornerRadiusDp.current.coerceIn(0, 20)
                             val viewportHeightPx = with(density) { gridViewportHeightDp.toPx() }
                             Spacer(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .drawBehind {
-                                        val cellW = size.width / fullCols
-                                        val cellH = subCellHeightPx * HomeGridConfig.SUBGRID_SCALE
-                                        val padPx = 4.dp.toPx()
-                                        val cornerPx = guideCornerDp.dp.toPx()
-                                        val cornerRadius = CornerRadius(cornerPx, cornerPx)
-                                        val stroke = Stroke(width = 0.5.dp.toPx())
-                                        val dotRadius = 1.5.dp.toPx()
-                                        val boxSize = Size(
-                                            (cellW - padPx * 2f).coerceAtLeast(1f),
-                                            (cellH - padPx * 2f).coerceAtLeast(1f)
-                                        )
-                                        val maxRowIdx = (canvasFullRows - 1).coerceAtLeast(0)
-                                        val firstVisRow = if (effectiveVerticalScroll && cellH > 1f) {
-                                            ((pageScrollState.value - cellH) / cellH).toInt().coerceIn(0, maxRowIdx)
+                                        val stepPx = 24.dp.toPx().coerceAtLeast(12f)
+                                        val dotRadius = 1.25.dp.toPx()
+                                        val minY = if (effectiveVerticalScroll) {
+                                            (pageScrollState.value - stepPx).coerceAtLeast(0f)
                                         } else {
-                                            0
+                                            0f
                                         }
-                                        val lastVisRow = if (effectiveVerticalScroll && cellH > 1f) {
-                                            ((pageScrollState.value + viewportHeightPx + cellH) / cellH).toInt().coerceIn(firstVisRow, maxRowIdx)
+                                        val maxY = if (effectiveVerticalScroll) {
+                                            (pageScrollState.value + viewportHeightPx + stepPx).coerceAtMost(size.height)
                                         } else {
-                                            maxRowIdx
+                                            size.height
                                         }
-                                        for (r in firstVisRow..lastVisRow) {
-                                            val topY = r * cellH
-                                            for (c in 0 until fullCols) {
-                                                val leftX = c * cellW
-                                                drawRoundRect(
-                                                    color = guideBorderColor,
-                                                    topLeft = Offset(leftX + padPx, topY + padPx),
-                                                    size = boxSize,
-                                                    cornerRadius = cornerRadius,
-                                                    style = stroke
+                                        val firstRow = (minY / stepPx).toInt().coerceAtLeast(0)
+                                        val lastRow = (maxY / stepPx).toInt().coerceAtLeast(firstRow)
+                                        val colsCount = (size.width / stepPx).toInt().coerceAtLeast(1)
+                                        for (r in firstRow..lastRow) {
+                                            val y = r * stepPx
+                                            for (c in 1 until colsCount) {
+                                                drawCircle(
+                                                    color = guideDotColor,
+                                                    radius = dotRadius,
+                                                    center = Offset(c * stepPx, y)
                                                 )
-                                                if (showSubDots) {
-                                                    drawCircle(
-                                                        color = guideDotColor,
-                                                        radius = dotRadius,
-                                                        center = Offset(leftX + cellW * 0.5f, topY + cellH * 0.5f)
-                                                    )
-                                                }
                                             }
                                         }
+                                        // Center vertical alignment guide
+                                        val cx = size.width * 0.5f
+                                        drawLine(
+                                            color = guideLineColor,
+                                            start = Offset(cx, minY),
+                                            end = Offset(cx, maxY),
+                                            strokeWidth = 0.75.dp.toPx()
+                                        )
                                     }
                             )
                         }
 
-                        // Highlighted target drop ghost snapped to sub-grid / grid cells
-                        if (isCurrentPage && hoverTarget is HoverTarget.HomeGridSlot) {
+                        // Highlighted freeform drop ghost + magnetic alignment snap guide lines
+                        if (isCurrentPage && hoverTarget is HoverTarget.HomeFreeformSlot) {
+                            val ff = hoverTarget.bounds
+                            val guides = hoverTarget.snapGuides
+                            if (guides.verticalXFracs.isNotEmpty() || guides.horizontalYDps.isNotEmpty()) {
+                                val snapColor = palette.secondary.copy(alpha = 0.90f)
+                                Spacer(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .drawBehind {
+                                            val strokeW = 1.5.dp.toPx()
+                                            guides.verticalXFracs.forEach { xFrac ->
+                                                val xPx = xFrac * size.width
+                                                drawLine(
+                                                    color = snapColor,
+                                                    start = Offset(xPx, 0f),
+                                                    end = Offset(xPx, size.height),
+                                                    strokeWidth = strokeW
+                                                )
+                                            }
+                                            guides.horizontalYDps.forEach { yDpVal ->
+                                                val yPx = yDpVal.dp.toPx()
+                                                drawLine(
+                                                    color = snapColor,
+                                                    start = Offset(0f, yPx),
+                                                    end = Offset(size.width, yPx),
+                                                    strokeWidth = strokeW
+                                                )
+                                            }
+                                        }
+                                )
+                            }
+                            val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.24f) else palette.danger.copy(alpha = 0.28f)
+                            val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.90f) else palette.danger
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = pageWidthDp * ff.xFrac, y = ff.yDp.dp)
+                                    .width((pageWidthDp * ff.wFrac).coerceAtLeast(24.dp))
+                                    .height(ff.hDp.dp.coerceAtLeast(24.dp))
+                                    .padding(2.dp)
+                                    .clip(MaterialTheme.shapes.large)
+                                    .background(ghostColor)
+                                    .border(2.dp, ghostBorder, MaterialTheme.shapes.large)
+                            )
+                        } else if (isCurrentPage && hoverTarget is HoverTarget.HomeGridSlot) {
                             val slot = hoverTarget.rect
                             val ghostColor = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.28f) else palette.danger.copy(alpha = 0.28f)
                             val ghostBorder = if (hoverTarget.canPlace) palette.primary.copy(alpha = 0.85f) else palette.danger
@@ -802,6 +838,8 @@ fun HomeScreen(
                         }
                         val pageRenderMetrics = remember(
                             pageIndex,
+                            pageWidthDp,
+                            baseCanvasHeightDp,
                             canvasSubRows,
                             gridViewportHeightDp,
                             subCellWidthDp,
@@ -815,6 +853,8 @@ fun HomeScreen(
                         ) {
                             HomePageRenderMetrics(
                                 pageIndex = pageIndex,
+                                pageWidthDp = pageWidthDp,
+                                canvasHeightDp = baseCanvasHeightDp,
                                 canvasSubRows = canvasSubRows,
                                 gridViewportHeightDp = gridViewportHeightDp,
                                 subCellWidthDp = subCellWidthDp,
@@ -830,13 +870,15 @@ fun HomeScreen(
                         val scrollingItems = remember(page.items) {
                             page.items.filter { it.pinMode == HomeItemPinMode.NONE }
                         }
-                        // Render unpinned items inside the scrollable canvas
+                        // Render unpinned items inside the scrollable freeform canvas
                         HomeVirtualizedItemsHost(
                             items = scrollingItems,
                             effectiveVerticalScroll = effectiveVerticalScroll,
-                            canvasSubRows = canvasSubRows,
-                            viewportSubRows = state.subRows,
-                            subCellHeightPx = subCellHeightPx,
+                            canvasHeightDp = baseCanvasHeightDp.value,
+                            viewportHeightDp = gridViewportHeightDp.value,
+                            densityPx = density.density,
+                            subColumns = state.subColumns,
+                            subRows = state.subRows,
                             pageScrollState = pageScrollState,
                             keepAliveItemId = hoveredKeepAliveItemId,
                             resizingWidgetId = resizingWidgetId,
@@ -865,6 +907,7 @@ fun HomeScreen(
                         if (pagePinnedItems.isNotEmpty()) {
                             val pinnedPageMetrics = remember(
                                 pageIndex,
+                                pageWidthDp,
                                 state.subRows,
                                 gridViewportHeightDp,
                                 subCellWidthDp,
@@ -877,6 +920,8 @@ fun HomeScreen(
                             ) {
                                 HomePageRenderMetrics(
                                     pageIndex = pageIndex,
+                                    pageWidthDp = pageWidthDp,
+                                    canvasHeightDp = gridViewportHeightDp,
                                     canvasSubRows = state.subRows,
                                     gridViewportHeightDp = gridViewportHeightDp,
                                     subCellWidthDp = subCellWidthDp,
@@ -952,6 +997,7 @@ fun HomeScreen(
                     ).coerceAtLeast(24.dp)
                     val adaptiveIconSize = (baseIconSize * (state.settings.iconSizePercent / 100f))
                         .coerceIn(24.dp, minOf(96.dp, maxSafeIconSize))
+                    val overlayPageWidthDp = maxWidth
                     val viewportH = maxHeight
                     CompositionLocalProvider(
                         LocalIsCurrentHomePage provides true,
@@ -962,6 +1008,7 @@ fun HomeScreen(
                                 key(pinnedItem.id) {
                                 val ownerMetrics = remember(
                                     ownerPageIdx,
+                                    overlayPageWidthDp,
                                     state.subRows,
                                     viewportH,
                                     subCellWidthDp,
@@ -974,6 +1021,8 @@ fun HomeScreen(
                                 ) {
                                     HomePageRenderMetrics(
                                         pageIndex = ownerPageIdx,
+                                        pageWidthDp = overlayPageWidthDp,
+                                        canvasHeightDp = viewportH,
                                         canvasSubRows = state.subRows,
                                         gridViewportHeightDp = viewportH,
                                         subCellWidthDp = subCellWidthDp,

@@ -32,7 +32,9 @@ import com.anu.launcher.model.LayoutSpacingConfig
 import com.anu.launcher.model.FrequentConfig
 import com.anu.launcher.model.SmartFolders
 import com.anu.launcher.data.clearUsageHistory
-import com.anu.launcher.data.setHomeGridSize
+import com.anu.launcher.data.setFreeformShowGuides
+import com.anu.launcher.data.setFreeformSnapDp
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.data.setPageRemovePadding
 import com.anu.launcher.data.setPageVerticalScrollEnabled
 import com.anu.launcher.model.FolderPreviewStyle
@@ -63,23 +65,30 @@ internal fun HomeGridSettingsSection(
         expanded = expanded,
         onToggle = onToggle
     ) {
-        SettingsGroupSubheader("Grid & Pages", addTopDivider = false)
-        GridStepperRow(
-            title = "Home columns",
-            value = settings.homeColumns,
-            min = HomeGridConfig.MIN_COLUMNS,
-            max = HomeGridConfig.MAX_COLUMNS,
-            onChange = { newCols -> stateHolder.setHomeGridSize(newCols, settings.homeRows) }
+        SettingsGroupSubheader("Freeform Canvas & Pages", addTopDivider = false)
+        Text(
+            text = "Snap step (${settings.freeformSnapDp}dp)",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary
         )
-        GridStepperRow(
-            title = "Home rows",
-            value = settings.homeRows,
-            min = HomeGridConfig.MIN_ROWS,
-            max = HomeGridConfig.MAX_ROWS,
-            onChange = { newRows -> stateHolder.setHomeGridSize(settings.homeColumns, newRows) }
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingsSegmentedOptionRow(
+            options = FreeformConfig.SNAP_PRESETS_DP,
+            selected = settings.freeformSnapDp,
+            labelOf = { "${it}dp" },
+            onSelect = { step -> stateHolder.setFreeformSnapDp(step) }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        SettingToggleRow(
+            title = "Show snap & alignment guides",
+            subtitle = "Display subtle dot matrix and magnetic alignment lines while dragging or resizing items",
+            checked = settings.freeformShowGuides,
+            onCheckedChange = { stateHolder.setFreeformShowGuides(it) }
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
 
         SettingToggleRow(
             title = "Lock layout editing",
@@ -89,24 +98,6 @@ internal fun HomeGridSettingsSection(
                 stateHolder.updateSettings { copy(lockLayoutEditing = locked) }
                 uiCallbacks.onShowToast(if (locked) "Layout editing locked" else "Layout editing unlocked")
             }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Sub-grid positioning (0.5 cell)",
-            subtitle = "Place icons & folders on half-cell steps; widgets always support 0.5-cell sub-grid resizing",
-            checked = settings.subGridPositioning,
-            onCheckedChange = { stateHolder.updateSettings { copy(subGridPositioning = it) } }
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        SettingToggleRow(
-            title = "Allow overlapping",
-            subtitle = "Place, move, and resize widgets or icons on top of other widgets (use Bring to front / Send to back in widget menu)",
-            checked = settings.allowOverlappingWidgets,
-            onCheckedChange = { stateHolder.updateSettings { copy(allowOverlappingWidgets = it) } }
         )
 
         Spacer(modifier = Modifier.height(6.dp))

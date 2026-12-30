@@ -609,24 +609,9 @@ fun LauncherStateHolder.resetAllSettingsToDefaults(keepWeatherApiKeys: Boolean =
         } else {
             defaults
         }
-        val withSettings = current.copy(settings = nextSettings)
-        if (current.settings.homeColumns != nextSettings.homeColumns ||
-            current.settings.homeRows != nextSettings.homeRows
-        ) {
-            reflowHomeGridSize(withSettings, nextSettings.homeColumns, nextSettings.homeRows)
-        } else {
-            withSettings
-        }
+        current.copy(settings = nextSettings)
     }
     LauncherLogger.mirrorDebugToLogcat = state.settings.enableDebugLogging
-}
-
-fun LauncherStateHolder.setHomeGridSize(columns: Int, rows: Int) {
-    val clampedCols = columns.coerceIn(HomeGridConfig.MIN_COLUMNS, HomeGridConfig.MAX_COLUMNS)
-    val clampedRows = rows.coerceIn(HomeGridConfig.MIN_ROWS, HomeGridConfig.MAX_ROWS)
-    if (clampedCols == state.settings.homeColumns && clampedRows == state.settings.homeRows) return
-    LauncherLogger.d("LauncherStateHolder", "Home grid resized to ${clampedCols}x${clampedRows}")
-    update { current -> reflowHomeGridSize(current, clampedCols, clampedRows) }
 }
 
 fun LauncherStateHolder.addHomePage(): Int {

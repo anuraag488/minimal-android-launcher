@@ -88,6 +88,9 @@ fun AppLongPressMenuOverlay(
     isLockedApp: Boolean = false,
     onToggleLockApp: (() -> Unit)? = null,
     onResetUsage: (() -> Unit)? = null,
+    onResize: (() -> Unit)? = null,
+    onBringToFront: (() -> Unit)? = null,
+    onSendToBack: (() -> Unit)? = null,
     isEditLocked: Boolean = false
 ) {
     var pickingFolder by remember(app.key) { mutableStateOf(false) }
@@ -218,6 +221,9 @@ fun AppLongPressMenuOverlay(
                         onCreateShortcut = onCreateShortcut,
                         onPickFolderForCreateShortcut = { pickingFolderForCreateShortcut = it },
                         onResetUsage = onResetUsage,
+                        onResize = onResize,
+                        onBringToFront = onBringToFront,
+                        onSendToBack = onSendToBack,
                         onDismiss = onDismiss
                     )
                 }
@@ -443,6 +449,9 @@ private fun AppLongPressMainActionsSection(
     onCreateShortcut: (CreateShortcutActivityItem, PinDestination) -> Unit,
     onPickFolderForCreateShortcut: (CreateShortcutActivityItem) -> Unit,
     onResetUsage: (() -> Unit)?,
+    onResize: (() -> Unit)? = null,
+    onBringToFront: (() -> Unit)? = null,
+    onSendToBack: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val palette = LocalLauncherPalette.current
@@ -570,6 +579,40 @@ private fun AppLongPressMainActionsSection(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
+        }
+    }
+
+    if (!isEditLocked && (onResize != null || onBringToFront != null || onSendToBack != null)) {
+        Spacer(modifier = Modifier.height(6.dp))
+        if (onResize != null) {
+            ActionMenuRow(
+                iconRes = R.drawable.ic_resize,
+                label = "Resize & move",
+                tint = palette.primary
+            ) {
+                onDismiss()
+                onResize()
+            }
+        }
+        if (onBringToFront != null) {
+            ActionMenuRow(
+                iconRes = R.drawable.ic_arrow_up,
+                label = "Bring to front",
+                tint = palette.textPrimary
+            ) {
+                onDismiss()
+                onBringToFront()
+            }
+        }
+        if (onSendToBack != null) {
+            ActionMenuRow(
+                iconRes = R.drawable.ic_arrow_down,
+                label = "Send to back",
+                tint = palette.textPrimary
+            ) {
+                onDismiss()
+                onSendToBack()
             }
         }
     }

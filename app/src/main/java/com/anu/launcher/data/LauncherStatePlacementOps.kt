@@ -5,6 +5,7 @@ import com.anu.launcher.model.CachedContact
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.DrawerHiddenItemKeys
 import com.anu.launcher.model.FolderItemOrderKeys
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.GridCell
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGestureAction
@@ -48,30 +49,6 @@ fun LauncherStateHolder.addAppToHome(
     return true
 }
 
-fun LauncherStateHolder.applyHomeGridReflow(
-    pageIndex: Int,
-    reflowPositions: Map<String, GridRect>
-) {
-    if (reflowPositions.isEmpty()) return
-    update { current ->
-        val safeIdx = safePageIndex(current, pageIndex)
-        current.copy(
-            pages = current.pages.mapIndexed { idx, page ->
-                if (idx != safeIdx) {
-                    page
-                } else {
-                    page.copy(
-                        items = page.items.map { item ->
-                            val nextRect = reflowPositions[item.id]
-                            if (nextRect != null) withPosition(item, nextRect) else item
-                        }
-                    )
-                }
-            }
-        )
-    }
-}
-
 fun LauncherStateHolder.moveHomeItemToCell(
     itemId: String,
     targetPageIndex: Int,
@@ -82,122 +59,19 @@ fun LauncherStateHolder.moveHomeItemToCell(
     if (sourcePageIndex == -1) return false
     val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
     val targetIdx = safePageIndex(state, targetPageIndex)
-    if (sourcePageIndex != targetIdx && pageContainsDuplicateOf(state.pages[targetIdx], item)) {
-        return false
-    }
-    val subCols = state.subColumns
-    val subRows = if (item.pinMode.isPinned) state.subRows else state.pageMaxSubRows(state.pages[targetIdx])
-    if (item.colSpan > subCols || item.rowSpan > subRows) return false
-
-    val clampedCol = targetCell.col.coerceIn(0, subCols - item.colSpan)
-    val clampedRow = targetCell.row.coerceIn(0, subRows - item.rowSpan)
-    val desiredRect = GridRect(clampedCol, clampedRow, item.colSpan, item.rowSpan)
-
-    val rawTargetItems = state.pages[targetIdx].items
-    val overlappingNonWidgets = rawTargetItems.any {
-        it.id != itemId && it !is HomeItem.Resizable && it.gridRect().overlaps(desiredRect)
-    }
-    val allowWidgetOverlap = state.settings.allowOverlappingWidgets &&
-        (item is HomeItem.Resizable || !overlappingNonWidgets)
-    val validatedCallerReflow = if (reflowPositions.isEmpty()) {
-        emptyMap()
-    } else {
-        val byId = rawTargetItems.associateBy { it.id }
-        val allValid = reflowPositions.all { (id, rect) ->
-            val existing = byId[id]
-            existing != null &&
-                id != itemId &&
-                !existing.pinMode.isPinned &&
-                rect.colSpan == existing.colSpan &&
-                rect.rowSpan == existing.rowSpan &&
-                rect.isWithinGrid(subCols, state.pageMaxSubRows(state.pages[targetIdx])) &&
-                !rect.overlaps(desiredRect)
-        }
-        if (!allValid) {
-            emptyMap()
-        } else {
-            val proposedItems = rawTargetItems.map { existing ->
-                val r = reflowPositions[existing.id]
-                if (r != null) withPosition(existing, r) else existing
-            }
-            val noPairwiseOverlap = reflowPositions.keys.all { movedId ->
-                val movedRect = reflowPositions.getValue(movedId)
-                proposedItems.none { other ->
-                    other.id != itemId && other.id != movedId && other.gridRect().overlaps(movedRect)
-                }
-            }
-            if (noPairwiseOverlap) reflowPositions else emptyMap()
-        }
-    }
-    val effectiveReflow = if (allowWidgetOverlap) {
-        emptyMap()
-    } else if (validatedCallerReflow.isNotEmpty()) {
-        validatedCallerReflow
-    } else if (!canPlaceInList(rawTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
-        computeHomeGridReflow(rawTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId).orEmpty()
-    } else {
-        emptyMap()
-    }
-    val reflowedTargetItems = if (effectiveReflow.isEmpty()) {
-        rawTargetItems
-    } else {
-        rawTargetItems.map { existing ->
-            val r = effectiveReflow[existing.id]
-            if (r != null) withPosition(existing, r) else existing
-        }
-    }
-
-    val finalRect = if (allowWidgetOverlap || canPlaceInList(reflowedTargetItems, desiredRect, subCols, subRows, ignoreItemId = itemId)) {
-        desiredRect
-    } else if (sourcePageIndex != targetIdx) {
-        findFreeCellInList(
-            items = rawTargetItems,
-            subColumns = subCols,
-            subRows = subRows,
-            colSpan = item.colSpan,
-            rowSpan = item.rowSpan,
-            preferred = GridCell(clampedCol, clampedRow),
-            ignoreItemId = itemId
-        ) ?: return false
-    } else {
-        return false
-    }
-    val commitReflow = if (finalRect == desiredRect) effectiveReflow else emptyMap()
-    val movedItem = withPosition(item, finalRect)
-    update(pruneEmptyPages = true) { current ->
-        val nextPages = current.pages.mapIndexed { idx, page ->
-            when {
-                sourcePageIndex == targetIdx && idx == targetIdx -> {
-                    page.copy(
-                        items = page.items.map { existing ->
-                            when {
-                                existing.id == itemId -> movedItem
-                                existing.id in commitReflow -> withPosition(existing, commitReflow.getValue(existing.id))
-                                else -> existing
-                            }
-                        }
-                    )
-                }
-                idx == sourcePageIndex -> {
-                    page.copy(items = page.items.filterNot { it.id == itemId })
-                }
-                idx == targetIdx -> {
-                    val shifted = if (commitReflow.isEmpty()) {
-                        page.items
-                    } else {
-                        page.items.map { existing ->
-                            val r = commitReflow[existing.id]
-                            if (r != null) withPosition(existing, r) else existing
-                        }
-                    }
-                    page.copy(items = shifted + movedItem)
-                }
-                else -> page
-            }
-        }
-        current.copy(pages = nextPages)
-    }
-    return true
+    val subCols = state.subColumns.coerceAtLeast(1)
+    val subRows = state.subRows.coerceAtLeast(1)
+    val curBounds = item.resolvedFreeform(subCols, subRows)
+    val rectBounds = FreeformConfig.fromGridRect(
+        rect = GridRect(targetCell.col, targetCell.row, item.colSpan, item.rowSpan),
+        subColumns = subCols,
+        subRows = subRows
+    )
+    return moveHomeItemFreeform(
+        itemId = itemId,
+        targetPageIndex = targetIdx,
+        targetBounds = curBounds.copy(xFrac = rectBounds.xFrac, yDp = rectBounds.yDp)
+    )
 }
 
 fun LauncherStateHolder.moveHomeItemToPage(itemId: String, targetPageIndex: Int): Boolean {
@@ -206,7 +80,25 @@ fun LauncherStateHolder.moveHomeItemToPage(itemId: String, targetPageIndex: Int)
     val targetIdx = safePageIndex(state, targetPageIndex)
     if (sourcePageIndex == targetIdx) return false
     val item = state.pages[sourcePageIndex].items.firstOrNull { it.id == itemId } ?: return false
-    return moveHomeItemToCell(itemId, targetIdx, GridCell(item.col, item.row))
+    val targetPage = state.pages[targetIdx]
+    if (pageContainsDuplicateOf(targetPage, item)) return false
+    val subCols = state.subColumns.coerceAtLeast(1)
+    val subRows = state.subRows.coerceAtLeast(1)
+    val curBounds = item.resolvedFreeform(subCols, subRows)
+    val maxBottomDp = if (targetPage.verticalScrollEnabled && !item.pinMode.isPinned) {
+        FreeformConfig.MAX_CANVAS_HEIGHT_DP
+    } else {
+        FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+    }
+    val chosen = findFreeFreeformBounds(
+        items = targetPage.items,
+        desiredWFrac = curBounds.wFrac,
+        desiredHDp = curBounds.hDp,
+        subColumns = subCols,
+        subRows = subRows,
+        maxBottomDp = maxBottomDp
+    )
+    return moveHomeItemFreeform(itemId = itemId, targetPageIndex = targetIdx, targetBounds = chosen)
 }
 
 fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, itemIdB: String) {
@@ -215,10 +107,11 @@ fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, ite
     val page = state.pages[pageIndex]
     val itemA = page.items.firstOrNull { it.id == itemIdA } ?: return
     val itemB = page.items.firstOrNull { it.id == itemIdB } ?: return
-    if (itemA.colSpan != itemB.colSpan || itemA.rowSpan != itemB.rowSpan) return
-
-    val rectA = itemA.gridRect()
-    val rectB = itemB.gridRect()
+    val subCols = state.subColumns
+    val subRows = state.subRows
+    val maxSubRows = state.pageMaxSubRows(page)
+    val boundsA = itemA.resolvedFreeform(subCols, subRows)
+    val boundsB = itemB.resolvedFreeform(subCols, subRows)
     update { current ->
         val nextPages = current.pages.mapIndexed { idx, p ->
             if (idx != pageIndex) {
@@ -227,8 +120,8 @@ fun LauncherStateHolder.swapHomeItemsOnPage(pageIndex: Int, itemIdA: String, ite
                 p.copy(
                     items = p.items.map { item ->
                         when (item.id) {
-                            itemIdA -> withPosition(item, rectB)
-                            itemIdB -> withPosition(item, rectA)
+                            itemIdA -> withFreeformBounds(item, boundsB, subCols, subRows, maxSubRows)
+                            itemIdB -> withFreeformBounds(item, boundsA, subCols, subRows, maxSubRows)
                             else -> item
                         }
                     }
@@ -1038,10 +931,24 @@ fun LauncherStateHolder.setHomeItemPinMode(
                             } else {
                                 item.row
                             }
+                            val nextFreeform = item.freeform?.let { ff ->
+                                if (pinMode.isPinned) {
+                                    ff.sanitized(
+                                        minWFrac = item.minFreeformWFrac(),
+                                        minHDp = item.minFreeformHDp(),
+                                        maxBottomDp = FreeformConfig.DEFAULT_REFERENCE_VIEWPORT_HEIGHT_DP
+                                    )
+                                } else {
+                                    ff
+                                }
+                            }
                             when (item) {
-                                is HomeItem.Widget -> item.copy(pinMode = pinMode, row = nextRow)
-                                is HomeItem.BuiltinWidget -> item.copy(pinMode = pinMode, row = nextRow)
-                                else -> item
+                                is HomeItem.Widget -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
+                                is HomeItem.BuiltinWidget -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
+                                is HomeItem.AppShortcut -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
+                                is HomeItem.FolderRef -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
+                                is HomeItem.PinnedShortcutRef -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
+                                is HomeItem.ContactRef -> item.copy(pinMode = pinMode, row = nextRow, freeform = nextFreeform)
                             }
                         }
                     }
@@ -1151,18 +1058,7 @@ fun LauncherStateHolder.resizeWidgetRect(
     val existingRect = existing.gridRect()
     if (desired == existingRect) return false
 
-    val candidate = if (state.settings.allowOverlappingWidgets) {
-        desired
-    } else {
-        resolveClosestValidResizeRect(
-            existingRect = existingRect,
-            desiredRect = desired,
-            items = page.items,
-            subColumns = subCols,
-            subRows = subRows,
-            ignoreItemId = itemId
-        )
-    }
+    val candidate = desired
 
     if (candidate == existingRect) return false
 

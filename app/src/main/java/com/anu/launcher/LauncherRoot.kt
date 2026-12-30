@@ -31,6 +31,13 @@ import com.anu.launcher.data.CalendarRepository
 import com.anu.launcher.data.ContactsRepository
 import com.anu.launcher.data.WeatherRepository
 import com.anu.launcher.data.LauncherStateHolder
+import com.anu.launcher.data.bringHomeItemToFront
+import com.anu.launcher.data.nudgeHomeItemFreeform
+import com.anu.launcher.data.resizeHomeItemFreeform
+import com.anu.launcher.data.sendHomeItemToBack
+import com.anu.launcher.data.setFreeformSnapDp
+import com.anu.launcher.feature.home.FreeformEditToolbar
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.ActiveDrag
 import com.anu.launcher.model.AppInfo
 import com.anu.launcher.model.DragPayload
@@ -94,6 +101,7 @@ internal fun LauncherRoot(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    ui.layout.displayDensity = density.density
     val scope = rememberCoroutineScope()
     val pages = stateHolder.pagesSlice
     val rootChrome = stateHolder.rootChromeSlice
@@ -689,7 +697,7 @@ internal fun LauncherRoot(
                         ui.resizingWidgetId = null
                         ui.showImmediateLongPressOverlay(payload, stateHolder, latestAppsByKey, startPos)
                     } else {
-                        if (payload !is DragPayload.HomeResizable) {
+                        if (payload.homeItemIdOrNull != ui.resizingWidgetId) {
                             ui.resizingWidgetId = null
                         }
                         val rootStart = ui.layout.lastTouchRootPos ?: startPos
@@ -703,7 +711,8 @@ internal fun LauncherRoot(
                     }
                 },
                 onEndHomeDrag = { wasShort -> latestOnEndDragAction(wasShort) },
-                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) }
+                onResizeWidgetRect = { id, newRect -> stateHolder.resizeWidgetRect(id, newRect) },
+                onResizeItemFreeform = { id, bounds, viewportHDp -> stateHolder.resizeHomeItemFreeform(id, bounds, viewportHDp) }
             )
         }
 
@@ -812,6 +821,62 @@ internal fun LauncherRoot(
                 notifiedAppKeys = notifiedAppKeys,
                 resumeTick = resumeTick
             )
+        }
+
+        val activeResizeId = ui.resizingWidgetId
+        if (activeResizeId != null && !isDragSessionActive) {
+            val liveState = stateHolder.state
+            val ownerPageIdx = liveState.pages.indexOfFirst { p -> p.items.any { it.id == activeResizeId } }
+            val editingItem = liveState.pages.getOrNull(ownerPageIdx)?.items?.firstOrNull { it.id == activeResizeId }
+            if (editingItem != null) {
+                val itemBounds = editingItem.resolvedFreeform(liveState.subColumns, liveState.subRows)
+                val sameTier = liveState.pages[ownerPageIdx].items.filter { it.pinMode == editingItem.pinMode }
+                val hasOverlap = sameTier.any {
+                    it.id != editingItem.id && it.resolvedFreeform(liveState.subColumns, liveState.subRows).overlaps(itemBounds)
+                }
+                val resolvedItemRect = ui.layout.resolveHomeItemBounds(
+                    liveState,
+                    if (editingItem.pinMode == HomeItemPinMode.ALL_PAGES) currentPageIndex else ownerPageIdx,
+                    editingItem
+                )
+                val dockAtTop = resolvedItemRect != null && ui.rootSize.height > 0 &&
+                    resolvedItemRect.center.y > ui.rootSize.height * 0.52f
+                val activeSnapDp = liveState.settings.freeformSnapDp
+                FreeformEditToolbar(
+                    bounds = itemBounds,
+                    snapStepDp = activeSnapDp,
+                    dockAtTop = dockAtTop,
+                    canBringToFront = hasOverlap && sameTier.lastOrNull()?.id != editingItem.id,
+                    canSendToBack = hasOverlap && sameTier.firstOrNull()?.id != editingItem.id,
+                    onNudge = { dx, dy, dw, dh ->
+                        stateHolder.nudgeHomeItemFreeform(
+                            itemId = editingItem.id,
+                            dxDp = dx,
+                            dyDp = dy,
+                            dwDp = dw,
+                            dhDp = dh,
+                            pageWidthDp = ui.layout.resolvePageWidthDp(ownerPageIdx),
+                            viewportHeightDp = ui.layout.resolveViewportHeightDp(ownerPageIdx)
+                        )
+                    },
+                    onCycleSnapDp = {
+                        val presets = FreeformConfig.SNAP_PRESETS_DP
+                        val curIdx = presets.indexOf(activeSnapDp)
+                        val nextSnap = presets[(curIdx + 1) % presets.size]
+                        stateHolder.setFreeformSnapDp(nextSnap)
+                        callbacks.onShowToast("Snap step: ${nextSnap}dp")
+                    },
+                    onBringToFront = {
+                        stateHolder.bringHomeItemToFront(editingItem.id)
+                        callbacks.onShowToast("Brought to front")
+                    },
+                    onSendToBack = {
+                        stateHolder.sendHomeItemToBack(editingItem.id)
+                        callbacks.onShowToast("Sent to back")
+                    },
+                    onDone = { ui.resizingWidgetId = null }
+                )
+            }
         }
 
         AnimatedVisibility(

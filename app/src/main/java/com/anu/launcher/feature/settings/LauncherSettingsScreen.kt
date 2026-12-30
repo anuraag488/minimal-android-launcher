@@ -292,8 +292,7 @@ private fun buildLauncherSettingsSummaries(
     }
 
     val homeSummary = buildString {
-        append("${settings.homeColumns}×${settings.homeRows} grid")
-        if (settings.subGridPositioning) append(" • 0.5-cell")
+        append("Freeform • ${settings.freeformSnapDp}dp snap")
         if (settings.lockLayoutEditing) append(" • Locked")
         append(" • Margins ${settings.homeHorizontalMarginDp}/${settings.homeVerticalMarginDp}dp")
         append(" • Pad ${settings.iconTilePaddingDp}/${settings.widgetPaddingDp}dp")

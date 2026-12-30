@@ -241,6 +241,12 @@ sealed interface PinDestination {
     data class GestureTarget(val slot: HomeGestureSlot) : PinDestination
 }
 
+@Immutable
+data class FreeformSnapGuides(
+    val verticalXFracs: List<Float> = emptyList(),
+    val horizontalYDps: List<Float> = emptyList()
+)
+
 sealed interface HoverTarget {
     @Immutable
     data class DrawerApp(val appKey: String) : HoverTarget
@@ -259,6 +265,13 @@ sealed interface HoverTarget {
         val rect: GridRect,
         val canPlace: Boolean,
         val reflowPositions: Map<String, GridRect> = emptyMap()
+    ) : HoverTarget
+
+    @Immutable
+    data class HomeFreeformSlot(
+        val bounds: FreeformBounds,
+        val canPlace: Boolean = true,
+        val snapGuides: FreeformSnapGuides = FreeformSnapGuides()
     ) : HoverTarget
 
     data object TopHomeDropZone : HoverTarget

@@ -169,7 +169,9 @@ data class LauncherSettings(
     val appLockTimeoutSeconds: Int = AppLockConfig.DEFAULT_TIMEOUT_SECONDS,
     val redactLockedAppNotifications: Boolean = true,
     val hidePrivateSpaceInDrawer: Boolean = false,
-    val enableDebugLogging: Boolean = false
+    val enableDebugLogging: Boolean = false,
+    val freeformSnapDp: Int = FreeformConfig.DEFAULT_SNAP_DP,
+    val freeformShowGuides: Boolean = true
 ) {
     val activeWeatherApiKey: String
         get() = when (weatherProvider) {
@@ -362,6 +364,23 @@ data class LauncherState(
             ((desired + HomeGridConfig.SUBGRID_SCALE - 1) / HomeGridConfig.SUBGRID_SCALE) * HomeGridConfig.SUBGRID_SCALE
         }
         return finalRows.coerceIn(subRows, pageMaxSubRows(page))
+    }
+
+    fun pageCanvasHeightDp(
+        page: HomePage,
+        viewportHeightDp: Float,
+        includeEditBuffer: Boolean = false
+    ): Float {
+        val safeViewport = viewportHeightDp.coerceAtLeast(240f)
+        if (!page.verticalScrollEnabled) return safeViewport
+        val maxBottom = page.items
+            .asSequence()
+            .filter { it.pinMode == HomeItemPinMode.NONE }
+            .maxOfOrNull { it.resolvedFreeform(subColumns, subRows).bottomDp }
+            ?: 0f
+        val extraBuffer = if (includeEditBuffer) FreeformConfig.EDIT_BOTTOM_BUFFER_DP else 0f
+        return maxOf(safeViewport, maxBottom + extraBuffer)
+            .coerceIn(safeViewport, FreeformConfig.MAX_CANVAS_HEIGHT_DP)
     }
 
     fun hasActiveUsage(usageKey: String): Boolean =

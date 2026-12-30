@@ -17,6 +17,7 @@ import com.anu.launcher.model.DrawerLayoutConfig
 import com.anu.launcher.model.DrawerPinnedItemKeys
 import com.anu.launcher.model.FolderGridConfig
 import com.anu.launcher.model.FolderWidget
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.FrequentConfig
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -375,7 +376,8 @@ private fun LauncherSettings.sanitized(): LauncherSettings = copy(
     darkThemeAdjustments = darkThemeAdjustments.sanitized(),
     weatherUpdateIntervalMinutes = weatherUpdateIntervalMinutes.coerceIn(WeatherConfig.MIN_UPDATE_INTERVAL_MINUTES, WeatherConfig.MAX_UPDATE_INTERVAL_MINUTES),
     calendarEventCount = calendarEventCount.coerceIn(CalendarWidgetConfig.MIN_EVENT_COUNT, CalendarWidgetConfig.MAX_EVENT_COUNT),
-    appLockTimeoutSeconds = AppLockConfig.sanitizeTimeoutSeconds(appLockTimeoutSeconds)
+    appLockTimeoutSeconds = AppLockConfig.sanitizeTimeoutSeconds(appLockTimeoutSeconds),
+    freeformSnapDp = FreeformConfig.sanitizeSnapDp(freeformSnapDp)
 )
 
 private fun ThemeColorOverrides.sanitized(): ThemeColorOverrides = ThemeColorOverrides(
@@ -644,25 +646,48 @@ private fun LauncherState.sanitized(): LauncherState {
             val maxIconRow = (maxSubRows - iconSpan).coerceAtLeast(0)
             val cleanItems = page.items.mapNotNull { item ->
                 val cleanId = item.id.ifBlank { UUID.randomUUID().toString() }
+                val cleanMaxBottomDp = if (page.verticalScrollEnabled && !item.pinMode.isPinned) {
+                    FreeformConfig.MAX_CANVAS_HEIGHT_DP
+                } else {
+                    null
+                }
+                fun sanitizeItemFreeform(sanitizedItem: HomeItem) =
+                    sanitizedItem.resolvedFreeform(subCols, cleanSettings.subRows).sanitized(
+                        minWFrac = sanitizedItem.minFreeformWFrac(),
+                        minHDp = sanitizedItem.minFreeformHDp(),
+                        maxBottomDp = cleanMaxBottomDp
+                    )
                 when (item) {
-                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
-                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                    is HomeItem.AppShortcut -> if (item.appKey.isBlank()) null else {
+                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                        base.copy(freeform = sanitizeItemFreeform(base))
+                    }
+                    is HomeItem.PinnedShortcutRef -> if (item.shortcutId !in shortcutsMap) null else {
+                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                        base.copy(freeform = sanitizeItemFreeform(base))
+                    }
+                    is HomeItem.ContactRef -> if (item.lookupKey !in contactsMap) null else {
+                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, maxIconCol), row = item.row.coerceIn(0, maxIconRow))
+                        base.copy(freeform = sanitizeItemFreeform(base))
+                    }
                     is HomeItem.FolderRef -> if (item.folderId !in foldersMap && !SmartFolders.isSmartFolder(item.folderId)) null else {
                         val cSpan = item.colSpan.coerceIn(iconSpan, subCols)
                         val rSpan = item.rowSpan.coerceIn(iconSpan, maxSubRows)
-                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
+                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
+                        base.copy(freeform = sanitizeItemFreeform(base))
                     }
                     is HomeItem.Widget -> if (item.appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID && item.providerComponent.isNullOrBlank()) null else {
                         val cSpan = item.colSpan.coerceIn(1, subCols)
                         val rSpan = item.rowSpan.coerceIn(1, maxSubRows)
-                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
+                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan)
+                        base.copy(freeform = sanitizeItemFreeform(base))
                     }
                     is HomeItem.BuiltinWidget -> {
                         val cSpan = item.colSpan.coerceIn(item.type.minHomeColSpan(subCols), subCols)
                         val rSpan = item.rowSpan.coerceIn(item.type.minHomeRowSpan(maxSubRows), maxSubRows)
                         val cfg = if (item.type == BuiltinWidgetType.ITEMS) (item.itemsConfig ?: defaultItemsWidgetConfig(cleanId)).sanitized(cleanId) else null
-                        item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, itemsConfig = cfg)
+                        val base = item.copy(id = cleanId, col = item.col.coerceIn(0, subCols - cSpan), row = item.row.coerceIn(0, maxSubRows - rSpan), colSpan = cSpan, rowSpan = rSpan, itemsConfig = cfg)
+                        base.copy(freeform = sanitizeItemFreeform(base))
                     }
                 }
             }

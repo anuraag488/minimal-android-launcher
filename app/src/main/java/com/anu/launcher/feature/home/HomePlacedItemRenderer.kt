@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anu.launcher.model.DragPayload
+import com.anu.launcher.model.FreeformConfig
 import com.anu.launcher.model.GridRect
 import com.anu.launcher.model.HomeGridConfig
 import com.anu.launcher.model.HomeItem
@@ -54,6 +55,8 @@ import com.anu.launcher.model.IconShapeOption
 @Immutable
 internal data class HomePageRenderMetrics(
     val pageIndex: Int,
+    val pageWidthDp: Dp,
+    val canvasHeightDp: Dp,
     val canvasSubRows: Int,
     val gridViewportHeightDp: Dp,
     val subCellWidthDp: Dp,
@@ -65,6 +68,21 @@ internal data class HomePageRenderMetrics(
     val tileLabelGap: Dp,
     val effectiveVerticalScroll: Boolean
 )
+
+private fun resolveFreeformIconSize(
+    boxWidthDp: Dp,
+    boxHeightDp: Dp,
+    tilePadding: Dp,
+    tileLabelGap: Dp,
+    iconSizePercent: Int
+): Dp {
+    val labelReserve = 16.dp
+    val safeW = (boxWidthDp - tilePadding * 2).coerceAtLeast(20.dp)
+    val safeH = (boxHeightDp - (tilePadding * 2 + tileLabelGap + labelReserve)).coerceAtLeast(20.dp)
+    val maxFitting = minOf(safeW, safeH)
+    val base = (minOf(boxWidthDp, boxHeightDp) * 0.64f).coerceIn(24.dp, 148.dp)
+    return (base * (iconSizePercent / 100f)).coerceIn(20.dp, minOf(160.dp, maxFitting))
+}
 
 @Immutable
 internal data class HomePlacedItemDragState(
@@ -97,6 +115,7 @@ internal fun HomePlacedItem(
     val onStartHomeDrag = interactions.onStartHomeDrag
     val onEndHomeDrag = interactions.onEndHomeDrag
     val onResizeWidgetRect = interactions.onResizeWidgetRect
+    val onResizeItemFreeform = interactions.onResizeItemFreeform
     val pageIndex = metrics.pageIndex
     val canvasSubRows = metrics.canvasSubRows
     val subCellWidthDp = metrics.subCellWidthDp
@@ -113,24 +132,70 @@ internal fun HomePlacedItem(
     key(item.id) {
         val transitions = LocalLauncherTransitions.current
         val effectiveRect = itemDrag.effectiveRect
+        val rawBounds = if (effectiveRect != item.gridRect()) {
+            FreeformConfig.fromGridRect(
+                rect = effectiveRect,
+                subColumns = state.subColumns,
+                subRows = state.subRows,
+                referenceViewportHeightDp = metrics.gridViewportHeightDp.value
+            )
+        } else {
+            item.resolvedFreeform(state.subColumns, state.subRows)
+        }
+        val effectiveBounds = if (!metrics.effectiveVerticalScroll) {
+            rawBounds.sanitized(
+                minWFrac = item.minFreeformWFrac(),
+                minHDp = item.minFreeformHDp(),
+                maxBottomDp = metrics.gridViewportHeightDp.value
+            )
+        } else {
+            rawBounds
+        }
+        val targetWidthDp = (metrics.pageWidthDp * effectiveBounds.wFrac).coerceAtLeast(32.dp)
+        val targetHeightDp = effectiveBounds.hDp.dp.coerceAtLeast(32.dp)
+        val itemIconSize = resolveFreeformIconSize(
+            boxWidthDp = targetWidthDp,
+            boxHeightDp = targetHeightDp,
+            tilePadding = tilePadding,
+            tileLabelGap = tileLabelGap,
+            iconSizePercent = state.settings.iconSizePercent
+        )
         val animXState = animateDpAsState(
-            targetValue = subCellWidthDp * effectiveRect.col,
+            targetValue = metrics.pageWidthDp * effectiveBounds.xFrac,
             animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_x"
         )
         val animYState = animateDpAsState(
-            targetValue = subCellHeightDp * effectiveRect.row,
+            targetValue = effectiveBounds.yDp.dp,
             animationSpec = transitions.spatialSpec(0.90f),
             label = "home_item_y"
         )
         val itemModifier = Modifier
             .offset { IntOffset(animXState.value.roundToPx(), animYState.value.roundToPx()) }
-            .width(subCellWidthDp * effectiveRect.colSpan)
-            .height(subCellHeightDp * effectiveRect.rowSpan)
+            .width(targetWidthDp)
+            .height(targetHeightDp)
 
         val showOtherWidgetGuides = itemDrag.showOtherWidgetGuides
         val isBeingDragged = itemDrag.isBeingDragged
         val anyWidgetResizing = itemDrag.anyWidgetResizing
+        val resizeMaxBottomDp = if (metrics.effectiveVerticalScroll && !item.pinMode.isPinned) {
+            FreeformConfig.MAX_CANVAS_HEIGHT_DP
+        } else {
+            metrics.gridViewportHeightDp.value
+        }
+        val siblingFreeformBounds = if (itemDrag.isResizing) {
+            state.pages.getOrNull(pageIndex)?.items
+                ?.asSequence()
+                ?.filter { it.id != item.id && it.pinMode == item.pinMode }
+                ?.map { it.resolvedFreeform(state.subColumns, state.subRows) }
+                ?.toList()
+                .orEmpty()
+        } else {
+            emptyList()
+        }
+        val commitFreeformResize: (com.anu.launcher.model.FreeformBounds) -> Boolean = { nextBounds ->
+            onResizeItemFreeform(item.id, nextBounds, metrics.gridViewportHeightDp.value)
+        }
         val pageRemovePadding = state.pages.getOrNull(pageIndex)?.removePadding == true
         fun dispatchOrFinishResize(cmd: LauncherCommand) =
             dispatch(if (anyWidgetResizing) LauncherCommand.FinishResizeWidget else cmd)
@@ -173,7 +238,13 @@ internal fun HomePlacedItem(
                         onStartWidgetDrag = { payload, startPos ->
                             onStartHomeDrag(payload, startPos)
                         },
-                        onEndWidgetDrag = { onEndHomeDrag(false) }
+                        onEndWidgetDrag = { onEndHomeDrag(false) },
+                        freeformBounds = effectiveBounds,
+                        pageWidthDp = metrics.pageWidthDp.value,
+                        maxBottomDp = resizeMaxBottomDp,
+                        snapStepDp = state.settings.freeformSnapDp,
+                        siblingBounds = siblingFreeformBounds,
+                        onResizeFreeform = commitFreeformResize
                     )
                 }
             }
@@ -212,7 +283,13 @@ internal fun HomePlacedItem(
                         onLongPressCard = { guardedOnLongPressWidget(item.id) },
                         onResizeRect = { newRect -> onResizeWidgetRect(item.id, newRect) },
                         onStartDrag = { payload, startPos -> onStartHomeDrag(payload, startPos) },
-                        onEndDrag = { onEndHomeDrag(false) }
+                        onEndDrag = { onEndHomeDrag(false) },
+                        freeformBounds = effectiveBounds,
+                        pageWidthDp = metrics.pageWidthDp.value,
+                        maxBottomDp = resizeMaxBottomDp,
+                        snapStepDp = state.settings.freeformSnapDp,
+                        siblingBounds = siblingFreeformBounds,
+                        onResizeFreeform = commitFreeformResize
                     )
                 }
             }
@@ -221,8 +298,9 @@ internal fun HomePlacedItem(
                 val app = appsByKey[item.appKey]
                 if (app != null) {
                     val isHighlighted = itemDrag.isMergeHighlighted
+                    val isAppResizing = itemDrag.isResizing
                     Box(
-                        modifier = itemModifier,
+                        modifier = itemModifier.zIndex(if (isAppResizing) 10f else 0f),
                         contentAlignment = Alignment.Center
                     ) {
                         DraggableHomeTile(
@@ -235,13 +313,46 @@ internal fun HomePlacedItem(
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = isHighlighted,
                             tilePadding = tilePadding,
+                            fillMaxHeight = true,
                             onClick = { dispatchOrFinishResize(LauncherCommand.LaunchApp(app)) },
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
                         ) {
-                            AppIconImage(app = app, size = adaptiveIconSize, iconShape = iconShape, showNotificationBadge = true)
+                            AppIconImage(app = app, size = itemIconSize, iconShape = iconShape, showNotificationBadge = true)
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(app.label, onWallpaper = true)
+                        }
+                        if (isAppResizing) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .border(2.dp, palette.primary, MaterialTheme.shapes.medium)
+                            )
+                            FreeformResizeFrame(
+                                itemId = item.id,
+                                currentBounds = effectiveBounds,
+                                minWFrac = item.minFreeformWFrac(),
+                                minHDp = item.minFreeformHDp(),
+                                pageWidthDp = metrics.pageWidthDp.value,
+                                maxBottomDp = resizeMaxBottomDp,
+                                snapStepDp = state.settings.freeformSnapDp,
+                                siblingBounds = siblingFreeformBounds,
+                                onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
+                                onResizeBounds = commitFreeformResize,
+                                onStartDrag = { startRoot ->
+                                    onStartHomeDrag(
+                                        DragPayload.HomeApp(
+                                            itemId = item.id,
+                                            appKey = item.appKey,
+                                            sourcePageIndex = pageIndex
+                                        ),
+                                        startRoot
+                                    )
+                                },
+                                onEndDrag = { onEndHomeDrag(false) }
+                            )
                         }
                     }
                 }
@@ -381,6 +492,7 @@ internal fun HomePlacedItem(
                                 isBeingDragged = isBeingDragged,
                                 isMergeHighlighted = isHighlighted,
                                 tilePadding = tilePadding,
+                                fillMaxHeight = true,
                                 onClick = onHomeFolderTap,
                                 onStartDrag = onStartHomeDrag,
                                 onEndDrag = onEndHomeDrag
@@ -389,7 +501,7 @@ internal fun HomePlacedItem(
                                     folder = folder,
                                     appsByKey = appsByKey,
                                     isLinked = state.isFolderLinked(folder.id),
-                                    size = adaptiveIconSize,
+                                    size = itemIconSize,
                                     iconShape = iconShape,
                                     pinnedShortcuts = state.pinnedShortcuts,
                                     shortcutIcons = shortcutIcons,
@@ -402,19 +514,24 @@ internal fun HomePlacedItem(
                             }
                         }
                         if (isFolderResizing) {
-                            HomeWidgetResizeFrame(
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                                    .clip(MaterialTheme.shapes.large)
+                                    .border(2.dp, palette.primary, MaterialTheme.shapes.large)
+                            )
+                            FreeformResizeFrame(
                                 itemId = item.id,
-                                currentRect = item.gridRect(),
-                                minColSpan = HomeGridConfig.SUBGRID_SCALE,
-                                minRowSpan = HomeGridConfig.SUBGRID_SCALE,
-                                maxSubColumns = state.subColumns,
-                                maxSubRows = canvasSubRows,
-                                subCellWidthPx = subCellWidthPx,
-                                subCellHeightPx = subCellHeightPx,
+                                currentBounds = effectiveBounds,
+                                minWFrac = item.minFreeformWFrac(),
+                                minHDp = item.minFreeformHDp(),
+                                pageWidthDp = metrics.pageWidthDp.value,
+                                maxBottomDp = resizeMaxBottomDp,
+                                snapStepDp = state.settings.freeformSnapDp,
+                                siblingBounds = siblingFreeformBounds,
                                 onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
-                                onResizeRect = { newRect ->
-                                    onResizeWidgetRect(item.id, newRect)
-                                },
+                                onResizeBounds = commitFreeformResize,
                                 onStartDrag = { startRoot ->
                                     onStartHomeDrag(
                                         DragPayload.HomeFolder(
@@ -438,8 +555,9 @@ internal fun HomePlacedItem(
                 val sc = state.pinnedShortcuts[item.shortcutId]
                 if (sc != null) {
                     val parentIcon = appIconByPackage[sc.packageName]
+                    val isShortcutResizing = itemDrag.isResizing
                     Box(
-                        modifier = itemModifier,
+                        modifier = itemModifier.zIndex(if (isShortcutResizing) 10f else 0f),
                         contentAlignment = Alignment.Center
                     ) {
                         DraggableHomeTile(
@@ -452,6 +570,7 @@ internal fun HomePlacedItem(
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = false,
                             tilePadding = tilePadding,
+                            fillMaxHeight = true,
                             onClick = { dispatchOrFinishResize(LauncherCommand.LaunchPinnedShortcut(sc)) },
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
@@ -460,11 +579,43 @@ internal fun HomePlacedItem(
                                 shortcut = sc,
                                 icon = shortcutIcons[sc.id],
                                 parentAppIcon = parentIcon,
-                                size = adaptiveIconSize,
+                                size = itemIconSize,
                                 iconShape = iconShape
                             )
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(sc.label, onWallpaper = true)
+                        }
+                        if (isShortcutResizing) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .border(2.dp, palette.primary, MaterialTheme.shapes.medium)
+                            )
+                            FreeformResizeFrame(
+                                itemId = item.id,
+                                currentBounds = effectiveBounds,
+                                minWFrac = item.minFreeformWFrac(),
+                                minHDp = item.minFreeformHDp(),
+                                pageWidthDp = metrics.pageWidthDp.value,
+                                maxBottomDp = resizeMaxBottomDp,
+                                snapStepDp = state.settings.freeformSnapDp,
+                                siblingBounds = siblingFreeformBounds,
+                                onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
+                                onResizeBounds = commitFreeformResize,
+                                onStartDrag = { startRoot ->
+                                    onStartHomeDrag(
+                                        DragPayload.HomePinnedShortcut(
+                                            itemId = item.id,
+                                            shortcutId = sc.id,
+                                            sourcePageIndex = pageIndex
+                                        ),
+                                        startRoot
+                                    )
+                                },
+                                onEndDrag = { onEndHomeDrag(false) }
+                            )
                         }
                     }
                 }
@@ -473,8 +624,9 @@ internal fun HomePlacedItem(
             is HomeItem.ContactRef -> {
                 val contact = state.cachedContacts[item.lookupKey]
                 if (contact != null) {
+                    val isContactResizing = itemDrag.isResizing
                     Box(
-                        modifier = itemModifier,
+                        modifier = itemModifier.zIndex(if (isContactResizing) 10f else 0f),
                         contentAlignment = Alignment.Center
                     ) {
                         DraggableHomeTile(
@@ -487,6 +639,7 @@ internal fun HomePlacedItem(
                             isBeingDragged = isBeingDragged,
                             isMergeHighlighted = false,
                             tilePadding = tilePadding,
+                            fillMaxHeight = true,
                             onClick = { dispatchOrFinishResize(LauncherCommand.OpenContact(contact)) },
                             onStartDrag = onStartHomeDrag,
                             onEndDrag = onEndHomeDrag
@@ -494,12 +647,44 @@ internal fun HomePlacedItem(
                             ContactAvatarIcon(
                                 displayName = contact.displayName,
                                 photo = cachedContactPhotos[contact.lookupKey],
-                                size = adaptiveIconSize,
+                                size = itemIconSize,
                                 iconShape = iconShape,
                                 contactLookupKey = contact.lookupKey
                             )
                             Spacer(modifier = Modifier.height(tileLabelGap))
                             GridTileLabel(contact.displayName, onWallpaper = true)
+                        }
+                        if (isContactResizing) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .border(2.dp, palette.primary, MaterialTheme.shapes.medium)
+                            )
+                            FreeformResizeFrame(
+                                itemId = item.id,
+                                currentBounds = effectiveBounds,
+                                minWFrac = item.minFreeformWFrac(),
+                                minHDp = item.minFreeformHDp(),
+                                pageWidthDp = metrics.pageWidthDp.value,
+                                maxBottomDp = resizeMaxBottomDp,
+                                snapStepDp = state.settings.freeformSnapDp,
+                                siblingBounds = siblingFreeformBounds,
+                                onFinishResize = { dispatch(LauncherCommand.FinishResizeWidget) },
+                                onResizeBounds = commitFreeformResize,
+                                onStartDrag = { startRoot ->
+                                    onStartHomeDrag(
+                                        DragPayload.HomeContact(
+                                            itemId = item.id,
+                                            lookupKey = contact.lookupKey,
+                                            sourcePageIndex = pageIndex
+                                        ),
+                                        startRoot
+                                    )
+                                },
+                                onEndDrag = { onEndHomeDrag(false) }
+                            )
                         }
                     }
                 }
