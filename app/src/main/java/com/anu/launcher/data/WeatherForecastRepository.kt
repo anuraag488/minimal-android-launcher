@@ -270,7 +270,7 @@ object WeatherForecastRepository {
         return if (v >= 10.0) "${v.roundToInt()} $unit" else String.format(Locale.US, "%.1f %s", v, unit)
     }
 
-    private fun httpGetQuietly(urlStr: String, timeoutMs: Int = 9_000): HttpResponse? = try {
+    private fun httpGetQuietly(urlStr: String, timeoutMs: Int = 9_000): WeatherRepository.HttpResponse? = try {
         WeatherRepository.httpGet(urlStr, connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs)
     } catch (t: Throwable) {
         if (t is CancellationException) throw t

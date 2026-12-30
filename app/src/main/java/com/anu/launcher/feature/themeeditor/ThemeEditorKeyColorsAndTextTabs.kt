@@ -359,12 +359,17 @@ internal fun ThemeEditorTextTab(
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted
         )
-        ExpressiveConnectedButtonGroup(HomeTextColorMode.entries, modeHomeTextColorMode, { it.label }) { nextMode ->
-            if (nextMode != modeHomeTextColorMode) {
-                onRecordUndo(null)
-                stateHolder.updateModeHomeTextColorMode(editingDark, nextMode)
+        ExpressiveConnectedButtonGroup(
+            options = HomeTextColorMode.entries,
+            selected = modeHomeTextColorMode,
+            labelOf = { it.label },
+            onSelect = { nextMode ->
+                if (nextMode != modeHomeTextColorMode) {
+                    onRecordUndo(null)
+                    stateHolder.updateModeHomeTextColorMode(editingDark, nextMode)
+                }
             }
-        }
+        )
 
         val fallbackShadowPct = (editingPreviewPalette.homeTextShadow.alpha * 100f).roundToInt().coerceIn(0, 100)
         OptionalOpacitySliderRow(

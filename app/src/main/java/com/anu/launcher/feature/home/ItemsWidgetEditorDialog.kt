@@ -621,11 +621,11 @@ fun ItemsWidgetEditorDialog(
                     }
 
                     ItemsEditorSectionHeading("Horizontal alignment")
-                    ExpressiveConnectedButtonGroup(ItemsWidgetHorizontalAlignment.entries, horizontalAlignment, { it.label }) { horizontalAlignment = it }
+                    ExpressiveConnectedButtonGroup(ItemsWidgetHorizontalAlignment.entries, horizontalAlignment, { it.label }, onSelect = { horizontalAlignment = it })
 
                     if (!(style == ItemsWidgetStyle.GRID && fitToHeight)) {
                         ItemsEditorSectionHeading("Vertical alignment")
-                        ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }) { verticalAlignment = it }
+                        ExpressiveConnectedButtonGroup(ItemsWidgetVerticalAlignment.entries, verticalAlignment, { it.label }, onSelect = { verticalAlignment = it })
                     }
 
                     GridStepperRow(

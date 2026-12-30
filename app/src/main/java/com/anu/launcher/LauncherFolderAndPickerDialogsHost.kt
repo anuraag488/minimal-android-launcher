@@ -229,7 +229,7 @@ internal fun LauncherFolderManagementDialogsHost(
             if (location == FolderLocation.DRAWER) {
                 stateHolder.createDrawerFolder(name, sel.appKeys, sel.shortcutIds, sel.contactLookupKeys, sel.folderIds)
             } else {
-                stateHolder.createHomeFolder(name, sel.appKeys, currentPageIndex, sel.shortcutIds, sel.contactLookupKeys, sel.folderIds)
+                stateHolder.createHomeFolder(name, sel.appKeys, currentPageIndex, shortcutIds = sel.shortcutIds, contactLookupKeys = sel.contactLookupKeys, childFolderIds = sel.folderIds)
             }
             ui.closeDialog<LauncherDialog.CreateFolder>()
         }

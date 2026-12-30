@@ -223,15 +223,7 @@ fun NotificationsWidgetSettingsDialog(
                         onDismiss()
                         onOpenNotificationRules()
                     }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+        } else {
                     SettingToggleRow(
                         title = "Show Notifications header bar",
                         subtitle = "Display the Notifications (count), History, Clear all, and collapse toggle bar",
